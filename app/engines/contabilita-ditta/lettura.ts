@@ -1,7 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { FONTI, type Fonti, type Fonte, type Lettura, type Riga } from './riepilogo'
 
-export type ClientLettura = Pick<SupabaseClient, 'from'>
+export type ClientLettura = Pick<SupabaseClient, 'from'> & Partial<Pick<SupabaseClient, 'rpc'>>
 // Stesse tabelle dei loader desktop, stessa sessione autorizzata; nessun bypass,
 // fallback anonimo, RPC di scrittura o accesso ai materiali derivati.
 export async function leggiFonte(client: ClientLettura, fonte: Fonte): Promise<Lettura> {
@@ -24,5 +24,16 @@ export async function leggiFonte(client: ClientLettura, fonte: Fonte): Promise<L
 }
 export async function leggiFontiDitta(client: ClientLettura): Promise<Fonti> {
   const pairs = await Promise.all(FONTI.map(async fonte => [fonte, await leggiFonte(client, fonte)] as const))
-  return Object.fromEntries(pairs) as Fonti
+  const result = Object.fromEntries(pairs) as Fonti
+  if (client.rpc && result.fatture_emesse.stato === 'pronta') {
+    try {
+      const r = await client.rpc('leggi_fonti_fiscali_impresa', {})
+      const data = r.data as { completa?: boolean; righe?: Record<string, unknown>[] } | null
+      if (!r.error && data?.completa === true && Array.isArray(data.righe)) {
+        const map = new Map(data.righe.map(row => [row.id, row]))
+        result.fatture_emesse = { ...result.fatture_emesse, righe: result.fatture_emesse.righe.map(row => ({ ...row, fonte_fiscale_impresa: map.get(row.id) ?? { valida: false, motivo: 'Fonte fiscale non compresa nella lettura autorizzata' } })) }
+      }
+    } catch { /* The existing document readers remain available; no private source is invented. */ }
+  }
+  return result
 }

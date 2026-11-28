@@ -4,8 +4,8 @@ import { centesimi, dataValida } from './riepilogo'
 export type ClientIncassi = Pick<SupabaseClient, 'rpc'> & Partial<Pick<SupabaseClient, 'auth'>>
 export type QuotaIncasso = { id: string; fattura_id: string; numero: string | null; cliente: string | null; importo: string; valida: boolean; revocata: boolean }
 export type MovimentoIncasso = {
-  id: string; acconto_id: string; cantiere_id: string; cantiere: string | null; importo: string; data: string; metodo: string
-  fonte: string; descrizione: string | null; nota: string | null; netto_acconto: string; imputazione: string
+  id: string; acconto_id: string | null; cantiere_id: string | null; cantiere: string | null; importo: string; data: string; metodo: string
+  fonte: string; descrizione: string | null; nota: string | null; netto_acconto: string | null; imputazione: string
   identita_valida: boolean; assenza_collegamenti_verificata: boolean; fiscale: { stato: string; termine?: string | null }; quote: QuotaIncasso[]
 }
 export type SnapshotIncassi = { versione: 1; completa: true; autore: string; da: string; a: string; fotografia: string; ambito: string; storici_da_riconciliare: number; movimenti: MovimentoIncasso[] }
@@ -22,10 +22,10 @@ export function validaSnapshotIncassi(value: unknown, da: string, a: string): Sn
     || !Number.isSafeInteger(value.storici_da_riconciliare) || Number(value.storici_da_riconciliare) < 0 || !Array.isArray(value.movimenti)) throw Error('Snapshot incompleta o non coerente: nessuno zero sostitutivo')
   const ids = new Set<string>(), quote = new Set<string>()
   for (const m of value.movimenti) {
-    if (!object(m) || !uuid(m.id) || ids.has(m.id) || !uuid(m.acconto_id) || !uuid(m.cantiere_id) || m.identita_valida !== true || !dataValida(m.data) || m.data < da || m.data > a
+    if (!object(m) || !uuid(m.id) || ids.has(m.id) || m.acconto_id !== null && !uuid(m.acconto_id) || m.cantiere_id !== null && !uuid(m.cantiere_id) || m.acconto_id !== null && m.cantiere_id === null || m.identita_valida !== true || !dataValida(m.data) || m.data < da || m.data > a
       || typeof m.metodo !== 'string' || typeof m.fonte !== 'string' || !object(m.fiscale) || typeof m.fiscale.stato !== 'string'
       || !(m.nota === null || typeof m.nota === 'string') || !(m.descrizione === null || typeof m.descrizione === 'string')
-      || !(m.fiscale.termine == null || dataValida(m.fiscale.termine)) || centesimi(m.netto_acconto) === null
+      || !(m.fiscale.termine == null || dataValida(m.fiscale.termine)) || (m.acconto_id === null ? m.netto_acconto !== null : centesimi(m.netto_acconto) === null)
       || ![null, 'string'].includes(m.cantiere === null ? null : typeof m.cantiere) || typeof m.imputazione !== 'string'
       || typeof m.assenza_collegamenti_verificata !== 'boolean' || !Array.isArray(m.quote)) throw Error('Movimento non verificabile o duplicato')
     positive(m.importo); ids.add(m.id)

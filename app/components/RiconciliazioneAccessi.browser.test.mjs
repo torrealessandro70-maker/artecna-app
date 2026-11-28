@@ -97,6 +97,7 @@ try {
       assert.equal(await page.getByLabel(/^Fattura emessa/).inputValue(), '00000000-0000-4000-8000-000000000005')
       const amounts = await page.getByText(/Imponibile contrattuale:/).textContent()
       assert.match(amounts, /4[.]?545,45/, amounts)
+      await page.getByText('Dettagli avanzati: fonti IVA e ripartizione manuale', { exact: true }).click()
       await page.getByLabel(/Quota imponibile — IVA/).fill('4545,45')
       await page.getByText(/IVA documentale.*454,55.*Lordo.*5[.]?000,00/).waitFor()
       await page.getByLabel('Pagamento lordo', { exact: true }).selectOption('00000000-0000-4000-8000-000000000011')

@@ -7,6 +7,8 @@ import { calcolaIncassi, leggiIncassiFatturazione, type ClientIncassi, type Riep
 import { EVENTO_FATTURE_AGGIORNATE } from '../engines/contabilita-ditta/modificaFattura'
 import { centesimi } from '../engines/contabilita-ditta/riepilogo'
 import type { LetturaContiIncassi } from '../engines/contabilita-ditta/contiDaVerificare'
+import { coperturaFinanziaria } from '../engines/contabilita-ditta/quadratura'
+import type { Periodo } from '../engines/contabilita-ditta/riepilogo'
 
 const euro = (n: number) => (n / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
 const oggi = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
@@ -17,8 +19,9 @@ function IndicatoriIncassi({ dati }: { dati: RiepilogoIncassi | null }) {
   </dl></div>
 }
 
-export default function IncassiFatturazionePanel({ client, onConti }: { client: ClientIncassi; onConti?: (lettura: LetturaContiIncassi) => void }) {
-  const [periodo, setPeriodo] = useState(() => ({ da: oggi().slice(0, 4) + '-01-01', a: oggi() }))
+export default function IncassiFatturazionePanel({ client, onConti, periodoComune, compatta = false }: { client: ClientIncassi; onConti?: (lettura: LetturaContiIncassi) => void; periodoComune?: Periodo; compatta?: boolean }) {
+  const [periodoLocale, setPeriodo] = useState(() => ({ da: oggi().slice(0, 4) + '-01-01', a: oggi() }))
+  const periodo = periodoComune ?? periodoLocale
   const [richiesta, setRichiesta] = useState(0)
   const [lettura, setLettura] = useState<{ client: ClientIncassi; richiesta: number; da: string; a: string; snapshot?: SnapshotIncassi; errore?: string } | null>(null)
   const [dettaglio, setDettaglio] = useState(false), [cerca, setCerca] = useState(''), [cantiere, setCantiere] = useState(''), [cliente, setCliente] = useState('')
@@ -53,14 +56,16 @@ export default function IncassiFatturazionePanel({ client, onConti }: { client: 
     && (!cerca || `${r.cliente} ${r.cantiere ?? ''} ${r.descrizione ?? ''} ${r.metodo}`.toLocaleLowerCase('it').includes(cerca.toLocaleLowerCase('it')))
     && (stato === 'tutti' || (stato === 'fatturato' ? r.fatturato > 0 : stato === 'senza' ? r.senzaFattura > 0 : r.riconciliare > 0)))
   const totalePagine = Math.max(1, Math.ceil(selezionate.length / 20)), corrente = Math.min(pagina, totalePagine - 1)
-  const clienti = [...new Set(righe.map(r => r.cliente))].sort(), cantieri = [...new Map(righe.map(r => [r.cantiere_id, r.cantiere ?? r.cantiere_id])).entries()]
+  const clienti = [...new Set(righe.map(r => r.cliente))].sort(), cantieri = [...new Map(righe.filter(r => r.cantiere_id).map(r => [r.cantiere_id!, r.cantiere ?? r.cantiere_id!])).entries()]
   const comune = <>
-    <form key={`${periodo.da}:${periodo.a}`} onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); setPeriodo({ da: String(f.get('da')), a: String(f.get('a')) }); setPagina(0); setNotaId(null) }}>
+    {periodoComune ? <p>Periodo condiviso: {periodo.da} → {periodo.a}. Modifica il periodo nel Riepilogo ditta.</p> : <form key={`${periodo.da}:${periodo.a}`} onSubmit={e => { e.preventDefault(); const f = new FormData(e.currentTarget); setPeriodo({ da: String(f.get('da')), a: String(f.get('a')) }); setPagina(0); setNotaId(null) }}>
       <label>Incassi dal <input type="date" name="da" required defaultValue={periodo.da} /></label>{' '}
       <label>al <input type="date" name="a" required defaultValue={periodo.a} /></label>{' '}
       <button type="submit">Applica periodo</button>{' '}<button type="button" onClick={() => setRichiesta(r => r + 1)}>Aggiorna incassi</button>
-    </form>
+    </form>}
     <IndicatoriIncassi dati={calcolo.dati} />
+    {calcolo.dati && <p>Finanziariamente collegato: <strong>{euro(coperturaFinanziaria(calcolo.dati).attribuito)}</strong> · Disponibilità da attribuire: <strong>{euro(coperturaFinanziaria(calcolo.dati).disponibile)}</strong>.</p>}
+    <details><summary>Come leggere i quattro indicatori</summary><p>«Quota coperta da fatture valide» richiede anche la validità fiscale e l’evidenza SdI. «Quota da riconciliare» include quindi importi già collegati finanziariamente ma ancora da completare sul piano fiscale. Non rappresenta la disponibilità libera del pagamento. Nessuna nuova registrazione è necessaria per un pagamento già interamente collegato.</p></details>
     <p role="status">{errore || (!valida ? 'Caricamento: nessuno zero sostitutivo.' : snapshot ? 'Registro degli incassi verificati; copertura documentale corrente.' : 'Dati non disponibili.')}</p>
     <p>Importi lordi, per data effettiva del pagamento. I filtri del dettaglio non modificano i quattro totali del periodo.</p>
     <p>Senza fattura collegata non significa IVA 0%, esenzione o assenza di obblighi fiscali. Avvisi e scadenze restano indipendenti.</p>
@@ -68,7 +73,7 @@ export default function IncassiFatturazionePanel({ client, onConti }: { client: 
       {' '}{snapshot.storici_da_riconciliare} movimenti nel registro storico non fatturati, esclusi da questi totali per evitare duplicazioni.</p>}
   </>
   return <section aria-label="Incassi e fatturazione" style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: 12, marginBottom: 16 }}>
-    <h3>Incassi e fatturazione</h3>{comune}
+    <h3>Incassi e fatturazione</h3>{compatta ? <details><summary>Copertura fiscale degli incassi — quattro indicatori e fonti</summary>{comune}</details> : comune}
     <button type="button" ref={ritorno} onClick={() => setDettaglio(true)}>Dettaglio per cliente e cantiere</button>
     {dettaglio && <VistaOperativa titolo="Incassi e fatturazione" etichettaRitorno="← Torna a Economia generale" onChiudi={() => setDettaglio(false)} ritornoFocusRef={ritorno}>
       {comune}
@@ -84,12 +89,12 @@ export default function IncassiFatturazionePanel({ client, onConti }: { client: 
       <div role="region" aria-label="Movimenti incassi" tabIndex={0} style={{ overflowX: 'auto' }}>
         <table><caption>Un UUID per pagamento; collegare una fattura non crea un altro incasso</caption><thead><tr>{['Cliente / cantiere', 'Data / metodo', 'Lordo ricevuto', 'Fatturato', 'Senza fattura', 'Da riconciliare', 'Documenti e stato fiscale', 'Note'].map(h => <th scope="col" key={h}>{h}</th>)}</tr></thead>
           <tbody>{selezionate.slice(corrente * 20, corrente * 20 + 20).map(r => <tr key={r.id}>
-            <td>{r.cliente}<br />{r.cantiere ?? r.cantiere_id}</td><td>{r.data}<br />{r.metodo}<br />Fonte: {r.fonte}</td>
+            <td>{r.cliente}<br />{r.cantiere ?? r.cantiere_id ?? 'Attribuzione gestionale facoltativa'}</td><td>{r.data}<br />{r.metodo}<br />Fonte: {r.fonte}</td>
             <td>{euro(r.totale)}</td><td>{euro(r.fatturato)}</td><td>{euro(r.senzaFattura)}</td><td>{euro(r.riconciliare)}</td>
             <td>{r.quote.length ? r.quote.map(q => <p key={q.id}>Fattura {q.numero ?? q.fattura_id}: {euro(centesimi(q.importo) ?? 0)}{q.revocata ? ' · collegamento revocato' : q.valida ? ' · copertura valida' : ' · da verificare'}</p>) : 'Nessuna fattura collegata'}
               <p>Stato fiscale: {r.fiscale.stato}{r.fiscale.termine ? ` · Termine ${r.fiscale.termine}` : ''}</p>
               <p>Destinazione: {r.imputazione}. Nessun saldo netto calcolato dal lordo.</p></td>
-            <td>{r.nota && <details><summary>Leggi nota</summary><p>{r.nota}</p></details>}<button type="button" disabled={!snapshot} onClick={() => setNotaId(r.acconto_id)}>Annota scelta gestionale</button></td>
+            <td>{r.nota && <details><summary>Leggi nota</summary><p>{r.nota}</p></details>}<button type="button" disabled={!snapshot || !r.acconto_id} onClick={() => setNotaId(r.acconto_id)}>Annota scelta gestionale</button></td>
           </tr>)}</tbody></table>
       </div>
     </VistaOperativa>}

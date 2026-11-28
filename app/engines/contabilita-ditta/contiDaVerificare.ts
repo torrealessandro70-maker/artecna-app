@@ -99,7 +99,7 @@ export function costruisciContiDaVerificare(fonti: Fonti, periodo: Periodo, inca
     }
     const motivo = !r.quote.length ? 'Nessuna fattura collegata.' : r.quote.every(q => q.revocata) ? 'I collegamenti alle fatture risultano revocati.' : r.quote.some(q => !q.revocata && !q.valida) ? 'Copertura della fattura collegata non verificata. La fonte non dettaglia se la causa sia SdI, destinazione o rettifica.' : 'Quota non coperta da collegamenti documentali verificati.'
     schede.set(key, { chiave: key, fonte: 'incassi_lordi_clienti', id: r.id, gruppo: 'incassi', copie: 1,
-      controparte: r.cliente, numero: '', data: r.data, destinazione: r.cantiere || r.cantiere_id, stato: r.fiscale.stato,
+      controparte: r.cliente, numero: '', data: r.data, destinazione: r.cantiere || r.cantiere_id || 'Impresa — attribuzione gestionale facoltativa', stato: r.fiscale.stato,
       lordo: r.totale, imponibile: null, iva: null, registrato: null, url: null, movimento: r, autore: incassi?.autore,
       problemi: [{ ambito: r.riconciliare > 0 ? 'Incasso registrato ma da riconciliare' : 'Posizione fiscale non determinabile', motivo, verifica: 'Verificare i collegamenti, la destinazione e i documenti originali. Incasso e obblighi fiscali restano separati.' }] })
   }

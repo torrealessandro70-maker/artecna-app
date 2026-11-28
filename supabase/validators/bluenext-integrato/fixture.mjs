@@ -12,15 +12,26 @@ export const uuid = n => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}
 export const syntheticReceipt = (id='18746061890',file='fattura.xml') => `<NotificaMancataConsegna><IdentificativoSdI>${id}</IdentificativoSdI><NomeFile>${file}</NomeFile><DataOraRicezione>2026-11-27T10:00:00Z</DataOraRicezione><DataOraMessaADisposizione>2026-11-27T10:01:00Z</DataOraMessaADisposizione></NotificaMancataConsegna>`
 export async function openFixture(transport = sql => sql) {
  const db=await fixture(),admin=db.admin;try{
+    await admin.query(fs.readFileSync('supabase/migrations/20261122000100_incassi_fatturazione_lettura.sql','utf8'))
     // Reuse the installed dependency definitions, not alternative financial writers.
     await admin.query(`ALTER TABLE public.fatture_emesse ADD COLUMN bluenext_identita text,ADD COLUMN bluenext_impronta text,ADD COLUMN bluenext_associazione jsonb;ALTER TABLE public.fatture_emesse ALTER COLUMN id SET DEFAULT gen_random_uuid();CREATE SCHEMA IF NOT EXISTS auth;CREATE OR REPLACE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT artecna_guardie.utente_jwt_corrente() $$`)
+    await admin.query('CREATE UNIQUE INDEX fatture_emesse_bluenext_identita ON public.fatture_emesse(bluenext_identita) WHERE bluenext_identita IS NOT NULL')
     const old = fs.readFileSync('supabase/migrations/20261115000300_associazione_bluenext_storico.sql', 'utf8')
     const security=fs.readFileSync('supabase/migrations/20261029_clienti_sorgenti_sicurezza.sql','utf8')
     const from=security.indexOf('CREATE FUNCTION artecna_clienti_sicurezza.puo_scrivere_sorgente('),to=security.indexOf('$$;',from)
     await admin.query('CREATE SCHEMA artecna_clienti_sicurezza;'+security.slice(from,to+3))
+    // Same source policies as the installed client-source security migrations.
+    for (const table of ['fatture_emesse','acconti_cantiere']) await admin.query(`ALTER TABLE public.${table} ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY fixture_source_read ON public.${table} FOR SELECT TO authenticated USING(artecna_clienti_sicurezza.puo_scrivere_sorgente(cantiere_id));
+    CREATE POLICY fixture_source_insert ON public.${table} FOR INSERT TO authenticated WITH CHECK(artecna_clienti_sicurezza.puo_scrivere_sorgente(cantiere_id));
+    CREATE POLICY fixture_source_update ON public.${table} FOR UPDATE TO authenticated USING(artecna_clienti_sicurezza.puo_scrivere_sorgente(cantiere_id)) WITH CHECK(artecna_clienti_sicurezza.puo_scrivere_sorgente(cantiere_id));
+    CREATE POLICY fixture_source_delete ON public.${table} FOR DELETE TO authenticated USING(artecna_clienti_sicurezza.puo_scrivere_sorgente(cantiere_id));`)
     await admin.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[ids.user])
     for (const name of ['artecna_contabilita.leggi_identita_xml_bluenext','public.confronta_fattura_bluenext','public.associa_fattura_bluenext']) await admin.query(body(old, name))
     await admin.query(body(fs.readFileSync('supabase/migrations/20261115000200_importazione_bluenext.sql','utf8'), 'public.importa_fatture_bluenext'))
+    // These dependencies are installed by body above; retain their actual versioned ACL too.
+    await admin.query(`REVOKE ALL ON FUNCTION artecna_contabilita.leggi_identita_xml_bluenext(text),public.importa_fatture_bluenext(text[],uuid),public.confronta_fattura_bluenext(uuid,text,text[]),public.associa_fattura_bluenext(uuid,text,text[],text,boolean) FROM PUBLIC,anon,authenticated,service_role;
+    GRANT EXECUTE ON FUNCTION public.importa_fatture_bluenext(text[],uuid),public.confronta_fattura_bluenext(uuid,text,text[]),public.associa_fattura_bluenext(uuid,text,text[],text,boolean) TO authenticated;`)
     await admin.query('UPDATE artecna_distruzione.hard_delete_catalog_expected SET signature=artecna_distruzione.hard_delete_catalog()')
     const relations=['public.cantieri','public.preventivi_cantiere','public.sal_lavorazioni','public.acconti_cantiere','public.fatture_emesse','public.fatture_fornitori','public.fatture_fornitori_righe','public.utenti_impresa','public.utenti_cantiere','artecna_contabilita.attribuzioni_clienti','artecna_contabilita.incassi_lordi_clienti','artecna_contabilita.quote_lorde_clienti','artecna_contabilita.imputazioni_acconti','artecna_contabilita.acconti_fiscali','artecna_contabilita.fatture_sdi','artecna_contabilita.storni_acconti','artecna_notifiche.evento_notificabile','artecna_notifiche.notifica']
     async function fingerprints(){const result={};for(const name of relations)result[name]=(await admin.query(`SELECT count(*)::int AS rows,encode(sha256(convert_to(coalesce(jsonb_agg(to_jsonb(t) ORDER BY to_jsonb(t)::text COLLATE "C")::text,'[]'),'UTF8')),'hex') AS sha256 FROM ${name} t`)).rows[0];return result}

@@ -12,8 +12,8 @@ export type Indicatore = ContrattoIndicatore & { stato: Stato; centesimi: number
 // Contratto consultabile anche dalla UI: nessun indicatore eredita implicitamente
 // il significato di un altro archivio o la data della fattura come data incasso.
 export const CONTRATTI: readonly ContrattoIndicatore[] = [
-  { id: 'emesse', nome: 'Documenti emessi registrati', significato: 'Totali dichiarati dei documenti con data fattura nel periodo; non fatturato netto certificato.', fonte: 'fatture_emesse', importo: 'totale', data: 'data_fattura', formula: 'Somma dei totali documentali ammessi nel periodo.', esclusioni: 'Date/importi/ID invalidi, note di credito e importi negativi non riconciliati.', limite: 'Tipologia fiscale e rettifiche non certificate; nessuna garanzia sulle fatture esterne non importate.', ambito: 'periodo' },
-  { id: 'ricevute', nome: 'Documenti ricevuti registrati', significato: 'Totali dichiarati degli acquisti documentati nel periodo, non pagamenti o costi di competenza.', fonte: 'fatture_fornitori', importo: 'importo_totale', data: 'data_fattura', formula: 'Somma dei totali documentali ammessi nel periodo.', esclusioni: 'Date/importi/ID invalidi, note di credito e importi negativi non riconciliati.', limite: 'Origine OCR e base IVA da verificare. Materiali e assegnazioni non vengono aggiunti.', ambito: 'periodo' },
+  { id: 'emesse', nome: 'Documenti emessi registrati', significato: 'Totali dichiarati dei documenti con data fattura nel periodo; non fatturato netto certificato.', fonte: 'fatture_emesse', importo: 'totale', data: 'data_fattura', formula: 'Somma dei totali documentali ammessi nel periodo.', esclusioni: 'Date/importi/ID invalidi. Note di credito e rettifiche documentali incluse con segno una sola volta.', limite: 'Tipologia fiscale e rettifiche non certificate; nessuna garanzia sulle fatture esterne non importate.', ambito: 'periodo' },
+  { id: 'ricevute', nome: 'Documenti ricevuti registrati', significato: 'Totali dichiarati degli acquisti documentati nel periodo, non pagamenti o costi di competenza.', fonte: 'fatture_fornitori', importo: 'importo_totale', data: 'data_fattura', formula: 'Somma dei totali documentali ammessi nel periodo.', esclusioni: 'Date/importi/ID invalidi. Note di credito e rettifiche documentali incluse con segno una sola volta.', limite: 'Origine OCR e base IVA da verificare. Materiali e assegnazioni non vengono aggiunti.', ambito: 'periodo' },
   { id: 'acconti', nome: 'Acconti registrati', significato: 'Importi datati del registro acconti Cantiere. Il subtotale non attesta incassi lordi.', fonte: 'acconti_cantiere', importo: 'importo', data: 'data_incasso', formula: 'Somma importo per data_incasso nel periodo.', esclusioni: 'Movimenti senza data, importo valido o ID; nessuna somma con incassato fatture.', limite: 'Non riconciliati con fatture e incassi non fatturati; subtotale della sola fonte caricata.', ambito: 'periodo' },
   { id: 'non-fatturati', nome: 'Incassi non fatturati registrati', significato: 'Movimenti datati del solo archivio incassi non fatturati.', fonte: 'incassi_non_fatturati', importo: 'importo', data: 'data_incasso', formula: 'Somma importo per data_incasso nel periodo.', esclusioni: 'Movimenti senza data, importo valido o ID.', limite: 'Possibile sovrapposizione con acconti e cumulativi fatture: non consolidare.', ambito: 'periodo' },
   { id: 'operai', nome: 'Pagamenti operai registrati', significato: 'Uscite datate, non maturato delle presenze o contributi.', fonte: 'pagamenti_operai', importo: 'importo', data: 'data_pagamento', formula: 'Somma importo per data_pagamento nel periodo.', esclusioni: 'Dati invalidi; nessun costo Rapportino o timbratura aggiunto.', limite: 'Subtotale dei movimenti caricati, non costo completo del lavoro.', ambito: 'periodo' },
@@ -34,6 +34,12 @@ export function centesimi(v: unknown): number | null {
   const n = Number(m[2]) * 100 + Number(decimali.padEnd(2, '0'))
   return Number.isSafeInteger(n) ? (m[1] === '-' ? -n : n) : null
 }
+export function importoDocumentoFirmato(r: Riga, campo: string): number | null {
+  const n = centesimi(r[campo])
+  if (n === null) return null
+  const tipo = testo(r.bluenext_tipo || r.tipo_documento).toUpperCase()
+  return ['TD04', 'TD08', 'NOTA_CREDITO', 'NOTA DI CREDITO'].includes(tipo) ? -Math.abs(n) : n
+}
 export function dataValida(v: unknown): v is string {
   if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false
   const d = new Date(v + 'T12:00:00Z')
@@ -52,12 +58,13 @@ export function fontiInCaricamento(): Fonti {
 }
 
 function dettaglio(r: Riga, fonte: Fonte, campo: string, data: string, posizione: number): Dettaglio {
-  const tipo = testo(r.tipo_documento).toUpperCase()
+  const tipo = testo(r.bluenext_tipo || r.tipo_documento).toUpperCase()
   const credito = ['TD04', 'TD08', 'NOTA_CREDITO', 'NOTA DI CREDITO'].includes(tipo)
-  const n = centesimi(r[campo])
+  const documentale = (fonte === 'fatture_emesse' && campo === 'totale') || (fonte === 'fatture_fornitori' && campo === 'importo_totale')
+  const n = documentale ? importoDocumentoFirmato(r, campo) : centesimi(r[campo])
   const cumulativo = campo === 'importo_incassato'
   const totale = centesimi(r.totale)
-  const motivo = !testo(r.id) ? 'ID mancante' : n === null ? 'Importo mancante o non verificabile' : credito ? 'Nota di credito: esclusa dai documenti ordinari; consultare le rettifiche fornitori' : n < 0 ? 'Importo negativo: segno/origine da verificare' : cumulativo && (totale === null || n > totale) ? 'Cumulativo non coerente con il totale documento' : ''
+  const motivo = !testo(r.id) ? 'ID mancante' : n === null ? 'Importo mancante o non verificabile' : !documentale && credito ? 'Rettifica documentale: nessun incasso o rimborso presunto' : !documentale && n < 0 ? 'Importo negativo: segno/origine da verificare' : cumulativo && (totale === null || n > totale) ? 'Cumulativo non coerente con il totale documento' : ''
   const url = testo(r.xml_url || r.pdf_url)
   return { id: testo(r.id) || `senza-id-${posizione}`, fonte, documento: [testo(r.numero_fattura), testo(r.cliente || r.fornitore || r.operaio_nome || r.descrizione)].filter(Boolean).join(' — ') || testo(r.id) || 'Record senza riferimento', data: testo(r[data]), centesimi: n, originale: testo(r[campo]), incluso: !motivo, motivo,
     iva: ('iva' in r) ? `IVA da verificare — dato originale: ${testo(r.iva) || 'mancante'}` : 'IVA monetaria non certificata',

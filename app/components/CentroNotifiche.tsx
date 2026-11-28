@@ -317,7 +317,7 @@ export default function CentroNotifiche({ client, stile, menuImpostazioni, onApr
             <div className={styles.azioni}>
               <button type="button" disabled={occupata} onClick={() => void azione(riga, 'apri')}>Apri</button>
               {riga.attiva && riga.modulo === 'fatture_da_emettere' && <button type="button" disabled={occupata}
-                onClick={() => void azione(riga, 'riconcilia')}>Regolarizza</button>}
+                onClick={() => void azione(riga, 'riconcilia')}>{riga.titolo.startsWith('Fattura presente') ? 'Verifica fiscale e collegamenti' : 'Regolarizza'}</button>}
               {!riga.read_at && <button type="button" disabled={occupata} onClick={() => void azione(riga, 'leggi')}>Segna letta</button>}
               {riga.attiva && !['alta', 'urgente'].includes(riga.priorita) && <button type="button" disabled={occupata}
                 aria-expanded={rinvio === riga.id} onClick={() => { setRinvio(rinvio === riga.id ? null : riga.id); setGiornoRinvio('') }}>

@@ -1,11 +1,12 @@
 import { centesimiExcel, dataExcel, testoCella, verificaArchivioExcel } from '../contabilita-ditta/riepilogoExcel'
 import { leggiFatturaEmessaXml, xmlFattura, type FatturaEmessaXml } from './documento-fiscale'
 import { risolviFonteIvaPersistita } from '../contabilita-ditta/fonteIva'
+import type { OperazioneIncasso } from '../contabilita-ditta/incassiImpresa'
 
 export type FonteBluenext = { sha256: string; nome: string; tipo: 'xml' | 'zip' | 'xlsx' | 'xls'; base64: string; bytes: number }
 export type RigaEsito = { fonte: string; foglio: string; riga: number; numero: string; data: string; tipo: string; cliente: string; identificativo: string; totale: number; esito: string; idSdi: string; importata: string; nonRegistrata: string }
 export type OperazionePreparata = { rpc: 'riconcilia_acconto_fattura'; args: Record<string, unknown> }
-export type DocumentoIntegrato = { xml: string; nome: string; xml_sha: string; archivio?: string; documento: FatturaEmessaXml; identificativi: string[]; descrizioni: string[]; report?: RigaEsito; reports?: RigaEsito[]; ricevuta?: { xml: string; fonte: string; nome: string; archivio?: string }; problemi: string[]; cantiere?: string; operazioni?: OperazionePreparata[] }
+export type DocumentoIntegrato = { xml: string; nome: string; xml_sha: string; archivio?: string; documento: FatturaEmessaXml; identificativi: string[]; descrizioni: string[]; report?: RigaEsito; reports?: RigaEsito[]; ricevuta?: { xml: string; fonte: string; nome: string; archivio?: string }; problemi: string[]; cantiere?: string; operazioni?: OperazionePreparata[]; pagamento_impresa?: OperazioneIncasso & { richiesta: string } }
 export type AnalisiBluenext = { documenti: DocumentoIntegrato[]; anomalie: string[]; reportOrfani: RigaEsito[] }
 const normal = (v: string) => v.trim().replace(/\s+/g, ' ').toUpperCase()
 export const identitaFiscale = (v: string) => normal(v).replace(/^IT(?=\d{11}$)/, '')

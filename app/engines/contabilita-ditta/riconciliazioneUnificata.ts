@@ -1,7 +1,7 @@
 import type { GruppoIva, VerificaIva } from './fonteIva'
 import { centesimi } from './riepilogo'
 import { uuid } from './attribuzioni'
-export type ClientRiconciliazione = { rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { code?: string } | null }> }
+export type ClientRiconciliazione = { rpc(name: string, args: Record<string, unknown>): PromiseLike<{ data: unknown; error: { code?: string } | null }>; auth?: { onAuthStateChange(callback: (event: string) => void): { data: { subscription: { unsubscribe(): void } } } } }
 
 export type Gruppo = GruppoIva
 export type FatturaRiconciliazione = { id: string; numero: string; data: string; cliente: string; totale: number; attribuito_netto: number;

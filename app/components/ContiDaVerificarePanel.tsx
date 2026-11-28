@@ -82,7 +82,7 @@ export function SchedaConto({ conto: c, onVerificaAcconto, onApriCollegata, coll
         {collegataDisponibile?.(q.fattura_id) && onApriCollegata ? <button type="button" onClick={e => onApriCollegata(q.fattura_id, e.currentTarget)}>Apri dettaglio fattura collegata</button> : <span> · Documento non disponibile nelle letture autorizzate correnti</span>}
       </li>)}</ul>
     </>}
-    {azioneAcconto && c.movimento && c.autore && <section><h4>Cosa fare</h4><p>Apri il percorso esistente dell’acconto esatto. Permessi, rettifiche e conferme sono verificati dal modulo originale; nessun salvataggio avviene all’apertura.</p><button type="button" onClick={() => onVerificaAcconto?.(c.movimento!.acconto_id, c.autore!)}>Apri verifica acconto esistente</button></section>}
+    {azioneAcconto && c.movimento?.acconto_id && c.autore && <section><h4>Cosa fare</h4><p>Apri il percorso esistente dell’acconto esatto. Permessi, rettifiche e conferme sono verificati dal modulo originale; nessun salvataggio avviene all’apertura.</p><button type="button" onClick={() => onVerificaAcconto?.(c.movimento!.acconto_id!, c.autore!)}>Apri verifica acconto esistente</button></section>}
     <details><summary>Identificativi e dettagli tecnici</summary><p>Fonte: {c.fonte}. Identificativo: {c.id || 'mancante'}. Registrazioni: {c.copie}.</p></details>
   </article>
 }

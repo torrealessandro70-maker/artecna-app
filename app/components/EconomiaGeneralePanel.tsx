@@ -12,7 +12,9 @@ import EconomiaSpeseImpresaPanel from './EconomiaSpeseImpresaPanel'
 import ScadenziarioPersistentePanel from './ScadenziarioPersistentePanel'
 import type { ClientDocumentiFiscali } from '../engines/contabilita-ditta/documentiFiscali'
 import IncassiFatturazionePanel from './IncassiFatturazionePanel'
+import BluenextIntegrato from './BluenextIntegrato'
 import type { LetturaContiIncassi } from '../engines/contabilita-ditta/contiDaVerificare'
+import { periodoPreset } from '../engines/contabilita-ditta/riepilogo'
 
 type Props = {
   scadenzaDaNotifica?: string
@@ -44,6 +46,7 @@ type Props = {
 
 export default function EconomiaGeneralePanel({
   client,
+  cantieri,
   scadenzaDaNotifica,
   onChiudiScadenzaDaNotifica,
   onDestinazioneNotificaAssente,
@@ -68,13 +71,17 @@ export default function EconomiaGeneralePanel({
   const [costiAperti, setCostiAperti] = useState(false)
   const [scadenziarioAperto, setScadenziarioAperto] = useState(false)
   const [contiIncassi, setContiIncassi] = useState<LetturaContiIncassi | null>(null)
+  const [periodoComune, setPeriodoComune] = useState(() => periodoPreset('anno', new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())))
   const ritornoCostiRef = useRef<HTMLButtonElement | null>(null)
   return (
     <div style={cardStyle}>
       <h2>Economia generale</h2>
-      <IncassiFatturazionePanel client={client} onConti={setContiIncassi} />
+      <IncassiFatturazionePanel client={client} onConti={setContiIncassi} periodoComune={periodoComune} compatta />
 
-      <RiepilogoDittaPanel client={client} contiIncassi={contiIncassi?.origine === client ? contiIncassi : null} onApri={onApri} onApriScadenziario={() => setScadenziarioAperto(true)} rigaCostiGenerali={
+      <RiepilogoDittaPanel client={client} onPeriodo={setPeriodoComune} importazioneMassiva={<BluenextIntegrato client={client} cantieri={Object.fromEntries(cantieri.flatMap(c => {
+        if (!c || typeof c !== 'object' || !('id' in c) || !('nome' in c) || typeof c.id !== 'string' || typeof c.nome !== 'string') return []
+        return [[c.id, c.nome]]
+      }))} onAggiorna={() => { window.dispatchEvent(new Event('artecna-fatture-emesse-aggiornate')); window.dispatchEvent(new Event('artecna-incassi-lordi-aggiornati')) }} />} contiIncassi={contiIncassi?.origine === client ? contiIncassi : null} onApri={onApri} onApriScadenziario={() => setScadenziarioAperto(true)} rigaCostiGenerali={
         <CostiGeneraliImpresaSummary speseImpresa={speseImpresa} formatMoney={formatMoney} comeRiga
           onMostraDettaglio={event => { ritornoCostiRef.current = event.currentTarget; setCostiAperti(true) }} />
       } />

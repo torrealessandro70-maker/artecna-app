@@ -30,6 +30,18 @@ function fonti(emesse = [], ricevute = []) { return { ...fontiInCaricamento(), f
 const calcola = (f, p = periodo) => costruisciProspettoIva(preparaArchivioIva(f), p)
 const doc = (r, fonte = 'fatture_fornitori') => preparaArchivioIva(fonti(fonte === 'fatture_emesse' ? [r] : [], fonte === 'fatture_fornitori' ? [r] : [])).documenti[0]
 
+test('private validated XML summary retains documentary VAT availability and exact snapshot identity',()=>{
+ const r=manuale({bluenext_impronta:'a'.repeat(64)});r.fonte_fiscale_impresa={id:r.id,numero:r.numero_fattura,data:r.data_fattura,totale_originale:r.totale,imponibile:100,iva_importo:22,tipo:'TD01',emittente:'IT:fixture',xml_sha:'a'.repeat(64),valida:true,limitato:false,motivo:'XML originale protetto'}
+ const d=doc(r,'fatture_emesse');assert.equal(d.iva,2200);assert.equal(d.limitato,false)
+ for(const changed of [{imponibile:90},{xml_sha:'b'.repeat(64)},{numero:'ALTRA'},{valida:false}])assert.equal(doc({...r,fonte_fiscale_impresa:{...r.fonte_fiscale_impresa,...changed}},'fatture_emesse').iva,null)
+})
+test('private TD04 normalizes sign once, without inferring any refund or fiscal settlement',()=>{
+ for(const totale of [122,-122]){const r=manuale({totale,bluenext_tipo:'TD04',bluenext_impronta:'a'.repeat(64)});r.fonte_fiscale_impresa={id:r.id,numero:r.numero_fattura,data:r.data_fattura,totale_originale:totale,imponibile:-100,iva_importo:-22,tipo:'TD04',emittente:'IT:fixture',xml_sha:'a'.repeat(64),valida:true,limitato:false};assert.equal(doc(r,'fatture_emesse').iva,-2200)}
+})
+test('an existing public XML snapshot remains independently verifiable when private source is unavailable',()=>{
+ const r=manuale({xml_testo:xml(),fonte_fiscale_impresa:{valida:false}});assert.equal(doc(r,'fatture_emesse').iva,2200)
+})
+
 test('multiple XML tax summaries are summed once, never only the first rate', () => {
   const d = doc(ricevuta({ xml_testo: xml({ gruppi: gruppo() + gruppo({ base: '50', iva: '5', rate: '10' }) }) }))
   assert.equal(d.iva, 2700); assert.equal(d.limitato, false)

@@ -57,6 +57,15 @@ function documento(r: Riga, fonte: FonteIva): DocumentoIva {
   const d: DocumentoIva = { fonte, id: testo(r.id), numero: testo(r.numero_fattura), data: testo(r.data_fattura), iva: null, motivo: '', limitato: false, identita: '' }
   try {
     if (!d.id || !d.numero || !dataValida(d.data)) throw Error('ID, numero o data documento mancante/non valida')
+    const fiscale = r.fonte_fiscale_impresa as Record<string, unknown> | undefined
+    if (fonte === 'fatture_emesse' && fiscale && !testo(r.xml_testo).trim()) {
+      if (fiscale.valida !== true || fiscale.id !== r.id || fiscale.numero !== d.numero || fiscale.data !== d.data || centesimi(fiscale.totale_originale) !== centesimi(r.totale) || centesimi(fiscale.imponibile) !== centesimi(r.imponibile) && !(fiscale.tipo === 'TD04' && Math.abs(centesimi(fiscale.imponibile) ?? NaN) === Math.abs(centesimi(r.imponibile) ?? NaN))
+        || fiscale.xml_sha && testo(r.bluenext_impronta) && fiscale.xml_sha !== r.bluenext_impronta) throw Error(testo(fiscale.motivo) || 'Fonte fiscale cambiata o non verificabile')
+      d.iva = importo(fiscale.iva_importo); d.limitato = fiscale.limitato !== false
+      d.identita = JSON.stringify([testo(fiscale.emittente) || testo(r.cliente), fiscale.tipo, d.numero, d.data])
+      d.motivo = testo(fiscale.motivo) || 'Fonte fiscale documentale validata dal lettore autorizzato; nessuna liquidazione definitiva'
+      return d
+    }
     const raw = testo(r.xml_testo)
     if (raw.trim()) {
       const xml = xmlFattura(raw)

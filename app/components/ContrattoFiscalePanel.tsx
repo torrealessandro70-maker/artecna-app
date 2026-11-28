@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import type { PropostaAcconto } from '../engines/economia/compilazioneAcconto'
+import type { ClientRiconciliazione } from '../engines/contabilita-ditta/riconciliazioneUnificata'
 
 type Quota = { attribuzione_id: string; quota: number | string }
 type Lettura = {
@@ -29,8 +30,8 @@ function LocaleData(value: string | undefined) {
   return local.toISOString().slice(0, 16)
 }
 
-export default function ContrattoFiscalePanel({ id, acconto = false, dataIncasso, descrizione, proposta }: {
-  id: string; acconto?: boolean; dataIncasso?: string | null; descrizione?: string | null; proposta?: PropostaAcconto | null
+export default function ContrattoFiscalePanel({ id, acconto = false, dataIncasso, descrizione, proposta, client = supabase, onAggiornato }: {
+  id: string; acconto?: boolean; dataIncasso?: string | null; descrizione?: string | null; proposta?: PropostaAcconto | null; client?: ClientRiconciliazione; onAggiornato?: () => void | Promise<void>
 }) {
   const [dati, setDati] = useState<Lettura>()
   const [errore, setErrore] = useState('')
@@ -39,7 +40,7 @@ export default function ContrattoFiscalePanel({ id, acconto = false, dataIncasso
   const [tipo, setTipo] = useState('TD01')
 
   async function leggi() {
-    const { data, error } = await supabase.rpc(acconto ? 'leggi_acconto_fiscale' : 'leggi_fattura_sdi', { p_id: id })
+    const { data, error } = await client.rpc(acconto ? 'leggi_acconto_fiscale' : 'leggi_fattura_sdi', { p_id: id })
     if (error) {
       setDati(undefined)
       setErrore('Lettura fiscale non disponibile.')
@@ -47,8 +48,9 @@ export default function ContrattoFiscalePanel({ id, acconto = false, dataIncasso
     }
     const lettura = data as Lettura
     if (acconto) {
-      const contesto = await supabase.rpc('leggi_acconto_compilazione', { p_id: id })
-      if (!contesto.error && contesto.data?.coerente && ['ordinario','da_verificare'].includes(contesto.data.regime)) lettura.regime = contesto.data.regime
+      const contesto = await client.rpc('leggi_acconto_compilazione', { p_id: id })
+      const compilazione = contesto.data as { coerente?: boolean; regime?: string } | null
+      if (!contesto.error && compilazione?.coerente && compilazione.regime && ['ordinario','da_verificare'].includes(compilazione.regime)) lettura.regime = compilazione.regime
     }
     setDati(lettura)
     setQuote(lettura.quote ?? [])
@@ -69,31 +71,31 @@ export default function ContrattoFiscalePanel({ id, acconto = false, dataIncasso
     try {
       const comune = { p_id: id, p_revisione: dati.revisione }
       const { error } = acconto
-        ? await supabase.rpc('registra_acconto_fiscale', {
+        ? await client.rpc('registra_acconto_fiscale', {
           ...comune, p_stato: campo('stato'), p_regime: campo('regime'),
           p_data: campo('stato') === 'incassato' ? campo('data') : null, p_motivo: campo('motivo'),
         })
-        : await supabase.rpc('registra_evidenza_sdi', {
+        : await client.rpc('registra_evidenza_sdi', {
           ...comune, p_tipo: tipo, p_esito: campo('esito'), p_trasmessa: istante('trasmessa'),
           p_esito_at: istante('esito_at'), p_protocollo: campo('protocollo'), p_ricevuta: campo('ricevuta'),
           p_rettifica: tipo === 'TD04' ? campo('rettifica') : null,
           p_quote: tipo === 'TD04' ? quote : [],
         })
-      if (error) setErrore(error.message)
-      else await leggi()
+      if (error) setErrore('message' in error && typeof error.message === 'string' ? error.message : `Registrazione fiscale non confermata (${error.code ?? 'rete'}). Verifica lo stato prima di ripetere.`)
+      else { await leggi(); await onAggiornato?.() }
     } finally {
       setOccupato(false)
     }
   }
 
-  return <details onToggle={e => { if (e.currentTarget.open) void leggi() }}>
+  return <details data-contratto-fiscale onToggle={e => { if (e.currentTarget.open) void leggi() }}>
     <summary>{acconto ? 'Stato fiscale acconto' : 'Tipo fiscale, SdI e storni'}</summary>
     {errore && <p role="alert">{errore}</p>}
     {dati && <>
       <p>{acconto ? dati.stato : [dati.tipo, dati.esito?.replaceAll('_', ' ')].filter(Boolean).join(' · ')}
         {dati.termine && ` · Termine ${dati.termine} (${dati.giorni_residui} giorni)`}</p>
       <form key={dati.revisione} onSubmit={salva}>
-        <fieldset disabled={occupato}>
+        <fieldset disabled={occupato} style={{ display: 'grid', gap: 12, minWidth: 0 }}>
           {acconto ? <>
             <label>Incasso <select name="stato" required defaultValue={dati.revisione ? '' : 'da_verificare'}>
               <option value="" disabled>Seleziona una nuova conferma</option>
@@ -135,5 +137,6 @@ export default function ContrattoFiscalePanel({ id, acconto = false, dataIncasso
         </fieldset>
       </form>
     </>}
+    <style>{`[data-contratto-fiscale] label{display:grid;gap:6px;min-width:0}[data-contratto-fiscale] label:has(input[type=checkbox]){display:flex;align-items:flex-start}[data-contratto-fiscale] input:not([type=checkbox]),[data-contratto-fiscale] select{box-sizing:border-box;width:100%;min-width:0;min-height:44px;font:inherit}[data-contratto-fiscale] button,[data-contratto-fiscale]>summary{min-height:44px}`}</style>
   </details>
 }
