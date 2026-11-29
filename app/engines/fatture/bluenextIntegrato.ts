@@ -86,7 +86,10 @@ export async function analizzaFonti(fonti: FonteBluenext[]): Promise<AnalisiBlue
         const entries = Object.values(zip.files).filter(v => !v.dir)
         if (entries.length > 1000) throw Error('Troppi elementi nell’archivio.')
         for (const e of entries) {
-          if (/\.xml$/i.test(e.name)) await xml(await e.async('string'), `${f.nome} / ${e.name}`, f.sha256, f.sha256)
+          if (/\.xml$/i.test(e.name)) {
+            try { await xml(await e.async('string'), `${f.nome} / ${e.name}`, f.sha256, f.sha256) }
+            catch (error) { anomalie.push(`${f.nome} / ${e.name}: ${error instanceof Error ? error.message : 'XML non leggibile'}. Verifica o sostituisci il documento originale e ripeti l’analisi.`) }
+          }
           else anomalie.push(`${f.nome} / ${e.name}: contenuto non XML escluso dall’analisi fiscale.`)
         }
       }

@@ -12,7 +12,7 @@ import RiconciliazioneUnificata from './RiconciliazioneUnificata'
 import { analizzaFonti, anteprimaIvaXml, esitoIntermediario, fontiConDerivati, preparaFile, type AnalisiBluenext, type DocumentoIntegrato, type FonteBluenext, type OperazionePreparata } from '../engines/fatture/bluenextIntegrato'
 import { ripartisci, type ClientRiconciliazione, type SnapshotRiconciliazione } from '../engines/contabilita-ditta/riconciliazioneUnificata'
 
-type Riga = { storici?: StoricoCandidato[]; incassato_storico?: number | null; key: string; xml_sha: string; fattura: string | null; cantiere: string | null; numero: string; data: string; cliente: string; tipo: string; imponibile: number; iva: number; totale: number; certa: boolean; operazione: string; problemi: string[]; avviso?: string; sdi: { esito?: string } | null; riepilogo: { numero: number; totale_registrato: number | null; posizioni: { id: string; descrizione: string; importo: number; stato: string }[] } | null; proposta: { acconto: string; incasso: string; netto: number; lordo: number; data: string; stato_fiscale: { stato: string } } | null; versione: string }
+type Riga = { storici?: StoricoCandidato[]; incassato_storico?: number | null; key: string; xml_sha: string; fattura: string | null; cantiere: string | null; numero: string; data: string; cliente: string; tipo: string; imponibile: number; iva: number; totale: number; certa: boolean; operazione: string; problemi: string[]; avviso?: string; sdi: { esito?: string } | null; riepilogo: { numero: number; totale_registrato: number | null; posizioni: { id: string; descrizione: string; importo: number; stato: string }[] | null } | null; proposta: { acconto: string; incasso: string; netto: number; lordo: number; data: string; stato_fiscale: { stato: string } } | null; versione: string }
 type Preview = { versione: string; righe: Riga[] }
 type Conferma = { p_richiesta: string; p_documenti: DocumentoIntegrato[]; p_fonti: FonteBluenext[]; p_versione: string; p_riconcilia: boolean; p_attestazione: boolean }
 const euro = (n: number) => n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
@@ -89,6 +89,14 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
     if (r.error || !r.data) throw Error(r.error?.code === 'PGRST202' ? 'Procedura integrata non installata: richiede la migrazione separata, non applicata automaticamente.' : 'Anteprima server non verificabile: nessuna scrittura.')
     const p = r.data as Preview
     if (!Array.isArray(p.righe) || typeof p.versione !== 'string') throw Error('Anteprima incompleta: nessuna scrittura.')
+    for (const row of p.righe) {
+      const fonte = documenti.find(d => d.xml_sha === row.xml_sha)?.nome ?? 'Documento'
+      // jsonb_agg returns null for an empty set. Only a documented zero count is an empty list.
+      if (row.riepilogo?.posizioni === null && row.riepilogo.numero === 0) row.riepilogo = { ...row.riepilogo, posizioni: [] }
+      if (!Array.isArray(row.problemi) || row.riepilogo && !Array.isArray(row.riepilogo.posizioni)) {
+        throw Error(`${fonte}: riepilogo dell’anteprima incompleto. Rileggi l’analisi; se il problema persiste conserva il file e richiedi una verifica. Nessuna conferma consentita.`)
+      }
+    }
     return p
   }
   async function analizza() {
@@ -137,6 +145,15 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
     finally { blocco.current = false;setBusy(false) }
   }
   const selezionate = preview?.righe.filter(r => selezioni.includes(r.key)) ?? []
+  function riprendiBozza(d: Record<string, unknown>) {
+    const files = d.fonti as FonteBluenext[] | null
+    if (!Array.isArray(files) || files.some(f => !f || typeof f.nome !== 'string' || typeof f.base64 !== 'string' || !/^[a-f0-9]{64}$/.test(f.sha256) || !['xml', 'zip', 'xlsx', 'xls'].includes(f.tipo) || !Number.isSafeInteger(f.bytes) || f.bytes <= 0)) {
+      throw Error('Fonti della bozza non leggibili: conserva gli originali e caricali nuovamente.')
+    }
+    setFonti(files);setScelte((d.scelte as typeof scelte) ?? {});invalida()
+    setManuali((d.manuali as typeof manuali) ?? {});setPagamenti((d.pagamenti as typeof pagamenti) ?? {})
+    setMessaggio('Bozza privata ripresa. Analizza nuovamente XML + Excel e ripeti le attestazioni prima della conferma.')
+  }
   function fatturaPagamento(d: DocumentoIntegrato): FatturaImpresa {
     const r = preview?.righe.find(r => r.xml_sha === d.xml_sha), esistente = situazione?.fatture.find(f => f.id === r?.fattura)
     return esistente ?? { id: r?.fattura ?? d.xml_sha, numero: d.documento.numero, data: d.documento.data, cliente: d.documento.cliente, cantiere_id: d.cantiere ?? null,
@@ -147,7 +164,7 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
       onChiudi={() => { if (!busy && !pendente) setAperta(false) }}>
       <p>XML: dati fiscali. Excel: stato riportato dall’intermediario. Il caricamento non registra fatture o pagamenti.</p>
       {imprese.length > 1 && <label>Impresa <select value={impresa} disabled={busy || !!pendente} onChange={e => { const id = e.target.value; setImpresa(id);invalida();setPagamenti({});void leggiIncassiImpresa(client, id, '1900-01-01', '2999-12-31').then(setSituazione).catch(() => setErrore('Lettura d’impresa non autorizzata')) }}><option value="">Seleziona impresa</option>{imprese.map(i => <option key={i.id} value={i.id}>{i.denominazione}</option>)}</select></label>}
-      {impresa && <BozzeContabili client={client} impresa={impresa} tipo="bluenext" disabled={busy || !!pendente} dati={{ fonti, scelte, manuali, pagamenti }} onRiprendi={d => { setFonti(d.fonti as FonteBluenext[]);setScelte(d.scelte as Record<string, string>);invalida();setManuali((d.manuali as Record<string, OperazionePreparata[]>) ?? {});setPagamenti((d.pagamenti as typeof pagamenti) ?? {});setMessaggio('Bozza privata ripresa. Analizza nuovamente XML + Excel e ripeti le attestazioni prima della conferma.') }} />}
+      {impresa && <BozzeContabili client={client} impresa={impresa} tipo="bluenext" disabled={busy || !!pendente} dati={{ fonti, scelte, manuali, pagamenti }} onRiprendi={riprendiBozza} />}
       <FileDropZone title="Carica fonti Bluenext" accept=".xml,.zip,.xlsx,.xls" disabled={busy || !!pendente} onFiles={files => void aggiungi(files)}>
         <p>XML · ZIP · XLSX · XLS. L’Excel è facoltativo. Non sostituisce la ricevuta originale SdI.</p>
       </FileDropZone>
@@ -190,11 +207,11 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
         }} />}
         {r.storici === undefined && <p>Recupero guidato degli storici non disponibile su questo database: richiede la migrazione dedicata. Le funzioni di importazione e riconciliazione avanzata restano disponibili.</p>}
         {manuali[r.xml_sha]?.map(op => <p key={String(op.args.p_richiesta)}>Proposta: acconto {String(op.args.p_acconto)} · {op.args.p_incasso ? `riuso incasso ${String(op.args.p_incasso)}` : 'nuovo pagamento documentato esplicitamente'} · imponibile {euro((op.args.p_allocazioni as { imponibile: string }[]).reduce((n, p) => n + Math.round(Number(p.imponibile) * 100), 0) / 100)} · conferma fiscale {op.args.p_conferma_fiscale ? 'richiesta, subordinata alle evidenze' : 'non richiesta'}.</p>)}
-        {r.certa && r.cantiere && !!r.riepilogo?.posizioni.length && <button type="button" disabled={busy || !!pendente} onClick={() => {
+        {r.certa && r.cantiere && !!r.riepilogo?.posizioni?.length && <button type="button" disabled={busy || !!pendente} onClick={() => {
           const d = analisi?.documenti.find(d => d.xml_sha === r.xml_sha)
-          if (d) setTarget({ documento: d, fattura: r.fattura ?? crypto.randomUUID(), acconto: r.proposta?.acconto ?? r.riepilogo!.posizioni[0].id, cantiere: r.cantiere! })
+          if (d && r.riepilogo?.posizioni?.length) setTarget({ documento: d, fattura: r.fattura ?? crypto.randomUUID(), acconto: r.proposta?.acconto ?? r.riepilogo.posizioni[0].id, cantiere: r.cantiere! })
         }}>Prepara riconciliazione {r.numero}</button>}
-        {r.riepilogo && <details><summary>Situazione economica e fiscale del cantiere</summary><p>{r.riepilogo.numero} acconti registrati · Totale registrato {r.riepilogo.totale_registrato === null ? 'Non determinabile' : euro(r.riepilogo.totale_registrato)}. La registrazione non sostituisce la prova bancaria del pagamento.</p>{r.riepilogo.posizioni.map(a => <p key={a.id}>{a.descrizione} · {euro(a.importo)} · Posizione fiscale: {a.stato}</p>)}</details>}
+        {r.riepilogo && <details><summary>Situazione economica e fiscale del cantiere</summary><p>{r.riepilogo.numero} acconti registrati · Totale registrato {r.riepilogo.totale_registrato === null ? 'Non determinabile' : euro(r.riepilogo.totale_registrato)}. La registrazione non sostituisce la prova bancaria del pagamento.</p>{r.riepilogo.posizioni?.map(a => <p key={a.id}>{a.descrizione} · {euro(a.importo)} · Posizione fiscale: {a.stato}</p>)}</details>}
       </div>)}
         <p>Selezionate {selezionate.length} operazioni. Totali documentali: {euro(selezionate.reduce((n, r) => n + Math.round(r.totale * 100), 0) / 100)}. Non sono nuovi incassi.</p>
         <label style={{ display: 'block', margin: '12px 0' }}><input type="checkbox" disabled={busy || !!pendente} checked={riconcilia} onChange={e => { setRiconcilia(e.target.checked);setAttestazione(false) }} /> Riconcilia anche le sole coppie acconto/incasso esistente univoche elencate.</label>
