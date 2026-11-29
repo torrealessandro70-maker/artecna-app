@@ -55,10 +55,10 @@ export function RiepilogoDittaVista({ fonti, fotografia, onCollega, onApri, onAp
     </fieldset>
     <p className={styles.fotografia} aria-live="polite">Documenti e movimenti: {periodo.da || 'data mancante'} → {periodo.a || 'data mancante'}. Residui richiesti al {periodo.a || 'data mancante'}. Fotografia delle letture: {fotografia || 'in caricamento'}.</p>
     <QuadraturaContabilePanel fonti={fonti} periodo={periodo} incassi={contiIncassi ?? null} client={riconciliazioneClient} />
-    {importazioneMassiva}
+    {importazioneMassiva && <details><summary>Importazione e riconciliazione massiva Bluenext</summary>{importazioneMassiva}</details>}
     <details><summary>Confronto separato con export Excel</summary><RiepilogoExcelPanel /></details>
     <ProspettoIvaPanel fonti={fonti} periodo={periodo} onApriScadenziario={onApriScadenziario} onApri={onApri} />
-    <ContiDaVerificarePanel fonti={fonti} periodo={periodo} incassi={contiIncassi ?? null} correzioneAperta={correzioneAperta} onVerificaAcconto={onVerificaAcconto} />
+    <details><summary>Controlli da completare e gestione analitica</summary><ContiDaVerificarePanel fonti={fonti} periodo={periodo} incassi={contiIncassi ?? null} correzioneAperta={correzioneAperta} onVerificaAcconto={onVerificaAcconto} /></details>
     <details><summary>Dettagli avanzati: indicatori originari, acconti e pagamenti</summary><div className={styles.scorrimentoFonti} role="region" aria-label="Tabella riepilogo ditta" tabIndex={0}>
       <table className={styles.riepilogo}>
         <caption>Indicatori esistenti — valori e ambiti separati</caption>

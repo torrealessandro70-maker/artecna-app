@@ -14,7 +14,7 @@ const euro = (n: number) => (n / 100).toLocaleString('it-IT', { style: 'currency
 const oggi = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 function IndicatoriIncassi({ dati }: { dati: RiepilogoIncassi | null }) {
   return <div data-incassi-kpi style={{ position: 'sticky', top: 0, zIndex: 2, background: '#fff', borderBottom: '1px solid #cbd5e1' }}><dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
-    {([['totale', 'Totale incassi verificati'], ['fatturato', 'Quota coperta da fatture valide'], ['senzaFattura', 'Quota senza fattura collegata'], ['riconciliare', 'Quota da riconciliare']] as const).map(([key, label]) =>
+    {([['totale', 'Totale incassi verificati'], ['fatturato', 'Quota coperta da fatture valide'], ['senzaFattura', 'Quota senza fattura collegata'], ['riconciliare', 'Copertura documentale da verificare']] as const).map(([key, label]) =>
       <div key={key}><dt>{label}</dt><dd style={{ margin: 0, fontWeight: 700 }}>{dati ? euro(dati[key]) : 'Non disponibile'}</dd></div>)}
   </dl></div>
 }
@@ -65,7 +65,7 @@ export default function IncassiFatturazionePanel({ client, onConti, periodoComun
     </form>}
     <IndicatoriIncassi dati={calcolo.dati} />
     {calcolo.dati && <p>Finanziariamente collegato: <strong>{euro(coperturaFinanziaria(calcolo.dati).attribuito)}</strong> · Disponibilità da attribuire: <strong>{euro(coperturaFinanziaria(calcolo.dati).disponibile)}</strong>.</p>}
-    <details><summary>Come leggere i quattro indicatori</summary><p>«Quota coperta da fatture valide» richiede anche la validità fiscale e l’evidenza SdI. «Quota da riconciliare» include quindi importi già collegati finanziariamente ma ancora da completare sul piano fiscale. Non rappresenta la disponibilità libera del pagamento. Nessuna nuova registrazione è necessaria per un pagamento già interamente collegato.</p></details>
+    <details><summary>Come leggere i quattro indicatori</summary><p>«Quota coperta da fatture valide» richiede anche la validità fiscale e l’evidenza SdI. «Copertura documentale da verificare» include quindi importi già collegati finanziariamente ma ancora da completare sul piano fiscale. Non rappresenta la disponibilità libera del pagamento. Nessuna nuova registrazione è necessaria per un pagamento già interamente collegato.</p></details>
     <p role="status">{errore || (!valida ? 'Caricamento: nessuno zero sostitutivo.' : snapshot ? 'Registro degli incassi verificati; copertura documentale corrente.' : 'Dati non disponibili.')}</p>
     <p>Importi lordi, per data effettiva del pagamento. I filtri del dettaglio non modificano i quattro totali del periodo.</p>
     <p>Senza fattura collegata non significa IVA 0%, esenzione o assenza di obblighi fiscali. Avvisi e scadenze restano indipendenti.</p>
@@ -81,13 +81,13 @@ export default function IncassiFatturazionePanel({ client, onConti, periodoComun
         <label>Cerca <input type="search" value={cerca} onChange={e => { setCerca(e.target.value); setPagina(0) }} /></label>{' '}
         <label>Cliente <select value={cliente} onChange={e => { setCliente(e.target.value); setPagina(0) }}><option value="">Tutti</option>{clienti.map(c => <option key={c}>{c}</option>)}</select></label>{' '}
         <label>Cantiere <select value={cantiere} onChange={e => { setCantiere(e.target.value); setPagina(0) }}><option value="">Tutti</option>{cantieri.map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}</select></label>{' '}
-        <label>Copertura <select value={stato} onChange={e => { setStato(e.target.value); setPagina(0) }}><option value="tutti">Tutte</option><option value="fatturato">Con quota fatturata</option><option value="senza">Senza fattura collegata</option><option value="riconciliare">Da riconciliare</option></select></label>
+        <label>Copertura <select value={stato} onChange={e => { setStato(e.target.value); setPagina(0) }}><option value="tutti">Tutte</option><option value="fatturato">Con quota fatturata</option><option value="senza">Senza fattura collegata</option><option value="riconciliare">Copertura documentale da verificare</option></select></label>
       </fieldset>
       <p>{selezionate.length} movimenti · Pagina {corrente + 1} di {totalePagine}</p>
       <button type="button" disabled={corrente === 0} onClick={() => setPagina(corrente - 1)}>Precedente</button>{' '}
       <button type="button" disabled={corrente + 1 >= totalePagine} onClick={() => setPagina(corrente + 1)}>Successiva</button>
       <div role="region" aria-label="Movimenti incassi" tabIndex={0} style={{ overflowX: 'auto' }}>
-        <table><caption>Un UUID per pagamento; collegare una fattura non crea un altro incasso</caption><thead><tr>{['Cliente / cantiere', 'Data / metodo', 'Lordo ricevuto', 'Fatturato', 'Senza fattura', 'Da riconciliare', 'Documenti e stato fiscale', 'Note'].map(h => <th scope="col" key={h}>{h}</th>)}</tr></thead>
+        <table><caption>Un UUID per pagamento; collegare una fattura non crea un altro incasso</caption><thead><tr>{['Cliente / cantiere', 'Data / metodo', 'Lordo ricevuto', 'Fatturato', 'Senza fattura', 'Copertura documentale da verificare', 'Documenti e stato fiscale', 'Note'].map(h => <th scope="col" key={h}>{h}</th>)}</tr></thead>
           <tbody>{selezionate.slice(corrente * 20, corrente * 20 + 20).map(r => <tr key={r.id}>
             <td>{r.cliente}<br />{r.cantiere ?? r.cantiere_id ?? 'Attribuzione gestionale facoltativa'}</td><td>{r.data}<br />{r.metodo}<br />Fonte: {r.fonte}</td>
             <td>{euro(r.totale)}</td><td>{euro(r.fatturato)}</td><td>{euro(r.senzaFattura)}</td><td>{euro(r.riconciliare)}</td>

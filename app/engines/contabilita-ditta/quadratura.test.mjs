@@ -97,3 +97,32 @@ test('acconti parziali non ripartiti automaticamente e quote già attribuite pre
   const d = snapshot(); d.acconti[0].importo = 2000; assert.equal(Object.keys(p.propostaOperativa(d, 'f', 'a').valori).length, 0)
   d.fatture[0].quote = [{ revocata: false, allocazioni: [{ indice: 0, imponibile: 4545.45, iva: 454.55 }] }]; assert.equal(p.propostaOperativa(d, 'f', 'a').incasso, '')
 })
+
+const copertura = (totale = 0, id = 'f') => ({ impronta: 'a'.repeat(64), quote: totale ? [{ id: 'q-'+id, incasso_id: 'i-'+id, importo: totale, revocata: false, direzione: 'incasso' }] : [] })
+test('consolidato 2026: dieci euro storici già coperti, nessuna mutazione, 2025 separato', () => {
+ const gross=[2500,1650,1000,1950,1000,1000,414.80,860,1200,1000,1200,9431.52,7161,10000,8467.51,6710,5000],f=fonti()
+ f.fatture_emesse.righe=gross.map((totale,i)=>({id:'f'+(i+1),numero_fattura:String(i+1),data_fattura:'2026-11-27',totale,importo_incassato:i===13?10:0,contabilita_dichiarazione:[13,16].includes(i)?null:{stato:'interamente_incassata',documentata:false},quote_finanziarie_impresa:copertura(i===13?10000:i===16?5000:0,'f'+(i+1))}))
+ f.fatture_emesse.righe.push(...Array.from({length:7},(_,i)=>({id:'old'+i,data_fattura:'2025-11-27',totale:[1000,1000,1500,800,1210,3000,1100][i],importo_incassato:0,contabilita_dichiarazione:{stato:'interamente_incassata',documentata:false},quote_finanziarie_impresa:copertura()})))
+ const before=JSON.stringify(f),r=e.costruisciQuadratura(f,periodo,null)
+ assert.equal(r.lordo,6054483);assert.equal(r.titolare,4555483);assert.equal(r.sovrapposto,1000);assert.equal(r.dichiaratoNonSovrapposto,4554483);assert.equal(r.quoteDocumentali,1500000);assert.equal(r.consolidato,6054483);assert.equal(r.residuoGestionale,0);assert.equal(r.dichiaratiSenzaData,4554483);assert.equal(r.credito,null);assert.equal(JSON.stringify(f),before)
+ const old=e.costruisciQuadratura(f,{da:'2025-01-01',a:'2025-12-31'},null);assert.equal(old.righe.length,7);assert.equal(old.consolidato,961000);assert.equal(old.residuoGestionale,0);const all=e.costruisciQuadratura(f,{da:'2025-01-01',a:'2026-12-31'},null);assert.equal(all.consolidato,7015483);assert.equal(all.dichiaratoNonSovrapposto,5515483);assert.equal(all.residuoGestionale,0)
+})
+test('quote fuori anno finanziario restano copertura della fattura; nessuna data inventata',()=>{
+ const f=fonti();f.fatture_emesse.righe=[{...invoice(),totale:5000,importo_incassato:10,quote_finanziarie_impresa:copertura(5000)}];const r=e.costruisciQuadratura(f,periodo,{...periodo,errore:'',dati:{totale:0,righe:[]}});assert.equal(r.consolidato,500000);assert.equal(r.dichiaratoNonSovrapposto,0);assert.equal(r.residuoGestionale,0);assert.equal(r.finanziario.verificato,0)
+})
+test('copertura documentale assente o parziale e dichiarazione ignota non certificano consolidato',()=>{
+ const f=fonti();f.fatture_emesse.righe=[{...invoice(),contabilita_dichiarazione:{stato:'interamente_incassata',documentata:false}}];assert.equal(e.costruisciQuadratura(f,periodo,null).consolidato,null)
+ f.fatture_emesse.righe[0].quote_finanziarie_impresa=copertura(1000);f.fatture_emesse.righe[0].contabilita_dichiarazione={stato:'da_verificare',documentata:false};assert.equal(e.costruisciQuadratura(f,periodo,null).consolidato,null)
+})
+test('parziale e rimborso non sono nuovi incassi; credito negativo resta separato',()=>{
+ const f=fonti();f.fatture_emesse.righe=[{...invoice(),contabilita_dichiarazione:{stato:'parzialmente_incassata',documentata:false,importo_cumulativo:2000},quote_finanziarie_impresa:copertura(1000)}];let r=e.costruisciQuadratura(f,periodo,null);assert.equal(r.consolidato,200000);assert.equal(r.residuoGestionale,300000);assert.equal(r.dichiaratoNonSovrapposto,100000)
+ f.fatture_emesse.righe.push({...invoice(),id:'credit',totale:-100,tipo_documento:'TD04',contabilita_dichiarazione:{stato:'interamente_incassata',documentata:false},quote_finanziarie_impresa:copertura()});r=e.costruisciQuadratura(f,periodo,null);assert.equal(r.consolidato,190000);assert.equal(r.rimborsiDichiarati,10000);assert.equal(r.rimborsiConsolidati,10000);f.fatture_emesse.righe[1].contabilita_dichiarazione=null;f.fatture_emesse.righe[1].quote_finanziarie_impresa=copertura(100);r=e.costruisciQuadratura(f,periodo,null);assert.equal(r.rimborsiDichiarati,0);assert.equal(r.rimborsiConsolidati,10000);assert.equal(r.consolidato,190000)
+})
+
+test('lettore quote riusa RPC autorizzata, preserva storici e gestisce diniego senza zeri',async()=>{
+ const {leggiFontiDitta}=load('app/engines/contabilita-ditta/lettura.ts'),imp='00000000-0000-4000-8000-000000000001',fid='00000000-0000-4000-8000-000000000002',uid='00000000-0000-4000-8000-000000000003',calls=[]
+ const row={id:fid,data_fattura:'2026-01-01',totale:100,importo_incassato:10,contabilita_impresa_id:imp,contabilita_dichiarazione:{stato:'interamente_incassata',documentata:false}}
+ let denied=false
+ const client={from:table=>({select:()=>({order:()=>({range:async()=>({data:table==='fatture_emesse'?[row]:[],count:table==='fatture_emesse'?1:0,error:null})})})}),rpc:async(name,args)=>{calls.push(name);if(name==='leggi_fonti_fiscali_impresa')return{error:null,data:{completa:true,righe:[]}};if(denied)return{error:{message:'denied'}};return{error:null,data:{versione:1,autore:uid,impresa:imp,da:args.p_da,a:args.p_a,impronta:'a'.repeat(64),fatture:[{id:fid,data:row.data_fattura,cantiere_id:null,totale:100,storico_dichiarato:10,quote:[]}],pagamenti:[]}}}}
+ const before=JSON.stringify(row),r=await leggiFontiDitta(client);assert.equal(r.fatture_emesse.righe[0].quote_finanziarie_impresa.quote.length,0);assert.equal(JSON.stringify(row),before);assert(calls.every(n=>['leggi_fonti_fiscali_impresa','leggi_incassi_impresa'].includes(n)));denied=true;const missing=await leggiFontiDitta(client);assert.equal(missing.fatture_emesse.righe[0].quote_finanziarie_impresa,undefined)
+})

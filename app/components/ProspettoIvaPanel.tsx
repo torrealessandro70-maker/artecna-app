@@ -29,13 +29,14 @@ export default function ProspettoIvaPanel({ fonti, periodo, onApriScadenziario, 
       <div><dt>Posizione documentale</dt><dd><strong>{posizioneDocumentale(totale)}</strong></dd></div>
       <div><dt>Saldo fiscale</dt><dd>Non determinabile</dd></div>
     </dl>
-    <p>L’IVA ricevuta esposta non certifica la detraibilità; l’IVA emessa esposta non certifica l’esigibilità. Incassi e acconti non vengono sommati alle imposte. Senza fattura collegata non significa IVA 0% o assenza dell’obbligo fiscale.</p>
+    <details><summary>Copertura IVA, fonti e limiti fiscali</summary><p>L’IVA ricevuta esposta non certifica la detraibilità; l’IVA emessa esposta non certifica l’esigibilità. Incassi e acconti non vengono sommati alle imposte. Senza fattura collegata non significa IVA 0% o assenza dell’obbligo fiscale.</p>
     {prospetto.errore ? <p role="status">Non determinabile — {prospetto.errore}</p> : totale && <>
       <p><strong>{totale.stato} · Differenza del periodo: {euro(totale.differenza)}</strong> · Differenza accumulata: {euro(totale.accumulata)}</p>
       <p>Copertura emesse — {copertura(totale.emesse)}. Ricevute — {copertura(totale.ricevute)}. Posizione riferita ai soli documenti caricati; completezza esterna non certificata.</p>
       <p>Gli importi con copertura limitata sono subtotali dei soli documenti verificabili: la posizione complessiva resta Non determinabile. Il progressivo parte dal {periodo.da}, senza saldi precedenti, crediti riportati o compensazioni. Una lacuna non viene sostituita con zero.</p>
       <button ref={ritornoRef} type="button" onClick={() => setAperto(true)}>Dettaglio IVA e fonti fiscali</button>
     </>}
+    </details>
     {onApriScadenziario && <button type="button" onClick={onApriScadenziario}>Apri scadenziario</button>}
     {aperto && <VistaOperativa titolo="IVA documentale e fonti fiscali" etichettaRitorno="← Torna a Economia generale" onChiudi={() => setAperto(false)} ritornoFocusRef={ritornoRef}><DettagliIva fonti={fonti} archivio={archivio} prospetto={prospetto} periodo={periodo} onApri={onApri} /></VistaOperativa>}
   </section>

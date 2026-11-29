@@ -81,3 +81,5 @@ test('duplicate supplier identities outside the selected period do not leak into
  const f=fonti();f.fatture_fornitori.righe=[{id:id(1),numero_fattura:'OLD',data_fattura:'2025-01-01',importo_totale:'100'},{id:id(1),numero_fattura:'OLD',data_fattura:'2025-01-01',importo_totale:'100'}]
  assert.equal(build(f,periodo,null).conti.length,0)
 })
+
+test('quote complete senza SdI richiedono solo verifica fiscale, non nuova riconciliazione',()=>{const r=incasso({quote:[{id:id(93),fattura_id:id(94),importo:'500',revocata:false,valida:false}]});const c=build(fonti(),periodo,lettura(r)).conti.find(c=>c.fonte==='incassi_lordi_clienti');assert.equal(c.problemi[0].ambito,'Incasso già riconciliato finanziariamente: copertura fiscale da verificare')})

@@ -3,7 +3,7 @@ import { preparaArchivioIva } from './prospettoIva'
 import type { RigaIncasso, RiepilogoIncassi } from './incassiFatturazione'
 
 export type LetturaContiIncassi = { dati: RiepilogoIncassi | null; da: string; a: string; errore: string; autore?: string; origine?: object }
-export const GRUPPI_CONTI = { emesse: 'Fatture emesse: IVA da verificare', ricevute: 'Fatture ricevute: IVA da verificare', incassi: 'Incassi da riconciliare o verificare', altri: 'Altri documenti e movimenti esclusi' } as const
+export const GRUPPI_CONTI = { emesse: 'Fatture emesse: IVA da verificare', ricevute: 'Fatture ricevute: IVA da verificare', incassi: 'Incassi: attribuzioni o copertura fiscale da verificare', altri: 'Altri documenti e movimenti esclusi' } as const
 export type GruppoConto = keyof typeof GRUPPI_CONTI
 export type ProblemaConto = { ambito: string; motivo: string; verifica: string }
 export type ContoVerificare = {
@@ -97,11 +97,13 @@ export function costruisciContiDaVerificare(fonti: Fonti, periodo: Periodo, inca
       duplicato.problemi = [{ ambito: 'Identità non univoca', motivo: 'Identificativo movimento ripetuto: nessuna versione selezionata.', verifica: 'Rileggere la fonte autorizzata e riconciliare le registrazioni.' }]
       continue
     }
+    const attribuito = r.quote.filter(q => !q.revocata).reduce((n, q) => n + (centesimi(q.importo) ?? NaN), 0)
+    const finanziarioCompleto = Number.isSafeInteger(attribuito) && attribuito === r.totale
     const motivo = !r.quote.length ? 'Nessuna fattura collegata.' : r.quote.every(q => q.revocata) ? 'I collegamenti alle fatture risultano revocati.' : r.quote.some(q => !q.revocata && !q.valida) ? 'Copertura della fattura collegata non verificata. La fonte non dettaglia se la causa sia SdI, destinazione o rettifica.' : 'Quota non coperta da collegamenti documentali verificati.'
     schede.set(key, { chiave: key, fonte: 'incassi_lordi_clienti', id: r.id, gruppo: 'incassi', copie: 1,
       controparte: r.cliente, numero: '', data: r.data, destinazione: r.cantiere || r.cantiere_id || 'Impresa — attribuzione gestionale facoltativa', stato: r.fiscale.stato,
       lordo: r.totale, imponibile: null, iva: null, registrato: null, url: null, movimento: r, autore: incassi?.autore,
-      problemi: [{ ambito: r.riconciliare > 0 ? 'Incasso registrato ma da riconciliare' : 'Posizione fiscale non determinabile', motivo, verifica: 'Verificare i collegamenti, la destinazione e i documenti originali. Incasso e obblighi fiscali restano separati.' }] })
+      problemi: [{ ambito: finanziarioCompleto ? 'Incasso già riconciliato finanziariamente: copertura fiscale da verificare' : r.riconciliare > 0 ? 'Incasso registrato ma da riconciliare' : 'Posizione fiscale non determinabile', motivo, verifica: 'Verificare i collegamenti, la destinazione e i documenti originali. Incasso e obblighi fiscali restano separati.' }] })
   }
   if (!periodoValido) avvisi.push('Periodo non valido: correggere le date prima della consultazione.')
   const conti = periodoValido ? [...schede.values()].filter(c => c.problemi.length) : []

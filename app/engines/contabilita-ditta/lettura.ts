@@ -1,3 +1,5 @@
+import { leggiIncassiImpresa } from './incassiImpresa'
+import { centesimi, dataValida, testo } from './riepilogo'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { FONTI, type Fonti, type Fonte, type Lettura, type Riga } from './riepilogo'
 
@@ -34,6 +36,25 @@ export async function leggiFontiDitta(client: ClientLettura): Promise<Fonti> {
         result.fatture_emesse = { ...result.fatture_emesse, righe: result.fatture_emesse.righe.map(row => ({ ...row, fonte_fiscale_impresa: map.get(row.id) ?? { valida: false, motivo: 'Fonte fiscale non compresa nella lettura autorizzata' } })) }
       }
     } catch { /* The existing document readers remain available; no private source is invented. */ }
+  }
+  // Invoice coverage includes allocations irrespective of the payment's date.
+  // Reuse the authorized reader; never infer absence from a period-filtered cash list.
+  if (client.rpc && result.fatture_emesse.stato === 'pronta') {
+    const rows = result.fatture_emesse.righe
+    const groups = [...new Set(rows.map(r => testo(r.contabilita_impresa_id)).filter(Boolean))]
+    for (const impresa of groups) {
+      const dates = rows.filter(r => r.contabilita_impresa_id === impresa && dataValida(r.data_fattura)).map(r => testo(r.data_fattura)).sort()
+      if (!dates.length) continue
+      try {
+        const snapshot = await leggiIncassiImpresa({ rpc: client.rpc.bind(client) }, impresa, dates[0], dates[dates.length - 1])
+        const invoices = new Map(snapshot.fatture.map(f => [f.id, f]))
+        result.fatture_emesse.righe = result.fatture_emesse.righe.map(r => {
+          const f = invoices.get(testo(r.id))
+          return r.contabilita_impresa_id === impresa && f && f.data === r.data_fattura && centesimi(f.totale) === centesimi(r.totale) && centesimi(f.storico_dichiarato) === centesimi(r.importo_incassato)
+            ? { ...r, quote_finanziarie_impresa: { quote: f.quote, impronta: snapshot.impronta } } : r
+        })
+      } catch { /* Missing coverage remains unknown; no synthetic zero or anonymous fallback. */ }
+    }
   }
   return result
 }

@@ -35,6 +35,7 @@ export function costruisciQuadratura(fonti: Fonti, periodo: Periodo, lettura: Le
   if (finanziario) for (const r of lettura!.dati!.righe) for (const q of r.quote) {
     if (!q.revocata) quote.set(q.fattura_id, (quote.get(q.fattura_id) ?? 0) + centesimi(q.importo)!)
   }
+  let rimborsiConsolidati = 0, consolidato = 0, nonSovrapposto = 0, residuoGestionale = 0, sovrapposto = 0, quoteDocumentali = 0, coperturaCompleta = pronta
   let titolare = 0, senzaData = 0, daCompletare = 0, dichiarazioniNote = 0, rimborsiDichiarati = 0
   let lordo = 0, storico = 0, completa = pronta, storicoCompleto = pronta, quoteIncoerenti = false
   const righe = fonti.fatture_emesse.righe.filter(r => !dataValida(r.data_fattura) || r.data_fattura >= periodo.da && r.data_fattura <= periodo.a).map(r => {
@@ -45,7 +46,10 @@ export function costruisciQuadratura(fonti: Fonti, periodo: Periodo, lettura: Le
     if (!dataValida(r.data_fattura)) problemi.push('Data mancante o non valida')
     if (totale === null) problemi.push('Importo documentale non verificabile')
     if (problemi.length) { completa = false; storicoCompleto = false }
-    const utilizzato = finanziario ? quote.get(id) ?? 0 : null
+    const copertura = r.quote_finanziarie_impresa as { quote: FatturaImpresa['quote']; impronta: string } | undefined
+    const quoteComplete = !!copertura && /^[a-f0-9]{64}$/.test(copertura.impronta) && Array.isArray(copertura.quote)
+    const utilizzato = quoteComplete ? copertura.quote.filter(q => !q.revocata).reduce((n, q) => n + (centesimi(q.importo) ?? NaN), 0) : finanziario ? quote.get(id) ?? 0 : null
+    if (!quoteComplete || utilizzato === null || !Number.isSafeInteger(utilizzato)) coperturaCompleta = false
     if (totale !== null && utilizzato !== null && utilizzato > Math.abs(totale)) { problemi.push('Quote superiori al documento'); quoteIncoerenti = true }
     if (totale !== null && totale >= 0 && (dichiarato === null || dichiarato < 0 || dichiarato > totale)) { problemi.push('Incassato storico non verificabile'); storicoCompleto = false }
     if (totale !== null) lordo += totale
@@ -54,14 +58,27 @@ export function costruisciQuadratura(fonti: Fonti, periodo: Periodo, lettura: Le
     const situazione = situazioneDichiarata({ totale: totale === null ? null : totale / 100, storico_dichiarato: dichiarato === null ? null : dichiarato / 100, dichiarazione,
       quote: utilizzato && utilizzato > 0 ? [{ id: 'riepilogo', incasso_id: 'riepilogo', importo: utilizzato / 100, revocata: false, direzione: totale !== null && totale < 0 ? 'rimborso' : 'incasso' }] : [] })
     if (totale !== null && totale >= 0) {
+      if (quoteComplete && utilizzato !== null && Number.isSafeInteger(utilizzato) && utilizzato <= totale) {
+        quoteDocumentali += utilizzato
+        if (situazione.dichiarato !== null || utilizzato === totale) {
+          const dichiaratoNoto = situazione.dichiarato ?? 0
+          const netto = Math.max(0, dichiaratoNoto - utilizzato)
+          nonSovrapposto += netto; sovrapposto += Math.min(dichiaratoNoto, utilizzato)
+          consolidato += utilizzato + netto; residuoGestionale += totale - utilizzato - netto
+        } else coperturaCompleta = false
+      } else coperturaCompleta = false
       if (situazione.dichiarato !== null) { titolare += situazione.dichiarato; dichiarazioniNote++ }
       if (situazione.senzaData) senzaData += Math.max(0, (situazione.dichiarato ?? 0) - (utilizzato ?? 0))
     }
-    if (totale !== null && totale < 0 && situazione.dichiarato !== null) rimborsiDichiarati += situazione.dichiarato
+    if (totale !== null && totale < 0) {
+      if (situazione.dichiarato !== null) rimborsiDichiarati += situazione.dichiarato
+      if (quoteComplete && utilizzato !== null && (situazione.dichiarato !== null || utilizzato === Math.abs(totale))) { const rimborso = Math.max(utilizzato, situazione.dichiarato ?? 0); rimborsiConsolidati += rimborso; consolidato -= rimborso }
+      else coperturaCompleta = false
+    }
     if (situazione.daCompletare) daCompletare++
     // A partial-period payment snapshot cannot prove that the remaining debt is unpaid.
     const residuo = totale !== null && utilizzato === Math.abs(totale) ? 0 : null
-    return { id, numero: testo(r.numero_fattura), data: testo(r.data_fattura), cliente: testo(r.cliente), cantiereId: testo(r.cantiere_id), totale, dichiarato, dichiaratoTitolare: situazione.dichiarato, residuoDichiarato: situazione.residuoDichiarato, utilizzato, residuo, problemi }
+    return { id, numero: testo(r.numero_fattura), data: testo(r.data_fattura), cliente: testo(r.cliente), cantiereId: testo(r.cantiere_id), totale, dichiarato, dichiaratoTitolare: situazione.dichiarato, dichiaratoNonSovrapposto: quoteComplete && situazione.dichiarato !== null && utilizzato !== null ? Math.max(0, situazione.dichiarato - utilizzato) : null, residuoDichiarato: situazione.residuoDichiarato, utilizzato, residuo, problemi }
   })
   if (quoteIncoerenti && finanziario) { finanziario = { ...finanziario, attribuito: null, disponibile: null }; erroreFinanziario = 'Quote superiori ai documenti: incassi registrati distinti da riconciliazione e disponibilità non determinabili.' }
   const ricevute = fonti.fatture_fornitori
@@ -75,7 +92,8 @@ export function costruisciQuadratura(fonti: Fonti, periodo: Periodo, lettura: Le
     else ricevuteConSegno += n
     ricevuteIds.add(id)
   }
-  return { righe, titolare: pronta && (dichiarazioniNote > 0 || !righe.length) ? titolare : null, rimborsiDichiarati, dichiaratiSenzaData: senzaData, informazioniDaCompletare: daCompletare, lordo: completa && Number.isSafeInteger(lordo) ? lordo : null, storico: storicoCompleto && Number.isSafeInteger(storico) ? storico : null, finanziario,
+  const gestionaleCompleto = completa && coperturaCompleta && !quoteIncoerenti && [consolidato, nonSovrapposto, residuoGestionale, quoteDocumentali].every(Number.isSafeInteger)
+  return { rimborsiConsolidati: gestionaleCompleto ? rimborsiConsolidati : null, consolidato: gestionaleCompleto ? consolidato : null, dichiaratoNonSovrapposto: gestionaleCompleto ? nonSovrapposto : null, residuoGestionale: gestionaleCompleto ? residuoGestionale : null, quoteDocumentali: gestionaleCompleto ? quoteDocumentali : null, sovrapposto, righe, titolare: pronta && (dichiarazioniNote > 0 || !righe.length) ? titolare : null, rimborsiDichiarati, dichiaratiSenzaData: senzaData, informazioniDaCompletare: daCompletare, lordo: completa && Number.isSafeInteger(lordo) ? lordo : null, storico: storicoCompleto && Number.isSafeInteger(storico) ? storico : null, finanziario,
     ricevuteConSegno: ricevuteComplete && Number.isSafeInteger(ricevuteConSegno) ? ricevuteConSegno : null,
     credito: null, avviso: erroreFinanziario || (allineata ? 'Quote finanziarie distinte dalla copertura fiscale. Gli storici dichiarati non vengono sommati agli incassi verificati.' : 'Allinea il periodo degli incassi per confrontare i movimenti: nessuno zero sostitutivo.') }
 }
