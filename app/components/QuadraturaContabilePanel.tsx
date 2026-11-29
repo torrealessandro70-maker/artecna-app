@@ -20,9 +20,9 @@ export default function QuadraturaContabilePanel({ fonti, periodo, incassi, clie
     <h3>Fatture e incassi — situazione del periodo</h3>
     <p>{periodo.da} → {periodo.a}. Documenti e pagamenti hanno date e significati distinti.</p>
     <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
-      {([['Fatturato documentale lordo', d.lordo], ['Incassato storico dichiarato sulle fatture del periodo', d.storico], ['Incassi verificati', d.finanziario?.verificato], ['Incassi riconciliati finanziariamente', d.finanziario?.attribuito], ['Disponibilità incassi da attribuire', d.finanziario?.disponibile], ['Credito complessivo verificabile', d.credito]] as const).map(([label, valore]) => <div key={label}><dt>{label}</dt><dd style={{ margin: 0, fontWeight: 700 }}>{euro(valore)}</dd></div>)}
+      {([['Fatturato documentale lordo', d.lordo], ['Incassato storico dichiarato sulle fatture del periodo', d.storico], ['Incassi dichiarati disponibili (cumulativi, non aggiuntivi)', d.titolare], ['Rimborsi dichiarati (distinti dagli incassi)', d.rimborsiDichiarati], ['Dichiarati senza data finanziaria', d.dichiaratiSenzaData], ['Incassi verificati', d.finanziario?.verificato], ['Incassi riconciliati finanziariamente', d.finanziario?.attribuito], ['Disponibilità incassi da attribuire', d.finanziario?.disponibile], ['Credito complessivo verificabile', d.credito]] as const).map(([label, valore]) => <div key={label}><dt>{label}</dt><dd style={{ margin: 0, fontWeight: 700 }}>{euro(valore)}</dd></div>)}
     </dl>
-    <p role="status">{d.avviso}</p>
+    <p role="status">{d.avviso} {d.informazioniDaCompletare} documenti con informazioni da completare. Il dichiarato è un subtotale degli importi determinabili. Le dichiarazioni si riferiscono ai documenti selezionati, non alla data della fattura come periodo di incasso; non sommare dichiarato, verificato e riconciliato.</p>
     {client && <IncassiImpresaOperativa client={client} periodo={periodo} />}
     <details><summary>Fonti, calcoli e alternative</summary>
       <p>Fatturato: documenti del periodo, indipendentemente da incasso e SdI. Lo storico dichiarato non ha una data di pagamento verificata e non è denaro aggiuntivo.</p>
@@ -37,7 +37,7 @@ export default function QuadraturaContabilePanel({ fonti, periodo, incassi, clie
       <button type="button" disabled={corrente + 1 >= pagine} onClick={() => setPagina(corrente + 1)}>Successiva</button>
       {righe.slice(corrente * 20, corrente * 20 + 20).map((r, n) => <article key={`${r.id}:${n}`} style={{ borderTop: '1px solid #cbd5e1', paddingBlock: 12, overflowWrap: 'anywhere' }}>
         <strong>{r.numero} · {r.data} · {r.cliente}</strong>
-        <p>Lordo {euro(r.totale)} · Storico dichiarato {euro(r.dichiarato)} · Quote finanziarie {euro(r.utilizzato)} · Residuo verificabile {euro(r.residuo)}</p>
+        <p>Lordo {euro(r.totale)} · Storico dichiarato {euro(r.dichiarato)} · Dichiarato dal titolare {euro(r.dichiaratoTitolare)} · Residuo secondo dichiarazione {euro(r.residuoDichiarato)} · Quote finanziarie {euro(r.utilizzato)} · Residuo verificabile {euro(r.residuo)}</p>
         {r.problemi.map(p => <p key={p}>{p}</p>)}
         {client && r.id && r.cantiereId && <RiconciliazioneAzione client={client} fatturaId={r.id} etichetta={r.residuo === 0 ? 'Verifica completamento fiscale e storico' : 'Verifica e riconcilia'} />}
         <details><summary>Identità e provenienza</summary><p>Fattura {r.id} · Cantiere {r.cantiereId || 'Attribuzione gestionale facoltativa'}</p><p>Fonti: fatture_emesse, incassi_lordi_clienti, quote_lorde_clienti. Nessuna deduzione di incasso da SdI.</p></details>

@@ -1,6 +1,8 @@
 'use client'
 
 import { useMemo, useRef, useState, type CSSProperties } from 'react'
+import { situazioneDichiarata } from '../engines/contabilita-ditta/dichiarazioniIncassi'
+import IncassiSempliciTable from './IncassiSempliciTable'
 import VistaOperativa from './VistaOperativa'
 import FileDropZone from './FileDropZone'
 import RecuperoStoriciBluenext from './RecuperoStoriciBluenext'
@@ -24,10 +26,11 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
   const [analisi, setAnalisi] = useState<AnalisiBluenext | null>(null), [preview, setPreview] = useState<Preview | null>(null)
   const [busy, setBusy] = useState(false), [errore, setErrore] = useState(''), [messaggio, setMessaggio] = useState('')
   const [scelte, setScelte] = useState<Record<string, string>>({}), [selezioni, setSelezioni] = useState<string[]>([])
-  const [attestazione, setAttestazione] = useState(false), [riconcilia, setRiconcilia] = useState(true)
+  const [attestazione, setAttestazione] = useState(false), [riconcilia, setRiconcilia] = useState(false)
   const [pendente, setPendente] = useState<string | null>(null), [esito, setEsito] = useState<unknown>(null)
   const [manuali, setManuali] = useState<Record<string, OperazionePreparata[]>>({})
   const [imprese, setImprese] = useState<ImpresaContabile[]>([]), [impresa, setImpresa] = useState(''), [situazione, setSituazione] = useState<SnapshotImpresa | null>(null)
+  const [identitaRighe, setIdentitaRighe] = useState<Record<string, string>>({})
   const [pagamenti, setPagamenti] = useState<Record<string, OperazioneIncasso & { richiesta: string }>>({})
   const [target, setTarget] = useState<{ documento: DocumentoIntegrato; fattura: string; acconto: string; cantiere: string } | null>(null)
   const pendingArgs = useRef<Conferma | null>(null), blocco = useRef(false), focus = useRef<HTMLButtonElement | null>(null)
@@ -52,7 +55,7 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
     data.fatture = [f]
     return { data, error: null }
   } }), [client, manuali, target])
-  const invalida = () => { setAnalisi(null); setPreview(null); setSelezioni([]); setAttestazione(false); setEsito(null);setManuali({});setPagamenti(all => senzaAttestazioni(all)) }
+  const invalida = () => { setAnalisi(null); setIdentitaRighe({}); setPreview(null); setSelezioni([]); setAttestazione(false); setEsito(null);setManuali({});setPagamenti(all => senzaAttestazioni(all)) }
   async function apri() {
     setAperta(true);setErrore('');setMessaggio('')
     try { const id = sessionStorage.getItem(journal); if (id) { setPendente(id);setMessaggio('Una richiesta precedente richiede verifica: nessuna nuova conferma finché l’esito non è noto.') } }
@@ -97,6 +100,7 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
         throw Error(`${fonte}: riepilogo dell’anteprima incompleto. Rileggi l’analisi; se il problema persiste conserva il file e richiedi una verifica. Nessuna conferma consentita.`)
       }
     }
+    setIdentitaRighe(all => ({ ...all, ...Object.fromEntries(p.righe.filter(r => r.fattura).map(r => [r.xml_sha, r.fattura!])) }))
     return p
   }
   async function analizza() {
@@ -120,8 +124,8 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
     if (impresa) { try { setSituazione(await leggiIncassiImpresa(client, impresa, '1900-01-01', '2999-12-31')) } catch { setSituazione(null) } }
     await onAggiorna()
   }
-  async function conferma() {
-    if (blocco.current || !preview || !analisi || !attestazione || pendente || !selezioni.length) return
+  async function conferma(dichiarazione = false) {
+    if (blocco.current || !preview || !analisi || !(attestazione || dichiarazione && !richiedeAttestazione) || pendente || !selezioni.length) return
     blocco.current = true;setBusy(true);setErrore('')
     try {
       const ds = documentiCorrenti(analisi).filter(d => preview.righe.some(r => selezioni.includes(r.key) && r.xml_sha === d.xml_sha))
@@ -144,6 +148,7 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
     } catch (e) { setErrore(e instanceof Error ? e.message : 'Esito non verificato') }
     finally { blocco.current = false;setBusy(false) }
   }
+  const richiedeAttestazione = riconcilia || Object.values(manuali).some(ops => ops.length > 0) || Object.values(pagamenti).some(op => op.documentata)
   const selezionate = preview?.righe.filter(r => selezioni.includes(r.key)) ?? []
   function riprendiBozza(d: Record<string, unknown>) {
     const files = d.fonti as FonteBluenext[] | null
@@ -155,7 +160,7 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
     setMessaggio('Bozza privata ripresa. Analizza nuovamente XML + Excel e ripeti le attestazioni prima della conferma.')
   }
   function fatturaPagamento(d: DocumentoIntegrato): FatturaImpresa {
-    const r = preview?.righe.find(r => r.xml_sha === d.xml_sha), esistente = situazione?.fatture.find(f => f.id === r?.fattura)
+    const r = preview?.righe.find(r => r.xml_sha === d.xml_sha), esistente = situazione?.fatture.find(f => f.id === (r?.fattura ?? identitaRighe[d.xml_sha]))
     return esistente ?? { id: r?.fattura ?? d.xml_sha, numero: d.documento.numero, data: d.documento.data, cliente: d.documento.cliente, cantiere_id: d.cantiere ?? null,
       totale: d.documento.tipo === 'TD04' ? -Math.abs(d.documento.totale) : d.documento.totale, cliente_documentato: null, storico_dichiarato: null, dichiarazione: null, quote: [], iva_documentale: { valida: true, imponibile: d.documento.imponibile, iva_importo: d.documento.iva }, sdi: {} }
   }
@@ -175,6 +180,7 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
       {analisi && <>
         <p>{analisi.documenti.length} documenti XML distinti · {analisi.reportOrfani.length} righe Excel senza abbinamento. I duplicati identici non creano nuove fatture.</p>
         {!!analisi.anomalie.length && <details open><summary>Anomalie dei file</summary>{analisi.anomalie.map((s, i) => <p key={i}>{s}</p>)}</details>}
+        <details><summary>Dettagli avanzati dei documenti, fonti e ripartizioni</summary>
         {analisi.documenti.map(d => <section key={d.xml_sha} aria-label={`Documento ${d.documento.numero}`} style={{ padding: 12, marginTop: 12, border: '1px solid #cbd5e1', borderRadius: 8, overflowWrap: 'anywhere' }}>
           <strong>{d.documento.numero} · {d.documento.data} · {d.documento.cliente} · {euro(d.documento.totale)}</strong>
           <p>Imponibile {euro(d.documento.imponibile)} · IVA {euro(d.documento.iva)} · Fonte: {d.nome}</p>
@@ -194,8 +200,12 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
           <details><summary>Riferimenti e numerazione</summary>{d.descrizioni.map((s, i) => <p key={i}>{s}</p>)}<p>Progressivo dei movimenti e progressivo degli acconti fatturati sono indipendenti. La differenza, da sola, non è un’anomalia.</p></details>
           {preview?.righe.find(r => r.xml_sha === d.xml_sha)?.cantiere ? null : <label>Cantiere facoltativo del documento {d.documento.numero} <select value={scelte[d.xml_sha] ?? ''} disabled={busy || !!pendente} onChange={e => { setScelte(s => ({ ...s, [d.xml_sha]: e.target.value }));setPreview(null);setAttestazione(false);setPagamenti(all => senzaAttestazioni(all)) }} style={{ maxWidth: '100%', minHeight: 44 }}><option value="">Nessun cantiere — contabilità d’impresa</option>{Object.entries(cantieri).map(([id, nome]) => <option key={id} value={id}>{nome}</option>)}</select></label>}
         </section>)}
-      </>}
-      {preview && <section aria-label="Operazioni proposte"><h3>Conferma complessiva</h3>{preview.righe.map(r => <div key={r.key} style={{ margin: '12px 0' }}>
+      </details></>}
+      {preview && analisi && situazione && <IncassiSempliciTable disabled={busy || !!pendente} righe={analisi.documenti.map(d => {
+        const r = preview.righe.find(r => r.xml_sha === d.xml_sha), f = fatturaPagamento(d)
+        return { key: d.xml_sha, fattura: f, operazione: pagamenti[d.xml_sha] ?? operazioneIniziale(f, situazione.pagamenti), selezionata: !!r && selezioni.includes(r.key), problema: r?.certa ? undefined : r?.problemi.join(' · ') || 'Documento da verificare' }
+      })} onSelect={(sha, value) => { const r = preview.righe.find(r => r.xml_sha === sha);if (r) setSelezioni(all => value ? [...new Set([...all, r.key])] : all.filter(k => k !== r.key));setAttestazione(false) }} onChange={(sha, op) => { setPagamenti(all => ({ ...all, [sha]: { ...op, richiesta: all[sha]?.richiesta ?? crypto.randomUUID() } }));setAttestazione(false) }} />}
+      {preview && <section aria-label="Operazioni proposte"><h3>Conferma complessiva</h3><details><summary>Abbinamenti, stato fiscale e operazioni avanzate</summary>{preview.righe.map(r => <div key={r.key} style={{ margin: '12px 0' }}>
         <label><input type="checkbox" disabled={!r.certa || busy || !!pendente} checked={selezioni.includes(r.key)} onChange={e => { setSelezioni(s => e.target.checked ? [...s, r.key] : s.filter(k => k !== r.key));setAttestazione(false) }} /> {r.numero}: {r.operazione} · {cantieri[r.cantiere ?? ''] ?? 'Impresa — cantiere facoltativo'}</label>
         {r.problemi.map((s, i) => <p role="alert" key={i}>{s}</p>)}
         {r.avviso && <p role="status">{r.avviso}</p>}
@@ -212,12 +222,13 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
           if (d && r.riepilogo?.posizioni?.length) setTarget({ documento: d, fattura: r.fattura ?? crypto.randomUUID(), acconto: r.proposta?.acconto ?? r.riepilogo.posizioni[0].id, cantiere: r.cantiere! })
         }}>Prepara riconciliazione {r.numero}</button>}
         {r.riepilogo && <details><summary>Situazione economica e fiscale del cantiere</summary><p>{r.riepilogo.numero} acconti registrati · Totale registrato {r.riepilogo.totale_registrato === null ? 'Non determinabile' : euro(r.riepilogo.totale_registrato)}. La registrazione non sostituisce la prova bancaria del pagamento.</p>{r.riepilogo.posizioni?.map(a => <p key={a.id}>{a.descrizione} · {euro(a.importo)} · Posizione fiscale: {a.stato}</p>)}</details>}
-      </div>)}
+      </div>)}</details>
         <p>Selezionate {selezionate.length} operazioni. Totali documentali: {euro(selezionate.reduce((n, r) => n + Math.round(r.totale * 100), 0) / 100)}. Non sono nuovi incassi.</p>
-        <label style={{ display: 'block', margin: '12px 0' }}><input type="checkbox" disabled={busy || !!pendente} checked={riconcilia} onChange={e => { setRiconcilia(e.target.checked);setAttestazione(false) }} /> Riconcilia anche le sole coppie acconto/incasso esistente univoche elencate.</label>
-        <label style={{ display: 'block', margin: '12px 0' }}><input type="checkbox" disabled={busy || !!pendente} checked={attestazione} onChange={e => setAttestazione(e.target.checked)} /> Ho confrontato gli originali, l’emittente, le identità, il cantiere e i riferimenti contrattuali; per le riconciliazioni selezionate ho verificato l’incasso, la base imponibile e il regime fiscale ordinario. Non attesto una ricevuta SdI con il solo report Excel.</label>
-        <button type="button" disabled={busy || !!pendente || !attestazione || !selezionate.length} style={{ minHeight: 44 }} onClick={() => void conferma()}>Conferma operazioni certe</button>
+        <details><summary>Riconciliazione contrattuale facoltativa</summary><label style={{ display: 'block', margin: '12px 0' }}><input type="checkbox" disabled={busy || !!pendente} checked={riconcilia} onChange={e => { setRiconcilia(e.target.checked);setAttestazione(false) }} /> Riconcilia anche le sole coppie acconto/incasso esistente univoche elencate.</label></details>
+        {richiedeAttestazione && <label style={{ display: 'block', margin: '12px 0' }}><input type="checkbox" disabled={busy || !!pendente} checked={attestazione} onChange={e => setAttestazione(e.target.checked)} /> Ho confrontato gli originali, l’emittente, le identità, il cantiere e i riferimenti contrattuali; per le riconciliazioni selezionate ho verificato l’incasso, la base imponibile e il regime fiscale ordinario. Non attesto una ricevuta SdI con il solo report Excel.</label>}
+        <button type="button" disabled={busy || !!pendente || richiedeAttestazione && !attestazione || !selezionate.length || selezionate.some(r => { const d = analisi?.documenti.find(d => d.xml_sha === r.xml_sha), op = pagamenti[r.xml_sha];return !!d && !!op && problemiOperazione(op, fatturaPagamento(d), situazione?.pagamenti ?? []).length > 0 })} style={{ minHeight: 44 }} onClick={() => void conferma(true)}>{richiedeAttestazione ? 'Conferma operazioni certe' : 'Conferma fatture e incassi dichiarati'}</button>
       </section>}
+      {!!esito && situazione && <section aria-label="Situazione finanziaria aggiornata"><h3>Situazione finanziaria aggiornata</h3><p>Incassi dichiarati disponibili: {euro(situazione.fatture.filter(f => (f.totale ?? 0) >= 0).reduce((n, f) => n + (situazioneDichiarata(f).dichiarato ?? 0), 0) / 100)}. Somma dei soli importi determinabili. Cumulativi sulle fatture, non aggiuntivi ai pagamenti documentati. Gli importi senza data non sono attribuiti al periodo finanziario della fattura.</p><p>Pagamenti documentati nel registro: {situazione.pagamenti.filter(p => p.direzione === 'incasso').length}. Nessuna dichiarazione crea un secondo pagamento. Stato SdI indipendente.</p></section>}
       {!!esito && <p role="status">Importazione confermata dal server. Rileggi fatture e posizioni fiscali: le pendenze prive di evidenze sufficienti restano aperte.</p>}
     </VistaOperativa>}
     {target && <RiconciliazioneUnificata client={draftClient} fatturaId={target.fattura} onChiudi={() => setTarget(null)} onPrepara={op => {

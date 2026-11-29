@@ -3,6 +3,8 @@
 import { pulsanteImpresa, spuntaImpresa, campoImpresa, etichettaImpresa } from './incassiImpresaStili'
 
 import { useEffect, useRef, useState } from 'react'
+import IncassiSempliciTable from './IncassiSempliciTable'
+import { situazioneDichiarata } from '../engines/contabilita-ditta/dichiarazioniIncassi'
 import VistaOperativa from './VistaOperativa'
 import BozzeContabili from './BozzeContabili'
 import PagamentoImpresaForm, { operazioneIniziale } from './PagamentoImpresaForm'
@@ -34,6 +36,7 @@ export default function IncassiImpresaOperativa({ client, periodo, onAggiorna }:
   }
   async function azione(fn: () => Promise<void>) { if (blocco.current) return; blocco.current = true; setBusy(true); setMessaggio(''); try { await fn() } catch (e) { setMessaggio(e instanceof Error ? e.message : 'Operazione non confermata: verifica l’esito prima di riprovare.') } finally { blocco.current = false; setBusy(false) } }
   const selezionateFatture = snapshot?.fatture.filter(f => selezionate.includes(f.id)) ?? []
+  const richiedeAttestazione = selezionateFatture.some(f => operazioni[f.id]?.documentata)
   const piano = pianoPagamentiImpresa(selezionateFatture.map(f => operazioni[f.id]), snapshot?.pagamenti ?? [], snapshot?.fatture ?? [])
   const problemi = [...selezionateFatture.flatMap(f => problemiOperazione(operazioni[f.id], f, snapshot!.pagamenti)), ...piano.problemi]
   function riprendiBozza(d: Record<string, unknown>) {
@@ -47,8 +50,8 @@ export default function IncassiImpresaOperativa({ client, periodo, onAggiorna }:
     }
     setOperazioni(next);setSelezionate(d.selezionate.filter((id): id is string => typeof id === 'string' && snapshot.fatture.some(f => f.id === id && (residuoImpresa(f) ?? 0) > 0 && !!f.data)));setAttesta(false);setMessaggio('Bozza ripresa. Rivalida le quote sulle fonti correnti e ripeti le attestazioni documentali.')
   }
-  async function conferma() {
-    if (!snapshot || !attesta || pendente || !selezionateFatture.length || problemi.length) return
+  async function conferma(dichiarazione = false) {
+    if (!snapshot || !(attesta || dichiarazione && !richiedeAttestazione) || pendente || !selezionateFatture.length || problemi.length) return
     const fresh = await leggiIncassiImpresa(client, impresa, periodo.da, periodo.a)
     if (fresh.impronta !== snapshot.impronta || fresh.autore !== snapshot.autore || snapshot.da !== periodo.da || snapshot.a !== periodo.a) { await rileggi(impresa); throw Error('Le fonti o il contesto sono cambiati: proposte rilette e attestazioni cancellate. Verifica nuovamente.') }
     const richiesta = crypto.randomUUID(); localStorage.setItem(key(snapshot), richiesta); setPendente(richiesta)
@@ -82,16 +85,19 @@ export default function IncassiImpresaOperativa({ client, periodo, onAggiorna }:
           <label style={etichettaImpresa}>Cerca fattura o cliente <input style={campoImpresa} type="search" value={cerca} onChange={e => { setCerca(e.target.value); setPagina(0) }} /></label>
           <p>Pagina {corrente + 1} di {Math.max(1, Math.ceil(righe.length / 10))}</p>
           <button style={pulsanteImpresa} type="button" disabled={!corrente} onClick={() => setPagina(corrente - 1)}>Precedente</button><button style={pulsanteImpresa} type="button" disabled={(corrente + 1) * 10 >= righe.length} onClick={() => setPagina(corrente + 1)}>Successiva</button>
+          <p>Incassi dichiarati sulle fatture visualizzate: {(righe.reduce((n, f) => n + (situazioneDichiarata(f).dichiarato ?? 0), 0) / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}. Non sommare alle quote dello stesso pagamento; gli importi senza data non appartengono a un periodo finanziario.</p>
+          <IncassiSempliciTable disabled={busy} righe={righe.map(f => ({ key: f.id, fattura: f, operazione: operazioni[f.id] ?? operazioneIniziale(f, snapshot.pagamenti), selezionata: selezionate.includes(f.id) }))} onSelect={(id, value) => { setSelezionate(all => value ? [...new Set([...all, id])] : all.filter(k => k !== id));setAttesta(false) }} onChange={(id, op) => { setOperazioni(all => ({ ...all, [id]: op }));setAttesta(false) }} />
+          <details><summary>Dettagli avanzati di ogni fattura, documentazione e ripartizioni</summary>
           {righe.slice(corrente * 10, corrente * 10 + 10).map(f => <article key={f.id} style={{ marginBlock: 12 }}>
             <label style={etichettaImpresa}><input style={spuntaImpresa} type="checkbox" checked={selezionate.includes(f.id)} disabled={busy || !f.data || residuoImpresa(f) === null || residuoImpresa(f) === 0} onChange={e => { setSelezionate(s => e.target.checked ? [...s, f.id] : s.filter(id => id !== f.id)); setAttesta(false) }} />Includi fattura {f.numero}</label>
             <PagamentoImpresaForm fattura={f} pagamenti={snapshot.pagamenti} value={operazioni[f.id] ?? operazioneIniziale(f, snapshot.pagamenti)} disabled={busy} onChange={op => { setOperazioni(all => ({ ...all, [f.id]: op })); setAttesta(false) }} />
             <details><summary>Evidenze SdI, storico e rettifiche</summary><ContrattoFiscalePanel id={f.id} client={client} onAggiornato={() => rileggi(impresa)} /></details>
           </article>)}
-          <p>{selezionate.length} fatture selezionate. Solo le quote documentate generano movimenti verificati; nessuna chiusura SdI automatica.</p>
+          </details><p>{selezionate.length} fatture selezionate. Solo le quote documentate generano movimenti verificati; nessuna chiusura SdI automatica.</p>
           {piano.gruppi.map(g => <p key={g.identita + g.riferimento}>{g.esistente ? 'Riutilizzo pagamento esistente' : 'Unico pagamento documentato proposto'}: {g.riferimento} · disponibilità {(g.importo / 100).toFixed(2)} € · quote {(g.quote / 100).toFixed(2)} € su {g.fatture.length} fatture.</p>)}
           {piano.problemi.map(p => <p role="alert" key={p}>{p}</p>)}
-          <label style={etichettaImpresa}><input style={spuntaImpresa} type="checkbox" checked={attesta} disabled={busy} onChange={e => setAttesta(e.target.checked)} />Ho verificato le fonti e le conseguenze delle operazioni selezionate</label>
-          <button style={pulsanteImpresa} type="button" disabled={busy || !attesta || !selezionate.length || !!problemi.length} onClick={() => void azione(conferma)}>Conferma complessiva</button>
+          {richiedeAttestazione && <label style={etichettaImpresa}><input style={spuntaImpresa} type="checkbox" checked={attesta} disabled={busy} onChange={e => setAttesta(e.target.checked)} />Ho verificato le fonti e le conseguenze delle operazioni selezionate</label>}
+          <button style={pulsanteImpresa} type="button" disabled={busy || richiedeAttestazione && !attesta || !selezionate.length || !!problemi.length} onClick={() => void azione(() => conferma(true))}>{richiedeAttestazione ? 'Conferma complessiva' : 'Conferma incassi dichiarati'}</button>
           <AttribuzioneIncassoImpresa client={client} snapshot={snapshot} disabled={busy} onAggiorna={aggiorna} />
         </>}
       </>}
