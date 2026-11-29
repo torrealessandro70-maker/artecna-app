@@ -1,0 +1,61 @@
+{
+  "source": "Production catalog definitions previously acquired READ ONLY; code and ACL only, no accounting data or credentials",
+  "functions": [
+    {
+      "signature": "artecna_clienti_sicurezza.puo_scrivere_sorgente(uuid)",
+      "arguments": "p_cantiere_id uuid",
+      "returns": "boolean",
+      "security_definer": true,
+      "body": "\n SELECT u.id IS NOT NULL\n  AND artecna_guardie.utente_puo_operare_impresa(u.id) IS TRUE\n  AND (p_cantiere_id IS NULL\n       OR artecna_guardie.utente_puo_modificare_cantiere(u.id,p_cantiere_id) IS TRUE)\n FROM (SELECT artecna_guardie.utente_jwt_corrente() AS id) u\n",
+      "body_sha256": "1d868d1fc699edcd3829534fbddab4d4275c481a8c49ebe62c672a1960aa814c",
+      "acl": "{postgres=X/postgres,authenticated=X/postgres}",
+      "owner": "postgres",
+      "configuration": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "volatility": "s"
+    },
+    {
+      "signature": "artecna_guardie.utente_jwt_corrente()",
+      "arguments": "",
+      "returns": "uuid",
+      "security_definer": false,
+      "body": "\n  select \n  coalesce(\n    nullif(current_setting('request.jwt.claim.sub', true), ''),\n    (nullif(current_setting('request.jwt.claims', true), '')::jsonb ->> 'sub')\n  )::uuid\n",
+      "body_sha256": "9ab5ea099e74ec09e83b1505c51a3647791195aed7c742dcc3f257dfc7d2f300",
+      "acl": "{postgres=X/postgres,artecna_sal_rpc=X/postgres,artecna_varianti_rpc=X/postgres,artecna_preventivi_rpc=X/postgres,artecna_cantieri_rpc=X/postgres,artecna_cantieri_delete_rpc=X/postgres,artecna_economia_rpc=X/postgres,artecna_rapportini_rpc=X/postgres,artecna_ponte_economia_rpc=X/postgres}",
+      "owner": "postgres",
+      "configuration": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "volatility": "s"
+    },
+    {
+      "signature": "artecna_guardie.utente_puo_modificare_cantiere(uuid,uuid)",
+      "arguments": "p_user_id uuid, p_cantiere_id uuid",
+      "returns": "boolean",
+      "security_definer": false,
+      "body": "\r\n            SELECT EXISTS (\r\n                SELECT 1\r\n                FROM public.utenti_cantiere AS u\r\n                WHERE p_user_id IS NOT NULL\r\n                  AND p_cantiere_id IS NOT NULL\r\n                  AND u.user_id = p_user_id\r\n                  AND u.cantiere_id = p_cantiere_id\r\n                  AND u.ruolo = 'owner'\r\n            )\r\n        ",
+      "body_sha256": "b14c8c5608e62555b6abb8ffbc8412a1023103805add2325ec40c89761b69d2e",
+      "acl": "{postgres=X/postgres,artecna_sal_rpc=X/postgres,artecna_varianti_rpc=X/postgres,artecna_preventivi_rpc=X/postgres,artecna_cantieri_delete_rpc=X/postgres,artecna_economia_rpc=X/postgres,artecna_rapportini_rpc=X/postgres,artecna_ponte_economia_rpc=X/postgres}",
+      "owner": "postgres",
+      "configuration": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "volatility": "s"
+    },
+    {
+      "signature": "artecna_guardie.utente_puo_operare_impresa(uuid)",
+      "arguments": "p_user_id uuid",
+      "returns": "boolean",
+      "security_definer": true,
+      "body": "\n  SELECT EXISTS (\n    SELECT 1\n    FROM public.utenti_impresa AS u\n    WHERE p_user_id IS NOT NULL\n      AND u.user_id = p_user_id\n      AND u.attivo = true\n      AND u.ruolo = 'titolare'\n  )\n",
+      "body_sha256": "55c155a7df9c0d3d81f69c144256ebd02b51c0bc985ccfec002a2e41e6e55569",
+      "acl": "{postgres=X/postgres}",
+      "owner": "postgres",
+      "configuration": [
+        "search_path=pg_catalog, pg_temp"
+      ],
+      "volatility": "s"
+    }
+  ]
+}

@@ -8,6 +8,7 @@ DO $$ BEGIN
  IF current_user<>'postgres' OR session_user<>'postgres'
  OR to_regprocedure('public.conferma_bluenext_integrato(uuid,jsonb,jsonb,text,boolean,boolean)') IS NULL
  OR to_regclass('artecna_contabilita.imprese_contabili') IS NOT NULL
+ OR to_regprocedure('public.contesto_metadati_contabili(uuid,uuid)') IS NOT NULL
  OR (SELECT array_agg(signature) FROM artecna_distruzione.hard_delete_catalog_expected) IS DISTINCT FROM ARRAY[artecna_distruzione.hard_delete_catalog()]
  THEN RAISE EXCEPTION 'STOP_PREREQUISITI_INDIPENDENZA'; END IF;
  IF NOT EXISTS(SELECT FROM pg_index i WHERE i.indexrelid=to_regclass('public.fatture_emesse_bluenext_identita') AND i.indrelid='public.fatture_emesse'::regclass AND i.indisunique AND i.indisvalid AND i.indisready AND i.indnkeyatts=1 AND i.indnatts=1 AND i.indexprs IS NULL
@@ -154,30 +155,70 @@ BEGIN
  OR artecna_contabilita.ha_cantiere_contabile(c) IS NOT TRUE THEN RAISE EXCEPTION 'Acconto non accessibile' USING ERRCODE='42501'; END IF;
  RETURN u;
 END $$;
+-- Helper senza scritture: non accetta un'identità dal chiamante, ma usa le
+-- stesse guardie JWT/impresa canoniche. Nessun privilegio sulle guardie interne
+-- viene concesso ai client. Il trigger rimane INVOKER per conservare current_user.
+CREATE FUNCTION public.contesto_metadati_contabili(p_impresa uuid,p_cantiere uuid)
+RETURNS uuid LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path=pg_catalog,pg_temp AS $$
+DECLARE u uuid; i uuid; sito_impresa uuid;
+BEGIN
+ BEGIN u:=artecna_guardie.utente_jwt_corrente();
+ EXCEPTION WHEN invalid_text_representation THEN
+  RAISE EXCEPTION 'Identità utente non valida' USING ERRCODE='42501';
+ END;
+ IF u IS NULL OR artecna_guardie.utente_puo_operare_impresa(u) IS NOT TRUE THEN
+  RAISE EXCEPTION 'Utente non autorizzato' USING ERRCODE='42501';
+ END IF;
+ IF p_cantiere IS NOT NULL THEN
+  SELECT c.contabilita_impresa_id INTO sito_impresa FROM public.cantieri c WHERE c.id=p_cantiere;
+  IF NOT FOUND OR sito_impresa IS NULL OR (p_impresa IS NOT NULL AND p_impresa IS DISTINCT FROM sito_impresa) THEN
+   RAISE EXCEPTION 'Cantiere e impresa non compatibili' USING ERRCODE='42501';
+  END IF;
+ END IF;
+ i:=coalesce(p_impresa,sito_impresa,artecna_contabilita.impresa_corrente());
+ PERFORM artecna_contabilita.autorizza_impresa(i);
+ RETURN i;
+END $$;
+
 CREATE FUNCTION artecna_contabilita.metadati_contabili_riservati() RETURNS trigger
 LANGUAGE plpgsql SET search_path=pg_catalog,pg_temp AS $$
-DECLARE u uuid:=artecna_guardie.utente_jwt_corrente(); i uuid;
+DECLARE i uuid; sito uuid; manutenzione boolean:=false;
 BEGIN
- IF TG_OP='INSERT' THEN
-  i:=NEW.contabilita_impresa_id;
-  IF i IS NULL AND TG_TABLE_NAME='fatture_emesse' THEN
-   IF NEW.cantiere_id IS NOT NULL THEN i:=artecna_contabilita.impresa_cantiere_autorizzato(NEW.cantiere_id); END IF;
-  END IF;
-  i:=coalesce(i,artecna_contabilita.impresa_corrente());
-  IF u IS NOT NULL THEN PERFORM artecna_contabilita.autorizza_impresa(i); END IF;
-  NEW.contabilita_impresa_id:=i;
-  IF TG_TABLE_NAME='fatture_emesse' THEN NEW.contabilita_origine_fiscale:=jsonb_build_object('cantiere',NEW.cantiere_id); END IF;
- ELSIF NEW.contabilita_impresa_id IS DISTINCT FROM OLD.contabilita_impresa_id THEN
-  RAISE EXCEPTION 'Proprietà impresa immutabile' USING ERRCODE='42501';
+ IF TG_TABLE_SCHEMA<>'public' OR TG_TABLE_NAME NOT IN('cantieri','fatture_emesse')
+ OR TG_WHEN<>'BEFORE' OR TG_LEVEL<>'ROW' OR TG_OP NOT IN('INSERT','UPDATE') THEN
+  RAISE EXCEPTION 'Contesto trigger non autorizzato' USING ERRCODE='42501';
  END IF;
- IF TG_TABLE_NAME='fatture_emesse' THEN
-  IF NEW.cantiere_id IS NOT NULL AND artecna_contabilita.impresa_cantiere_autorizzato(NEW.cantiere_id) IS DISTINCT FROM NEW.contabilita_impresa_id THEN RAISE EXCEPTION 'Fattura e cantiere appartengono a imprese diverse' USING ERRCODE='42501'; END IF;
+ IF TG_OP='UPDATE' AND NEW.contabilita_impresa_id IS DISTINCT FROM OLD.contabilita_impresa_id THEN
+  RAISE EXCEPTION 'Proprietà impresa immutabile' USING ERRCODE='42501';
  END IF;
  IF TG_TABLE_NAME='fatture_emesse' AND current_user IN('authenticated','anon','service_role') THEN
   IF TG_OP='UPDATE' AND (NEW.contabilita_cliente,NEW.contabilita_dichiarazione,NEW.contabilita_origine_fiscale) IS DISTINCT FROM
    (OLD.contabilita_cliente,OLD.contabilita_dichiarazione,OLD.contabilita_origine_fiscale)
   OR TG_OP='INSERT' AND (NEW.contabilita_cliente IS NOT NULL OR NEW.contabilita_dichiarazione IS NOT NULL)
   THEN RAISE EXCEPTION 'Metadati riservati al percorso contabile' USING ERRCODE='42501'; END IF;
+ END IF;
+ IF TG_TABLE_NAME='fatture_emesse' THEN sito:=NEW.cantiere_id;
+ ELSIF TG_OP='UPDATE' THEN sito:=OLD.id;
+ END IF;
+ -- Una connessione SQL amministrativa reale senza JWT conserva il percorso
+ -- precedente con impresa esplicita. Non basta essere dentro una RPC DEFINER:
+ -- anche session_user deve essere postgres, quindi authenticator e client non
+ -- possono raggiungere questo ramo attraverso il solo current_user della RPC.
+ IF current_user='postgres' AND session_user='postgres' THEN
+  manutenzione:=artecna_guardie.utente_jwt_corrente() IS NULL;
+ END IF;
+ IF manutenzione THEN
+  i:=NEW.contabilita_impresa_id;
+  IF i IS NULL OR NOT EXISTS(SELECT FROM artecna_contabilita.imprese_contabili x WHERE x.id=i)
+  OR (sito IS NOT NULL AND NOT EXISTS(SELECT FROM public.cantieri c WHERE c.id=sito AND c.contabilita_impresa_id=i)) THEN
+   RAISE EXCEPTION 'Impresa esplicita valida obbligatoria per amministrazione' USING ERRCODE='42501';
+  END IF;
+ ELSE
+  i:=public.contesto_metadati_contabili(NEW.contabilita_impresa_id,sito);
+ END IF;
+ NEW.contabilita_impresa_id:=i;
+ IF TG_OP='INSERT' AND TG_TABLE_NAME='fatture_emesse' THEN
+  NEW.contabilita_origine_fiscale:=jsonb_build_object('cantiere',NEW.cantiere_id);
  END IF;
  RETURN NEW; END $$;
 CREATE TRIGGER contabilita_fattura_metadati BEFORE INSERT OR UPDATE ON public.fatture_emesse FOR EACH ROW EXECUTE FUNCTION artecna_contabilita.metadati_contabili_riservati();
@@ -1151,18 +1192,27 @@ END $$;
 
 -- Le funzioni vengono rese eseguibili esclusivamente nel perimetro previsto.
  REVOKE ALL ON FUNCTION artecna_contabilita.ha_impresa(uuid),artecna_contabilita.ha_cantiere_contabile(uuid),artecna_contabilita.identita_cliente_canonica(text),artecna_contabilita.impresa_cantiere_autorizzato(uuid),artecna_contabilita.impresa_corrente(),artecna_contabilita.autorizza_impresa(uuid),public.leggi_esito_incassi_impresa(uuid,uuid),public.leggi_gestioni_incassi_impresa(uuid),
- artecna_contabilita.metadati_contabili_riservati(),artecna_contabilita.incasso_proprieta(),artecna_contabilita.totale_documentale(public.fatture_emesse),
+ public.contesto_metadati_contabili(uuid,uuid),artecna_contabilita.metadati_contabili_riservati(),artecna_contabilita.incasso_proprieta(),artecna_contabilita.totale_documentale(public.fatture_emesse),
  artecna_contabilita.fotografia_incassi_impresa(uuid),artecna_contabilita.bozza_senza_attestazioni(jsonb),artecna_contabilita.iva_documentale_impresa(public.fatture_emesse),artecna_contabilita.cliente_documentale_impresa(public.fatture_emesse),public.leggi_fonti_fiscali_impresa(uuid),
  public.anteprima_bluenext_impresa(uuid,jsonb),public.conferma_bluenext_impresa(uuid,uuid,jsonb,jsonb,text,boolean,boolean),
  public.leggi_imprese_contabili(),public.leggi_incassi_impresa(uuid,date,date),public.conferma_incassi_impresa(uuid,uuid,jsonb,text,boolean),
  public.salva_bozza_contabile(uuid,uuid,bigint,text,jsonb),public.leggi_bozze_contabili(uuid,uuid),public.elimina_bozza_contabile(uuid,uuid,bigint,boolean),
  public.attribuisci_gestione_incasso(uuid,uuid,uuid,uuid,uuid,uuid,text),public.revoca_quota_impresa(uuid,uuid,uuid,text)
  FROM PUBLIC,anon,authenticated,service_role;
-GRANT EXECUTE ON FUNCTION artecna_contabilita.ha_impresa(uuid),artecna_contabilita.ha_cantiere_contabile(uuid),artecna_contabilita.impresa_cantiere_autorizzato(uuid),artecna_contabilita.impresa_corrente(),artecna_contabilita.autorizza_impresa(uuid),public.leggi_esito_incassi_impresa(uuid,uuid),public.leggi_gestioni_incassi_impresa(uuid),
+GRANT EXECUTE ON FUNCTION public.contesto_metadati_contabili(uuid,uuid),artecna_contabilita.ha_impresa(uuid),artecna_contabilita.ha_cantiere_contabile(uuid),artecna_contabilita.impresa_cantiere_autorizzato(uuid),artecna_contabilita.impresa_corrente(),artecna_contabilita.autorizza_impresa(uuid),public.leggi_esito_incassi_impresa(uuid,uuid),public.leggi_gestioni_incassi_impresa(uuid),
  public.leggi_imprese_contabili(),public.leggi_incassi_impresa(uuid,date,date),public.conferma_incassi_impresa(uuid,uuid,jsonb,text,boolean),
  public.salva_bozza_contabile(uuid,uuid,bigint,text,jsonb),public.leggi_bozze_contabili(uuid,uuid),public.elimina_bozza_contabile(uuid,uuid,bigint,boolean),
  public.attribuisci_gestione_incasso(uuid,uuid,uuid,uuid,uuid,uuid,text),public.revoca_quota_impresa(uuid,uuid,uuid,text),public.leggi_fonti_fiscali_impresa(uuid),
  public.anteprima_bluenext_impresa(uuid,jsonb),public.conferma_bluenext_impresa(uuid,uuid,jsonb,jsonb,text,boolean,boolean) TO authenticated;
+-- Solo i writer legacy già censiti; nessun ruolo viene creato o modificato.
+-- Il nuovo EXECUTE permette soltanto la verifica dell'impresa del JWT effettivo.
+DO $$ DECLARE writer text; BEGIN
+ FOREACH writer IN ARRAY ARRAY['artecna_cantieri_rpc','artecna_preventivi_rpc','artecna_varianti_rpc','artecna_sal_rpc','artecna_economia_rpc','artecna_ponte_economia_rpc','artecna_cantieri_delete_rpc'] LOOP
+  IF EXISTS(SELECT FROM pg_roles WHERE rolname=writer) THEN
+   EXECUTE format('GRANT EXECUTE ON FUNCTION public.contesto_metadati_contabili(uuid,uuid) TO %I',writer);
+  END IF;
+ END LOOP;
+END $$;
 
 -- Confronto delle sole colonne preesistenti: le aggiunte di metadati non possono nascondere mutazioni contabili.
 DO $$ BEGIN

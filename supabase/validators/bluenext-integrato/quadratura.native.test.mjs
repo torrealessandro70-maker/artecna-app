@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createRequire } from 'node:module'
-import { openFixture, syntheticXml, hash, uuid } from './fixture.mjs'
+import { openFixture, syntheticXml, hash, uuid } from './fixture-autorizzazioni-reali.mjs'
 const { ids } = createRequire(import.meta.url)('../riconciliazione-unificata/fixture.cjs')
 const migration = fs.readFileSync('supabase/migrations/20261128000200_quadratura_storici_notifiche.sql', 'utf8')
 const evidence = r => r.flatMap(x => x.rows).find(x => x.jsonb_build_object)?.jsonb_build_object

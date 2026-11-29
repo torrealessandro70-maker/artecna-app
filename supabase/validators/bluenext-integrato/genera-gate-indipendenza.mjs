@@ -1,7 +1,7 @@
 // Local synthetic PostgreSQL only. Generates catalog gates, never a remote runner.
 import fs from 'node:fs'
 import assert from 'node:assert/strict'
-import { openFixture } from './fixture.mjs'
+import { openFixture } from './fixture-autorizzazioni-reali.mjs'
 const file='supabase/migrations/20261128000300_incassi_indipendenti_impresa.sql',sql=fs.readFileSync(file,'utf8')
 const names=[...new Set([...sql.matchAll(/CREATE (?:OR REPLACE )?FUNCTION ([a-z_]+\.[a-z_]+)\(/g)].map(m=>m[1]))]
 const deps=['artecna_guardie.utente_jwt_corrente','artecna_guardie.utente_puo_operare_impresa','artecna_guardie.utente_puo_modificare_cantiere','artecna_clienti_sicurezza.puo_scrivere_sorgente','public.leggi_fattura_sdi','public.leggi_riconciliazione_unificata','public.riconcilia_acconto_fattura','public.revoca_riconciliazione_unificata','artecna_contabilita.risolvi_iva_persistita','artecna_contabilita.xml_originale_bluenext','artecna_contabilita.leggi_identita_xml_bluenext','artecna_notifiche.riconcilia_acconto_fiscale']

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { openFixture, uuid, syntheticXml, hash } from './fixture.mjs'
+import { openFixture, uuid, syntheticXml, hash } from './fixture-autorizzazioni-reali.mjs'
 
 test('incassi d’impresa: PostgreSQL locale, registro unico e isolamento', async t => {
  const db = await openFixture(); let n = 500
