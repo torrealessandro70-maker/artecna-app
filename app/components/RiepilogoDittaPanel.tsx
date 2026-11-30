@@ -8,6 +8,7 @@ import { costruisciRiepilogo, fontiInCaricamento, periodoPreset, type Fonti, typ
 import { EVENTO_FATTURE_AGGIORNATE } from '../engines/contabilita-ditta/modificaFattura'
 import styles from './RiepilogoDittaPanel.module.css'
 import ProspettoIvaPanel from './ProspettoIvaPanel'
+import PagamentiFornitoriSemplici from './PagamentiFornitoriSemplici'
 import RiepilogoExcelPanel from './RiepilogoExcelPanel'
 import ContiDaVerificarePanel from './ContiDaVerificarePanel'
 import AccontoCompilazioneVista from './AccontoCompilazioneVista'
@@ -55,6 +56,7 @@ export function RiepilogoDittaVista({ fonti, fotografia, onCollega, onApri, onAp
     </fieldset>
     <p className={styles.fotografia} aria-live="polite">Documenti e movimenti: {periodo.da || 'data mancante'} → {periodo.a || 'data mancante'}. Residui richiesti al {periodo.a || 'data mancante'}. Fotografia delle letture: {fotografia || 'in caricamento'}.</p>
     <QuadraturaContabilePanel fonti={fonti} periodo={periodo} incassi={contiIncassi ?? null} client={riconciliazioneClient} />
+    <PagamentiFornitoriSemplici fonti={fonti} periodo={periodo} client={riconciliazioneClient} />
     {importazioneMassiva && <details><summary>Importazione e riconciliazione massiva Bluenext</summary>{importazioneMassiva}</details>}
     <details><summary>Confronto separato con export Excel</summary><RiepilogoExcelPanel /></details>
     <ProspettoIvaPanel fonti={fonti} periodo={periodo} onApriScadenziario={onApriScadenziario} onApri={onApri} />
@@ -118,7 +120,7 @@ export default function RiepilogoDittaPanel({ client, onApri, onApriScadenziario
     void leggiFontiDitta(client).then(fonti => { if (!obsoleto) setRisultato({ client, richiesta, fonti, fotografia: new Date().toLocaleString('it-IT') }) })
     return () => { obsoleto = true }
   }, [client, richiesta])
-  useEffect(() => { const aggiorna = () => setRichiesta(r => r + 1); window.addEventListener('artecna-clienti-incassi-aggiornati', aggiorna); window.addEventListener(EVENTO_FATTURE_AGGIORNATE, aggiorna); return () => { window.removeEventListener('artecna-clienti-incassi-aggiornati', aggiorna); window.removeEventListener(EVENTO_FATTURE_AGGIORNATE, aggiorna) } }, [])
+  useEffect(() => { const aggiorna = () => setRichiesta(r => r + 1); window.addEventListener('artecna-fornitori-pagamenti-aggiornati', aggiorna); window.addEventListener('artecna-clienti-incassi-aggiornati', aggiorna); window.addEventListener(EVENTO_FATTURE_AGGIORNATE, aggiorna); return () => { window.removeEventListener('artecna-fornitori-pagamenti-aggiornati', aggiorna); window.removeEventListener('artecna-clienti-incassi-aggiornati', aggiorna); window.removeEventListener(EVENTO_FATTURE_AGGIORNATE, aggiorna) } }, [])
   useEffect(() => {
     const auth = client.auth?.onAuthStateChange(() => { setRichiesta(r => r + 1); setCollegaId(null); setVerificaAcconto(null) })
     return () => auth?.data.subscription.unsubscribe()

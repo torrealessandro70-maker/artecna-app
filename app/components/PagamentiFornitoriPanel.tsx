@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import PagamentiFornitoriDichiarazioni from './PagamentiFornitoriDichiarazioni'
 
 type Debito = {
   id: string
@@ -20,7 +21,7 @@ function verifica(d: Debito) {
   if (d.annullato_at) return 'Annullato'
   if (!d.origine_debito) return 'Da verificare · origine o collegamento documentale non confermato'
   if (!d.verificato_at) return 'Da verificare · conferma gestionale mancante'
-  return d.importo_totale === d.importo_pagato ? 'Verificato · saldato' : 'Verificato · aperto'
+  return d.importo_totale === d.importo_pagato ? 'Confermato gestionalmente · saldato' : 'Confermato gestionalmente · aperto'
 }
 
 const euro = new Intl.NumberFormat('it-IT', { style: 'currency', currency: 'EUR' })
@@ -87,6 +88,9 @@ export default function PagamentiFornitoriPanel({ cardStyle, fatturaId, debitoId
 
   return <section style={cardStyle} aria-label="Debiti fornitori">
     <h2>Pagamenti fornitori</h2>
+    <PagamentiFornitoriDichiarazioni fatturaId={fatturaId} />
+    <details><summary>Registro storico e verifica gestionale avanzata</summary>
+    <p>Scadenze e cumulativi del percorso precedente, conservati separatamente. La conferma gestionale non è una prova bancaria.</p>
     {errore && <p role="alert">{errore}</p>}
     <button type="button" disabled={attesa} onClick={() => { setErrore(''); void leggi() }}>Rileggi debiti</button>
     {(!fatturaId || righe.length === 0) && <form onSubmit={registra}>
@@ -121,5 +125,6 @@ export default function PagamentiFornitoriPanel({ cardStyle, fatturaId, debitoId
         <button disabled={attesa} formNoValidate value="annulla">Annulla debito</button>
       </form>}
     </section>}
+    </details>
   </section>
 }
