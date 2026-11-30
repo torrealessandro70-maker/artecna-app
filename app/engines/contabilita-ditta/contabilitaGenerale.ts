@@ -3,6 +3,7 @@ import { costruisciQuadratura } from './quadratura'
 import { quadroFornitori } from './pagamentiSemplici'
 import type { LetturaContiIncassi } from './contiDaVerificare'
 import type { ScadenzaPersistita } from './scadenziarioPersistenza'
+import { costoStoricoRapporto } from './costoPersonale'
 
 export const FONTI_M1 = ['spese_impresa', 'fatture_fornitori_righe', 'rapportini', 'rapportino_prestazioni', 'timbrature'] as const
 export type FonteM1 = typeof FONTI_M1[number]
@@ -15,10 +16,6 @@ export const extraM1Vuoto = (): ExtraM1 => {
 }
 const pronta = (l: Lettura) => l.stato === 'pronta' && !l.limite
 const nel = (data: string, p: Periodo) => data >= p.da && data <= p.a
-const decimale = (v: unknown): number | null => {
-  if (typeof v !== 'number' && (typeof v !== 'string' || !/^\d+(?:\.\d+)?$/.test(v))) return null
-  const n = Number(v); return Number.isFinite(n) && n >= 0 ? n : null
-}
 
 /** Proiezione di sola consultazione. Assi separati: nessuna somma tra costo, pagamento e classificazione. */
 export function contabilitaGenerale(fonti: Fonti, extra: ExtraM1, periodo: Periodo, incassi: LetturaContiIncassi | null = null) {
@@ -54,10 +51,10 @@ export function contabilitaGenerale(fonti: Fonti, extra: ExtraM1, periodo: Perio
   const rapporti = uniche(extra.rapportini.righe, 'rapportini'), prestazioni = uniche(extra.rapportino_prestazioni.righe, 'rapportino_prestazioni')
   const attive = prestazioni.filter(r => r.rimossa_at === null)
   const rapportiMap = new Map(rapporti.map(r => [testo(r.id), r]))
-  for (const r of attive) {
-    const rapporto = rapportiMap.get(testo(r.rapportino_id)), ore = decimale(r.ore), costo = decimale(r.costo_orario_interno_storico)
-    const valore = rapporto?.versione_prestazioni === 1 && ore !== null && costo !== null ? Math.round(ore * costo * 100) : null
-    aggiungi(r, 'rapportino_prestazioni', 'Maturato operai storico', valore, rapporto?.data, `Ore × costo orario storico della prestazione attiva, arrotondato al centesimo per riga. Stato operativo ${testo(rapporto?.stato_operativo) || 'non classificato'}; eventuali bozze sono provvisorie. Non salario corrente o uscita finanziaria.`)
+  for (const id of new Set(attive.map(r => testo(r.rapportino_id)))) {
+    const gruppo = attive.filter(r => r.rapportino_id === id), rapporto = rapportiMap.get(id)
+    const valore = rapporto?.versione_prestazioni === 1 ? costoStoricoRapporto(gruppo) : null
+    aggiungi({ id, descrizione: `Rapportino · ${gruppo.length} prestazioni attive` }, 'rapportino_prestazioni', 'Maturato operai storico', valore, rapporto?.data, `Somma ore × costo orario storico, arrotondata una volta per rapportino. Stato operativo ${testo(rapporto?.stato_operativo) || 'non classificato'}; eventuali bozze sono provvisorie. Costo interno, non costo previdenziale/contributivo complessivo né pagamento.`)
   }
   const prestazioniIds = new Set(prestazioni.map(r => testo(r.id)))
   for (const t of uniche(extra.timbrature.righe, 'timbrature')) {

@@ -97,5 +97,6 @@ test('ACL rifiutata, conteggio variato e duplicazione di pagina: STOP lettura, n
 })
 test('lettura senza RPC: nessun writer e scadenziario esplicitamente non disponibile', async () => {
   const c = client(() => ({ data: [], count: 0, error: null })); const e = await leggiExtraM1(c)
-  assert.equal(c.chiamate.length, 5); assert.match(e.scadenze.errore, /non disponibile/)
+  assert.equal(c.chiamate.length, 3); assert.match(e.scadenze.errore, /non disponibile/)
+  assert.equal(e.rapportino_prestazioni.stato, 'errore')
 })
