@@ -127,6 +127,39 @@ test('calculation leaves all source rows and reader snapshot unchanged', () => {
 
 module.exports = { fonti, manuale, ricevuta, periodo }
 
+for (const rate of [4, 5, 10, 22]) for (const delta of [-2, -1, 0, 1, 2]) {
+  test(`received XML rounding boundary: rate ${rate}, delta ${delta} cents`, () => {
+    const iva = (rate + delta / 100).toFixed(2)
+    const r = ricevuta({ xml_testo: xml({ gruppi: gruppo({ rate: String(rate), iva }) }) })
+    const before = JSON.stringify(r)
+    assert.equal(doc(r).iva, Math.abs(delta) <= 1 ? rate * 100 + delta : null)
+    assert.equal(JSON.stringify(r), before)
+  })
+}
+
+test('received rounding retains each original mixed-rate tax and rejects any group beyond tolerance', () => {
+  const raw = xml({ gruppi: gruppo({ iva: '21.99' }) + gruppo({ rate: '5', iva: '5.01' }) })
+  assert.equal(doc(ricevuta({ xml_testo: raw })).iva, 2700)
+  assert.equal(doc(ricevuta({ xml_testo: raw.replace('5.01', '5.02') })).iva, null)
+})
+
+test('received credit rounding preserves the negative sign exactly once', () => {
+  for (const sign of ['', '-']) for (const iva of ['21.99', '22.01']) {
+    const raw = xml({ tipo: 'TD04', gruppi: gruppo({ base: sign + '100', iva: sign + iva }) })
+    assert.equal(doc(ricevuta({ xml_testo: raw })).iva, -Math.round(Number(iva) * 100))
+  }
+})
+
+test('rounding never legitimizes nonzero exempt tax, absent XML fields or missing Natura', () => {
+  for (const iva of ['-0.01', '0.01']) assert.equal(doc(ricevuta({ xml_testo: xml({ gruppi: gruppo({ rate: '0', iva, extra: '<Natura>N4</Natura>' }) }) })).iva, null)
+  assert.equal(doc(ricevuta({ xml_testo: xml({ gruppi: gruppo({ iva: '21.99' }) }).replace('<Imposta>21.99</Imposta>', '') })).iva, null)
+  assert.equal(doc(ricevuta({ xml_testo: xml({ gruppi: gruppo({ rate: '0', iva: '0' }) }) })).iva, null)
+})
+
+test('received-only fix leaves issued XML validation unchanged', () => {
+  assert.equal(doc(ricevuta({ xml_testo: xml({ gruppi: gruppo({ iva: '22.01' }) }) }), 'fatture_emesse').iva, null)
+})
+
 test('documentary debt, credit and balanced classifications require complete source coverage',()=>{
   const {posizioneDocumentale}=require('./prospettoIva.ts')
   const issued=ricevuta({id:'e1'})

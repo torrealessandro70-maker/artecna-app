@@ -91,7 +91,10 @@ function documento(r: Riga, fonte: FonteIva): DocumentoIva {
         const base = importo(campo(g, 'ImponibileImporto')), iva = importo(campo(g, 'Imposta')), rate = aliquota(campo(g, 'AliquotaIVA'))
         const natura = elementi(g, 'Natura')
         if ((rate === 0 && (iva !== 0 || natura.length !== 1 || !/^N[1-7](?:\.\d)?$/.test(campo(g, 'Natura')))) || (rate > 0 && natura.length)) throw Error('Natura, aliquota e imposta XML incoerenti')
-        if (impostaDaBase(base, rate) !== iva) throw Error('Base e imposta XML non riconciliabili al centesimo')
+        // SdI 00421: tolleranza di un centesimo per riepilogo ricevuto.
+        // Si conserva l'imposta documentale; nessuna stima o rettifica dell'XML.
+        const tolleranza = fonte === 'fatture_fornitori' ? 1 : 0
+        if (Math.abs(impostaDaBase(base, rate) - iva) > tolleranza) throw Error('Base e imposta XML non riconciliabili al centesimo')
         baseXml += tipo === 'TD04' ? -Math.abs(base) : base
         for (const n of [base, iva]) if (n) segni.add(Math.sign(n))
         const esigibilita = elementi(g, 'EsigibilitaIVA')

@@ -7,7 +7,12 @@ const {default: Panel, DettagliIva} = require('./ProspettoIvaPanel.tsx')
 const {preparaArchivioIva, costruisciProspettoIva} = require('../engines/contabilita-ditta/prospettoIva.ts')
 const { fontiInCaricamento } = require('../engines/contabilita-ditta/riepilogo.ts')
 const periodo = { da: '2026-01-01', a: '2026-03-31' }
-function sources() { return { ...fontiInCaricamento(), fatture_emesse: { stato: 'pronta', righe: [{ id: 'e1', cliente: 'Cliente fixture', numero_fattura: '1', data_fattura: '2026-01-12', imponibile: '100', iva: '22', totale: '122' }] }, fatture_fornitori: { stato: 'pronta', righe: [] } } }
+function sources() {
+  const r = { id: 'e1', cliente: 'Cliente fixture', numero_fattura: '1', data_fattura: '2026-01-12', imponibile: '100', iva: '22', totale: '122' }
+  const { fotografiaFonteIva } = require('../engines/contabilita-ditta/fonteIva.ts')
+  const fonte_iva_verificata = { semantica: 'aliquota', documento_verificato: true, riferimento: 'Documento sintetico verificato', fotografia: fotografiaFonteIva(r) }
+  return { ...fontiInCaricamento(), fatture_emesse: { stato: 'pronta', righe: [{ ...r, fonte_iva_verificata }] }, fatture_fornitori: { stato: 'pronta', righe: [] } }
+}
 const render = (fonti = sources(), p = periodo, extra = {}) => renderToStaticMarkup(React.createElement(Panel, { fonti, periodo: p, ...extra }))
 const detail = (fonti=sources(), p=periodo, extra={}) => {const archivio=preparaArchivioIva(fonti);return renderToStaticMarkup(React.createElement(DettagliIva,{fonti,periodo:p,archivio,prospetto:costruisciProspettoIva(archivio,p),...extra}))}
 
