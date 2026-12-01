@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Unmodified upstream OCR distribution; integrity is checked by its SHA256 manifest.
+    "public/ocr/**",
   ]),
 ]);
 

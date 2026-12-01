@@ -16,6 +16,9 @@ export type DocumentoFiscale = {
   byte_size: number
   caricato_at: string | null
   archiviata_at: string | null
+  impresa_id?: string | null
+  sha256?: string | null
+  sha256_verificato_at?: string | null
 }
 
 function documento(raw: unknown): DocumentoFiscale {
@@ -48,7 +51,7 @@ export function creaArchivioDocumentiFiscali(client: ClientDocumentiFiscali) {
   async function rpc(nome: string, argomenti?: Record<string, unknown>) {
     const { data, error } = await client.rpc(nome, argomenti)
     if (error?.code === '40001') throw Error('Conflitto di revisione: rileggere il registro prima di modificare.')
-    if (error) throw Error('Operazione documentale non confermata. Rileggere il registro.')
+    if (error) throw Object.assign(Error('Operazione documentale non confermata. Rileggere il registro.'), { code: error.code })
     return data as unknown
   }
   const storage = () => client.storage.from(BUCKET_FISCALE)
@@ -91,6 +94,15 @@ export function creaArchivioDocumentiFiscali(client: ClientDocumentiFiscali) {
       const { data, error } = await storage().createSignedUrl(d.storage_path, 120, { download: true })
       if (error || !data?.signedUrl) throw Error('Accesso al PDF non disponibile.')
       return data.signedUrl
+    },
+    async leggiPdf(raw: DocumentoFiscale) {
+      const d = documento(raw)
+      if (!d.caricato_at || d.archiviata_at || !d.impresa_id) throw Error('Documento non disponibile o appartenenza ambigua.')
+      const { data, error } = await storage().download(d.storage_path)
+      if (error || !data || data.size !== d.byte_size) throw Error('Byte originali non disponibili.')
+      const file = new File([data], d.nome_file, { type: MIME })
+      await verificaPdfFiscale(file)
+      return file
     },
   }
 }

@@ -151,3 +151,13 @@ export async function salvaOsservatoreVariantePostgres(user: string, variante: s
   })
   if (result.rows.length !== 1 || result.rows[0].id !== id) throw new Error('Salvataggio Osservatore non confermato')
 }
+
+/** Hash computed from authorized private Storage bytes by the server, never from HTTP payload fields. */
+export async function attestaDocumentoFiscalePostgres(user: string, impresa: string, documento: string, revisione: number, sha256: string, size: number): Promise<unknown> {
+  const result = await poolPortale(() => {}).query({
+    text: "SELECT public.attesta_documento_fiscale_backend($1::uuid,$2::uuid,$3::uuid,$4::integer,$5::text,$6::integer) AS result WHERE session_user='artecna_rapportini_backend' AND current_user='artecna_rapportini_backend'",
+    values: [user, impresa, documento, revisione, sha256, size],
+  })
+  if (result.rows.length !== 1) throw new Error('Attestazione documentale non disponibile')
+  return result.rows[0].result
+}

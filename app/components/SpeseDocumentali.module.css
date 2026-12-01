@@ -1,0 +1,15 @@
+.modulo { max-width:1100px; margin:0 auto; padding:16px; border:1px solid #cad7e1; border-radius:12px; background:white; min-width:0; }
+.modulo input,.modulo select,.modulo textarea { max-width:100%; min-width:0; }
+.acquisizione { margin-bottom:16px; min-width:0; }
+.drop { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:14px; border:2px dashed #91a8ba; border-radius:10px; background:#f6f9fc; }
+.drop strong,.drop>span { flex-basis:100%; }
+.modulo button,.acquisizione button { padding:8px 12px; border-radius:7px; border:1px solid #adbdca; background:white; white-space:normal; overflow-wrap:anywhere; cursor:pointer; }
+.scegli { display:grid; gap:4px; min-width:0; max-width:100%; }
+.documenti { display:grid; gap:6px; margin:8px 0; }
+.allegato { display:flex; flex-wrap:wrap; align-items:center; gap:8px; padding:8px 0; min-width:0; }
+.allegato span { min-width:0; flex:1 1 200px; overflow-wrap:anywhere; }
+.modulo label:has(input[type=checkbox]) { display:flex; align-items:center; gap:8px; overflow-wrap:anywhere; }
+.modulo input[type=checkbox] { width:18px!important; height:18px; padding:0!important; margin:0!important; flex:0 0 18px; border-radius:3px; }
+.anteprima { width:100%; height:380px; border:1px solid #ccd7e0; }
+.azioni { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; }
+@media(max-width:600px) { .modulo { padding:10px; } .modulo label { width:100%; min-width:0; } .modulo input[type=file] { width:100%; } .drop>button { flex:1 1 100%; } .anteprima { height:280px; } }

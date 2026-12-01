@@ -1,4 +1,5 @@
 import { dataValida, testo, type Periodo } from './riepilogo'
+import type { DocumentaleSpesa } from '../document-intelligence/spese'
 
 export const CATEGORIE_SPESE = ['INPS titolare', 'INPS dipendenti', 'INAIL', 'Cassa Edile', 'Altri contributi del personale', 'Commercialista', 'Consulente del lavoro', 'IVA', 'IRPEF', 'Ritenute', 'F24', 'Imposte e tributi', 'Automezzi e carburante', 'Assicurazioni', 'Attrezzature', 'Manutenzioni', 'Sicurezza e formazione', 'Utenze', 'Software e abbonamenti', 'Commissioni bancarie', 'Altre spese'] as const
 export const STATI_SPESA = ['Da verificare', 'Non pagata', 'Parzialmente pagata', 'Interamente pagata'] as const
@@ -10,6 +11,7 @@ export type SpesaAziendale = {
   fonte: 'autonoma' | 'fattura_fornitore' | 'pagamento_operaio' | 'scadenza' | 'spesa'; fonteId: string | null
   revisione: number; archiviata: boolean
   documenti: string[]
+  documentale?: DocumentaleSpesa
 }
 export type ArchivioSpese = { impresa: string; categorie: CategoriaSpesa[]; spese: SpesaAziendale[]; storico: Record<string, unknown>[] }
 export const uuidSpesa = (s: unknown): s is string => typeof s === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(s)
@@ -24,7 +26,18 @@ export function importoSpesa(s: string): number {
 }
 export function validaSpesa(s: SpesaAziendale): SpesaAziendale {
   if (!uuidSpesa(s.id) || !s.categoria.trim() || s.categoria.length > 100 || !s.descrizione.trim() || s.descrizione.length > 500 || s.beneficiario.length > 200 || s.note.length > 2000 || s.metodo.length > 80 || s.riferimento.length > 300) throw Error('Completa categoria e descrizione; verifica la lunghezza dei dettagli.')
-  if (!Number.isSafeInteger(s.importo) || s.importo <= 0 || s.importo > 99999999999999 || !Number.isSafeInteger(s.revisione) || s.revisione < 0) throw Error('Importo o revisione non validi.')
+  const zeroF24 = s.importo === 0 && s.documentale?.f24?.saldo === 0 && s.documentale.f24.debiti > 0 && s.documentale.f24.crediti === s.documentale.f24.debiti
+  if (!Number.isSafeInteger(s.importo) || (s.importo <= 0 && !zeroF24) || s.importo > 99999999999999 || !Number.isSafeInteger(s.revisione) || s.revisione < 0) throw Error('Importo o revisione non validi.')
+  if (s.documentale) {
+    const d = s.documentale
+    if (d.versione !== 1 || !/^[a-f0-9]{64}$/.test(d.sha256) || typeof d.identita !== 'string' || (d.identita !== '' && !/^[a-f0-9]{64}$/.test(d.identita)) || !d.campi || !Array.isArray(d.codici)) throw Error('Provenienza documentale incompleta.')
+    if (d.f24) {
+      const f = d.f24
+      if (!Array.isArray(f.componenti) || !f.componenti.length || f.componenti.length > 100 || f.componenti.some(c => !Number.isSafeInteger(c.debito) || !Number.isSafeInteger(c.credito) || c.debito < 0 || c.credito < 0 || !/^[A-Z ]{2,40}$/.test(c.sezione) || !/^[A-Z0-9/|-]{2,40}$/.test(c.codice) || !/^([0-9]{4})?$/.test(c.anno))) throw Error('Componenti F24 non valide.')
+      if (![f.debiti, f.crediti, f.saldo].every(Number.isSafeInteger) || !['quietanza', 'delega', 'disposizione', 'prenotazione'].includes(f.tipo) || f.debiti !== f.componenti.reduce((n, c) => n + c.debito, 0) || f.crediti !== f.componenti.reduce((n, c) => n + c.credito, 0) || f.saldo !== f.debiti - f.crediti || f.saldo !== s.importo || f.saldo < 0 || (f.versato !== null && (f.tipo !== 'quietanza' || f.versato !== f.saldo))) throw Error('Quadratura F24 non valida.')
+      if (f.tipo !== 'quietanza' && ((s.pagato || 0) > 0 || s.dataPagamento !== null) && d.campi.dichiarazionePagamento?.valore !== 'titolare') throw Error('Delega o disposizione: nessun pagamento eseguito documentato.')
+    }
+  }
   if (!dataValida(s.dal) || !dataValida(s.al) || s.dal > s.al || (s.scadenza !== null && !dataValida(s.scadenza)) || (s.dataPagamento !== null && !dataValida(s.dataPagamento))) throw Error('Verifica le date: nessuna data finanziaria viene ricostruita.')
   if (!STATI_SPESA.includes(s.stato) || !['da_classificare', 'costo_gestionale', 'tributo'].includes(s.trattamento)) throw Error('Stato o trattamento non valido.')
   if (s.pagato !== null && (!Number.isSafeInteger(s.pagato) || s.pagato < 0 || s.pagato > s.importo)) throw Error('Il pagato deve essere compreso tra zero e importo della spesa.')

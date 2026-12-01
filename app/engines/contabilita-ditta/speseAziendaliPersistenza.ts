@@ -1,6 +1,12 @@
 import type { ClientLettura } from './lettura'
 import { uuidSpesa, validaSpesa, type ArchivioSpese, type SpesaAziendale, type CategoriaSpesa } from './speseAziendali'
 
+function jsonCanonico(value: unknown): string {
+  if (Array.isArray(value)) return '[' + value.map(jsonCanonico).join(',') + ']'
+  if (value !== null && typeof value === 'object') return '{' + Object.entries(value).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([k, v]) => JSON.stringify(k) + ':' + jsonCanonico(v)).join(',') + '}'
+  return JSON.stringify(value)
+}
+
 export function archivioSpese(client: ClientLettura) {
   async function rpc(operazione: string, id: string | null = null, revisione: number | null = null, dati: unknown = null) {
     if (!client.rpc) throw Error('Percorso protetto spese non disponibile. Nessun fallback alle tabelle.')
@@ -48,7 +54,7 @@ export function archivioSpese(client: ClientLettura) {
       validaSpesa(s); const { id, revisione, archiviata: _archiviata, ...dati } = s; void _archiviata
       return scrivi('salva', id, revisione, dati, a => {
         const r = a.spese.find(r => r.id === id)
-        return !!r && !r.archiviata && r.revisione >= revisione && r.revisione <= revisione + 1 && (Object.keys(dati) as (keyof typeof dati)[]).every(k => JSON.stringify(r[k]) === JSON.stringify(dati[k]))
+        return !!r && !r.archiviata && r.revisione >= revisione && r.revisione <= revisione + 1 && (Object.keys(dati) as (keyof typeof dati)[]).every(k => jsonCanonico(r[k]) === jsonCanonico(dati[k]))
       })
     },
     archivia(s: SpesaAziendale) { return scrivi('archivia', s.id, s.revisione, null, a => a.spese.some(r => r.id === s.id && r.archiviata && r.revisione === s.revisione + 1)) },
