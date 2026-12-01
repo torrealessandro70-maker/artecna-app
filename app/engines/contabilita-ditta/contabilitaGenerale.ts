@@ -4,11 +4,12 @@ import { quadroFornitori } from './pagamentiSemplici'
 import type { LetturaContiIncassi } from './contiDaVerificare'
 import type { ScadenzaPersistita } from './scadenziarioPersistenza'
 import { costoStoricoRapporto } from './costoPersonale'
+import { raggruppaControlli, type ArchivioSpese } from './speseAziendali'
 
 export const FONTI_M1 = ['spese_impresa', 'fatture_fornitori_righe', 'rapportini', 'rapportino_prestazioni', 'timbrature'] as const
 export type FonteM1 = typeof FONTI_M1[number]
-export type ExtraM1 = Record<FonteM1, Lettura> & { scadenze: { righe: readonly ScadenzaPersistita[]; errore: string } }
-export type CategoriaM1 = 'Fatture clienti' | 'Acquisti documentati' | 'Incassi verificati datati' | 'Pagamenti operai datati' | 'Maturato operai storico' | 'Classificazioni spese' | 'Scadenze previste' | 'Pagamenti fornitori dichiarati' | 'Acconti contrattuali' | 'Incassi storici separati' | 'Debiti fornitori separati' | 'Scadenze fuori previsione'
+export type ExtraM1 = Record<FonteM1, Lettura> & { scadenze: { righe: readonly ScadenzaPersistita[]; errore: string }; spese?: { archivio: ArchivioSpese | null; errore: string } }
+export type CategoriaM1 = 'Fatture clienti' | 'Acquisti documentati' | 'Incassi verificati datati' | 'Pagamenti operai datati' | 'Maturato operai storico' | 'Classificazioni spese' | 'Scadenze previste' | 'Pagamenti fornitori dichiarati' | 'Acconti contrattuali' | 'Incassi storici separati' | 'Debiti fornitori separati' | 'Scadenze fuori previsione' | 'Spese autonome: costi gestionali' | 'Spese autonome: impegni separati' | 'Spese autonome: pagato dichiarato' | 'Spese autonome: collegamenti'
 export type MovimentoM1 = { id: string; fonte: string; categoria: CategoriaM1; descrizione: string; data: string | null; importo: number | null; criterio: string; sommabile: boolean }
 export const extraM1Vuoto = (): ExtraM1 => {
   const vuota = (): Lettura => ({ stato: 'caricamento', righe: [] })
@@ -23,6 +24,7 @@ export function contabilitaGenerale(fonti: Fonti, extra: ExtraM1, periodo: Perio
   const avvisi: string[] = [], movimenti: MovimentoM1[] = []
   for (const [fonte, lettura] of Object.entries({ ...fonti, ...Object.fromEntries(FONTI_M1.map(f => [f, extra[f]])) })) if (!pronta(lettura)) avvisi.push(`${fonte}: ${lettura.limite || 'lettura incompleta o non disponibile'}`)
   if (extra.scadenze.errore) avvisi.push(extra.scadenze.errore)
+  if (extra.spese?.errore) avvisi.push(extra.spese.errore)
   const uniche = (righe: readonly Riga[], fonte: string) => {
     const conta = new Map<string, number>(); for (const r of righe) conta.set(testo(r.id), (conta.get(testo(r.id)) || 0) + 1)
     return righe.filter(r => { const ok = !!testo(r.id) && conta.get(testo(r.id)) === 1; if (!ok) avvisi.push(`${fonte}: identità mancante o duplicata, esclusa dal subtotal.`); return ok })
@@ -78,6 +80,17 @@ export function contabilitaGenerale(fonti: Fonti, extra: ExtraM1, periodo: Perio
     aggiungi({ id: s.id, descrizione: `${s.tipo} · ${s.periodo}` }, 'scadenziario', 'Scadenze previste', s.importoCentesimi, s.dataScadenza, 'Importo previsto aperto; non costo né pagamento. Annotazioni di pagamento consultabili nello scadenziario.')
   }
   const quadratura = costruisciQuadratura(fonti, periodo, incassi)
+  for (const s of (extra.spese?.errore ? [] : extra.spese?.archivio?.spese) || []) {
+    if (s.archiviata) continue
+    const r = { id: s.id, descrizione: `${s.categoria} · ${s.descrizione}` }
+    if (s.fonte === 'autonoma' && s.scadenza && s.stato !== 'Interamente pagata') aggiungi(r, 'spese_autonome', 'Scadenze previste', s.importo - (s.pagato ?? 0), s.scadenza, 'Scadenza inserita nella spesa autonoma: impegno residuo noto o previsto, non pagamento. Nessuna scadenza fiscale dedotta o notifica automatica.')
+    if (s.dal > periodo.a || s.al < periodo.da) continue
+    if (s.fonte !== 'autonoma') { aggiungi(r, 'spese_autonome', 'Spese autonome: collegamenti', s.importo, s.dal, `Fonte ${s.fonte}: già conteggiata altrove, nessun nuovo costo o pagamento.`, false); continue }
+    const data = s.dal === s.al ? s.dal : null
+    if (!data) avvisi.push(`spese_autonome/${s.id}: periodo ${s.dal} → ${s.al}, importo non ripartito arbitrariamente nei mesi.`)
+    aggiungi(r, 'spese_autonome', s.trattamento === 'costo_gestionale' ? 'Spese autonome: costi gestionali' : 'Spese autonome: impegni separati', s.importo, data, `Competenza dichiarata ${s.dal} → ${s.al}; deducibilità non accertata. Non sommata agli acquisti documentali.`, true)
+    aggiungi(r, 'spese_autonome', 'Spese autonome: pagato dichiarato', s.pagato, null, `Cumulativo dichiarato; data eventuale ${s.dataPagamento || 'non conosciuta'}. Non equivale a cronologia di movimenti bancari e non è sommato ai pagamenti fornitori.`, false)
+  }
   const anni = Array.from({ length: Number(periodo.a.slice(0, 4)) - Number(periodo.da.slice(0, 4)) + 1 }, (_, i) => Number(periodo.da.slice(0, 4)) + i)
   const somma = (categoria: CategoriaM1, filtro: (m: MovimentoM1) => boolean) => {
     const righe = movimenti.filter(m => m.categoria === categoria && m.sommabile && filtro(m))
@@ -88,8 +101,8 @@ export function contabilitaGenerale(fonti: Fonti, extra: ExtraM1, periodo: Perio
   const mesi = anni.flatMap(anno => Array.from({ length: 12 }, (_, i) => {
     const mese = `${anno}-${String(i + 1).padStart(2, '0')}`
     const selezionato = `${mese}-01` <= periodo.a && `${mese}-${new Date(Date.UTC(anno, i + 1, 0)).getUTCDate()}` >= periodo.da
-    return { mese, selezionato, fatturato: somma('Fatture clienti', m => m.data?.startsWith(mese) === true), acquisti: somma('Acquisti documentati', m => m.data?.startsWith(mese) === true), incassi: somma('Incassi verificati datati', m => m.data?.startsWith(mese) === true), operai: somma('Pagamenti operai datati', m => m.data?.startsWith(mese) === true), maturato: somma('Maturato operai storico', m => m.data?.startsWith(mese) === true), previsioni: somma('Scadenze previste', m => m.data?.startsWith(mese) === true) }
+    return { mese, selezionato, fatturato: somma('Fatture clienti', m => m.data?.startsWith(mese) === true), acquisti: somma('Acquisti documentati', m => m.data?.startsWith(mese) === true), incassi: somma('Incassi verificati datati', m => m.data?.startsWith(mese) === true), operai: somma('Pagamenti operai datati', m => m.data?.startsWith(mese) === true), maturato: somma('Maturato operai storico', m => m.data?.startsWith(mese) === true), previsioni: somma('Scadenze previste', m => m.data?.startsWith(mese) === true), spese: somma('Spese autonome: costi gestionali', m => m.data?.startsWith(mese) === true), impegni: somma('Spese autonome: impegni separati', m => m.data?.startsWith(mese) === true) }
   }))
-  const disponibilita = { fatturato: pronta(fonti.fatture_emesse), acquisti: pronta(fonti.fatture_fornitori), incassi: !!allineati, operai: pronta(fonti.pagamenti_operai), maturato: pronta(extra.rapportini) && pronta(extra.rapportino_prestazioni) && pronta(extra.timbrature), previsioni: !extra.scadenze.errore }
-  return { movimenti, mesi, anni, avvisi: [...new Set(avvisi)], quadratura, fornitori, disponibilita, fornitoriCompleti: pronta(fonti.fatture_fornitori) && pronta(fonti.pagamenti_fornitori), senzaData: movimenti.filter(m => !m.data), somma }
+  const disponibilita = { fatturato: pronta(fonti.fatture_emesse), acquisti: pronta(fonti.fatture_fornitori), incassi: !!allineati, operai: pronta(fonti.pagamenti_operai), maturato: pronta(extra.rapportini) && pronta(extra.rapportino_prestazioni) && pronta(extra.timbrature), previsioni: !extra.scadenze.errore, spese: !!extra.spese?.archivio && !extra.spese.errore, impegni: !!extra.spese?.archivio && !extra.spese.errore }
+  return { movimenti, mesi, anni, avvisi: [...new Set(avvisi)], controlli: raggruppaControlli([...new Set(avvisi)]), personale: { rapportiLetti: rapporti.length, rapportiConAttive: new Set(attive.map(r => testo(r.rapportino_id))).size, rapportiSoloRimossi: rapporti.filter(r => !attive.some(p => p.rapportino_id === r.id)).length, prestazioniAttive: attive.length, prestazioniRimosse: prestazioni.length - attive.length }, quadratura, fornitori, disponibilita, fornitoriCompleti: pronta(fonti.fatture_fornitori) && pronta(fonti.pagamenti_fornitori), senzaData: movimenti.filter(m => !m.data), somma }
 }

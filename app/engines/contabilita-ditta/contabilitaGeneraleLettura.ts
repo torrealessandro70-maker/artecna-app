@@ -3,6 +3,7 @@ import { creaArchivioScadenziario } from './scadenziarioPersistenza'
 import { FONTI_M1, type ExtraM1, type FonteM1 } from './contabilitaGenerale'
 import { testo, type Lettura, type Riga } from './riepilogo'
 import { leggiPersonaleProtetto } from './personaleProtetto'
+import { archivioSpese } from './speseAziendaliPersistenza'
 
 // Proiezioni minime: niente PIN operai, note dei rapportini o fotografie.
 export const COLONNE_M1: Record<Exclude<FonteM1, 'rapportino_prestazioni'>, string> = {
@@ -27,10 +28,11 @@ export async function leggiFonteM1(client: ClientLettura, fonte: Exclude<FonteM1
 }
 /** Riusa esclusivamente SELECT e la RPC di elenco già autorizzata. Letture frazionate, non snapshot atomico. */
 export async function leggiExtraM1(client: ClientLettura): Promise<ExtraM1> {
-  const [fonti, scadenze, personale] = await Promise.all([
+  const [fonti, scadenze, personale, spese] = await Promise.all([
     Promise.all(FONTI_M1.filter((f): f is Exclude<FonteM1, 'rapportini' | 'rapportino_prestazioni'> => f !== 'rapportini' && f !== 'rapportino_prestazioni').map(async f => [f, await leggiFonteM1(client, f)] as const)),
     (async () => { try { if (!client.rpc) throw Error('Scadenziario non disponibile'); return { righe: await creaArchivioScadenziario({ rpc: client.rpc.bind(client) }).elenco(true), errore: '' } } catch { return { righe: [], errore: 'Scadenziario non disponibile o non autorizzato. Apri lo scadenziario per verificare la fonte.' } } })(),
     leggiPersonaleProtetto(client),
+    archivioSpese(client).elenco().then(archivio => ({ archivio, errore: '' })).catch(() => ({ archivio: null, errore: 'Registro spese autonome non disponibile o non autorizzato; nessun importo sostitutivo zero.' })),
   ])
-  return { ...Object.fromEntries(fonti) as Record<FonteM1, Lettura>, rapportino_prestazioni: personale.prestazioni, rapportini: personale.rapporti, scadenze }
+  return { ...Object.fromEntries(fonti) as Record<FonteM1, Lettura>, rapportino_prestazioni: personale.prestazioni, rapportini: personale.rapporti, scadenze, spese }
 }

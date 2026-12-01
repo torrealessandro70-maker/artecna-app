@@ -1,0 +1,73 @@
+[
+  {
+    "firma": "artecna_contabilita.autorizza_impresa(uuid)",
+    "sha256": "65ad4ddd72232d3a59518e4e5ab7fc2935f6e1b2219d932a3dcc1992beba258b",
+    "owner": "postgres",
+    "definer": true,
+    "config": [
+      "search_path=pg_catalog, pg_temp"
+    ],
+    "acl": [
+      "authenticated=X/postgres",
+      "postgres=X/postgres"
+    ]
+  },
+  {
+    "firma": "artecna_contabilita.ha_impresa(uuid)",
+    "sha256": "ea3278e38ad4606a6d0eac98ef4953be2a665a78a9005338cff88c9acaf618af",
+    "owner": "postgres",
+    "definer": true,
+    "config": [
+      "search_path=pg_catalog, pg_temp"
+    ],
+    "acl": [
+      "authenticated=X/postgres",
+      "postgres=X/postgres"
+    ]
+  },
+  {
+    "firma": "artecna_contabilita.impresa_corrente()",
+    "sha256": "a83b17d1a12463472fba6678be23a528e9dfe0a4c8bf20b4e5d9c6187b098ffc",
+    "owner": "postgres",
+    "definer": true,
+    "config": [
+      "search_path=pg_catalog, pg_temp"
+    ],
+    "acl": [
+      "authenticated=X/postgres",
+      "postgres=X/postgres"
+    ]
+  },
+  {
+    "firma": "artecna_guardie.utente_jwt_corrente()",
+    "sha256": "9ab5ea099e74ec09e83b1505c51a3647791195aed7c742dcc3f257dfc7d2f300",
+    "owner": "postgres",
+    "definer": false,
+    "config": [
+      "search_path=pg_catalog, pg_temp"
+    ],
+    "acl": [
+      "artecna_cantieri_delete_rpc=X/postgres",
+      "artecna_cantieri_rpc=X/postgres",
+      "artecna_economia_rpc=X/postgres",
+      "artecna_ponte_economia_rpc=X/postgres",
+      "artecna_preventivi_rpc=X/postgres",
+      "artecna_rapportini_rpc=X/postgres",
+      "artecna_sal_rpc=X/postgres",
+      "artecna_varianti_rpc=X/postgres",
+      "postgres=X/postgres"
+    ]
+  },
+  {
+    "firma": "artecna_guardie.utente_puo_operare_impresa(uuid)",
+    "sha256": "55c155a7df9c0d3d81f69c144256ebd02b51c0bc985ccfec002a2e41e6e55569",
+    "owner": "postgres",
+    "definer": true,
+    "config": [
+      "search_path=pg_catalog, pg_temp"
+    ],
+    "acl": [
+      "postgres=X/postgres"
+    ]
+  }
+]
