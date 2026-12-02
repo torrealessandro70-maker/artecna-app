@@ -15,7 +15,7 @@ export function quietanzaAdeSpesa(items: readonly TokenPdf[]): string | null {
  const anchor = (label: string) => items.find(t => t.str.trim().toUpperCase() === label.toUpperCase())
  const titolo = anchor('QUIETANZA DI VERSAMENTO'), saldoLabel = anchor('Saldo delega'), protocollo = anchor('PROTOCOLLO TELEMATICO'), data = anchor('DATA DEL VERSAMENTO'), debit = anchor('importo a debito'), credit = anchor('importo a credito'), codice = anchor('codice')
  if (!titolo || !saldoLabel || !protocollo || !data || !debit || !credit || !codice) return null
- const cell = (y: number, x1: number, x2: number) => items.filter(t => Math.abs(t.transform[5] - y) <= 4 && t.transform[4] >= x1 && t.transform[4] < x2).sort((a, b) => a.transform[4] - b.transform[4]).map(t => t.str.trim()).join('')
+ const cell = (y: number, x1: number, x2: number) => items.filter(t => Math.abs(t.transform[5] - y) <= 4 && t.transform[4] >= x1 && t.transform[4] < x2).sort((a, b) => a.transform[4] - b.transform[4]).map(t => t.str.trim()).join('').replace(/\s/g, '')
  const money = (s: string) => { const clean = s.replace(/\s/g, ''); return !clean ? '0,00' : /^\d{1,3}(?:\.\d{3})*,\d{2}$/.test(clean) || /^\d+,\d{2}$/.test(clean) ? clean : null }
  const saldo = money(cell(saldoLabel.transform[5], saldoLabel.transform[4] + saldoLabel.width + 3, 10000))
  const ref = cell(protocollo.transform[5], protocollo.transform[4] + protocollo.width + 4, saldoLabel.transform[4] - 8)
@@ -31,7 +31,23 @@ export function quietanzaAdeSpesa(items: readonly TokenPdf[]): string | null {
   const periodo = items.find(t => t.str.trim().toLowerCase() === 'periodo di riferimento')
   const anno = periodo ? cell(s.transform[5], periodo.transform[4] - 10, debit.transform[4] - 20).match(/(?:^|\D)(20\d{2})(?:\D|$)/)?.[1] : undefined
   if (!debito || !credito || !codiceRiga) return null
-  rows.push(`${s.str.trim().toUpperCase()} | ${codiceRiga} | ${anno || '-'} | ${debito} | ${credito}`)
+  if (s.str.trim().toUpperCase() === 'INPS') {
+   const causale = anchor('causale'), estremi = anchor('estremi identificativi')
+   if (!causale || !estremi || !periodo) return null
+   const sede = cell(s.transform[5], codice.transform[4] - 10, causale.transform[4] - 15)
+   const causa = cell(s.transform[5], causale.transform[4] - 15, estremi.transform[4] - 35).toUpperCase()
+   const identificativo = cell(s.transform[5], estremi.transform[4] - 35, periodo.transform[4] - 15)
+   const riferimenti = cell(s.transform[5], periodo.transform[4] - 15, debit.transform[4] - 20)
+   const mesi = riferimenti.match(/\d{2}\/?\d{4}/g) || []
+   if (!/^\d{4}$/.test(sede) || !/^[A-Z]{1,6}$/.test(causa) || !/^[A-Z0-9/-]{1,40}$/.test(identificativo) || mesi.length !== 2 || mesi.join('') !== riferimenti) return null
+   rows.push(`Componente INPS | ${sede} | ${causa} | ${identificativo} | ${mesi[0]} | ${mesi[1]} | ${debito} | ${credito}`)
+  } else {
+   rows.push(`${s.str.trim().toUpperCase()} | ${codiceRiga} | ${anno || '-'} | ${debito} | ${credito}`)
+   if (s.str.trim().toUpperCase() === 'INAIL') {
+    const causale = anchor('causale'), estremi = anchor('estremi identificativi')
+    if (causale && estremi && periodo) rows.push(`Dettaglio INAIL: codice=${cell(s.transform[5], codice.transform[4] - 10, causale.transform[4] - 15)}; causale=${cell(s.transform[5], causale.transform[4] - 15, estremi.transform[4] - 35)}; identificativo=${cell(s.transform[5], estremi.transform[4] - 35, periodo.transform[4] - 15)}`)
+   }
+  }
  }
  if (!rows.length || !saldo || !ref || !/^[A-Z0-9]{11,16}$/.test(cf) || rawData.length !== 8) return null
  return ['F24 QUIETANZA DI VERSAMENTO', `Contribuente CF: ${cf}`, `Protocollo: ${ref}`, `Data pagamento: ${rawData.slice(0, 2)}/${rawData.slice(2, 4)}/${rawData.slice(4)}`, `Saldo F24: ${saldo}`, `Descrizione: Quietanza di versamento F24`, ...rows].join('\n')
@@ -56,6 +72,7 @@ export async function leggiPdfSpesa(file: File, signal?: AbortSignal): Promise<{
    const page = await pdf.getPage(n), content = await page.getTextContent()
    const tokens = content.items.filter((t): t is typeof t & TokenPdf => 'str' in t)
    const ade = quietanzaAdeSpesa(tokens)
+   if (!ade && tokens.some(t => /^LEGENDA$/i.test(t.str.trim()))) { pagine.push({ pagina: n, testo: 'LEGENDA (istruzioni, nessun movimento)', provenienza: 'testo_pdf' }); page.cleanup(); continue }
    let testo = ade || righePdfSpesa(tokens), provenienza: PaginaSpesa['provenienza'] = 'testo_pdf'
    if (testo.replace(/\s/g, '').length < 32) {
     ocr ??= await createWorker('ita', OEM.LSTM_ONLY, { workerPath: '/ocr/worker.min.js', corePath: '/ocr/tesseract-core-lstm.wasm.js', langPath: '/ocr', workerBlobURL: false, gzip: true, cacheMethod: 'none', logger: () => {}, errorHandler: () => {} })

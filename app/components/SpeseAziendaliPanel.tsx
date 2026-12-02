@@ -20,6 +20,7 @@ export default function SpeseAziendaliPanel({ client, periodo, archivio, errore,
   const [bozza, setBozza] = useState<SpesaAziendale | null>(null), [importo, setImporto] = useState(''), [pagato, setPagato] = useState(''), [busy, setBusy] = useState(false), [incerto, setIncerto] = useState(false)
   const [categoria, setCategoria] = useState<CategoriaSpesa | null>(null), [ricerca, setRicerca] = useState('')
   const [documenti, setDocumenti] = useState<DocumentoFiscale[]>([])
+  const [documentoProposta, setDocumentoProposta] = useState<DocumentoFiscale | null>(null)
   const occupata = useRef(false)
   const acquisizione = useRef<PreparazioneSpesa>(null), modificati = useRef(new Set<string>()), corrente = useRef(bozza), proposta = useRef<AnalisiSpesa | null>(null)
   const [analisiInCorso, setAnalisiInCorso] = useState(false)
@@ -56,7 +57,7 @@ export default function SpeseAziendaliPanel({ client, periodo, archivio, errore,
     catch (e) { onErrore(e instanceof Error ? e.message : 'Operazione non determinabile. Aggiorna senza reinviare.'); setIncerto(true) }
     finally { setBusy(false); occupata.current = false }
   }
-  function apri(s: SpesaAziendale) { corrente.current = { ...s }; modificati.current.clear(); proposta.current = null; setPropostaVisibile(null); setConflitti([]); setBozza(corrente.current); setImporto(dec(s.importo)); setPagato(s.pagato === null ? '' : dec(s.pagato)); setIncerto(false) }
+  function apri(s: SpesaAziendale) { corrente.current = { ...s }; modificati.current.clear(); proposta.current = null; setPropostaVisibile(null); setDocumentoProposta(null); setConflitti([]); setBozza(corrente.current); setImporto(dec(s.importo)); setPagato(s.pagato === null ? '' : dec(s.pagato)); setIncerto(false) }
   async function salva() {
     if (!bozza || occupata.current) return
     occupata.current = true; setBusy(true); onErrore('')
@@ -88,12 +89,12 @@ export default function SpeseAziendaliPanel({ client, periodo, archivio, errore,
     {quadro && !quadro.righe.length && <p role="status">Nessuna spesa aziendale nel periodo. Usa Nuova spesa aziendale oppure modifica il filtro.</p>}
     {bozza && <VistaOperativa titolo="Registrazione spesa aziendale" etichettaRitorno="← Torna al registro spese" occupata={busy} onChiudi={() => setBozza(null)}><form className={layout.modulo} aria-label="Nuova o modifica spesa" onSubmit={e => { e.preventDefault(); void salva() }}>
       <h4>{bozza.revisione ? 'Modifica spesa' : 'Registrazione spesa'}</h4>
-      {client.storage && client.auth && client.rpc && <AcquisizioneSpesa ref={acquisizione} client={client as SupabaseClient} impresa={archivio?.impresa || ''} onProposta={compila} onErrore={onErrore} onAnalisi={setAnalisiInCorso} occupata={busy} onFonte={(tipo, id) => { if (tipo === 'spese') { const s = archivio?.spese.find(s => s.id === id), a = proposta.current; if (s) { apri(s); if (a) compila(a) } } else { campo('fonte', tipo === 'fatture' ? 'fattura_fornitore' : tipo === 'pagamentiOperai' ? 'pagamento_operaio' : 'scadenza'); campo('fonteId', id) } }} />}
+      {client.storage && client.auth && client.rpc && <AcquisizioneSpesa ref={acquisizione} client={client as SupabaseClient} impresa={archivio?.impresa || ''} onProposta={compila} onDocumento={setDocumentoProposta} onErrore={onErrore} onAnalisi={setAnalisiInCorso} occupata={busy} onFonte={(tipo, id) => { if (tipo === 'spese') { const s = archivio?.spese.find(s => s.id === id), a = proposta.current; if (s) { apri(s); if (a) compila(a) } } else { campo('fonte', tipo === 'fatture' ? 'fattura_fornitore' : tipo === 'pagamentiOperai' ? 'pagamento_operaio' : 'scadenza'); campo('fonteId', id) } }} />}
       {errore && <p role="alert">{errore}</p>}
       {propostaVisibile && archivio?.spese.filter(s => !s.archiviata && s.id !== bozza.id && s.documentale && (s.documentale.sha256 === propostaVisibile.documentale.sha256 || (!!propostaVisibile.documentale.identita && s.documentale.identita === propostaVisibile.documentale.identita))).map(s => <p key={s.id}><button type="button" disabled={busy} onClick={() => { const a = proposta.current; apri(s); if (a) compila(a) }}>Integra il documento nella spesa esistente: {s.descrizione}</button></p>)}
       {!!conflitti.length && <p role="status">L’analisi ha preservato i campi modificati o rilevato collegamenti da verificare: {conflitti.join(', ')}.</p>}
       {conflitti.filter(k => propostaVisibile?.documentale.campi[k]?.valore !== null && propostaVisibile?.documentale.campi[k]?.valore !== undefined).map(k => <button key={k} type="button" disabled={busy} onClick={() => { const p = proposta.current; if (!p) return; modificati.current.delete(k); compila(p, k) }}>Sostituisci {k} con il valore proposto dopo verifica</button>)}
-      {(!bozza.dal || !bozza.al) && <p role="status">Il periodo non è determinabile dal documento: indica il riferimento dal/al, senza usare una data pagamento presunta.</p>}
+      {(!bozza.dal || !bozza.al) && <p role="status">{propostaVisibile?.documentale.campi.periodoDalMese?.valore ? 'Il periodo mensile è riconosciuto: conferma i mesi come periodo gestionale oppure compila un intervallo verificato manualmente.' : 'Il periodo non è determinabile dal documento: indica il riferimento dal/al, senza usare una data pagamento presunta.'}</p>}
       <button type="button" disabled={busy} onClick={() => setCategoria({ id: crypto.randomUUID(), nome: '', archiviata: false, revisione: 0, personalizzata: true })}>Nuova categoria per questa spesa</button>
       {categoria && <fieldset><legend>Categoria personalizzata</legend><label>Nome nuova categoria <input maxLength={100} value={categoria.nome} onChange={e => setCategoria({ ...categoria, nome: e.target.value })} /></label><button type="button" disabled={busy || !categoria.nome.trim()} onClick={async () => { if (occupata.current) return; occupata.current = true; setBusy(true); try { const a = await servizio.categoria(categoria); onArchivio(a); campo('categoria', categoria.nome.trim()); setCategoria(null) } catch { onErrore('Categoria non salvata. Verifica il registro prima di riprovare.') } finally { occupata.current = false; setBusy(false) } }}>Salva nuova categoria</button><button type="button" onClick={() => setCategoria(null)}>Chiudi categoria</button></fieldset>}
       <div className={styles.barra}>
@@ -120,7 +121,7 @@ export default function SpeseAziendaliPanel({ client, periodo, archivio, errore,
       </div><p>I collegamenti non modificano le fonti originali. La dichiarazione non è una verifica bancaria.</p>
         <h5>Allegati privati (facoltativi)</h5><button type="button" disabled={busy} onClick={() => void elencoAllegati()}>Scegli documento già archiviato</button>
         {documenti.filter(d => d.caricato_at && !d.archiviata_at).map(d => <label className={layout.checkbox} key={d.id}><input type="checkbox" checked={bozza.documenti.includes(d.id)} onChange={e => campo('documenti', e.target.checked ? [...bozza.documenti, d.id] : bozza.documenti.filter(id => id !== d.id))} /><span>{d.nome_file}</span></label>)}
-        <p>Il caricamento archivia il documento privato; il collegamento alla spesa viene salvato con Conferma spesa aziendale. Nessuna data documento o pagamento presunta. {bozza.documenti.length} allegati selezionati.</p>
+        <p>Il collegamento alla spesa viene salvato soltanto con Conferma spesa aziendale. Nessuna data documento o pagamento presunta. {new Set([...bozza.documenti, ...(documentoProposta ? [documentoProposta.id] : [])]).size} allegati selezionati{documentoProposta && !bozza.documenti.includes(documentoProposta.id) ? ' (incluso il PDF archiviato della proposta, non ancora salvato sulla spesa)' : ''}.</p>
         <details><summary>Storico della spesa</summary>{archivio?.storico.filter(h => h.oggetto === bozza.id).map((h, n) => <pre className={styles.identita} key={n}>{JSON.stringify(h, null, 2)}</pre>)}</details>
       </details>
       <p>La conferma registra una spesa dichiarata; non genera bonifici, ricorrenze o evidenze fiscali.</p>

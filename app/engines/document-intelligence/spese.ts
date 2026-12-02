@@ -1,6 +1,7 @@
 export type EvidenzaSpesa = { pagina: number; testo: string; provenienza: 'testo_pdf' | 'ocr_locale'; affidabilita: 'alta' | 'media' }
-export type CampoDocumento<T> = { valore: T | null; evidenze: EvidenzaSpesa[]; affidabilita: 'alta' | 'media' | 'assente' }
-export type ComponenteF24 = { sezione: string; codice: string; anno: string; debito: number; credito: number }
+export type CampoDocumento<T> = { valore: T | null; evidenze: EvidenzaSpesa[]; affidabilita: 'alta' | 'media' | 'assente'; origine?: 'estratto' | 'calcolato' | 'confermato' | 'proposto' }
+import { CAUSALI_INPS, FONTE_CAUSALI_INPS, periodoContributivo } from './causaliInps'
+export type ComponenteF24 = { sezione: string; codice: string; anno: string; debito: number; credito: number; sede?: string; causale?: string; identificativo?: string; periodoDal?: string; periodoAl?: string }
 export type F24Documento = { tipo: 'delega' | 'disposizione' | 'prenotazione' | 'quietanza'; debiti: number; crediti: number; saldo: number; versato: number | null; componenti: ComponenteF24[] }
 export type DocumentaleSpesa = { versione: 1; sha256: string; identita: string; dataDocumento: string | null; codici: string[]; f24: F24Documento | null; campi: Record<string, CampoDocumento<string | number>> }
 export type PaginaSpesa = { pagina: number; testo: string; provenienza: EvidenzaSpesa['provenienza'] }
@@ -27,12 +28,12 @@ function dataDocumento(raw: string): string | null {
 }
 export function analizzaDocumentoSpesa(pagine: readonly PaginaSpesa[], sha256: string): AnalisiSpesa {
  if (!/^[a-f0-9]{64}$/.test(sha256) || !pagine.length || pagine.length > 40 || pagine.some(p => p.testo.length > 100000)) throw Error('Documento oltre i limiti o impronta non valida.')
- const righe = pagine.flatMap(p => p.testo.split(/\r?\n/).map(testo => ({ ...p, testo: normalizza(testo) })).filter(r => r.testo))
+ const righe = pagine.filter(p => !/^\s*LEGENDA\b/i.test(p.testo)).flatMap(p => p.testo.split(/\r?\n/).map(testo => ({ ...p, testo: normalizza(testo) })).filter(r => r.testo))
  const testo = righe.map(r => r.testo).join('\n'), errori: string[] = [], avvisi: string[] = [], campi: DocumentaleSpesa['campi'] = {}
  const campo = (nome: string, etichetta: RegExp, converti: (s: string) => string | number | null = s => s) => {
   const trovati = righe.flatMap(r => { const m = r.testo.match(etichetta); if (!m) return []; const valore = converti(m[1].trim()); return valore === null ? [] : [{ valore, evidenza: { pagina: r.pagina, testo: r.testo.slice(0, 350), provenienza: r.provenienza, affidabilita: r.provenienza === 'ocr_locale' ? 'media' as const : 'alta' as const } }] })
   const valori = [...new Set(trovati.map(r => r.valore))]
-  campi[nome] = { valore: valori.length === 1 ? valori[0] : null, evidenze: trovati.map(r => r.evidenza), affidabilita: valori.length === 1 ? trovati.some(r => r.evidenza.affidabilita === 'media') ? 'media' : 'alta' : 'assente' }
+  campi[nome] = { valore: valori.length === 1 ? valori[0] : null, evidenze: trovati.map(r => r.evidenza), affidabilita: valori.length === 1 ? trovati.some(r => r.evidenza.affidabilita === 'media') ? 'media' : 'alta' : 'assente', origine: 'estratto' }
   if (valori.length > 1) avvisi.push(`${nome}: più valori differenti, verificare il documento.`)
  }
  campo('beneficiario', /^(?:Beneficiario|Ente beneficiario|Creditore|Professionista)\s*[:=]\s*(.+)$/i)
@@ -53,6 +54,22 @@ export function analizzaDocumentoSpesa(pagine: readonly PaginaSpesa[], sha256: s
   if (['riferimento', 'contribuente'].some(k => new Set(campi[k].evidenze.map(e => e.testo)).size > 1 && campi[k].valore === null)) errori.push('Più deleghe o contribuenti nel PDF: separa i documenti prima della conferma.');
   const componenti: ComponenteF24[] = []; let sezione = ''
   for (const r of righe) {
+   const dettaglioInail = r.testo.match(/^Dettaglio INAIL: codice=([A-Z0-9/|-]+); causale=([A-Z0-9/|-]+); identificativo=([A-Z0-9/|-]+)$/i)
+   if (dettaglioInail) {
+    const precedente = componenti.at(-1)
+    if (!precedente || precedente.sezione !== 'INAIL' || precedente.codice !== dettaglioInail[1] + dettaglioInail[2]) errori.push('Identificativi INAIL non coerenti con la componente.')
+    else { precedente.sede = dettaglioInail[1]; precedente.causale = dettaglioInail[2]; precedente.identificativo = dettaglioInail[3] }
+    continue
+   }
+   const inps = r.testo.match(/^Componente INPS\s*\|\s*(\d{4})\s*\|\s*([A-Z]{1,6})\s*\|\s*([A-Z0-9/-]{1,40})\s*\|\s*([\d/ ]+)\s*\|\s*([\d/ ]+)\s*\|\s*([\d., ]+)\s*\|\s*([\d., ]+)$/i)
+   if (inps) {
+    const dal = periodoContributivo(inps[4]), al = periodoContributivo(inps[5]), debito = denaroDocumento(inps[6]), credito = denaroDocumento(inps[7])
+    if (!dal || !al || dal > al || debito === null || credito === null || debito < 0 || credito < 0) { errori.push('Componente INPS: periodo o importi non validi.'); continue }
+    // Keep the installed semantic identity contract (sede+causale, no inferred year).
+    componenti.push({ sezione: 'INPS', codice: inps[1] + inps[2].toUpperCase(), anno: '', debito, credito, sede: inps[1], causale: inps[2].toUpperCase(), identificativo: inps[3], periodoDal: dal, periodoAl: al })
+    continue
+   }
+   if (/^Componente INPS\b/i.test(r.testo)) { errori.push('Colonne INPS incomplete: verificare il documento.'); continue }
    const section = r.testo.match(/^(?:Sezione\s+)?(ERARIO|INPS|REGIONI|IMU E ALTRI TRIBUTI LOCALI|INAIL|ALTRI ENTI PREVIDENZIALI)(?:\s*[:|])?$/i)
    if (section) sezione = section[1].toUpperCase()
    // Explicit labelled rows or a column-preserving table. No guessing from arbitrary four-digit numbers.
@@ -68,14 +85,32 @@ export function analizzaDocumentoSpesa(pagine: readonly PaginaSpesa[], sha256: s
   for (const [k, atteso] of [['debiti', debiti], ['crediti', crediti], ['importo', saldo]] as const) if (campi[k]?.valore !== null && campi[k]?.valore !== atteso) errori.push(`${k}: totale dichiarato incompatibile con le componenti.`)
   const stato = eseguito ? 'quietanza' : /prenotaz/i.test(testo) ? 'prenotazione' : /disposizione/i.test(testo) ? 'disposizione' : 'delega'
   if (componenti.length && !errori.length) f24 = { tipo: stato, debiti, crediti, saldo, versato: eseguito ? saldo : null, componenti }
-  if (f24 && campi.importo.valore === null) campi.importo = { valore: saldo, affidabilita: righe.some(r => r.provenienza === 'ocr_locale') ? 'media' : 'alta', evidenze: righe.filter(r => r.testo.includes('|')).map(r => ({ pagina: r.pagina, testo: r.testo.slice(0, 350), provenienza: r.provenienza, affidabilita: r.provenienza === 'ocr_locale' ? 'media' : 'alta' })) }
+  if (f24 && campi.importo.valore === null) campi.importo = { valore: saldo, origine: 'calcolato', affidabilita: righe.some(r => r.provenienza === 'ocr_locale') ? 'media' : 'alta', evidenze: righe.filter(r => r.testo.includes('|')).map(r => ({ pagina: r.pagina, testo: r.testo.slice(0, 350), provenienza: r.provenienza, affidabilita: r.provenienza === 'ocr_locale' ? 'media' : 'alta' })) }
  }
   const sezioni = new Set(f24?.componenti.map(c => c.sezione.trim().toUpperCase()) || [])
   const soloInail = isF24 && sezioni.size === 1 && sezioni.has('INAIL')
   const inpsDaClassificare = tipo === 'INPS' || (isF24 && sezioni.size === 1 && sezioni.has('INPS'))
-  const categoria = inpsDaClassificare ? null : soloInail ? 'INAIL' : isF24 ? 'F24' : ['INAIL', 'Cassa Edile', 'Assicurazioni'].includes(tipo) ? tipo : 'Altre spese'
+  const componentiInps = f24?.componenti.filter(c => c.sezione === 'INPS') || []
+  const posizioni = new Set(componentiInps.map(c => c.sede && c.identificativo ? c.sede + ':' + c.identificativo : ''))
+  const inpsTitolare = inpsDaClassificare && componentiInps.length > 0 && posizioni.size === 1 && !posizioni.has('') && componentiInps.every(c => c.causale && CAUSALI_INPS[c.causale])
+  const categoria = inpsTitolare ? 'INPS titolare' : inpsDaClassificare ? null : soloInail ? 'INAIL' : isF24 ? 'F24' : ['INAIL', 'Cassa Edile', 'Assicurazioni'].includes(tipo) ? tipo : 'Altre spese'
   campi.categoria = { valore: categoria, affidabilita: categoria === null ? 'assente' : righe.some(r => r.provenienza === 'ocr_locale') || tipo === 'Altro documento' || tipo === 'Parcella professionale' ? 'media' : 'alta', evidenze: [] }
-  if (inpsDaClassificare) avvisi.push('Seleziona la categoria gestionale INPS titolare o INPS dipendenti dopo verifica: la sola sezione INPS non identifica il soggetto del contributo.')
+  if (inpsDaClassificare && !inpsTitolare) avvisi.push('Seleziona la categoria gestionale INPS titolare o INPS dipendenti dopo verifica: causale o posizione contributiva non univoca.')
+  if (soloInail) campi.beneficiario = { valore: 'INAIL', affidabilita: righe.some(r => r.provenienza === 'ocr_locale') ? 'media' : 'alta', evidenze: righe.filter(r => r.testo.startsWith('INAIL |')).map(r => ({ pagina: r.pagina, testo: r.testo, provenienza: r.provenienza, affidabilita: r.provenienza === 'ocr_locale' ? 'media' : 'alta' })) }
+  if (componentiInps.length && sezioni.size === 1) {
+   const evidenze = righe.filter(r => /^Componente INPS\b/i.test(r.testo)).map(r => ({ pagina: r.pagina, testo: r.testo.slice(0, 350), provenienza: r.provenienza, affidabilita: r.provenienza === 'ocr_locale' ? 'media' as const : 'alta' as const }))
+   const estratto = (valore: string | null) => ({ valore, evidenze, affidabilita: valore === null ? 'assente' as const : evidenze.some(e => e.affidabilita === 'media') ? 'media' as const : 'alta' as const })
+   campi.beneficiario = estratto('INPS')
+   for (const [k, key] of [['periodoDalMese', 'periodoDal'], ['periodoAlMese', 'periodoAl'], ['sedeInps', 'sede'], ['causaleInps', 'causale'], ['posizioneInps', 'identificativo']] as const) {
+    const values = new Set(componentiInps.map(c => c[key] || '')); campi[k] = estratto(values.size === 1 && !values.has('') ? [...values][0] : null)
+   }
+   if (inpsTitolare) {
+    avvisi.push(`Classificazione proposta da causale ufficiale INPS: ${FONTE_CAUSALI_INPS}. Conferma la posizione contributiva; la rata non estingue il debito complessivo.`)
+    const causali = new Set(componentiInps.map(c => c.causale)), anni = new Set(componentiInps.flatMap(c => [c.periodoDal?.slice(0, 4), c.periodoAl?.slice(0, 4)])), gestione = new Set(componentiInps.map(c => CAUSALI_INPS[c.causale!].gestione))
+    if (causali.size === 1 && gestione.size === 1) campi.descrizione = estratto(`INPS ${[...gestione][0]} – ${CAUSALI_INPS[[...causali][0]!].descrizione}${anni.size === 1 ? ' ' + [...anni][0] : ''}`)
+   }
+   avvisi.push('Periodo contributivo espresso in mese/anno: nessuna data giornaliera o data pagamento dedotta.')
+  }
   if (isF24 && sezioni.size > 1) avvisi.push('F24 con sezioni diverse: categoria neutra F24; le componenti restano consultabili senza duplicare il saldo.')
  campi.stato = { valore: eseguito ? 'Interamente pagata' : 'Da verificare', affidabilita: eseguito && righe.some(r => r.provenienza === 'ocr_locale') ? 'media' : 'alta', evidenze: righe.filter(r => /quietanza|eseguito/i.test(r.testo)).map(r => ({ pagina: r.pagina, testo: r.testo.slice(0, 350), provenienza: r.provenienza, affidabilita: r.provenienza === 'ocr_locale' ? 'media' : 'alta' })) }
  if (!eseguito) { campi.dataPagamento = { valore: null, evidenze: [], affidabilita: 'assente' }; avvisi.push('Nessuna esecuzione di pagamento documentata: non dedotta da modalità, scadenza o semplice disposizione.') }

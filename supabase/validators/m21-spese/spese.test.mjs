@@ -1,6 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
+import fs from 'node:fs'
 import {createRequire} from 'node:module'
 import {openFixture,id,company,otherCompany,rpc,spesa,dati} from './fixture.mjs'
 const require=createRequire(import.meta.url),{Client}=require('pg')
@@ -15,6 +16,14 @@ const sha='a'.repeat(64),d=await doc(1300,sha)
 await t.test('hash attestato solo dal backend, non falsificabile dal browser',async()=>{assert.equal(d.sha256,sha);await assert.rejects(a.query('SELECT public.attesta_documento_fiscale_backend($1,$2,$3,0,$4,100)',[db.ids.user,company,d.id,sha]),e=>e.code==='42501');await assert.rejects(backend.query('SELECT public.attesta_documento_fiscale_backend($1,$2,$3,0,$4,100)',[db.ids.user,otherCompany,d.id,sha]),e=>e.code==='42501');await assert.rejects(exec(b,'archivia_documento_fiscale',[d.id,d.revisione]),e=>e.code==='40001')})
 function fiscal(sha,ref='SYN-F24',zero=true){const f24={tipo:'quietanza',debiti:10000,crediti:zero?10000:0,saldo:zero?0:10000,versato:zero?0:10000,componenti:[{sezione:'ERARIO',codice:'1001',anno:'2026',debito:10000,credito:zero?10000:0}]};const row=['ERARIO','1001','2026',10000,zero?10000:0].join('\x1e'),sem='SYNTHETICCF00'+'\x1f'+ref+'\x1f'+row;return{versione:1,sha256:sha,identita:crypto.createHash('sha256').update(sem).digest('hex'),dataDocumento:null,codici:['1001'],f24,campi:{contribuente:{valore:'SYNTHETICCF00'},riferimento:{valore:ref},controlloDuplicati:{valore:'confermato_titolare'}}}}
 const s=spesa(1301,{importo:0,pagato:0,stato:'Interamente pagata',categoria:'F24',documenti:[d.id],documentale:fiscal(sha)})
+await t.test('INPS mensile: metadati estratti compatibili con validatore installato e rilettura',async()=>{
+ const ts=require('typescript');require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,f)
+ const {analizzaDocumentoSpesa,improntaSemanticaSpesa}=require('../../../app/engines/document-intelligence/spese.ts'),sha='2'.repeat(64),d=await doc(1380,sha)
+ const analysis=analizzaDocumentoSpesa([{pagina:1,provenienza:'testo_pdf',testo:'Quietanza F24\nCodice fiscale: SYNTHETICCF00\nProtocollo: INPS-SYN\nData pagamento: 06/11/2026\nComponente INPS | 2100 | AD | 12345678901234567 | 012026 | 122026 | 293,47 | 0,00'}],sha)
+ analysis.documentale.identita=await improntaSemanticaSpesa(analysis.documentale);analysis.documentale.campi.controlloDuplicati={valore:'confermato_titolare',evidenze:[],affidabilita:'alta'}
+ const row=spesa(1381,{categoria:'INPS titolare',importo:29347,pagato:29347,stato:'Interamente pagata',dal:'2026-01-01',al:'2026-12-31',dataPagamento:'2026-11-06',documenti:[d.id],documentale:analysis.documentale});await rpc(a,'salva',row.id,0,dati(row))
+ const saved=(await rpc(a)).spese.find(s=>s.id===row.id);assert.equal(saved.documentale.f24.componenti[0].periodoDal,'2026-01');assert.equal(saved.documentale.f24.componenti[0].causale,'AD');assert.equal(saved.importo,29347);assert.equal(saved.documenti.length,1)
+})
 await t.test('F24 compensato zero: un obbligo, nessuna uscita inventata',async()=>{await rpc(a,'salva',s.id,0,dati(s));const saved=(await rpc(a)).spese.find(x=>x.id===s.id);assert.equal(saved.importo,0);assert.equal(saved.pagato,0);assert.equal(saved.dataPagamento,null)})
 await t.test('zero ordinario, hash non attestato e componenti alterate rifiutati',async()=>{await assert.rejects(rpc(a,'salva',id(1302),0,dati(spesa(1302,{importo:0}))),e=>e.code==='22023');await assert.rejects(rpc(a,'salva',id(1303),0,dati({...s,id:id(1303),documentale:{...s.documentale,sha256:'b'.repeat(64)}})),e=>e.code==='42501');const bad=structuredClone(s);bad.documentale.f24.componenti[0].credito=9999;await assert.rejects(rpc(a,'salva',id(1304),0,dati(bad)),e=>e.code==='22023')})
 await t.test('doppio salvataggio e concorrenza non duplicano la fonte',async()=>{await rpc(a,'salva',s.id,0,dati(s));await assert.rejects(rpc(a,'salva',id(1305),0,dati(s)),e=>e.code==='23505')})
