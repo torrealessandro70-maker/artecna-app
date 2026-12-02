@@ -53,6 +53,30 @@ export function quadroSpese(spese: readonly SpesaAziendale[], p: Periodo) {
   const somma = (righe: readonly SpesaAziendale[], valore: (s: SpesaAziendale) => number) => { const n = righe.reduce((n, s) => n + BigInt(valore(s)), BigInt(0)); return n <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(n) : null }
   return { righe, impegni: somma(autonome, s => s.importo), pagato: somma(noto, s => s.pagato!), residuo: somma(noto, s => s.importo - s.pagato!), daVerificare: autonome.filter(s => s.pagato === null).length, senzaData: somma(autonome.filter(s => s.pagato && !s.dataPagamento), s => s.pagato!), collegamenti: righe.filter(s => s.fonte !== 'autonoma').length }
 }
+/** Proiezione del solo documento di pagamento persistito, non ricostruzione della cronologia del cumulativo.
+ * La validazione/attestazione degli originali resta nel percorso di salvataggio protetto esistente.
+ */
+export function pagamentoDocumentatoSpesa(s: SpesaAziendale): { importo: number; data: string | null; nonDatato: number | null; motivo: string } {
+  const nonDatabile = (motivo: string) => ({ importo: 0, data: null, nonDatato: s.pagato, motivo })
+  if (s.fonte !== 'autonoma' || s.archiviata) return { importo: 0, data: null, nonDatato: 0, motivo: 'Fonte collegata o archiviata: nessun nuovo pagamento.' }
+  if (s.pagato === null) return nonDatabile('Cumulativo pagato non determinato.')
+  if (!Number.isSafeInteger(s.pagato) || s.pagato < 0 || s.pagato > s.importo) return nonDatabile('Cumulativo incoerente: verifica necessaria.')
+  if (s.pagato === 0) return { importo: 0, data: null, nonDatato: 0, motivo: 'Nessuna uscita monetaria.' }
+  const d = s.documentale
+  if (!dataValida(s.dataPagamento) || !d || !/^[a-f0-9]{64}$/.test(d.sha256) || !s.documenti.length) return nonDatabile('Dichiarazione senza documento di pagamento e data verificabili; nessuna data sostitutiva.')
+  const data = d.campi.dataPagamento, stato = d.campi.stato
+  if (data?.affidabilita !== 'alta' || data.valore !== s.dataPagamento || !data.evidenze?.length || stato?.affidabilita !== 'alta' || stato.valore !== 'Interamente pagata' || !stato.evidenze?.length) return nonDatabile('Esecuzione o data del pagamento non documentate in modo coerente; cumulativo separato.')
+  let importo: number | null = null
+  if (d.f24) {
+    const f = d.f24
+    if (f.tipo === 'quietanza' && f.versato === f.saldo && f.saldo === f.debiti - f.crediti && f.debiti === f.componenti.reduce((n, c) => n + c.debito, 0) && f.crediti === f.componenti.reduce((n, c) => n + c.credito, 0)) importo = f.versato
+  } else {
+    const valore = d.campi.importo
+    if (valore?.affidabilita === 'alta' && valore.evidenze?.length && typeof valore.valore === 'number') importo = valore.valore
+  }
+  if (importo === null || !Number.isSafeInteger(importo) || importo <= 0 || importo > s.pagato) return nonDatabile('Importo del singolo versamento non determinabile o incompatibile con il cumulativo; nessuna ripartizione presunta.')
+  return { importo, data: s.dataPagamento, nonDatato: s.pagato - importo, motivo: 'Quota documentata alla data effettiva del versamento; non verifica bancaria indipendente. Il resto del cumulativo non viene datato.' }
+}
 export function raggruppaControlli(avvisi: readonly string[]) {
   const gruppi = new Map<string, string[]>()
   for (const v of avvisi) { const tipo = v.startsWith('timbrature/') ? 'Presenze legacy non quantificate' : v.startsWith('fattura fornitori/') ? 'Posizioni fornitori da completare' : v.startsWith('spese_impresa/') ? 'Classificazioni acquisti' : /importo non determinabile/.test(v) ? 'Importi non determinabili' : 'Disponibilità e integrità delle fonti'; gruppi.set(tipo, [...(gruppi.get(tipo) || []), v]) }
