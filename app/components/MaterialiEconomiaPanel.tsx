@@ -1,4 +1,5 @@
 'use client'
+import { Save, Trash2 } from 'lucide-react'
 
 import { useId, useState, type CSSProperties } from 'react'
 import PrezzoMaterialeInput from './PrezzoMaterialeInput'
@@ -231,7 +232,7 @@ export default function MaterialiEconomiaPanel({
                 marginTop: 12,
               }}
             >
-              💾 Salva materiale
+              <Save size={16} aria-hidden="true" /> Salva materiale
             </button>
           </div>
   )
@@ -512,7 +513,7 @@ export default function MaterialiEconomiaPanel({
                           color: '#fff',
                         }}
                       >
-                        🗑 Elimina
+                        <Trash2 size={16} aria-hidden="true" /> Elimina
                       </button>
                     </td>
                   </tr>

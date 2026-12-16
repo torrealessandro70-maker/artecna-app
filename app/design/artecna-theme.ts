@@ -1,3 +1,4 @@
+import { ARTECNA_RELEASE_PALETTE } from '../branding/palette'
 export const artecnaTheme = {
   dark: {
     background: '#020617',
@@ -28,16 +29,16 @@ export const artecnaTheme = {
   },
 
   light: {
-    background: '#f8fafc',
+    background: ARTECNA_RELEASE_PALETTE.page,
     backgroundSoft: '#eef2ff',
-    surface: '#ffffff',
+    surface: ARTECNA_RELEASE_PALETTE.surface,
     surfaceStrong: '#ffffff',
     surfaceSoft: '#f1f5f9',
-    text: '#0f172a',
+    text: ARTECNA_RELEASE_PALETTE.text,
     muted: '#64748b',
     border: '#e2e8f0',
-    primary: '#16a34a',
-    primaryStrong: '#15803d',
+    primary: ARTECNA_RELEASE_PALETTE.primary,
+    primaryStrong: ARTECNA_RELEASE_PALETTE.primary,
     success: '#16a34a',
     warning: '#d97706',
     danger: '#dc2626',

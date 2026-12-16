@@ -1,0 +1,10 @@
+/* Minimal identity port only. Original page structure, roles and operational controls remain. */
+.artecna-release-shell{--artecna-primary:#0A2E66;--artecna-navigation:#00A7E8;--artecna-page:#F4F7FA;--artecna-text:#142C46;background:var(--artecna-page);color:var(--artecna-text)}
+.artecna-release-shell>main{background:var(--artecna-page)}
+.artecna-release-shell #menu-laterale-principale{background:var(--artecna-primary)!important}
+.artecna-release-shell .ao-brand-logo{display:block;position:relative;width:174px;max-width:100%;height:58px;margin:auto}
+.artecna-release-shell .ao-brand-logo-image{display:block;width:100%;height:100%;object-fit:contain;filter:none}
+.artecna-release-app-name{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+.artecna-release-shell .artecna-release-registry button{display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.artecna-release-shell .artecna-release-registry button[aria-pressed=true]{background:var(--artecna-primary)!important;color:white!important}
+.artecna-release-shell button>svg[aria-hidden=true]{vertical-align:middle;flex-shrink:0}

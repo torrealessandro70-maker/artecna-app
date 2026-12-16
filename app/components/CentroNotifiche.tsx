@@ -1,4 +1,5 @@
 'use client'
+import { Bell } from 'lucide-react'
 import RiconciliazioneUnificata, { RiconciliazioneAzione } from './RiconciliazioneUnificata'
 
 
@@ -240,7 +241,7 @@ export default function CentroNotifiche({ client, stile, menuImpostazioni, onApr
 
   return <>
     <button ref={campanella} type="button" style={stile} onClick={() => { setSoloFatture(false); setPagina(0); cambiaVista('centro'); setAvviso(''); ricarica() }}>
-      🔔 Centro notifiche <BadgeNotifiche count={contatori.totale} />
+      <Bell size={18} aria-hidden="true" /> Centro notifiche <BadgeNotifiche count={contatori.totale} />
     </button>
     {(contatori.fatture_da_emettere ?? 0) > 0 && <button type="button" style={stile}
       onClick={() => { setSoloFatture(true); setPagina(0); cambiaVista('centro'); setAvviso(''); ricarica() }}>

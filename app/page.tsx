@@ -1,4 +1,7 @@
 'use client'
+import BrandLogo from './branding/BrandLogo'
+import { ARTECNA_RELEASE_PALETTE } from './branding/palette'
+import './branding/branding.css'
 
 import AccontoCompilazioneVista from './components/AccontoCompilazioneVista'
 import RapportinoDesktopDialogV1 from './components/RapportinoDesktopDialogV1'
@@ -10402,7 +10405,7 @@ const storicoUtileCantieri = cantieri.map((c) => {
  
   const buttonPrimary: CSSProperties = {
     padding: '10px 14px',
-    backgroundColor: '#0f172a',
+    backgroundColor: ARTECNA_RELEASE_PALETTE.primary,
     color: 'white',
     border: 'none',
     borderRadius: 8,
@@ -11488,7 +11491,7 @@ const eliminaFatturaEmessa = async () => {
 
 
 
-<div
+<div className="artecna-release-shell"
   style={{
     display: 'flex',
     minHeight: '100vh',
@@ -11625,7 +11628,7 @@ textarea:not(.impostazioni-input) {
     paddingTop: 10,
   }}
 >
-  {nomeApp}
+  <BrandLogo/><span className="artecna-release-app-name">{nomeApp}</span>
 </h2>
 { idUtenteImpostazioni && <CentroNotifiche key={idUtenteImpostazioni} client={supabase}
   stile={menuButtonStyle(false)} menuImpostazioni={mostraImpostazioni}

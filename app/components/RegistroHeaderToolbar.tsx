@@ -1,4 +1,5 @@
 'use client'
+import { FileText, Building2, ClipboardList, Users, Clock3, CreditCard, ReceiptText } from 'lucide-react'
 
 import type { CSSProperties } from 'react'
 
@@ -37,7 +38,7 @@ export default function RegistroHeaderToolbar({
     <>
       <h2>Registro dati</h2>
 
-      <div
+      <div className="artecna-release-registry"
         style={{
           display: 'flex',
           gap: 8,
@@ -47,17 +48,18 @@ export default function RegistroHeaderToolbar({
           paddingBottom: 6,
         }}
       >
-        {[
-          ['preventivi', '📄 Preventivi'],
-          ['cantieri', '🏗️ Cantieri'],
-          ['rapportini', '📋 Rapportini'],
-          ['operai', '👷 Operai'],
-          ['timbrature', '⏱️ Timbrature'],
-          ['pagamenti-operai', '💳 Pagamenti operai'],
-          ['fatture-fornitori', '📄 Fatture fornitori'],
-          ['fatture-emesse', '🧾 Fatture emesse'],
-        ].map(([key, label]) => (
+        {([
+          ['preventivi', 'Preventivi', FileText],
+          ['cantieri', 'Cantieri', Building2],
+          ['rapportini', 'Rapportini', ClipboardList],
+          ['operai', 'Operai', Users],
+          ['timbrature', 'Timbrature', Clock3],
+          ['pagamenti-operai', 'Pagamenti operai', CreditCard],
+          ['fatture-fornitori', 'Fatture fornitori', FileText],
+          ['fatture-emesse', 'Fatture emesse', ReceiptText],
+        ] as const).map(([key, label, Icon]) => (
           <button
+            aria-pressed={registroTab === key}
             key={key}
             onClick={() => setRegistroTab(key)}
             style={{
@@ -67,7 +69,7 @@ export default function RegistroHeaderToolbar({
               whiteSpace: 'nowrap',
             }}
           >
-            {label}
+            <Icon size={16} aria-hidden="true" />{label}
           </button>
         ))}
       </div>
