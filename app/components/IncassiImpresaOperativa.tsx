@@ -1,5 +1,6 @@
 'use client'
 
+import MoneyLabel from '../design/final/MoneyLabel';
 import { pulsanteImpresa, spuntaImpresa, campoImpresa, etichettaImpresa } from './incassiImpresaStili'
 
 import { useEffect, useRef, useState } from 'react'
@@ -94,7 +95,7 @@ export default function IncassiImpresaOperativa({ client, periodo, onAggiorna }:
             <details><summary>Evidenze SdI, storico e rettifiche</summary><ContrattoFiscalePanel id={f.id} client={client} onAggiornato={() => rileggi(impresa)} /></details>
           </article>)}
           </details><p>{selezionate.length} fatture selezionate. Solo le quote documentate generano movimenti verificati; nessuna chiusura SdI automatica.</p>
-          {piano.gruppi.map(g => <p key={g.identita + g.riferimento}>{g.esistente ? 'Riutilizzo pagamento esistente' : 'Unico pagamento documentato proposto'}: {g.riferimento} · disponibilità {(g.importo / 100).toFixed(2)} € · quote {(g.quote / 100).toFixed(2)} € su {g.fatture.length} fatture.</p>)}
+          {piano.gruppi.map(g => <p key={g.identita + g.riferimento}>{g.esistente ? 'Riutilizzo pagamento esistente' : 'Unico pagamento documentato proposto'}: {g.riferimento} · disponibilità <MoneyLabel fixed={(g.importo / 100).toFixed(2)}/> · quote <MoneyLabel fixed={(g.quote / 100).toFixed(2)}/> su {g.fatture.length} fatture.</p>)}
           {piano.problemi.map(p => <p role="alert" key={p}>{p}</p>)}
           {richiedeAttestazione && <label style={etichettaImpresa}><input style={spuntaImpresa} type="checkbox" checked={attesta} disabled={busy} onChange={e => setAttesta(e.target.checked)} />Ho verificato le fonti e le conseguenze delle operazioni selezionate</label>}
           <button style={pulsanteImpresa} type="button" disabled={busy || richiedeAttestazione && !attesta || !selezionate.length || !!problemi.length} onClick={() => void azione(() => conferma(true))}>{richiedeAttestazione ? 'Conferma complessiva' : 'Conferma incassi dichiarati'}</button>

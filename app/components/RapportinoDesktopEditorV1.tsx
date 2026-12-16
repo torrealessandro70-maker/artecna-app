@@ -64,7 +64,7 @@ export default function RapportinoDesktopEditorV1({ cantiereId, data, rapportino
     setRicarica(n => n + 1)
   }
   const occupato = statoInCorso || salvataggioAttivo
-  return <section aria-label="Editor Rapportino Desktop" role="dialog" aria-modal="true"
+  return <section className="staff-owner" aria-label="Editor Rapportino Desktop" role="dialog" aria-modal="true"
     style={{ position: 'fixed', inset: 20, zIndex: 2000, overflow: 'auto', background: '#fff', padding: 24, border: '2px solid #2563eb', borderRadius: 12 }}>
     <h2>Rapportino — {data}</h2>
     <button type="button" disabled={salvataggioAttivo || fotoBusy || statoOperativoBusy} onClick={chiudi}>Chiudi</button>

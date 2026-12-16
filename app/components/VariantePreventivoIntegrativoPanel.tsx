@@ -120,7 +120,7 @@ export default function VariantePreventivoIntegrativoPanel({ supabase, varianteI
   return <VistaOperativa attiva={preparazioneAperta} visibile={!revisione} titolo="Preparazione preventivo integrativo"
     contesto={`Variante: ${varianteId}`} etichettaRitorno={soloManuale ? '← Torna al preventivo manuale' : '← Torna alle varianti'}
     occupata={busy || arrestoVisibile} onChiudi={() => setPreparazioneAperta(false)}>
-  <section aria-label="Generazione Preventivo Integrativo" className="preparazione-integrativo" style={{ width: '100%', minWidth: 0, overflowWrap: 'anywhere' }}>
+  <section aria-label="Generazione Preventivo Integrativo" className="preparazione-integrativo qw-surface" style={{ width: '100%', minWidth: 0, overflowWrap: 'anywhere' }}>
     {!preparazioneAperta && <h4>Preventivo Integrativo</h4>}
     {!soloManuale && <button type="button" disabled={busy || !!salvato || arrestoVisibile || revisione} onClick={() => { setPreparazioneAperta(true); void anteprima() }}>Genera Preventivo Integrativo</button>}
     <button type="button" disabled={busy || !!salvato || arrestoVisibile || revisione} onClick={() => { setPreparazioneAperta(true); void compilaManuale() }}>Compila manualmente</button>

@@ -1,5 +1,6 @@
 'use client'
 
+import DateLabel from '../design/final/DateLabel';
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { confermaTariffeSequenziali, leggiTariffeManodopera, prezzoClienteManodopera, totaleValorizzazione, type TariffaManodopera } from '../engines/economia/valorizzaManodopera'
@@ -71,7 +72,7 @@ export default function PrezziRapportiniEconomia({ raccolta, righe, onRileggi, o
       const identita = identitaPrezziRapportino(r)
       const stessoOperaio = idOperaioPrezzi(r)
       return <article key={r.id} aria-label={'Tariffa registrazione ' + r.id} style={{ marginTop: 10, padding: 12, border: '1px solid #cbd5e1', borderRadius: 8, minWidth: 0, overflowWrap: 'anywhere' }}>
-      <strong>{identita.data} · {identita.operaio}</strong>
+      <strong><DateLabel value={identita.data}/> · {identita.operaio}</strong>
       {identita.qualifica && <div style={{ fontSize: 13, color: '#475569' }}>{identita.qualifica}</div>}
       <p style={{ margin: '6px 0' }}>{r.descrizione}</p>
       <label style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>{r.quantita.toLocaleString('it-IT')} ore · Prezzo €/h

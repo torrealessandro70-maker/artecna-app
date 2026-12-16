@@ -1,5 +1,7 @@
 'use client'
 
+import '../field-workspace/field.css'
+
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { flushSync } from 'react-dom'
 import SopralluogoDettaglioHeader from './SopralluogoDettaglioHeader'
@@ -133,7 +135,7 @@ useEffect(() => {
   })
 
   return (
-    <div
+    <div className="field-owner field-detail"
       ref={dettaglioRef}
       tabIndex={-1}
       role="dialog"

@@ -1,5 +1,6 @@
 'use client'
 
+import DateLabel from '../design/final/DateLabel';
 import { useEffect, useRef, useState } from 'react'
 import { applicaNotaCredito, leggiNotaCredito, type ClientNoteCredito, type RiconciliazioneCredito } from '../engines/fatture/note-credito'
 
@@ -52,8 +53,8 @@ export default function NotaCreditoFornitorePanel({ client, notaId, onAggiorname
         {dati.rettifiche.length > 0 && dati.stato !== 'rettifica applicata' && ' — rettifica parziale, altre righe ancora pendenti'}</p>
       {dati.documento && <p>XML originale: imponibile {euro(dati.documento.imponibile_originale)}, IVA {euro(dati.documento.iva_originale)}, totale {euro(dati.documento.totale_originale)}.</p>}
       {dati.motivo && <p role="note">{dati.motivo} Nessun effetto economico sulle righe pendenti.</p>}
-      {dati.origine && <p style={{ overflowWrap: 'anywhere' }}>Origine verificata: {dati.origine.numero} del {dati.origine.data} — {dati.origine.id}</p>}
-      {dati.documento?.riferimenti.map((r, i) => <p key={i}>Riferimento XML: {r.numero} del {r.data}. Le indicazioni di linea XML non sono associazioni automatiche a righe originarie.</p>)}
+      {dati.origine && <p style={{ overflowWrap: 'anywhere' }}>Origine verificata: {dati.origine.numero} del <DateLabel value={dati.origine.data}/> — {dati.origine.id}</p>}
+      {dati.documento?.riferimenti.map((r, i) => <p key={i}>Riferimento XML: {r.numero} del <DateLabel value={r.data}/>. Le indicazioni di linea XML non sono associazioni automatiche a righe originarie.</p>)}
       <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', minWidth: 520 }}>
         <thead><tr><th>Riga nota</th><th>Quantità registrata</th><th>Prezzo registrato</th><th>Riconciliazione</th></tr></thead>
         <tbody>{dati.righe.map(r => <tr key={r.id}><td>{r.numero_riga} — {r.descrizione}</td><td>{r.quantita}</td><td>{euro(r.prezzo_unitario)}</td>

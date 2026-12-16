@@ -64,7 +64,7 @@ erroreTimbratura,
   } = props
 
   return (
-    <PresenzeCostiOperaiPanel cardStyle={cardStyle}>
+    <div className="staff-owner"><PresenzeCostiOperaiPanel cardStyle={cardStyle}>
       {timbraturaInModifica && (
         <PopupModificaTimbratura
           titolo="Modifica presenza"
@@ -147,6 +147,6 @@ erroreTimbratura,
   eliminaTimbratura={eliminaTimbratura}
   buttonSecondary={buttonSecondary}
 />
-    </PresenzeCostiOperaiPanel>
+    </PresenzeCostiOperaiPanel></div>
   )
 }

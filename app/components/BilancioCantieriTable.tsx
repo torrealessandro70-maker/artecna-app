@@ -72,9 +72,9 @@ export default function BilancioCantieriTable({
                   key={campo}
                   style={{ ...excelTh, cursor: 'pointer', whiteSpace: 'nowrap' }}
                   onClick={() => ordinaBilancioCantiere(campo)}
-                >
+                ><button type="button" className="e9-sort-control">
                   {label}
-                </th>
+                <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
               ))}
             </tr>
           </thead>

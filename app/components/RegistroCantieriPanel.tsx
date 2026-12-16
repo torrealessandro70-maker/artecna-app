@@ -279,9 +279,9 @@ export default function RegistroCantieriPanel({
                     ordinaCantieriCampo
                   )
                 }
-              >
-                Nome ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Nome 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -293,9 +293,9 @@ export default function RegistroCantieriPanel({
                     ordinaCantieriCampo
                   )
                 }
-              >
-                Preventivo ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Preventivo 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -307,9 +307,9 @@ export default function RegistroCantieriPanel({
                     ordinaCantieriCampo
                   )
                 }
-              >
-                Inizio ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Inizio 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -321,9 +321,9 @@ export default function RegistroCantieriPanel({
                     ordinaCantieriCampo
                   )
                 }
-              >
-                Fine ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Fine 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -335,9 +335,9 @@ export default function RegistroCantieriPanel({
                     ordinaCantieriCampo
                   )
                 }
-              >
-                Concluso ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Concluso 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th style={excelTh}>Azioni</th>
             </tr>

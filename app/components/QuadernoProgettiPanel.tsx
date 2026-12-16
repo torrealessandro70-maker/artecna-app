@@ -1,5 +1,7 @@
 'use client'
 
+import NotebookArchive from '../field-workspace/NotebookArchive'
+import '../field-workspace/field.css'
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { apriArteCna, type QuadernoFile } from '../engines/quaderno/fileNativo'
@@ -131,7 +133,7 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
     </li>)}</ul>
   </section>
 
-  return <section aria-label="Quaderno autonomo" style={{ padding: 16 }}>
+  return <section className="field-owner field-notebooks-panel" aria-label="Quaderno autonomo" style={{ padding: 16 }}>
     <h2>Strumenti · Quaderno</h2>
     {onChiudi && !progettoInizialeId && <button type="button" onClick={() => { if (puoCambiare()) onChiudi() }}>Chiudi Quaderno e rileggi fonti</button>}
     <p>Progetti indipendenti dai sopralluoghi. Salva le modifiche con il pulsante Salva dell’editor.</p>
@@ -139,13 +141,13 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
       <input aria-label="Titolo nuovo progetto" placeholder="Titolo nuovo progetto" value={titolo}
         onChange={event => setTitolo(event.target.value)} />
       <button style={buttonPrimary} disabled={gestioneBusy || caricamento || !titolo.trim()} onClick={() => void nuovo()}>Nuovo progetto</button>
-      <label style={buttonSecondary}>Apri da file<input aria-label="Apri Quaderno da file" type="file" accept=".artecna" disabled={caricamento} style={{ display: 'none' }} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; void apriFile(file) }} /></label>
+      <label role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}>Apri da file<input aria-label="Apri Quaderno da file" type="file" accept=".artecna" disabled={caricamento} style={{ display: 'none' }} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; void apriFile(file) }} /></label>
       <button style={buttonSecondary} disabled={caricamento} onClick={() => void carica()}>Aggiorna archivio</button>
       <span role="status">{caricamento ? 'Caricamento…' : pendenti ? 'Modifiche pendenti' : ''}</span>
     </div>
     {errore && <p role="alert">{errore}</p>}
     {!caricamento && !errore && progetti.length === 0 && <p>Nessun progetto salvato.</p>}
-    <ul aria-label="Progetti salvati">
+    <NotebookArchive projects={progetti}>
       {progetti.map(progetto => <li key={progetto.id}>
         <strong>{progetto.titolo || 'Senza titolo'}</strong>{' · '}
         {new Date(progetto.updated_at).toLocaleString('it-IT')}{' '}
@@ -159,7 +161,7 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
         </details>
         {progetto.gestione_id && <span role="status"> Operazione da riprendere</span>}
       </li>)}
-    </ul>
+    </NotebookArchive>
     <GestioniQuadernoPendenti supabase={supabase} revisione={revisioneGestione} disabled={gestioneBusy || pendenti}
       onBusy={busy => { gestioneBusyRef.current = busy; setGestioneBusy(busy); if (busy) setAperto(null) }}
       onConclusa={() => { setRevisioneGestione(n => n + 1); void carica() }} />

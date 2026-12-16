@@ -12,7 +12,7 @@ export default function CostoPerCantiereOggiPanel({
   const costi = costoPerCantiereOggi()
 
   return (
-    <>
+    <div className="staff-owner">
       <h3>Costo per cantiere oggi</h3>
 
       {Object.keys(costi).length === 0 ? (
@@ -36,6 +36,6 @@ export default function CostoPerCantiereOggiPanel({
           ))}
         </div>
       )}
-    </>
+    </div>
   )
 }

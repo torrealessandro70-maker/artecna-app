@@ -12,7 +12,7 @@ export default function PreventivoManualeFocus({ titolo = 'Preventivo manuale', 
   children: ReactNode
 }) {
   return <VistaOperativa titolo={titolo} contesto={contesto} etichettaRitorno={etichettaRitorno} occupata={occupata} onChiudi={onChiudi}>
-    <div className="preventivo-manuale-focus" style={{ width: '100%', minWidth: 0, containerType: 'inline-size', containerName: 'preventivo-manuale' }}>
+    <div className="preventivo-manuale-focus qw-surface" style={{ width: '100%', minWidth: 0, containerType: 'inline-size', containerName: 'preventivo-manuale' }}>
       {children}
       <style>{`
         #area-lavoro-principale > [data-attivita-operativa]:has(~ [data-attivita-operativa]) { display: none !important; }

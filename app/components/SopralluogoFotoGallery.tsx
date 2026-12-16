@@ -1,5 +1,7 @@
 'use client'
 
+import '../field-workspace/field.css'
+
 import { useState, type Dispatch, type SetStateAction } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { FotoCantiere } from '../types'
@@ -129,7 +131,7 @@ export default function SopralluogoFotoGallery({
   }
 
   return (
-    <div>
+    <div className="field-owner field-gallery">
       <div
         aria-label="Filtra foto per tag"
         style={{
@@ -257,7 +259,7 @@ export default function SopralluogoFotoGallery({
               <div style={{ position: 'relative' }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={foto.immagine_base64}
+                  role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.click();}}} src={foto.immagine_base64}
                   alt={foto.nota || `Foto sopralluogo ${indice + 1}`}
                   onClick={() =>
                     setFotoFullscreen({

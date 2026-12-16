@@ -1,5 +1,6 @@
 'use client'
 
+import StaffView from './StaffView'
 import { useState, type CSSProperties } from 'react'
 import type { Operaio } from '../types'
 
@@ -44,8 +45,9 @@ export default function OperaiTable({
   if (operai.length === 0) return <p>Nessun operaio presente</p>
 
   return (
-    <div style={{ overflowX: 'auto' }}>
-      <table style={excelTable}>
+    <StaffView scope="people" label="Operai">
+    <div className="staff-owner" role="region" aria-label="Tabella operai" tabIndex={0} style={{ overflowX: 'auto' }}>
+      <table className="staff-people-table" style={excelTable}>
         <thead>
           <tr>
             <th scope="col" style={excelTh} aria-sort={direzioneNome === 'asc' ? 'ascending' : 'descending'}>
@@ -69,13 +71,13 @@ export default function OperaiTable({
               <td style={cellaTesto}>{o.qualifica || '-'}</td>
               <td style={cellaCompatta}>{o.telefono || '-'}</td>
               <td style={cellaCompatta}>{o.pin || '-'}</td>
-              <td style={cellaCompatta}>{o.accesso_portale ? 'ABILITATO' : 'DISABILITATO'}</td>
+              <td style={cellaCompatta}><span data-portal-state={o.accesso_portale ? 'enabled' : 'disabled'}><span aria-hidden="true">●</span>{o.accesso_portale ? 'ABILITATO' : 'DISABILITATO'}</span></td>
               <td style={cellaCompatta}>{formatMoney(Number(o.costo_orario || 0))}</td>
               <td style={cellaTesto}>{o.nota || '-'}</td>
-              <td style={cellaCompatta}><span style={badgeStyle(o.stato)}>{o.stato || 'attivo'}</span></td>
+              <td style={cellaCompatta}><span data-staff-state={o.stato || 'attivo'} style={badgeStyle(o.stato)}><span aria-hidden="true">●</span>{o.stato || 'attivo'}</span></td>
               <td style={excelTd}>
                 <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                  <button type="button" onClick={() => preparaModificaOperaio(o)} style={buttonSecondary}>Modifica</button>
+                  <button data-visual-action="secondary" type="button" onClick={() => preparaModificaOperaio(o)} style={buttonSecondary}>Modifica</button>
                   <button
                     type="button"
                     onClick={() => cambiaAccessoPortale(o, !Boolean(o.accesso_portale))}
@@ -88,7 +90,7 @@ export default function OperaiTable({
                   ) : (
                     <button type="button" onClick={() => cambiaStatoOperaio(o, 'sospeso')} style={buttonSecondary}>Sospendi</button>
                   )}
-                  <button
+                  <button data-visual-action="destructive"
                     type="button"
                     onClick={() => eliminaOperaio(o.id)}
                     style={{ padding: '10px 14px', backgroundColor: '#d9534f', color: 'white', border: 'none', borderRadius: 8, cursor: 'pointer', fontWeight: 600 }}
@@ -102,5 +104,6 @@ export default function OperaiTable({
         </tbody>
       </table>
     </div>
+    </StaffView>
   )
 }

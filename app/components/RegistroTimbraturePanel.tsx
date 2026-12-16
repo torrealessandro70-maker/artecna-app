@@ -1,4 +1,5 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
 
 import type { CSSProperties } from 'react'
 import type { Timbratura } from '../types'
@@ -118,7 +119,7 @@ export default function RegistroTimbraturePanel({
   })
 
   return (
-    <>
+    <div className="staff-owner">
      <RegistroTimbratureRiepilogo
   timbratureFiltrateRegistro={timbratureFiltrateRegistro}
   calcolaOre={calcolaOre}
@@ -140,9 +141,9 @@ export default function RegistroTimbraturePanel({
                     ordinaTimbratureCampo
                   )
                 }
-              >
-                Data ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Data 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -154,9 +155,9 @@ export default function RegistroTimbraturePanel({
                     ordinaTimbratureCampo
                   )
                 }
-              >
-                Operaio ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Operaio 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -168,9 +169,9 @@ export default function RegistroTimbraturePanel({
                     ordinaTimbratureCampo
                   )
                 }
-              >
-                Cantiere ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Cantiere 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -182,9 +183,9 @@ export default function RegistroTimbraturePanel({
                     ordinaTimbratureCampo
                   )
                 }
-              >
-                Entrata ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Entrata 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -196,9 +197,9 @@ export default function RegistroTimbraturePanel({
                     ordinaTimbratureCampo
                   )
                 }
-              >
-                Uscita ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Uscita 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th style={excelTh}>Pausa</th>
               <th style={excelTh}>Fascia oraria</th>
@@ -220,7 +221,7 @@ export default function RegistroTimbraturePanel({
               >
                 <td style={excelTd}>
                   {timbraturaRegistroEdit === String(t.id) ? (
-                    <input
+                    <input aria-label="timbratura Registro Data"
                       type="date"
                       value={timbraturaRegistroData}
                       onChange={(e) =>
@@ -229,13 +230,13 @@ export default function RegistroTimbraturePanel({
                       style={excelInput}
                     />
                   ) : (
-                    t.data || '-'
+                    <DateLabel value={t.data}/>
                   )}
                 </td>
 
                 <td style={excelTd}>
                   {timbraturaRegistroEdit === String(t.id) ? (
-                    <select
+                    <select aria-label="timbratura Registro Operaio"
                       value={timbraturaRegistroOperaio}
                       onChange={(e) =>
                         setTimbraturaRegistroOperaio(e.target.value)
@@ -258,7 +259,7 @@ export default function RegistroTimbraturePanel({
 
                 <td style={excelTd}>
                   {timbraturaRegistroEdit === String(t.id) ? (
-                    <select
+                    <select aria-label="timbratura Registro Cantiere"
                       value={timbraturaRegistroCantiere}
                       onChange={(e) =>
                         setTimbraturaRegistroCantiere(e.target.value)
@@ -281,7 +282,7 @@ export default function RegistroTimbraturePanel({
 
                 <td style={excelTd}>
                   {timbraturaRegistroEdit === String(t.id) ? (
-                    <input
+                    <input aria-label="timbratura Registro Entrata"
                       type="time"
                       value={timbraturaRegistroEntrata}
                       onChange={(e) =>
@@ -296,7 +297,7 @@ export default function RegistroTimbraturePanel({
 
                 <td style={excelTd}>
                   {timbraturaRegistroEdit === String(t.id) ? (
-                    <input
+                    <input aria-label="timbratura Registro Uscita"
                       type="time"
                       value={timbraturaRegistroUscita}
                       onChange={(e) =>
@@ -397,6 +398,6 @@ export default function RegistroTimbraturePanel({
           </tbody>
         </table>
       </div>
-    </>
+    </div>
   )
 }

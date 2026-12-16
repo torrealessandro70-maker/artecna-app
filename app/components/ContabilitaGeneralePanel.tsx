@@ -1,7 +1,11 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import VistaOperativa from './VistaOperativa'
+import SpeseAndamento from '../design-system/SpeseAndamento'
+import type { ClientOriginali } from '../design-system/OriginaliSpesa'
+import DashboardEconomia from '../design-system/DashboardEconomia'
 import { contabilitaGenerale, extraM1Vuoto, type ExtraM1 } from '../engines/contabilita-ditta/contabilitaGenerale'
 import { leggiExtraM1 } from '../engines/contabilita-ditta/contabilitaGeneraleLettura'
 import { dataValida, type Fonti, type Periodo } from '../engines/contabilita-ditta/riepilogo'
@@ -13,17 +17,33 @@ import SpeseAziendaliPanel from './SpeseAziendaliPanel'
 import type { ArchivioSpese } from '../engines/contabilita-ditta/speseAziendali'
 
 const euro = (c: number | null) => c === null ? 'Da verificare' : (c / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
-type Props = { fonti: Fonti; periodo: Periodo; onPeriodo: (p: Periodo) => void; incassi?: LetturaContiIncassi | null }
-export function ContabilitaGeneraleVista({ fonti, extra, periodo, onPeriodo, incassi = null, client, onSpese, onErroreSpese }: Props & { extra: ExtraM1; client?: ClientLettura; onSpese?: (a: ArchivioSpese) => void; onErroreSpese?: (e: string) => void }) {
+type Props = { fonti: Fonti; periodo: Periodo; onPeriodo: (p: Periodo) => void; incassi?: LetturaContiIncassi | null; dashboard?: boolean; categoriaSpese?: string; onCategoriaSpese?: (s: string) => void }
+export function ContabilitaGeneraleVista({ fonti, extra, periodo, onPeriodo, incassi = null, client, onSpese, onErroreSpese, dashboard = false, categoriaSpese: categoriaControllata, onCategoriaSpese }: Props & { extra: ExtraM1; client?: ClientOriginali; onSpese?: (a: ArchivioSpese) => void; onErroreSpese?: (e: string) => void }) {
   const risultato = useMemo(() => { try { return { dati: contabilitaGenerale(fonti, extra, periodo, incassi), errore: '' } } catch (e) { return { dati: null, errore: e instanceof Error ? e.message : 'Periodo non valido' } } }, [fonti, extra, periodo, incassi])
-  const [da, setDa] = useState(periodo.da), [a, setA] = useState(periodo.a)
+  const [bozzaPeriodo, setBozzaPeriodo] = useState<{ base: string; da: string; a: string } | null>(null)
+  const basePeriodo = periodo.da + ':' + periodo.a
+  const da = bozzaPeriodo?.base === basePeriodo ? bozzaPeriodo.da : periodo.da
+  const a = bozzaPeriodo?.base === basePeriodo ? bozzaPeriodo.a : periodo.a
+  const setDa = (valore: string) => setBozzaPeriodo({ base: basePeriodo, da: valore, a })
+  const setA = (valore: string) => setBozzaPeriodo({ base: basePeriodo, da, a: valore })
   const applica = () => { if (dataValida(da) && dataValida(a) && da <= a) onPeriodo({ da, a }) }
+  const [categoriaLocale, setCategoriaLocale] = useState('')
+  const categoriaSpese = categoriaControllata ?? categoriaLocale
+  const cambiaCategoria = onCategoriaSpese ?? setCategoriaLocale
+  const operativo = useRef<HTMLDetailsElement | null>(null)
   const d = risultato.dati
+  const modelloSpese = useMemo(() => d && extra.spese?.archivio && !extra.spese.errore ? contabilitaGenerale(fonti, { ...extra, spese: { archivio: { ...extra.spese.archivio, spese: extra.spese.archivio.spese.filter(s => !categoriaSpese || s.categoria === categoriaSpese) }, errore: '' } }, periodo, incassi) : d, [fonti, extra, periodo, incassi, categoriaSpese, d])
+  if (dashboard && d) return <>
+    <DashboardEconomia client={client} modello={d} fonti={fonti} extra={extra} periodo={periodo} onPeriodo={onPeriodo} incassi={incassi} categoriaSpese={categoriaSpese} onCategoriaSpese={cambiaCategoria} onApriGestione={() => { if (operativo.current) { operativo.current.open = true; operativo.current.querySelector<HTMLElement>('summary')?.focus() } }} />
+    <details ref={operativo} className="ds-gestione-operativa"><summary>Registro spese aziendali e contabilità operativa completa</summary>
+      <ContabilitaGeneraleVista fonti={fonti} extra={extra} periodo={periodo} onPeriodo={onPeriodo} incassi={incassi} client={client} onSpese={onSpese} onErroreSpese={onErroreSpese} categoriaSpese={categoriaSpese} onCategoriaSpese={cambiaCategoria} />
+    </details>
+  </>
   return <section className={styles.vista} aria-label="Contabilità generale M1">
     <h3>Contabilità generale</h3>
     <div className={styles.barra}><label>Dal <input type="date" value={da} onChange={e => setDa(e.target.value)} /></label><label>Al <input type="date" value={a} onChange={e => setA(e.target.value)} /></label><button type="button" onClick={applica} disabled={!dataValida(da) || !dataValida(a) || da > a}>Applica periodo condiviso</button></div>
-    <p>Periodo applicato: {periodo.da} → {periodo.a}. I filtri consultano i dati; la registrazione richiede la conferma esplicita nella nuova spesa.</p>
-    {client && onSpese && onErroreSpese && <SpeseAziendaliPanel client={client} periodo={periodo} archivio={extra.spese?.archivio || null} errore={extra.spese?.errore || ''} onArchivio={onSpese} onErrore={onErroreSpese} />}
+    <p>Periodo applicato: <DateLabel value={periodo.da}/> → <DateLabel value={periodo.a}/>. I filtri consultano i dati; la registrazione richiede la conferma esplicita nella nuova spesa.</p>
+    {client && onSpese && onErroreSpese && <SpeseAziendaliPanel riepilogoGrafico={modelloSpese && <SpeseAndamento modello={modelloSpese} archivio={extra.spese?.archivio} client={client} />} client={client} periodo={periodo} categoriaConsultazione={categoriaSpese} archivio={extra.spese?.archivio || null} errore={extra.spese?.errore || ''} onArchivio={onSpese} onErrore={onErroreSpese} />}
     {!d ? <p role="alert">{risultato.errore}</p> : <>
       <dl className={styles.indicatori}>{[
         ['Fatturato lordo', d.quadratura.lordo], ['Incassato gestionale', d.quadratura.consolidato], ['Residuo gestionale clienti', d.quadratura.residuoGestionale], ['Acquisti documentati', d.quadratura.ricevuteConSegno],
@@ -52,13 +72,14 @@ export default function ContabilitaGeneralePanel(props: Props & { client?: Clien
     return () => listener?.data.subscription.unsubscribe()
   }, [props.client])
   useEffect(() => {
-    if (!aperta || !props.client) return
+    if ((!aperta && !props.dashboard) || !props.client) return
     let obsoleta = false; const client = props.client
     void leggiExtraM1(client).then(extra => { if (!obsoleta) setLettura({ client, extra, richiesta, lettoAlle: new Date().toLocaleString('it-IT') }) })
     return () => { obsoleta = true }
-  }, [aperta, props.client, richiesta])
+  }, [aperta, props.dashboard, props.client, richiesta])
   const pronta = lettura && lettura.client === props.client && lettura.richiesta === richiesta
   const aggiornaSpese = (archivio: ArchivioSpese) => setLettura(l => l && l.client === props.client ? { ...l, extra: { ...l.extra, spese: { archivio, errore: '' } } } : l)
   const erroreSpese = (errore: string) => setLettura(l => l && l.client === props.client ? { ...l, extra: { ...l.extra, spese: { archivio: l.extra.spese?.archivio || null, errore } } } : l)
+  if (props.dashboard) return <section aria-label="Dashboard Economia generale"><button type="button" disabled={!props.client} onClick={() => setRichiesta(n => n + 1)}>Aggiorna fonti aggiuntive</button><p role="status">{!props.client ? 'Client non disponibile: nessun importo sostitutivo zero.' : pronta ? `Fonti aggiuntive lette il ${lettura.lettoAlle}; letture separate, non snapshot atomico.` : 'Caricamento delle fonti autorizzate…'}</p><ContabilitaGeneraleVista key={lettura?.client === props.client ? "client-validato" : "client-non-validato"} {...props} extra={pronta ? lettura.extra : extraM1Vuoto()} client={props.client} onSpese={aggiornaSpese} onErroreSpese={erroreSpese} /></section>
   return <><button type="button" ref={ritorno} onClick={() => setAperta(true)}>Apri contabilità generale e riepilogo mensile</button>{aperta && <VistaOperativa titolo="Contabilità generale" etichettaRitorno="← Torna a Economia generale" onChiudi={() => setAperta(false)} ritornoFocusRef={ritorno}><button type="button" disabled={!props.client} onClick={() => setRichiesta(n => n + 1)}>Aggiorna fonti aggiuntive</button><p role="status">{!props.client ? 'Client di lettura non disponibile: fonti aggiuntive non consultabili.' : pronta ? `Letture aggiuntive terminate il ${lettura.lettoAlle}. Fonti base dal riepilogo; letture separate, non snapshot atomico.` : 'Caricamento delle fonti aggiuntive autorizzate…'}</p><ContabilitaGeneraleVista {...props} extra={pronta ? lettura.extra : extraM1Vuoto()} client={props.client} onSpese={aggiornaSpese} onErroreSpese={erroreSpese} /></VistaOperativa>}</>
 }

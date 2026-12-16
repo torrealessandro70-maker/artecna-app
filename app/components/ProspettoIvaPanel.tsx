@@ -1,4 +1,5 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
 
 import { useMemo, useRef, useState } from 'react'
 import { costruisciProspettoIva, preparaArchivioIva, posizioneDocumentale, FONTI_LIQUIDAZIONE_MANCANTI, type QuotaIva } from '../engines/contabilita-ditta/prospettoIva'
@@ -23,7 +24,7 @@ export default function ProspettoIvaPanel({ fonti, periodo, onApriScadenziario, 
   ]
   return <section aria-label="Differenza IVA sui documenti registrati" className={styles.qualita}>
     <h3>Differenza IVA sui documenti registrati</h3>
-    <p>Periodo documenti: {periodo.da || 'data mancante'} → {periodo.a || 'data mancante'}. Consultazione gestionale per data documento, separata dalla liquidazione fiscale.</p>
+    <p>Periodo documenti: <DateLabel value={periodo.da}/> → <DateLabel value={periodo.a}/>. Consultazione gestionale per data documento, separata dalla liquidazione fiscale.</p>
     <dl style={{ display: 'flex', flexWrap: 'wrap', gap: 20 }} aria-live="polite">
       {indicatori.map(([nome, valore]) => <div key={nome}><dt>{nome}</dt><dd><strong>{euro(valore)}</strong></dd></div>)}
       <div><dt>Posizione documentale</dt><dd><strong>{posizioneDocumentale(totale)}</strong></dd></div>
@@ -33,7 +34,7 @@ export default function ProspettoIvaPanel({ fonti, periodo, onApriScadenziario, 
     {prospetto.errore ? <p role="status">Non determinabile — {prospetto.errore}</p> : totale && <>
       <p><strong>{totale.stato} · Differenza del periodo: {euro(totale.differenza)}</strong> · Differenza accumulata: {euro(totale.accumulata)}</p>
       <p>Copertura emesse — {copertura(totale.emesse)}. Ricevute — {copertura(totale.ricevute)}. Posizione riferita ai soli documenti caricati; completezza esterna non certificata.</p>
-      <p>Gli importi con copertura limitata sono subtotali dei soli documenti verificabili: la posizione complessiva resta Non determinabile. Il progressivo parte dal {periodo.da}, senza saldi precedenti, crediti riportati o compensazioni. Una lacuna non viene sostituita con zero.</p>
+      <p>Gli importi con copertura limitata sono subtotali dei soli documenti verificabili: la posizione complessiva resta Non determinabile. Il progressivo parte dal <DateLabel value={periodo.da}/>, senza saldi precedenti, crediti riportati o compensazioni. Una lacuna non viene sostituita con zero.</p>
       <button ref={ritornoRef} type="button" onClick={() => setAperto(true)}>Dettaglio IVA e fonti fiscali</button>
     </>}
     </details>

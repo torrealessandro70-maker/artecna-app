@@ -1,5 +1,6 @@
 'use client'
 import { Bell } from 'lucide-react'
+import DateLabel from '../design/final/DateLabel';
 import RiconciliazioneUnificata, { RiconciliazioneAzione } from './RiconciliazioneUnificata'
 
 
@@ -34,7 +35,7 @@ const filtri = { tutte: 'Tutte', da_leggere: 'Da leggere', urgenti: 'Scadute / u
 const moduli: Record<string, string> = { scadenziario: 'Scadenziario', agenda: 'Agenda', sopralluoghi: 'Sopralluoghi', rapportini: 'Rapportini', pagamenti_fornitori: 'Pagamenti fornitori', fatture_da_emettere: 'Fatture da emettere' }
 const canali = { generali: 'Notifiche generali', in_app: 'Notifiche in-app', scadenziario: 'Scadenziario' } as const
 const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
-const dataRoma = new Intl.DateTimeFormat('it-IT', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Rome' })
+const dataRoma = new Intl.DateTimeFormat('it-IT', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Rome' })
 const nonDisponibile = 'Destinazione non disponibile.'
 
 async function rpc<T>(client: Client, nome: string, args?: Record<string, unknown>): Promise<T> {
@@ -240,14 +241,14 @@ export default function CentroNotifiche({ client, stile, menuImpostazioni, onApr
   }
 
   return <>
-    <button ref={campanella} type="button" style={stile} onClick={() => { setSoloFatture(false); setPagina(0); cambiaVista('centro'); setAvviso(''); ricarica() }}>
+    <button data-nav-leaf="true" className={styles.campanella} ref={campanella} type="button" style={stile} onClick={() => { setSoloFatture(false); setPagina(0); cambiaVista('centro'); setAvviso(''); ricarica() }}>
       <Bell size={18} aria-hidden="true" /> Centro notifiche <BadgeNotifiche count={contatori.totale} />
     </button>
-    {(contatori.fatture_da_emettere ?? 0) > 0 && <button type="button" style={stile}
+    {(contatori.fatture_da_emettere ?? 0) > 0 && <button data-nav-leaf="true" type="button" style={stile}
       onClick={() => { setSoloFatture(true); setPagina(0); cambiaVista('centro'); setAvviso(''); ricarica() }}>
       Fatture da emettere <BadgeNotifiche count={contatori.fatture_da_emettere ?? 0} />
     </button>}
-    {menuImpostazioni && <button type="button" style={stile} onClick={() => { cambiaVista('preferenze'); setAvviso(''); ricarica() }}>Notifiche</button>}
+    {menuImpostazioni && <button data-nav-leaf="true" type="button" style={stile} onClick={() => { cambiaVista('preferenze'); setAvviso(''); ricarica() }}>Notifiche</button>}
     {acconto && <VistaOperativa titolo="Stato fiscale dell’acconto" etichettaRitorno="← Chiudi"
       ritornoFocusRef={campanella} onChiudi={() => {
         const url = new URL(window.location.href)
@@ -259,16 +260,16 @@ export default function CentroNotifiche({ client, stile, menuImpostazioni, onApr
         : destinazioneFiscale.dati ? <>
           <p>{destinazioneFiscale.dati.stato}</p>
           <RiconciliazioneAzione client={client} accontoId={acconto} etichetta="Regolarizza" onConfermato={() => { ricarica() }} />
-          {destinazioneFiscale.dati.data_fiscale && <p>Data fiscale {destinazioneFiscale.dati.data_fiscale}</p>}
+          {destinazioneFiscale.dati.data_fiscale && <p>Data fiscale <DateLabel value={destinazioneFiscale.dati.data_fiscale}/></p>}
           {destinazioneFiscale.dati.termine && <p>Termine ordinario {destinazioneFiscale.dati.termine} · Giorni residui {destinazioneFiscale.dati.giorni_residui}</p>}
           {riconciliazione && <section aria-label="Riconciliazione fatture">
             <h3>Riconciliazione fatture</h3>
-            <p>Acconto {valutaEuro.format(riconciliazione.importo)} del {riconciliazione.data_fiscale}</p>
+            <p>Acconto {valutaEuro.format(riconciliazione.importo)} del <DateLabel value={riconciliazione.data_fiscale}/></p>
             <p>{riconciliazione.fatture.length > 1 ? 'Più documenti da confrontare.'
               : riconciliazione.fatture.length === 1 ? 'Verifica il documento proposto nel Registro.'
                 : 'Nessuna proposta automatica. Verifica il Registro.'}</p>
             <ul>{riconciliazione.fatture.map(f => <li key={f.id}>
-              {f.numero} · {f.data} · {f.cliente} · {f.tipo ?? 'Tipo da verificare'} ·
+              {f.numero} · <DateLabel value={f.data}/> · {f.cliente} · {f.tipo ?? 'Tipo da verificare'} ·
               Imponibile {f.imponibile == null ? 'non disponibile' : valutaEuro.format(f.imponibile)} ·
               IVA {f.iva == null ? 'non disponibile' : valutaEuro.format(f.iva)} · Totale {valutaEuro.format(f.totale)} ·
               Quota disponibile {valutaEuro.format(f.disponibile)} · Già collegato {valutaEuro.format(f.collegata)} ·
@@ -311,7 +312,7 @@ export default function CentroNotifiche({ client, stile, menuImpostazioni, onApr
           </div>
           {righe === null && !errore && <p role="status">Caricamento…</p>}
           {righe?.length === 0 && <p>Nessuna notifica in questa vista.</p>}
-          {righe && <ul className={styles.elenco}>{righe.map(riga => <li key={riga.id}>
+          {righe && <ul className={styles.elenco}>{righe.map(riga => <li key={riga.id} data-read={Boolean(riga.read_at)} data-priority={riga.priorita} data-active={riga.attiva}>
             <strong>{riga.titolo}</strong> · {riga.priorita} · {riga.read_at ? 'Letta' : 'Non letta'}{!riga.attiva && ' · Storico'}
             <p>{riga.messaggio}</p>
             <p>{moduli[riga.modulo] ?? riga.modulo} · <time dateTime={riga.data_evento ?? riga.published_at}>{dataRoma.format(new Date(riga.data_evento ?? riga.published_at))}</time></p>

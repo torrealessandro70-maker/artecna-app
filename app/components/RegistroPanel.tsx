@@ -40,7 +40,7 @@ export default function RegistroPanel(props: any) {
   if (p.sezioneAttiva !== 'registro') return null
 
  return (
-  <>
+  <section className="e9-financial">
     {!ingresso && <RegistroHeaderToolbar
         registroTab={p.registroTab}
         setRegistroTab={p.setRegistroTab}
@@ -338,6 +338,6 @@ salvaRevisionePreventivoAi={p.salvaRevisionePreventivoAi}
   buttonPrimary={p.buttonPrimary}
   buttonSecondary={p.buttonSecondary}
 />
-    </>
+    </section>
   )
 }

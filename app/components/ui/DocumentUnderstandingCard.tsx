@@ -1,3 +1,4 @@
+import MoneyLabel from '../../design/final/MoneyLabel';
 import type { DocumentInsights } from '@/app/engines/document-intelligence'
 
 type Props = {
@@ -57,7 +58,7 @@ export function DocumentUnderstandingCard({
         <div>
           <strong>Totale rilevato:</strong>{' '}
           {profile.total
-            ? `${profile.total.value.toFixed(2)} €`
+            ? <MoneyLabel fixed={profile.total.value.toFixed(2)}/>
             : 'Non rilevato'}
         </div>
 

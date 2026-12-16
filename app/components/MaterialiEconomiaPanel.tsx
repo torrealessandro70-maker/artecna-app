@@ -1,5 +1,8 @@
 'use client'
 import { Save, Trash2 } from 'lucide-react'
+import DateLabel from '../design/final/DateLabel'
+
+import { formatInventoryQuantity } from '../inventory/preferences'
 
 import { useId, useState, type CSSProperties } from 'react'
 import PrezzoMaterialeInput from './PrezzoMaterialeInput'
@@ -225,7 +228,7 @@ export default function MaterialiEconomiaPanel({
               }}
             />
 
-            <button
+            <button data-visual-action="primary"
               onClick={salvaMaterialeManuale}
               style={{
                 ...buttonPrimary,
@@ -239,7 +242,7 @@ export default function MaterialiEconomiaPanel({
 
   return (
     <div style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8 }}>
-      <strong>Materiali:</strong> {formatMoney(totaleMaterialiEconomia)}
+      <strong data-visual-money>Totale generale materiali cantiere:</strong> {formatMoney(totaleMaterialiEconomia)}
 
       {!contestuale && <button
         onClick={() => setMostraDettaglioMateriali(!mostraDettaglioMateriali)}
@@ -268,7 +271,7 @@ export default function MaterialiEconomiaPanel({
             maxHeight: contestuale ? undefined : '65vh',
           }}
         >
-          {contestuale && formMateriale}
+          {contestuale && <details className="ao-inventory-entry"><summary>＋ Inserimento materiale manuale</summary>{formMateriale}</details>}
               {!contestuale && <input
                 placeholder="Cerca materiale..."
                 value={cercaMaterialeManuale}
@@ -303,9 +306,9 @@ export default function MaterialiEconomiaPanel({
                       cursor: 'pointer',
                       whiteSpace: 'normal',
                     }}
-                  >
-                    Data ↕
-                  </th>
+                  ><button type="button" className="e9-sort-control">
+                    Data 
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th
                     onClick={() => ordinaMateriali('descrizione')}
@@ -314,9 +317,9 @@ export default function MaterialiEconomiaPanel({
                       cursor: 'pointer',
                       whiteSpace: 'normal',
                     }}
-                  >
-                    Descrizione ↕
-                  </th>
+                  ><button type="button" className="e9-sort-control">
+                    Descrizione 
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th
                     onClick={() => ordinaMateriali('fornitore')}
@@ -325,9 +328,9 @@ export default function MaterialiEconomiaPanel({
                       cursor: 'pointer',
                       whiteSpace: 'normal',
                     }}
-                  >
-                    Fornitore ↕
-                  </th>
+                  ><button type="button" className="e9-sort-control">
+                    Fornitore 
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th
                     onClick={() => ordinaMateriali('quantita')}
@@ -336,9 +339,9 @@ export default function MaterialiEconomiaPanel({
                       cursor: 'pointer',
                       whiteSpace: 'normal',
                     }}
-                  >
-                    Q.tà ↕
-                  </th>
+                  ><button type="button" className="e9-sort-control">
+                    Q.tà 
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th
                     onClick={() => ordinaMateriali('prezzo_unitario')}
@@ -347,9 +350,9 @@ export default function MaterialiEconomiaPanel({
                       cursor: 'pointer',
                       whiteSpace: 'normal',
                     }}
-                  >
-                    Prezzo unit. ↕
-                  </th>
+                  ><button type="button" className="e9-sort-control">
+                    Prezzo unit. 
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th
                     onClick={() => ordinaMateriali('totale')}
@@ -358,9 +361,9 @@ export default function MaterialiEconomiaPanel({
                       cursor: 'pointer',
                       whiteSpace: 'normal',
                     }}
-                  >
-                    Totale ↕
-                  </th>
+                  ><button type="button" className="e9-sort-control">
+                    Totale 
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th
                     onClick={() => ordinaMateriali('nome_file')}
@@ -369,9 +372,9 @@ export default function MaterialiEconomiaPanel({
                       cursor: 'pointer',
                       whiteSpace: 'normal',
                     }}
-                  >
-                    File ↕
-                  </th>
+                  ><button type="button" className="e9-sort-control">
+                    File 
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th style={{ ...excelTh, whiteSpace: 'normal' }}>
                     Azioni
@@ -391,7 +394,7 @@ export default function MaterialiEconomiaPanel({
                         verticalAlign: 'top',
                       }}
                     >
-                      {m.data_documento || '-'}
+                      <DateLabel value={m.data_documento}/>
                     </td>
 
                     <td
@@ -459,7 +462,7 @@ export default function MaterialiEconomiaPanel({
                         verticalAlign: 'top',
                       }}
                     >
-                      {m.quantita ?? '-'}
+                      {formatInventoryQuantity(m.quantita)}
                     </td>
 
                     <td
@@ -505,7 +508,7 @@ export default function MaterialiEconomiaPanel({
                         verticalAlign: 'top',
                       }}
                     >
-                      <button
+                      <button data-visual-action="destructive"
                         onClick={() => eliminaMaterialeCantiere(String(m.id))}
                         style={{
                           ...buttonSecondary,

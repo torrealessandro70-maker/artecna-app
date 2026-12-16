@@ -1,5 +1,8 @@
 'use client'
 
+import InventoryWorkspace from '../inventory/InventoryWorkspace'
+import { inventoryCounts } from '../inventory/preferences'
+
 import { useId, useState, type ComponentProps } from 'react'
 import AttrezzatureCaricatePanel from './AttrezzatureCaricatePanel'
 import { acquistiAttrezzatureDisponibili, suggerimentiAttrezzature, type RigaAttrezzaturaFatturaStorico } from '../utils/suggerimentiAttrezzature'
@@ -36,8 +39,7 @@ export default function AttrezzatureCantierePanel({ cantiere, panelProps: p, fat
   )
 
   return (
-    <section aria-label="Attrezzature del cantiere" style={{ padding: 20, border: '1px solid #e2e8f0', borderRadius: 12, background: '#fff', minWidth: 0 }}>
-      <h4 style={{ margin: '0 0 16px', fontSize: 18 }}>Attrezzature del cantiere</h4>
+    <InventoryWorkspace title="Attrezzature e noli" site={cantiere.nome} assigned={attrezzatureDelCantiere.length} unassigned={inventoryCounts(p.attrezziCantiere, cantiere.nome).unassigned}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', marginBottom: 16 }}>
         {[
           { id: 'attrezzatura', titolo: 'Attrezzatura', valore: attrezzatura, imposta: setAttrezzatura, valori: descrizioni },
@@ -64,6 +66,6 @@ export default function AttrezzatureCantierePanel({ cantiere, panelProps: p, fat
         totaleAttrezzature={attrezzatureDelCantiere.reduce((tot, a) => tot + Number(a.totale || 0), 0)}
       />
       <p style={{ color: '#64748b', fontSize: 13 }}>Il totale attrezzature comprende tutte le attrezzature del cantiere, indipendentemente dai filtri.</p>
-    </section>
+    </InventoryWorkspace>
   )
 }

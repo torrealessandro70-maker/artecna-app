@@ -1,5 +1,6 @@
 'use client'
 
+import DateLabel from '../design/final/DateLabel';
 import { useState, type FormEvent } from 'react'
 import { preparaStorico, type StoricoCandidato } from '../engines/fatture/recuperoStorici'
 import type { DocumentoIntegrato, OperazionePreparata } from '../engines/fatture/bluenextIntegrato'
@@ -15,7 +16,7 @@ export default function RecuperoStoriciBluenext({ documento, fattura, candidati,
     catch (e) { setErrore((e as Error).message) }
   }
   return <details><summary>Recupera pagamento storico documentato — fattura {documento.documento.numero}</summary>
-    <p>Acconto proposto: {a.descrizione} · {a.data} · {a.importo.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}. La corrispondenza degli importi non prova l’incasso. Compila solo dopo aver consultato il documento effettivo.</p>
+    <p>Acconto proposto: {a.descrizione} · <DateLabel value={a.data}/> · {a.importo.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}. La corrispondenza degli importi non prova l’incasso. Compila solo dopo aver consultato il documento effettivo.</p>
     <form onSubmit={prepara}><fieldset disabled={occupato} style={{ display: 'grid', gap: 10, minWidth: 0 }}>
       <label>Importo lordo verificato <input name="importo" inputMode="decimal" required /></label>
       <label>Data effettiva del pagamento <input name="data" type="date" required /></label>

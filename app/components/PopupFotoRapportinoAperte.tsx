@@ -1,5 +1,6 @@
 'use client'
 
+import DateLabel from '../design/final/DateLabel';
 import type { CSSProperties, Dispatch, SetStateAction } from 'react'
 import FotoPrivataDesktopV1 from './FotoPrivataDesktopV1'
 
@@ -94,7 +95,7 @@ export default function PopupFotoRapportinoAperte({
                     color: '#64748b',
                   }}
                 >
-                  {foto.data_foto}
+                  <DateLabel value={foto.data_foto}/>
                 </div>
 
                 <div style={{ marginTop: 6 }}>{foto.nota}</div>

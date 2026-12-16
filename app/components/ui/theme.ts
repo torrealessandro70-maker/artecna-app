@@ -2,67 +2,62 @@ export const UI_THEME = {
 
   colors: {
 
-    background: "#ffffff",
+    background: "var(--ao-surface)",
 
-    panel: "#ffffff",
+    panel: "var(--ao-surface)",
 
-    border: "#cbd5e1",
+    border: "var(--ao-border)",
 
-    text: "#111827",
+    text: "var(--ao-text)",
 
-    textSecondary: "#475569",
+    textSecondary: "var(--ao-muted)",
 
-    primary: "#2563eb",
+    primary: "var(--ao-action)",
 
-    primarySoft: "#dbeafe",
+    primarySoft: "var(--ao-soft)",
 
-    disabled: "#94a3b8",
+    disabled: "var(--ao-muted)",
 
-    danger: "#dc2626",
+    danger: "var(--ao-negative)",
 
-    success: "#15803d",
+    success: "var(--ao-positive)",
   },
 
   radius: {
 
-    sm: 6,
+    sm: "var(--ao-radius-small)",
 
-    md: 8,
+    md: "var(--ao-radius-small)",
 
-    lg: 10,
+    lg: "var(--ao-radius-small)",
 
-    xl: 12,
+    xl: "var(--ao-radius-small)",
   },
 
   button: {
 
-    size: 42,
+    size: "var(--ao-row-height)",
 
     icon: 18,
 
-    font: 12,
+    font: "0.75rem",
   },
 
   spacing: {
-
-    xs: 4,
-
-    sm: 8,
-
-    md: 12,
-
-    lg: 16,
-
-    xl: 24,
+    xs: "calc(var(--ao-space) * .25)",
+    sm: "calc(var(--ao-space) * .5)",
+    md: "calc(var(--ao-space) * .75)",
+    lg: "var(--ao-space)",
+    xl: "calc(var(--ao-space) * 1.5)",
   },
 
   shadow: {
 
     panel:
-      "0 10px 30px rgba(15,23,42,.18)",
+      "var(--ao-shadow)",
 
     active:
-      "0 0 0 2px #2563eb",
+      "0 0 0 2px var(--ao-focus)",
   },
 
 } as const;

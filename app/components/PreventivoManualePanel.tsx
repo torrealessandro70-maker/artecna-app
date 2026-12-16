@@ -1,4 +1,5 @@
 'use client'
+
 import { useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import VariantePreventivoIntegrativoPanel from './VariantePreventivoIntegrativoPanel'
@@ -80,7 +81,7 @@ export default function PreventivoManualePanel({ db, cantieri, iniziale, cantier
     } catch (e) { setIncerto(true); setErrore(e instanceof Error ? e.message : 'Salvataggio non confermato') }
     finally { inCorso.current = false; setBusy(false) }
   }
-  return <section aria-label="Nuovo preventivo manuale">
+  return <section className="qw-surface" aria-label="Nuovo preventivo manuale">
     <h3>{iniziale ? 'Modifica preventivo manuale' : 'Nuovo preventivo manuale'}</h3>
     <fieldset disabled={busy || incerto}>
       <label>Cliente <input value={cliente} onChange={e => setCliente(e.target.value)} /></label>

@@ -1,4 +1,5 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
 import IncassiLordiPanel from './IncassiLordiPanel'
 import { RiconciliazioneAzione } from './RiconciliazioneUnificata'
 import ContrattoFiscalePanel from './ContrattoFiscalePanel'
@@ -66,7 +67,7 @@ export default function FattureEmessePanel({
   const [collegaId, setCollegaId] = useState<string | null>(null)
 
   return (
-    <section style={cardStyle}>
+    <section className="e9-financial" style={cardStyle}>
       <h3>🧾 Fatture emesse</h3>
 
       <BluenextIntegrato client={supabase} cantieri={nomiCantieri} onAggiorna={caricaFattureEmesse} buttonStyle={buttonSecondary} />
@@ -118,7 +119,7 @@ export default function FattureEmessePanel({
           style={inputStyle}
         />
 
-        <button
+        <button data-visual-action="primary"
           onClick={() => {
             setNuovaFatturaEmessa({
               numero_fattura: '',
@@ -174,9 +175,9 @@ export default function FattureEmessePanel({
                   cursor: 'pointer',
                   whiteSpace: 'normal',
                 }}
-              >
-                Data ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Data 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 onClick={() => ordinaFattureEmesse('numero_fattura')}
@@ -185,9 +186,9 @@ export default function FattureEmessePanel({
                   cursor: 'pointer',
                   whiteSpace: 'normal',
                 }}
-              >
-                Numero ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Numero 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 onClick={() => ordinaFattureEmesse('cliente')}
@@ -196,9 +197,9 @@ export default function FattureEmessePanel({
                   cursor: 'pointer',
                   whiteSpace: 'normal',
                 }}
-              >
-                Cliente ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Cliente 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 onClick={() => ordinaFattureEmesse('cantiere')}
@@ -207,9 +208,9 @@ export default function FattureEmessePanel({
                   cursor: 'pointer',
                   whiteSpace: 'normal',
                 }}
-              >
-                Cantiere ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Cantiere 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 onClick={() => ordinaFattureEmesse('totale')}
@@ -218,9 +219,9 @@ export default function FattureEmessePanel({
                   cursor: 'pointer',
                   whiteSpace: 'normal',
                 }}
-              >
-                Totale ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Totale 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 onClick={() => ordinaFattureEmesse('importo_incassato')}
@@ -229,9 +230,9 @@ export default function FattureEmessePanel({
                   cursor: 'pointer',
                   whiteSpace: 'normal',
                 }}
-              >
-                Incassato storico ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Incassato storico 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 onClick={() => ordinaFattureEmesse('stato')}
@@ -240,9 +241,9 @@ export default function FattureEmessePanel({
                   cursor: 'pointer',
                   whiteSpace: 'normal',
                 }}
-              >
-                Stato storico ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Stato storico 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th style={excelTh}>Incassi collegati</th><th style={{ ...excelTh, whiteSpace: 'normal' }}>PDF</th>
             </tr>
@@ -270,8 +271,8 @@ export default function FattureEmessePanel({
                     cursor: 'pointer',
                   }}
                 >
-                  <td style={excelTd}>{f.data_fattura}</td>
-                  <td style={excelTd}>{f.numero_fattura}</td>
+                  <td style={excelTd}><DateLabel value={f.data_fattura}/></td>
+                  <td style={excelTd}><button type="button" className="e9-row-link" aria-label={`Apri fattura ${f.numero_fattura || 'senza numero'}`}>{f.numero_fattura}</button></td>
                   <td style={excelTd}>{f.cliente}</td>
                   <td style={excelTd}>{f.cantiere_id ? nomiCantieri[f.cantiere_id] ?? 'Nome cantiere non disponibile' : 'Non associata'}{f.cantiere && f.cantiere_id && nomiCantieri[f.cantiere_id] && f.cantiere !== nomiCantieri[f.cantiere_id] && <small role="status"> · Nome storico discordante</small>}{f.cantiere && !f.cantiere_id && <small> · Nome storico senza UUID: da verificare</small>}</td>
 

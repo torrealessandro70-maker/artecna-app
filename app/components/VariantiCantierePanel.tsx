@@ -2396,7 +2396,7 @@ export default function VariantiCantierePanel({ cantiereId, economiaRapportini =
   }
 
   return (
-    <section aria-label={economiaRapportini ? 'Lavori in economia dai Rapportini' : 'Varianti'} style={{ marginTop: 16 }}>
+    <section className="qw-surface" aria-label={economiaRapportini ? 'Lavori in economia dai Rapportini' : 'Varianti'} style={{ marginTop: 16 }}>
       {economiaRapportini && <ol aria-label="Percorso lavori in economia" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '0 0 12px', padding: 0, listStyle: 'none' }}>
         {['Prestazioni da acquisire', 'Prezzi fatturabili', 'Totale lavori', 'Crea proposta', 'Approva proposta', 'KPI aggiornati'].map((passo, i) => <li key={passo}
           style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 8px', background: '#f1f5f9', borderRadius: 8, fontSize: 12, minWidth: 0 }}><span aria-hidden="true" style={{ fontWeight: 700 }}>{i + 1}</span>{passo}</li>)}

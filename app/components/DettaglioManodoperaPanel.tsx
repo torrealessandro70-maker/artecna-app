@@ -88,9 +88,9 @@ export default function DettaglioManodoperaPanel({
                           : 'asc'
                       )
                     }}
-                  >
+                  ><button type="button" className="e9-sort-control">
                     Data {ordineOperai === 'data' ? (direzioneOperai === 'asc' ? '▲' : '▼') : ''}
-                  </th>
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
@@ -102,9 +102,9 @@ export default function DettaglioManodoperaPanel({
                           : 'asc'
                       )
                     }}
-                  >
+                  ><button type="button" className="e9-sort-control">
                     Operaio {ordineOperai === 'operaio' ? (direzioneOperai === 'asc' ? '▲' : '▼') : ''}
-                  </th>
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
@@ -116,9 +116,9 @@ export default function DettaglioManodoperaPanel({
                           : 'asc'
                       )
                     }}
-                  >
+                  ><button type="button" className="e9-sort-control">
                     Entrata {ordineOperai === 'entrata' ? (direzioneOperai === 'asc' ? '▲' : '▼') : ''}
-                  </th>
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
@@ -130,9 +130,9 @@ export default function DettaglioManodoperaPanel({
                           : 'asc'
                       )
                     }}
-                  >
+                  ><button type="button" className="e9-sort-control">
                     Uscita {ordineOperai === 'uscita' ? (direzioneOperai === 'asc' ? '▲' : '▼') : ''}
-                  </th>
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
@@ -144,9 +144,9 @@ export default function DettaglioManodoperaPanel({
                           : 'asc'
                       )
                     }}
-                  >
+                  ><button type="button" className="e9-sort-control">
                     Ore {ordineOperai === 'ore' ? (direzioneOperai === 'asc' ? '▲' : '▼') : ''}
-                  </th>
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
@@ -158,9 +158,9 @@ export default function DettaglioManodoperaPanel({
                           : 'asc'
                       )
                     }}
-                  >
+                  ><button type="button" className="e9-sort-control">
                     Costo {ordineOperai === 'costo' ? (direzioneOperai === 'asc' ? '▲' : '▼') : ''}
-                  </th>
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
                 </tr>
               </thead>
 

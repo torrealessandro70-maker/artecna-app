@@ -1,6 +1,9 @@
 'use client'
 
 import { useEffect, useRef, type CSSProperties } from 'react'
+import ScheduleExplorer from '../../schedule/ScheduleExplorer'
+import { agendaItems } from '../../schedule/presentation'
+
 import AgendaAttivitaCard from './AgendaAttivitaCard'
 import { aggiungiGiorni, dataLocale, type AttivitaAgenda } from './utils'
 
@@ -37,7 +40,7 @@ export default function AgendaTimeline({
   )
   const gruppi = [
     {
-      titolo: 'Oggi',
+      titolo: 'Fino a oggi',
       elementi: ordinate.filter((item) => item.data <= oggi),
     },
     {
@@ -53,8 +56,8 @@ export default function AgendaTimeline({
   return (
     <div ref={timeline} style={{ display: 'grid', gap: 24 }}>
       {attivitaDaNotifica && !destinazionePresente && <p role="status">Attività non disponibile in Agenda.</p>}
-      {gruppi.map((gruppo) => (
-        <section key={gruppo.titolo} aria-labelledby={`agenda-${gruppo.titolo}`}>
+      <ScheduleExplorer items={agendaItems(attivita, oggi)} today={oggi} kind="agenda" focusId={attivitaDaNotifica}>{visibleIds => <>{gruppi.map((gruppo) => (
+        <section key={gruppo.titolo} aria-labelledby={`agenda-${gruppo.titolo.toLowerCase().replaceAll(' ', '-')}`}>
           <div
             style={{
               display: 'flex',
@@ -67,13 +70,13 @@ export default function AgendaTimeline({
               aria-hidden="true"
               style={{ width: 11, height: 11, borderRadius: '50%', background: '#2563eb' }}
             />
-            <h2 id={`agenda-${gruppo.titolo}`} style={{ margin: 0, fontSize: 20 }}>
+            <h2 id={`agenda-${gruppo.titolo.toLowerCase().replaceAll(' ', '-')}`} style={{ margin: 0, fontSize: 20 }}>
               {gruppo.titolo}
             </h2>
-            <span style={{ color: '#64748b', fontSize: 13 }}>{gruppo.elementi.length}</span>
+            <span style={{ color: '#64748b', fontSize: 13 }}>{gruppo.elementi.filter(item => visibleIds.has(item.id)).length}</span>
           </div>
 
-          {gruppo.elementi.length === 0 ? (
+          {gruppo.elementi.filter(item => visibleIds.has(item.id)).length === 0 ? (
             <div
               style={{
                 marginLeft: 5,
@@ -94,7 +97,7 @@ export default function AgendaTimeline({
                 borderLeft: '2px solid #bfdbfe',
               }}
             >
-              {gruppo.elementi.map((item) => (
+              {gruppo.elementi.filter(item => visibleIds.has(item.id)).map((item) => (
                 <AgendaAttivitaCard
                   key={item.id}
                   attivita={item}
@@ -107,7 +110,7 @@ export default function AgendaTimeline({
             </div>
           )}
         </section>
-      ))}
+      ))}</>}</ScheduleExplorer>
     </div>
   )
 }

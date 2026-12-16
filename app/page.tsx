@@ -1,8 +1,9 @@
 'use client'
-import BrandLogo from './branding/BrandLogo'
-import { ARTECNA_RELEASE_PALETTE } from './branding/palette'
-import './branding/branding.css'
 
+import ApplicationNavigation, { NavigationNotifications } from './navigation/ApplicationNavigation'
+import { NavIcon, NavChevron } from './navigation/NavIcon'
+import { navigationLabel } from './navigation/catalog'
+import { AppearanceLauncher } from './design/theme/AppearanceSettings'
 import AccontoCompilazioneVista from './components/AccontoCompilazioneVista'
 import RapportinoDesktopDialogV1 from './components/RapportinoDesktopDialogV1'
 import PreflightEliminazioneDialog from './components/PreflightEliminazioneDialog'
@@ -640,7 +641,6 @@ const [isMobile, setIsMobile] = useState(false)
 
 
 const [sidebarAperta, setSidebarAperta] = useState(true)
-const sidebarVisibile = isMobile ? menuMobileAperto : sidebarAperta
 
 const [cameraRapportinoAttiva, setCameraRapportinoAttiva] = useState(false)
 const webcamRapportinoRef = useRef<Webcam>(null)
@@ -778,7 +778,7 @@ const [filtroTimbratureCantiere, setFiltroTimbratureCantiere] = useState('')
 const [filtroTimbratureOperaio, setFiltroTimbratureOperaio] = useState('')
 const [fotoCantiereSelezionate, setFotoCantiereSelezionate] = useState<string[]>([])
 const [categoriaFotoMultipla, setCategoriaFotoMultipla] = useState('durante')
-const [temaApp, setTemaApp] = useState('scuro')
+const [, setTemaApp] = useState('scuro')
 
 const [dataPresenzaManuale, setDataPresenzaManuale] = useState(
   new Date().toISOString().slice(0, 10)
@@ -4625,9 +4625,11 @@ const [dragAttivo, setDragAttivo] = useState(false)
 
   const [includiVociAnalizzateNeiCosti, setIncludiVociAnalizzateNeiCosti] = useState(false)
 
+
+
+
+
   const [menuAperto, setMenuAperto] = useState<string | null>(null)
-
-
 
   const [preventivoCantiereInput, setPreventivoCantiereInput] = useState('')
 
@@ -4918,11 +4920,11 @@ const menuButtonStyle = (attivo: boolean): CSSProperties => ({
   borderRadius: 10,
   border: 'none',
   cursor: 'pointer',
-  background: attivo ? '#2563eb' : 'transparent',
+  background: attivo ? 'var(--ao-menu-active)' : 'transparent',
   color: 'white',
   fontWeight: attivo ? 700 : 500,
-fontSize: fontSize,
-fontFamily: fontFamily,
+fontSize: 'var(--ao-font-size)',
+fontFamily: `${fontFamily}, var(--ao-font-fallback)`,
 })
 
 const submenuStyle = {
@@ -5262,6 +5264,7 @@ useEffect(() => {
   Number(value || 0).toLocaleString('it-IT', {
     style: 'currency',
     currency: 'EUR',
+    useGrouping: true,
   })
 const parseImporto = (valore: any) => {
   if (valore === null || valore === undefined) return 0
@@ -10405,7 +10408,7 @@ const storicoUtileCantieri = cantieri.map((c) => {
  
   const buttonPrimary: CSSProperties = {
     padding: '10px 14px',
-    backgroundColor: ARTECNA_RELEASE_PALETTE.primary,
+    backgroundColor: '#0f172a',
     color: 'white',
     border: 'none',
     borderRadius: 8,
@@ -11491,12 +11494,11 @@ const eliminaFatturaEmessa = async () => {
 
 
 
-<div className="artecna-release-shell"
+<div className="ao-app-shell"
   style={{
-    display: 'flex',
     minHeight: '100vh',
-    fontFamily: fontFamily,
-    fontSize: fontSize,
+    fontFamily: `${fontFamily}, var(--ao-font-fallback)`,
+    fontSize: 'var(--ao-font-size)',
   }}
 >
 
@@ -11507,17 +11509,17 @@ const eliminaFatturaEmessa = async () => {
 
   body {
     margin: 0;
-    background: #eef2f7;
-    color: #0f172a;
+    background: var(--ao-page);
+    color: var(--ao-text);
   }
 
   /* TESTO GENERALE */
-  p, span, label, div {
-    color: #0f172a;
+  p, span, label {
+    color: var(--ao-text);
   }
 
   h1, h2, h3 {
-    color: #0f172a;
+    color: var(--ao-text);
   }
 
   /* INPUT */
@@ -11527,22 +11529,22 @@ textarea:not(.impostazioni-input) {
     width: 100%;
     padding: 12px;
     margin-bottom: 10px;
-    background: #ffffff !important;
-    color: #0f172a !important;
-    border: 1px solid #cbd5e1 !important;
+    background: var(--ao-surface) !important;
+    color: var(--ao-text) !important;
+    border: 1px solid var(--ao-border) !important;
     border-radius: 10px;
-    font-size: 15px;
+    font-size: inherit;
   }
 
   input::placeholder,
   textarea::placeholder {
-    color: #64748b !important;
+    color: var(--ao-muted) !important;
   }
 
   input:focus,
   select:focus,
   textarea:focus {
-    border-color: #2563eb !important;
+    border-color: var(--ao-focus) !important;
     box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.15);
   }
 
@@ -11554,87 +11556,29 @@ textarea:not(.impostazioni-input) {
   /* BUTTON */
   button {
     min-height: 42px;
-    font-size: 14px;
+    font-size: inherit;
   }
 
   /* SIDEBAR (mantiene testo bianco lì) */
-  aside, aside * {
-    color: white !important;
-  }
+  /* Menu appearance is scoped in navigation.css. */
 
 `}</style>
 
 
 
 
-<button
-  type="button"
-  aria-controls="menu-laterale-principale"
-  aria-expanded={sidebarVisibile}
-  aria-label={sidebarVisibile ? 'Chiudi menu' : 'Apri menu'}
-  onClick={() => isMobile ? setMenuMobileAperto(!menuMobileAperto) : setSidebarAperta(!sidebarAperta)}
-  style={{
-    position: 'fixed',
-    top: 12,
-   left: sidebarAperta ? 12 : 12,
-    zIndex: 2000,
-    background: '#0f172a',
-    color: '#fff',
-    border: 'none',
-    borderRadius: 8,
-    padding: '8px 12px',
-    cursor: 'pointer',
-    boxShadow: '0 2px 10px rgba(0,0,0,0.25)',
-    transition: 'left 0.25s ease',
-  }}
->
- {sidebarVisibile ? '✕' : '☰ Menu'}
-</button>
-
-{isMobile && menuMobileAperto && <button type="button" aria-label="Chiudi menu laterale"
-  onClick={() => setMenuMobileAperto(false)}
-  style={{ position: 'fixed', inset: '0 0 0 min(260px, 85vw)', zIndex: 1500, border: 0, borderRadius: 0, background: 'rgba(15,23,42,0.45)' }} />}
-
-<aside
-  id="menu-laterale-principale"
-  aria-label="Menu principale"
-  inert={!sidebarVisibile}
-  onKeyDown={(e) => { if (isMobile && e.key === 'Escape') setMenuMobileAperto(false) }}
-  style={{
-    width: sidebarVisibile ? 260 : 0,
-    maxWidth: isMobile ? '85vw' : undefined,
-    position: isMobile ? 'fixed' : undefined,
-    inset: isMobile ? '0 auto 0 0' : undefined,
-    zIndex: isMobile ? 1600 : undefined,
-    background: '#0f172a',
-    color: '#fff',
-    height: '100vh',
-    transition: 'width 0.25s ease',
-    overflowY: 'auto',
-    overflowX: 'hidden',
-    flexShrink: 0,
-  }}
->
+<ApplicationNavigation title={nomeApp} activeLabel={navigationLabel(sezioneAttiva, sezioneAttiva === 'cantieri' ? sottoSezioneCantieri : sezioneAttiva === 'operai' ? sottoSezioneOperai : sezioneAttiva === 'pagamenti' ? sottoSezionePagamenti : undefined)} mobile={isMobile} mobileOpen={menuMobileAperto} onMobileOpen={setMenuMobileAperto} expanded={sidebarAperta} onExpandedChange={setSidebarAperta} group={menuAperto} onGroupChange={setMenuAperto}>
 
 
 
 
 
-  <h2
-  style={{
-    marginTop: isMobile ? 60 : 0,
-    letterSpacing: 1,
-    textAlign: 'center',
-    paddingTop: 10,
-  }}
->
-  <BrandLogo/><span className="artecna-release-app-name">{nomeApp}</span>
-</h2>
-{ idUtenteImpostazioni && <CentroNotifiche key={idUtenteImpostazioni} client={supabase}
+  
+{ idUtenteImpostazioni && <NavigationNotifications><CentroNotifiche key={idUtenteImpostazioni} client={supabase}
   stile={menuButtonStyle(false)} menuImpostazioni={mostraImpostazioni}
-  onApriScadenza={apriScadenzaDaNotifica} onApriAgenda={apriAgendaDaNotifica} onApriSopralluogo={apriSopralluogoDaNotifica} onApriRapportino={apriRapportinoDaNotifica} onApriDebito={apriDebitoDaNotifica} onContatori={aggiornaBadgeNotifiche} destinazioneAssente={notificaNonDisponibile?.utente === idUtenteImpostazioni ? notificaNonDisponibile?.numero : undefined} /> }
+  onApriScadenza={apriScadenzaDaNotifica} onApriAgenda={apriAgendaDaNotifica} onApriSopralluogo={apriSopralluogoDaNotifica} onApriRapportino={apriRapportinoDaNotifica} onApriDebito={apriDebitoDaNotifica} onContatori={aggiornaBadgeNotifiche} destinazioneAssente={notificaNonDisponibile?.utente === idUtenteImpostazioni ? notificaNonDisponibile?.numero : undefined} /></NavigationNotifications> }
 {menuAperto === 'impostazioni' && (
-  <div style={{ marginLeft: 10, marginTop: 5, display: 'grid', gap: 8 }}>
+  <div className="ao-nav-preferences">
     <label style={labelStyle}>
       Font:
       <input
@@ -11654,24 +11598,7 @@ textarea:not(.impostazioni-input) {
       />
     </label>
 
-    <label style={labelStyle}>
-      Dimensione font:
-      <input
-        value={fontSize}
-        onChange={(e) => setFontSize(Number(e.target.value))}
-        placeholder="Dimensione font"
-        style={{
-          marginTop: 4,
-          padding: 6,
-          borderRadius: 6,
-          backgroundColor: '#1e293b',
-          color: '#f3f4f6',
-          border: '1px solid #334155',
-          fontSize: 13,
-          width: '100%',
-        }}
-      />
-    </label>
+    <AppearanceLauncher />
 <label style={{ color: 'white' }}>
   Intestazione:
   <input
@@ -11693,17 +11620,19 @@ textarea:not(.impostazioni-input) {
   </div>
 )}
 
-  <div style={{ marginTop: 24, display: 'grid', gap: 8 }}>
-    <button
+  <div className="ao-nav-menu">
+    <span className="ao-nav-area">Panoramica</span>
+<button
       onClick={() => {
         setSezioneAttiva('home')
         setMenuAperto(null)
       }}
       style={menuButtonStyle(sezioneAttiva === 'home')}
-    >
-      🏠 Home
-    </button>
+     type="button" data-nav-item="home" title="Home" data-nav-leaf="true" aria-current={(sezioneAttiva === 'home') ? 'page' : undefined}>
+      
+ <NavIcon name="home"/><span className="ao-nav-text">Home</span> </button>
 
+<span className="ao-nav-area">Operatività</span>
 <button
   onClick={() => {
     setContestoQuadernoCantiere(null)
@@ -11713,8 +11642,9 @@ textarea:not(.impostazioni-input) {
     setMenuAperto(null)
   }}
   style={menuButtonStyle(sezioneAttiva === 'sopralluoghi')}
->
-  📍 Sopralluoghi <BadgeNotifiche count={notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.sopralluoghi ?? 0 : 0} />
+ type="button" data-nav-item="sopralluoghi" title="Sopralluoghi" data-nav-leaf="true" aria-current={(sezioneAttiva === 'sopralluoghi') ? 'page' : undefined}>
+  
+ <NavIcon name="sopralluoghi"/><span className="ao-nav-text">Sopralluoghi</span> <BadgeNotifiche count={notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.sopralluoghi ?? 0 : 0} />
 </button>
 
 
@@ -11726,51 +11656,52 @@ textarea:not(.impostazioni-input) {
           setSottoSezioneCantieri('elenco')
         }}
         style={menuButtonStyle(sezioneAttiva === 'cantieri')}
-      >
-        🏗️ Cantieri {menuAperto === 'cantieri' ? '▲' : '▼'}
+       type="button" data-nav-item="cantieri" title="Cantieri" data-nav-group="cantieri" aria-expanded={menuAperto === 'cantieri'} aria-controls="ao-group-cantieri" data-active={sezioneAttiva === 'cantieri'}>
+        
+ <NavIcon name="cantieri"/><span className="ao-nav-text">Cantieri</span> <NavChevron/>
       </button>
 
       {menuAperto === 'cantieri' && (
-        <div style={{ marginLeft: 10, marginTop: 5, display: 'grid', gap: 4 }}>
-          <div
+        <div className="ao-nav-submenu" id="ao-group-cantieri">
+          <button
             onClick={() => {
               setSezioneAttiva('cantieri')
               setSottoSezioneCantieri('elenco')
             }}
             style={submenuButtonStyle(sottoSezioneCantieri === 'elenco')}
-          >
-            📋 Elenco
-          </div>
+           type="button" data-nav-item="elenco" title="Elenco" data-nav-leaf="true" aria-current={sezioneAttiva === 'cantieri' && (sottoSezioneCantieri === 'elenco') ? 'page' : undefined}>
+            
+ <NavIcon name="elenco"/><span className="ao-nav-text">Elenco</span> </button>
 
-          <div
+          <button
             onClick={() => {
               setSezioneAttiva('cantieri')
               setSottoSezioneCantieri('scheda')
             }}
             style={submenuButtonStyle(sottoSezioneCantieri === 'scheda')}
-          >
-            🏗️ Scheda cantiere
-          </div>
+           type="button" data-nav-item="scheda" title="Scheda cantiere" data-nav-leaf="true" aria-current={sezioneAttiva === 'cantieri' && (sottoSezioneCantieri === 'scheda') ? 'page' : undefined}>
+            
+ <NavIcon name="scheda"/><span className="ao-nav-text">Scheda cantiere</span> </button>
 
-          <div
+          <button
             onClick={() => {
               setSezioneAttiva('cantieri')
               setSottoSezioneCantieri('analisi')
             }}
             style={submenuButtonStyle(sottoSezioneCantieri === 'analisi')}
-          >
-            📄 Analisi documento
-          </div>
+           type="button" data-nav-item="analisi" title="Analisi documento" data-nav-leaf="true" aria-current={sezioneAttiva === 'cantieri' && (sottoSezioneCantieri === 'analisi') ? 'page' : undefined}>
+            
+ <NavIcon name="analisi"/><span className="ao-nav-text">Analisi documento</span> </button>
 
-          <div
+          <button
             onClick={() => {
               setSezioneAttiva('cantieri')
               setSottoSezioneCantieri('economia')
             }}
             style={submenuButtonStyle(sottoSezioneCantieri === 'economia')}
-          >
-            📁 Fascicolo cantiere
-          </div>
+           type="button" data-nav-item="fascicolo" title="Fascicolo cantiere" data-nav-leaf="true" aria-current={sezioneAttiva === 'cantieri' && (sottoSezioneCantieri === 'economia') ? 'page' : undefined}>
+            
+ <NavIcon name="fascicolo"/><span className="ao-nav-text">Fascicolo cantiere</span> </button>
         </div>
       )}
     </div>
@@ -11783,41 +11714,42 @@ textarea:not(.impostazioni-input) {
           setSottoSezioneOperai('anagrafica')
         }}
         style={menuButtonStyle(sezioneAttiva === 'operai')}
-      >
-        👷 Operai {menuAperto === 'operai' ? '▲' : '▼'}
+       type="button" data-nav-item="operai" title="Operai" data-nav-group="operai" aria-expanded={menuAperto === 'operai'} aria-controls="ao-group-operai" data-active={sezioneAttiva === 'operai'}>
+        
+ <NavIcon name="operai"/><span className="ao-nav-text">Operai</span> <NavChevron/>
       </button>
 
       {menuAperto === 'operai' && (
-        <div style={{ marginLeft: 10, marginTop: 5, display: 'grid', gap: 4 }}>
-          <div
+        <div className="ao-nav-submenu" id="ao-group-operai">
+          <button
             onClick={() => {
               setSezioneAttiva('operai')
               setSottoSezioneOperai('anagrafica')
             }}
             style={submenuButtonStyle(sottoSezioneOperai === 'anagrafica')}
-          >
-            👷 Anagrafica
-          </div>
+           type="button" data-nav-item="anagrafica" title="Anagrafica" data-nav-leaf="true" aria-current={sezioneAttiva === 'operai' && (sottoSezioneOperai === 'anagrafica') ? 'page' : undefined}>
+            
+ <NavIcon name="anagrafica"/><span className="ao-nav-text">Anagrafica</span> </button>
 
-          <div
+          <button
             onClick={() => {
               setSezioneAttiva('operai')
               setSottoSezioneOperai('timbrature')
             }}
             style={submenuButtonStyle(sottoSezioneOperai === 'timbrature')}
-          >
-            🕒 Timbrature
-          </div>
+           type="button" data-nav-item="timbrature" title="Timbrature" data-nav-leaf="true" aria-current={sezioneAttiva === 'operai' && (sottoSezioneOperai === 'timbrature') ? 'page' : undefined}>
+            
+ <NavIcon name="timbrature"/><span className="ao-nav-text">Timbrature</span> </button>
 
-          <div
+          <button
             onClick={() => {
               setSezioneAttiva('operai')
               setSottoSezioneOperai('presenze')
             }}
             style={submenuButtonStyle(sottoSezioneOperai === 'presenze')}
-          >
-            📋 Presenze / costi
-          </div>
+           type="button" data-nav-item="presenze" title="Presenze / costi" data-nav-leaf="true" aria-current={sezioneAttiva === 'operai' && (sottoSezioneOperai === 'presenze') ? 'page' : undefined}>
+            
+ <NavIcon name="presenze"/><span className="ao-nav-text">Presenze / costi</span> </button>
         </div>
       )}
     </div>
@@ -11828,44 +11760,48 @@ textarea:not(.impostazioni-input) {
         setMenuAperto(null)
       }}
       style={menuButtonStyle(sezioneAttiva === 'rapportini')}
-    >
-      📄 Rapportini <BadgeNotifiche count={notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.rapportini ?? 0 : 0} />
+     type="button" data-nav-item="rapportini" title="Rapportini" data-nav-leaf="true" aria-current={(sezioneAttiva === 'rapportini') ? 'page' : undefined}>
+      
+ <NavIcon name="rapportini"/><span className="ao-nav-text">Rapportini</span> <BadgeNotifiche count={notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.rapportini ?? 0 : 0} />
     </button>
 
-    <div>
+    <span className="ao-nav-area">Amministrazione</span>
+<div>
       <button
         onClick={() =>
           setMenuAperto(menuAperto === 'pagamenti' ? null : 'pagamenti')
         }
         style={menuButtonStyle(sezioneAttiva === 'pagamenti')}
-     >
-  💳 Pagamenti{' '}<BadgeNotifiche count={badgeFornitori} />
+      type="button" data-nav-item="pagamenti" title="Pagamenti" data-nav-group="pagamenti" aria-expanded={menuAperto === 'pagamenti'} aria-controls="ao-group-pagamenti" data-active={sezioneAttiva === 'pagamenti'}>
+  
+ <NavIcon name="pagamenti"/><span className="ao-nav-text">Pagamenti</span> {' '}<BadgeNotifiche count={badgeFornitori} />
   {statoScadenzaPagamenti === 'attenzione' && '⚠️'}
   {statoScadenzaPagamenti === 'scaduto' && '🚨'}
-  {menuAperto === 'pagamenti' ? '▲' : '▼'}
+  <NavChevron/>
 </button>
 
       {menuAperto === 'pagamenti' && (
-        <div style={{ marginLeft: 10, marginTop: 5, display: 'grid', gap: 4 }}>
-          <div
+        <div className="ao-nav-submenu" id="ao-group-pagamenti">
+          <button
             onClick={() => {
               setSezioneAttiva('pagamenti')
               setSottoSezionePagamenti('operai')
             }}
             style={submenuButtonStyle(sottoSezionePagamenti === 'operai')}
-          >
-            👷 Pagamenti operai
-          </div>
+           type="button" data-nav-item="pagamentiOperai" title="Pagamenti operai" data-nav-leaf="true" aria-current={sezioneAttiva === 'pagamenti' && (sottoSezionePagamenti === 'operai') ? 'page' : undefined}>
+            
+ <NavIcon name="pagamentiOperai"/><span className="ao-nav-text">Pagamenti operai</span> </button>
 
-          <div
+          <button
             onClick={() => {
               setSezioneAttiva('pagamenti')
               setSottoSezionePagamenti('fornitori')
             }}
             style={submenuButtonStyle(sottoSezionePagamenti === 'fornitori')}
-          >
-            🧾 Pagamenti fornitori <BadgeNotifiche count={badgeFornitori} />
-          </div>
+           type="button" data-nav-item="fornitori" title="Pagamenti fornitori" data-nav-leaf="true" aria-current={sezioneAttiva === 'pagamenti' && (sottoSezionePagamenti === 'fornitori') ? 'page' : undefined}>
+            
+ <NavIcon name="fornitori"/><span className="ao-nav-text">Pagamenti fornitori</span> <BadgeNotifiche count={badgeFornitori} />
+          </button>
         </div>
       )}
     </div>
@@ -11876,9 +11812,10 @@ textarea:not(.impostazioni-input) {
         setMenuAperto(null)
       }}
       style={menuButtonStyle(sezioneAttiva === 'economia')}
-    >
+     type="button" data-nav-item="economia" title="Economia generale" data-nav-leaf="true" aria-current={(sezioneAttiva === 'economia') ? 'page' : undefined}>
  
-    💶 Economia generale <BadgeNotifiche count={badgeScadenziario} />
+    
+ <NavIcon name="economia"/><span className="ao-nav-text">Economia generale</span> <BadgeNotifiche count={badgeScadenziario} />
     </button>
 <button
   onClick={() => {
@@ -11886,14 +11823,17 @@ textarea:not(.impostazioni-input) {
     setMenuAperto(null)
   }}
   style={menuButtonStyle(sezioneAttiva === 'registro')}
->
-  📚 Registro
-</button>
+ type="button" data-nav-item="registro" title="Registro" data-nav-leaf="true" aria-current={(sezioneAttiva === 'registro') ? 'page' : undefined}>
+  
+ <NavIcon name="registro"/><span className="ao-nav-text">Registro</span> </button>
 
+<span className="ao-nav-area">Strumenti e pianificazione</span>
 <button onClick={() => setMenuAperto(menuAperto === 'strumenti' ? null : 'strumenti')}
- aria-expanded={menuAperto === 'strumenti'} style={menuButtonStyle(sezioneAttiva === 'quaderno' || sezioneAttiva === 'prezzari')}>🧰 Strumenti ▾</button>
-{menuAperto === 'strumenti' && <button onClick={() => { setSezioneAttiva('quaderno'); setMenuAperto(null) }}
- style={{ ...menuButtonStyle(sezioneAttiva === 'quaderno'), paddingLeft: 28 }}>📓 Quaderno</button>}
+  style={menuButtonStyle(sezioneAttiva === 'quaderno' || sezioneAttiva === 'prezzari')} type="button" data-nav-item="strumenti" title="Strumenti" data-nav-group="strumenti" aria-expanded={menuAperto === 'strumenti'} aria-controls="ao-group-strumenti" data-active={sezioneAttiva === 'quaderno' || sezioneAttiva === 'prezzari'}>
+ <NavIcon name="strumenti"/><span className="ao-nav-text">Strumenti</span> <NavChevron/></button>
+<div id="ao-group-strumenti" className="ao-nav-submenu">{menuAperto === 'strumenti' && <button onClick={() => { setSezioneAttiva('quaderno'); setMenuAperto(null) }}
+ style={{ ...menuButtonStyle(sezioneAttiva === 'quaderno'), paddingLeft: 28 }} type="button" data-nav-item="quaderno" title="Quaderno" data-nav-leaf="true" aria-current={(sezioneAttiva === 'quaderno') ? 'page' : undefined}>
+ <NavIcon name="quaderno"/><span className="ao-nav-text">Quaderno</span> </button>}
 
 {menuAperto === 'strumenti' && <button
   onClick={() => {
@@ -11901,9 +11841,9 @@ textarea:not(.impostazioni-input) {
     setMenuAperto(null)
   }}
   style={{ ...menuButtonStyle(sezioneAttiva === 'prezzari'), paddingLeft: 28 }}
->
-  💰 Prezzari
-</button>}
+ type="button" data-nav-item="prezzari" title="Prezzari" data-nav-leaf="true" aria-current={(sezioneAttiva === 'prezzari') ? 'page' : undefined}>
+  
+ <NavIcon name="prezzari"/><span className="ao-nav-text">Prezzari</span> </button>}</div>
 
     <button
       onClick={() => {
@@ -11911,8 +11851,9 @@ textarea:not(.impostazioni-input) {
         setMenuAperto(null)
       }}
       style={menuButtonStyle(sezioneAttiva === 'agenda')}
-    >
-      🗓️ Agenda <BadgeNotifiche count={notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.agenda ?? 0 : 0} />
+     type="button" data-nav-item="agenda" title="Agenda" data-nav-leaf="true" aria-current={(sezioneAttiva === 'agenda') ? 'page' : undefined}>
+      
+ <NavIcon name="agenda"/><span className="ao-nav-text">Agenda</span> <BadgeNotifiche count={notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.agenda ?? 0 : 0} />
     </button>
     <button
       onClick={() => {
@@ -11920,12 +11861,13 @@ textarea:not(.impostazioni-input) {
         setMenuAperto(null)
       }}
       style={menuButtonStyle(sezioneAttiva === 'attivita')}
-    >
+     type="button" data-nav-item="attivita" title="Attività" data-nav-leaf="true" aria-current={(sezioneAttiva === 'attivita') ? 'page' : undefined}>
 
-      📅 Attività
-    </button>
+      
+ <NavIcon name="attivita"/><span className="ao-nav-text">Attività</span> </button>
 <div style={{ marginTop: 10, padding: 8, borderTop: '1px solid #334155' }}>
-  <button
+  <span className="ao-nav-area">Spazio di lavoro</span>
+<button
     onClick={() => setApriChecklist(!apriChecklist)}
     style={{
       width: '100%',
@@ -11937,13 +11879,14 @@ textarea:not(.impostazioni-input) {
       cursor: 'pointer',
       fontWeight: 600,
     }}
-  >
+   type="button" data-nav-item="multiple" title="Apri più pagine" data-nav-expand="true" aria-expanded={apriChecklist} aria-controls="ao-multiple">
 
-    📂 Apri più pagine {apriChecklist ? '▲' : '▼'}
+    
+ <NavIcon name="multiple"/><span className="ao-nav-text">Apri più pagine</span> 
   </button>
 
  {apriChecklist && (
-  <div style={{ marginTop: 10, display: 'grid', gap: 6 }}>
+  <div className="ao-nav-preferences" id="ao-multiple">
     {[
       ['home', '🏠 Home'],
       ['cantieri-elenco', '📋 Elenco cantieri'],
@@ -11990,12 +11933,13 @@ textarea:not(.impostazioni-input) {
 <button
   onClick={() => setMostraImpostazioni(!mostraImpostazioni)}
   style={buttonPrimary}
->
-  ⚙️ Impostazioni {mostraImpostazioni ? '▲' : '▼'}
+ type="button" data-nav-item="settings" title="Impostazioni" data-nav-expand="true" aria-expanded={mostraImpostazioni} aria-controls="ao-settings">
+  
+ <NavIcon name="settings"/><span className="ao-nav-text">Impostazioni</span> 
 </button>
 
 {mostraImpostazioni && (
-  <div style={{ marginTop: 10, display: 'grid', gap: 8 }}>
+  <div className="ao-nav-preferences" id="ao-settings">
 
     <label style={{ color: '#f3f4f6', fontSize: 13 }}>
       Font:
@@ -12025,55 +11969,7 @@ textarea:not(.impostazioni-input) {
       </select>
     </label>
 
-    <label style={{ color: '#f3f4f6', fontSize: 13 }}>
-      Dimensione font:
-      <select
-        value={fontSize}
-       onChange={(e) => {
-  const val = e.target.value
-  setFontSize(Number(val))
-  salvaImpostazioneSupabase('fontSize', val)
-}}
-        style={{
-          marginLeft: 6,
-          padding: 6,
-          borderRadius: 6,
-          backgroundColor: '#1e293b',
-          color: '#f3f4f6',
-          border: '1px solid #334155',
-          fontSize: 13,
-          cursor: 'pointer',
-        }}
-      >
-        <option value={13}>Piccolo</option>
-        <option value={15}>Medio</option>
-        <option value={18}>Grande</option>
-        <option value={22}>Molto grande</option>
-        <option value={24}>Grandissimo</option>
-      </select>
-    </label>
-<label style={{ color: '#f3f4f6', fontSize: 'inherit' }}>
-  Tema:
-  <select
-    value={temaApp}
-    onChange={(e) => {
-      setTemaApp(e.target.value)
-      salvaImpostazioneSupabase('temaApp', e.target.value)
-    }}
-    style={{
-      marginLeft: 6,
-      padding: 6,
-      borderRadius: 6,
-      backgroundColor: '#1e293b',
-      color: '#f3f4f6',
-      border: '1px solid #334155',
-      cursor: 'pointer',
-    }}
-  >
-    <option value="scuro">Scuro</option>
-    <option value="chiaro">Chiaro</option>
-  </select>
-</label>
+    <AppearanceLauncher />
     <label style={{ color: '#f3f4f6', fontSize: 13 }}>
       Nome intestazione:
       <input
@@ -12108,7 +12004,7 @@ textarea:not(.impostazioni-input) {
       marginBottom: 8,
     }}
   >
-    🤖 AI ARTECNA
+    <NavIcon name="strumenti" /> AI ARTECNA
   </div>
 
   <label
@@ -12161,30 +12057,19 @@ textarea:not(.impostazioni-input) {
       marginTop: 6,
     }}
   >
-    🤖 Storico AI
+    <NavIcon name="attivita" /> Storico AI
   </button>
 </div>
   </div>
 )}
 
 
-<p style={{ fontSize: 'inherit', color: '#cbd5e1' }}>Menu principale</p>
+
 
 </div> {/* CHIUSURA GRID MENU */}
-</aside>
+</ApplicationNavigation>
 
- <main
-  id="area-lavoro-principale"
-  style={{
-    flex: 1,
-    minWidth: 0,
-    padding: isMobile ? '80px 12px 16px' : '80px 25px 25px 25px',
-    height: '100vh',
-    overflowY: 'auto',
-    fontFamily: fontFamily,
-    fontSize: `${fontSize}px`,
-  }}
->
+ <main id="area-lavoro-principale" tabIndex={-1} style={{ minWidth:0, overflowY:'auto', fontFamily:`${fontFamily}, var(--ao-font-fallback)`, fontSize:'var(--ao-font-size)' }}>
 
 
 
@@ -12374,6 +12259,17 @@ WebkitOverflowScrolling: 'touch',
   (!modalitaMulti && sezioneAttiva === 'home')
 ) && (
   <HomeDashboardPanel
+    client={supabase}
+    operations={{oggi,totaleCantieri,totaleOperai,totaleRapportini,totaleRapportiniOggi,oreTotaliOggi,presenzeOggi:timbratureOggi.length,preventivi,sal:salLavorazioni,rapportini,sopralluoghi,badgeFornitori,badgeScadenziario,badgeAgenda:notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.agenda ?? 0 : 0,notificationsAvailable:Boolean(idUtenteImpostazioni)}}
+    onScadenza={apriScadenzaDaNotifica}
+    onNavigate={destination => {
+      if(destination === 'notifiche') { if(idUtenteImpostazioni) document.querySelector<HTMLButtonElement>('.ao-nav-notifications>button:first-of-type')?.click(); return }
+      if(destination === 'preventivi') { setRegistroTab('preventivi'); setSezioneAttiva('registro'); return }
+      if(destination === 'pagamenti-operai' || destination === 'pagamenti-fornitori') { setSottoSezionePagamenti(destination === 'pagamenti-operai' ? 'operai' : 'fornitori'); setSezioneAttiva('pagamenti'); return }
+      if(destination === 'sopralluoghi') { setContestoQuadernoCantiere(null); setSopralluogoDaNotifica(null); setSopralluogoAperto(null) }
+      if(destination === 'cantieri') setSottoSezioneCantieri('elenco')
+      setSezioneAttiva(destination); setMenuAperto(null)
+    }}
     cardStyle={cardStyle}
     buttonPrimary={buttonPrimary}
     buttonSecondary={buttonSecondary}

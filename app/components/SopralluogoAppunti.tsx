@@ -1,4 +1,5 @@
 "use client";
+import "../field-workspace/field.css";
 import { eraseFreehand } from "@/app/engines/cad/operations/erase-freehand"
 
 import {
@@ -6919,7 +6920,7 @@ useEffect(() => {
 }, [richiestaExportPdf, pronto, documentoId]);
 
 return (
-  <section data-export-sopralluogo-id={richiestaExportPdf ? documentoId : undefined} ref={exportRootRef} inert={!!richiestaExportPdf || richiamoAperto || richiamoInCorso || richiamoIncerto} style={{ marginTop: 16 }}>
+  <section className="field-drawing" data-export-sopralluogo-id={richiestaExportPdf ? documentoId : undefined} ref={exportRootRef} inert={!!richiestaExportPdf || richiamoAperto || richiamoInCorso || richiamoIncerto} style={{ marginTop: 16 }}>
       <style>{`
         .smart-note-print {
           display: none;
@@ -6980,7 +6981,7 @@ return (
 
       {notaVisibile && (
   <div
-    ref={quadernoContainerRef}
+    className="field-editor-surface" ref={quadernoContainerRef}
     onChangeCapture={() => { if (pronto && !progettoQuadernoId && !richiamoAperto) setQuadernoDirty(true); }}
     style={{
       position: quadernoEspanso
@@ -7018,7 +7019,7 @@ return (
         >
 {bozzaSeparata && !richiamoIncerto && <p>Bozza precedente conservata separatamente. <button type="button" onClick={() => void salvaSuFile(bozzaSeparata)}>Scarica bozza precedente</button></p>}
 {!progettoQuadernoId && <button type="button" disabled={!pronto || salvataggioInCorso || fileOccupato || richiamoInCorso || richiamoIncerto} onClick={() => setRichiamoAperto(true)}>Richiama dall’archivio</button>}
-{richiamoAperto && typeof document !== 'undefined' && createPortal(<div style={{ position: 'fixed', inset: '5vh 5vw', overflow: 'auto', zIndex: 12000, background: '#fff', padding: 16, boxShadow: '0 0 0 100vmax #0008' }}>
+{richiamoAperto && typeof document !== 'undefined' && createPortal(<div className="field-owner field-recall" style={{ position: 'fixed', inset: '5vh 5vw', overflow: 'auto', zIndex: 12000, background: '#fff', padding: 16, boxShadow: '0 0 0 100vmax #0008' }}>
 <RichiamaQuadernoPanel supabase={supabase} busy={richiamoInCorso || richiamoIncerto} onConferma={aggiungiDallArchivio} onAnnulla={() => setRichiamoAperto(false)} />
 {richiamoIncerto && <div role="alert"><p>Operazione o conflitto da riconciliare. Nessun salvataggio automatico: la bozza resta separata dal risultato server.</p>
 <button type="button" disabled={richiamoInCorso} onClick={() => void riconciliaRichiamo(false)}>Rileggi e riconcilia dal server</button>
@@ -7073,7 +7074,7 @@ return (
     ×
   </button>
 )}
-          <div
+          <div className="field-note-actions"
             style={{
               display: "flex",
               gap: 10,
@@ -7103,13 +7104,13 @@ return (
             >
               {progettoQuadernoId ? 'Salva' : 'Salva ora'}
             </button>
-            <button type="button" style={buttonSecondary} disabled={!pronto || fileOccupato || salvataggioInCorso} onClick={() => void salvaSuFile()}>Salva su file</button>
-            <label style={buttonSecondary}>Apri da file<input aria-label="Apri da file" type="file" accept=".artecna" disabled={fileOccupato || salvataggioInCorso} style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; apriDaFile(f); }} /></label>
+            <details className="field-file-tools"><summary>File e CAD</summary><div className="field-file-actions"><button type="button" style={buttonSecondary} disabled={!pronto || fileOccupato || salvataggioInCorso} onClick={() => void salvaSuFile()}>Salva su file</button>
+            <label role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}>Apri da file<input aria-label="Apri da file" type="file" accept=".artecna" disabled={fileOccupato || salvataggioInCorso} style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; apriDaFile(f); }} /></label>
             <button type="button" style={buttonSecondary} disabled={!pronto || fileOccupato || salvataggioInCorso} onClick={() => void esportaCad()}>Esporta CAD (.dxf) — pagina attiva</button>
-            <label style={buttonSecondary}>Importa CAD (.dxf) — nuova pagina<input aria-label="Importa CAD (.dxf)" type="file" accept=".dxf" disabled={!pronto || fileOccupato || salvataggioInCorso} style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; importaCad(f); }} /></label>
+            <label role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}>Importa CAD (.dxf) — nuova pagina<input aria-label="Importa CAD (.dxf)" type="file" accept=".dxf" disabled={!pronto || fileOccupato || salvataggioInCorso} style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; importaCad(f); }} /></label>
             <button type="button" onClick={stampaNota} style={buttonSecondary}>
               🖨️ Stampa nota
-            </button>
+            </button></div></details>
             <span style={{ fontSize: 13, color: "#64748b" }}>
 {stato}{quadernoDirty ? ' · Modifiche pendenti' : ''}
 </span>
@@ -7805,7 +7806,7 @@ style={{
 
 
 
-<div
+<div className="field-note-controls"
   style={{
     display: "flex",
     alignItems: "center",
@@ -15031,7 +15032,7 @@ title={`Apri ${pagina.titolo}`}
 
 
 
-        <div
+        <div className="field-note-inspector"
   style={{
     width: "100%",
     flexBasis: "100%",
@@ -15214,7 +15215,7 @@ title={`Apri ${pagina.titolo}`}
     marginTop: 16,
   }}
 >
-              <label
+              <label className="field-note-inspector"
                 tabIndex={0}
                 onDragEnter={gestisciTrascinamentoAllegati}
                 onDragOver={gestisciTrascinamentoAllegati}
@@ -15384,7 +15385,7 @@ minWidth: 280,
               </div>
             )}
 
-<aside
+<aside className="field-note-inspector"
   style={{
     width: "100%",
     flexBasis: "100%",

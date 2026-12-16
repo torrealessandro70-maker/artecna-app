@@ -1,6 +1,8 @@
 'use client'
 
 import { useEffect, useId, useState } from 'react'
+import SiteSheetChrome, { SiteAreas, SiteProgress, SiteStatus } from '../cantieri/SiteSheetChrome'
+import SiteDisclosure from '../cantieri/SiteDisclosure'
 import { ArrowLeft } from 'lucide-react'
 import { fotoNelCantiere } from '../engines/photo-storage/cantiere-context'
 
@@ -78,7 +80,8 @@ export default function CantieriSchedaPanel(props: any) {
   ]
 
   return (
-    <div style={{ ...p.cardStyle, minWidth: 0, background: '#f8fafc' }}>
+    <SiteSheetChrome>
+    <div className="sc-sheet-body" style={{ ...p.cardStyle, minWidth: 0 }}> 
       <header
         style={{
           display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start',
@@ -91,6 +94,7 @@ export default function CantieriSchedaPanel(props: any) {
           <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: 13 }}>
             Scheda cantiere
           </p>
+          <SiteStatus site={p.cantiereSelezionatoDaId} />
           {!archivioPersonale && typeof p.cantiereSelezionatoDaId?.lavori_conclusi === 'boolean' && (
             <span style={{
               display: 'inline-block', padding: '4px 10px', borderRadius: 20,
@@ -155,8 +159,11 @@ export default function CantieriSchedaPanel(props: any) {
           </button>
         ))}
       </nav>
+      {p.cantiereSelezionatoDaId && paginaAttiva === 'panoramica' && <SiteAreas onPage={setPaginaAttiva} onWork={apriLavori} />}
+      {p.cantiereSelezionatoDaId && !archivioPersonale && paginaAttiva === 'panoramica' && <SiteProgress site={p.cantiereSelezionatoDaId} rows={p.fascicoloPanelProps?.sal ?? []} />}
       {p.cantiereSelezionatoDaId && (
-        <section hidden={paginaAttiva !== 'panoramica'} aria-label="Azioni rapide" style={{ marginBottom: 24 }}>
+        <SiteDisclosure id="quick" title="Operazioni rapide" hidden={paginaAttiva !== 'panoramica'}>
+        <section aria-label="Azioni rapide" style={{ marginBottom: 24 }}>
           <h3 style={{ margin: '0 0 14px', fontSize: 18, color: '#0f172a' }}>
             Azioni rapide
           </h3>
@@ -216,6 +223,7 @@ export default function CantieriSchedaPanel(props: any) {
             }
           `}</style>
         </section>
+        </SiteDisclosure>
       )}
       {p.cantiereSelezionatoDaId && paginaAttiva === 'timeline' && (
         <TimelineCantierePanel key={'timeline:' + p.cantiereSelezionatoDaId.id} cantiere={p.cantiereSelezionatoDaId}
@@ -232,9 +240,11 @@ export default function CantieriSchedaPanel(props: any) {
         <FascicoloCantierePanel key={'fascicolo:' + p.cantiereSelezionatoDaId.id} cantiere={p.cantiereSelezionatoDaId}
           panelProps={p.fascicoloPanelProps} onApriArea={setPaginaAttiva} />
       )}
-      {p.cantiereSelezionatoDaId && paginaAttiva === 'economia' && (
+      {p.cantiereSelezionatoDaId && (paginaAttiva === 'economia' || (paginaAttiva === 'panoramica' && !archivioPersonale)) && (
+        <section className="sc-live-economy" aria-label="Situazione economica canonica">
         <EconomiaCantierePanel key={'economia:' + p.cantiereSelezionatoDaId.id}
           cantiere={p.cantiereSelezionatoDaId} panelProps={p.economiaPanelProps} />
+        </section>
       )}
       {p.cantiereSelezionatoDaId && paginaAttiva === 'documenti' && (
         <DocumentiCantierePanel key={'documenti:' + p.cantiereSelezionatoDaId.id}
@@ -361,7 +371,7 @@ export default function CantieriSchedaPanel(props: any) {
 
           return (
             <div>
-              <div hidden={paginaAttiva !== 'panoramica'}>
+              <SiteDisclosure id="source" title="Classificazione e riepilogo gestionale esistente" hidden={paginaAttiva !== 'panoramica'}>
               <div
                 style={{
                   marginTop: 15,
@@ -391,7 +401,7 @@ export default function CantieriSchedaPanel(props: any) {
                 </>}
               </div>
 
-              </div>
+              </SiteDisclosure>
               <div
                 hidden={paginaAttiva !== 'lavori' || lavoriSezione !== 'foto'}
                 tabIndex={-1}
@@ -535,5 +545,6 @@ export default function CantieriSchedaPanel(props: any) {
         })()
       )}
     </div>
+    </SiteSheetChrome>
   )
 }

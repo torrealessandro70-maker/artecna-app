@@ -1,5 +1,7 @@
 'use client'
 
+import '../schedule/schedule.css'
+
 import type { CSSProperties } from 'react'
 
 type Props = {
@@ -8,7 +10,7 @@ type Props = {
 
 export default function AttivitaPanel({ cardStyle }: Props) {
   return (
-    <div style={cardStyle}>
+    <div className="ao-activities" style={cardStyle}>
       <h2>Attività</h2>
 
       <div style={{ display: 'grid', gap: 10 }}>

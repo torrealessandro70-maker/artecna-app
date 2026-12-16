@@ -24,7 +24,7 @@ export default function FiltroPresenzeCostiPanel({
   inputStyle,
 }: Props) {
   return (
-    <div
+    <div className="staff-owner"
       style={{
         marginTop: 20,
         marginBottom: 15,
@@ -68,7 +68,7 @@ export default function FiltroPresenzeCostiPanel({
         <label>
           <strong>Cantiere</strong>
           <select
-            value={cantiereGrafico}
+            aria-label="Cantiere presenze" value={cantiereGrafico}
             onChange={(e) => setCantiereGrafico(e.target.value)}
             style={{ ...inputStyle, width: '100%', marginTop: 6 }}
           >

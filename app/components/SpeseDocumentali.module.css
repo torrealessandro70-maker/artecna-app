@@ -13,3 +13,11 @@
 .anteprima { width:100%; height:380px; border:1px solid #ccd7e0; }
 .azioni { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; }
 @media(max-width:600px) { .modulo { padding:10px; } .modulo label { width:100%; min-width:0; } .modulo input[type=file] { width:100%; } .drop>button { flex:1 1 100%; } .anteprima { height:280px; } }
+.duplicatoCerto,.duplicatoPossibile { padding:14px; margin:12px 0; border:2px solid; border-radius:8px; overflow-wrap:anywhere; }
+.duplicatoCerto { color:#9c1c2b; background:#fff1f2; border-color:#ad3541; }
+.duplicatoCerto>strong { font-weight:800; font-size:1.05rem; }
+.duplicatoPossibile { color:#754700; background:#fff8e6; border-color:#b67613; }
+
+/* Semantic duplicate status never follows the personal accent. */
+.duplicatoCerto{color:var(--ao-negative);background:var(--ao-negative-bg);border-color:var(--ao-negative);font-weight:800}
+.duplicatoPossibile{color:var(--ao-warning);background:var(--ao-warning-bg);border-color:var(--ao-warning)}

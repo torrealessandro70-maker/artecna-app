@@ -1,4 +1,5 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
 import { supabase } from '../../lib/supabaseClient'
@@ -86,7 +87,7 @@ export default function PagamentiFornitoriPanel({ cardStyle, fatturaId, debitoId
     } finally { setAttesa(false) }
   }
 
-  return <section style={cardStyle} aria-label="Debiti fornitori">
+  return <section className="e9-financial" style={cardStyle} aria-label="Debiti fornitori">
     <h2>Pagamenti fornitori</h2>
     <PagamentiFornitoriDichiarazioni fatturaId={fatturaId} />
     <details><summary>Registro storico e verifica gestionale avanzata</summary>
@@ -101,7 +102,7 @@ export default function PagamentiFornitoriPanel({ cardStyle, fatturaId, debitoId
       <tbody>{righe.map(d => <tr key={d.id}>
         <td><button type="button" onClick={() => setSelezionato(d.id)}>{d.fornitore_nome || 'Fornitore sconosciuto'}</button></td>
         <td>{d.fattura_id ?? (d.origine_debito === 'manuale' ? 'Manuale' : 'Origine da verificare')}</td>
-        <td>{d.data_scadenza ?? 'Sconosciuta'}{d.data_scadenza && !d.verificato_at ? ' · da verificare' : ''}</td>
+        <td><DateLabel value={d.data_scadenza}/>{d.data_scadenza && !d.verificato_at ? ' · da verificare' : ''}</td>
         <td>{importo(d.importo_totale)}</td><td>{importo(d.importo_pagato)}</td>
         <td>{d.importo_totale === null || d.importo_pagato === null ? 'Sconosciuto' :
           d.importo_pagato < 0 || d.importo_totale <= 0 || d.importo_pagato > d.importo_totale ? 'Incoerente' :

@@ -1,6 +1,10 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
+import SiteListChrome from '../cantieri/SiteListChrome'
+import { SiteStatus } from '../cantieri/SiteSheetChrome'
+import { siteGroup } from '../cantieri/presentation'
 import VistaOperativa from './VistaOperativa'
 import { mappaPreventiviElenco, totalePreventivoElenco, confrontaPreventiviElenco } from '../utils/cantiereElenco'
 
@@ -65,8 +69,9 @@ export default function CantieriElencoPanel({
   const aperturaRef = useRef<HTMLButtonElement>(null)
   const preventiviPerCantiere = useMemo(() => mappaPreventiviElenco(preventivi), [preventivi])
   return (
-    <div style={{ ...cardStyle, minWidth: 0 }}>
-      <h2>Elenco cantieri</h2>
+    <SiteListChrome sites={cantieri} sort={ordinaCantieriCampo} direction={ordinaCantieriDirezione} onSort={cambiaOrdinamentoCantieri} onIncludeClosed={setMostraCantieriConclusi}>
+    <div className="sc-register" style={{ ...cardStyle, minWidth: 0 }}>
+      <h2 className="sc-sr-only">Registro operativo cantieri</h2>
       <style>{`@container elenco-cantieri (max-width: 900px) {
         .elenco-cantieri-tabella thead { display: none; }
         .elenco-cantieri-tabella, .elenco-cantieri-tabella tbody, .elenco-cantieri-tabella tr, .elenco-cantieri-tabella td { display: block; width: 100%; min-width: 0 !important; box-sizing: border-box; }
@@ -117,7 +122,7 @@ export default function CantieriElencoPanel({
           onClick={() =>
             setMostraCantieriConclusi(!mostraCantieriConclusi)
           }
-          style={buttonSecondary}
+         style={buttonSecondary}
         >
           {mostraCantieriConclusi
             ? 'Nascondi cantieri conclusi'
@@ -151,36 +156,11 @@ export default function CantieriElencoPanel({
           >
             <thead>
               <tr>
-                <th
-                  style={excelTh}
-                  onClick={() => cambiaOrdinamentoCantieri('nome')}
-                >
-                  Nome ↕
-                </th>
-                <th
-                  style={excelTh}
-                  onClick={() => cambiaOrdinamentoCantieri('preventivo')}
-                >
-                  Preventivo ↕
-                </th>
-                <th
-                  style={excelTh}
-                  onClick={() => cambiaOrdinamentoCantieri('inizio')}
-                >
-                  Inizio ↕
-                </th>
-                <th
-                  style={excelTh}
-                  onClick={() => cambiaOrdinamentoCantieri('fine')}
-                >
-                  Fine ↕
-                </th>
-                <th
-                  style={excelTh}
-                  onClick={() => cambiaOrdinamentoCantieri('concluso')}
-                >
-                  Concluso ↕
-                </th>
+                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'nome' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('nome')}>Nome ↕</button></th>
+                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'preventivo' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('preventivo')}>Preventivo ↕</button></th>
+                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'inizio' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('inizio')}>Inizio ↕</button></th>
+                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'fine' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('fine')}>Fine ↕</button></th>
+                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'concluso' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('concluso')}>Concluso ↕</button></th>
                 <th style={excelTh}>Azioni</th>
               </tr>
             </thead>
@@ -243,7 +223,7 @@ export default function CantieriElencoPanel({
                     : String(valoreB).localeCompare(String(valoreA))
                 })
                 .map((c, i) => (
-                  <tr key={c.id || i}>
+                  <tr key={c.id || i} data-site-group={siteGroup(c)}>
                     <td style={excelTd}>
                       {ricercaCantiere &&
                       c.nome
@@ -273,6 +253,7 @@ export default function CantieriElencoPanel({
                       ) : (
                         c.nome
                       )}
+                      <SiteStatus site={c} />
                     </td>
 
                     <td style={excelTd}>
@@ -283,9 +264,9 @@ export default function CantieriElencoPanel({
                         : formatMoney(totalePreventivoElenco(c, preventiviPerCantiere)!)}
                     </td>
 
-                    <td style={excelTd}>{c.data_inizio_lavori || '-'}</td>
+                    <td style={excelTd}><DateLabel value={c.data_inizio_lavori}/></td>
 
-                    <td style={excelTd}>{c.data_fine_lavori || '-'}</td>
+                    <td style={excelTd}><DateLabel value={c.data_fine_lavori}/></td>
 
                     <td style={excelTd}>
                       {c.lavori_conclusi ? 'Sì' : 'No'}
@@ -295,6 +276,7 @@ export default function CantieriElencoPanel({
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                         {renderModificaCantiere?.(c)}
                        <button
+         aria-label={'Apri scheda ' + String(c.nome || '')}
          onClick={() => {
              setCantiereIdScheda(String(c.id || ''))
              setCantiereScheda(String(c.nome || ''))
@@ -302,10 +284,11 @@ export default function CantieriElencoPanel({
         }}
          style={buttonSecondary}
           >
-        ✔
+        Apri scheda
 		       </button>
 
                         <button
+                          aria-label={'Elimina cantiere ' + String(c.nome || '')}
                           onClick={() => eliminaCantiere(
                             String(c.nome || ''),
                             String(c.id || '')
@@ -330,5 +313,6 @@ export default function CantieriElencoPanel({
         </div>
       )}
     </div>
+    </SiteListChrome>
   )
 }

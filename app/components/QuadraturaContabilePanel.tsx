@@ -1,5 +1,6 @@
 'use client'
 
+import DateLabel from '../design/final/DateLabel';
 import { useMemo, useState } from 'react'
 import { costruisciQuadratura } from '../engines/contabilita-ditta/quadratura'
 import type { Fonti, Periodo } from '../engines/contabilita-ditta/riepilogo'
@@ -40,7 +41,7 @@ export default function QuadraturaContabilePanel({ fonti, periodo, incassi, clie
       <button type="button" disabled={!corrente} onClick={() => setPagina(corrente - 1)}>Precedente</button>{' '}
       <button type="button" disabled={corrente + 1 >= pagine} onClick={() => setPagina(corrente + 1)}>Successiva</button>
       {righe.slice(corrente * 20, corrente * 20 + 20).map((r, n) => <article key={`${r.id}:${n}`} style={{ borderTop: '1px solid #cbd5e1', paddingBlock: 12, overflowWrap: 'anywhere' }}>
-        <strong>{r.numero} · {r.data} · {r.cliente}</strong>
+        <strong>{r.numero} · <DateLabel value={r.data}/> · {r.cliente}</strong>
         <p>Lordo {euro(r.totale)} · Storico dichiarato {euro(r.dichiarato)} · Dichiarato dal titolare {euro(r.dichiaratoTitolare)} · Dichiarato non sovrapposto {euro(r.dichiaratoNonSovrapposto)} · Residuo secondo dichiarazione {euro(r.residuoDichiarato)} · Quote finanziarie {euro(r.utilizzato)} · Residuo verificabile {euro(r.residuo)}</p>
         {r.problemi.map(p => <p key={p}>{p}</p>)}
         {client && r.id && r.cantiereId && <RiconciliazioneAzione client={client} fatturaId={r.id} etichetta={r.residuo === 0 ? 'Verifica completamento fiscale e storico' : 'Verifica e riconcilia'} />}

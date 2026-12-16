@@ -1,10 +1,11 @@
 'use client'
 
+import { italianDate } from '../../schedule/presentation'
+
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   aggiungiUnOra,
   esportaAttivitaIcs,
-  formattaData,
   type AttivitaAgenda,
   urlGoogleCalendar,
   urlOutlookCalendar,
@@ -96,7 +97,7 @@ export default function AgendaAttivitaCard({
   )
 
   return (
-    <article id={`agenda-riga-${attivita.id}`} tabIndex={-1}
+    <article className="ao-agenda-card" data-completed={completata} id={`agenda-riga-${attivita.id}`} tabIndex={-1}
       style={{
         padding: 16,
         border: completata ? '1px solid #bbf7d0' : '1px solid #dbeafe',
@@ -124,7 +125,7 @@ export default function AgendaAttivitaCard({
             {attivita.titolo}
           </h3>
           <div style={{ marginTop: 5, color: '#475569', fontWeight: 700 }}>
-            {formattaData(attivita.data)} · {intervalloOrario}
+            {italianDate(attivita.data)} · {intervalloOrario}
           </div>
         </div>
         <span

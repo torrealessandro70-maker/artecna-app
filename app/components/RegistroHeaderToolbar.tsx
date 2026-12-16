@@ -38,7 +38,7 @@ export default function RegistroHeaderToolbar({
     <>
       <h2>Registro dati</h2>
 
-      <div className="artecna-release-registry"
+      <div className="e9-registry-tools"
         style={{
           display: 'flex',
           gap: 8,
@@ -159,7 +159,7 @@ export default function RegistroHeaderToolbar({
           </label>
         )}
 
-        <button
+        <button data-visual-action="secondary"
           onClick={() => {
             setRegistroCerca('')
             setRegistroFiltroNome('')

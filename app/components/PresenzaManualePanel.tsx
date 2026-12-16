@@ -34,17 +34,17 @@ export default function PresenzaManualePanel({
   buttonPrimary,
 }: Props) {
   return (
-    <div style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8, background: '#fff', marginBottom: 20 }}>
+    <div className="staff-owner staff-manual-presence" style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8, background: '#fff', marginBottom: 20 }}>
       <h3>Inserisci presenza manuale</h3>
 
-      <input
+      <label className="staff-form-field"><span>Data presenza</span><input
         type="date"
         value={dataPresenzaManuale}
         onChange={(e) => setDataPresenzaManuale(e.target.value)}
-      />
+      /></label>
 
-      <select
-        value={operaioPresenzaManuale}
+      <label className="staff-form-field"><span>Operaio presenza manuale</span><select
+        aria-label="Operaio presenza manuale" value={operaioPresenzaManuale}
         onChange={(e) => setOperaioPresenzaManuale(e.target.value)}
       >
         <option value="">Seleziona operaio</option>
@@ -53,10 +53,10 @@ export default function PresenzaManualePanel({
             {o.nome}
           </option>
         ))}
-      </select>
+      </select></label>
 
-      <select
-        value={cantierePresenzaManuale}
+      <label className="staff-form-field"><span>Cantiere presenza manuale</span><select
+        aria-label="Cantiere presenza manuale" value={cantierePresenzaManuale}
         onChange={(e) => setCantierePresenzaManuale(e.target.value)}
       >
         <option value="">Seleziona cantiere</option>
@@ -65,19 +65,19 @@ export default function PresenzaManualePanel({
             {c.nome}
           </option>
         ))}
-      </select>
+      </select></label>
 
-      <input
+      <label className="staff-form-field"><span>Ora entrata manuale</span><input
         type="time"
         value={oraEntrataManuale}
         onChange={(e) => setOraEntrataManuale(e.target.value)}
-      />
+      /></label>
 
-      <input
+      <label className="staff-form-field"><span>Ora uscita manuale</span><input
         type="time"
         value={oraUscitaManuale}
         onChange={(e) => setOraUscitaManuale(e.target.value)}
-      />
+      /></label>
 
       <button onClick={aggiungiPresenzaManuale} style={buttonPrimary}>
         Aggiungi presenza

@@ -1,4 +1,5 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
 
 import { useCallback, useEffect, useId, useRef, useState, type MouseEventHandler } from 'react'
 import { centesimi } from '../engines/contabilita-ditta/riepilogo'
@@ -70,7 +71,7 @@ function CollegaIncassoConLettura({ client, fatturaId, accontoIniziale, onChiudi
     {pendente && <p>Richiesta con esito da recuperare. Puoi ricaricare questa pagina: l’identità resta conservata in questa scheda. <button type="button" disabled={attesa} onClick={() => void esegui(pendente)}>Recupera stessa richiesta</button></p>}
     {!lettura && !errore && <p>Caricamento collegamenti…</p>}
     {lettura && <>
-      <h3>Fattura {lettura.fattura.numero_fattura}</h3><p>{lettura.fattura.data_fattura || 'Data mancante'} — {lettura.fattura.cliente}</p>
+      <h3>Fattura {lettura.fattura.numero_fattura}</h3><p><DateLabel value={lettura.fattura.data_fattura}/> — {lettura.fattura.cliente}</p>
       <p>Totale documento: {euro(centesimi(lettura.fattura.totale))} · Quote collegate: {euro(centesimi(lettura.attribuito))}</p>
       <p>Quota ancora da attribuire: {euro(quota)}. <strong>Da riconciliare</strong>: residuo da incassare non verificato.</p>
       <p>Il cumulativo storico dichiarato ({euro(centesimi(lettura.fattura.importo_incassato))}) non viene sommato ai collegamenti e non genera movimenti. L’assenza di quote non significa fattura non pagata. Non si ricostruisce un saldo storico.</p>

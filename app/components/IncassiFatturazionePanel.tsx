@@ -1,5 +1,6 @@
 'use client'
 
+import DateLabel from '../design/final/DateLabel';
 import { useEffect, useMemo, useRef, useState } from 'react'
 import VistaOperativa from './VistaOperativa'
 import AccontoCompilazioneVista from './AccontoCompilazioneVista'
@@ -89,7 +90,7 @@ export default function IncassiFatturazionePanel({ client, onConti, periodoComun
       <div role="region" aria-label="Movimenti incassi" tabIndex={0} style={{ overflowX: 'auto' }}>
         <table><caption>Un UUID per pagamento; collegare una fattura non crea un altro incasso</caption><thead><tr>{['Cliente / cantiere', 'Data / metodo', 'Lordo ricevuto', 'Fatturato', 'Senza fattura', 'Copertura documentale da verificare', 'Documenti e stato fiscale', 'Note'].map(h => <th scope="col" key={h}>{h}</th>)}</tr></thead>
           <tbody>{selezionate.slice(corrente * 20, corrente * 20 + 20).map(r => <tr key={r.id}>
-            <td>{r.cliente}<br />{r.cantiere ?? r.cantiere_id ?? 'Attribuzione gestionale facoltativa'}</td><td>{r.data}<br />{r.metodo}<br />Fonte: {r.fonte}</td>
+            <td>{r.cliente}<br />{r.cantiere ?? r.cantiere_id ?? 'Attribuzione gestionale facoltativa'}</td><td><DateLabel value={r.data}/><br />{r.metodo}<br />Fonte: {r.fonte}</td>
             <td>{euro(r.totale)}</td><td>{euro(r.fatturato)}</td><td>{euro(r.senzaFattura)}</td><td>{euro(r.riconciliare)}</td>
             <td>{r.quote.length ? r.quote.map(q => <p key={q.id}>Fattura {q.numero ?? q.fattura_id}: {euro(centesimi(q.importo) ?? 0)}{q.revocata ? ' · collegamento revocato' : q.valida ? ' · copertura valida' : ' · da verificare'}</p>) : 'Nessuna fattura collegata'}
               <p>Stato fiscale: {r.fiscale.stato}{r.fiscale.termine ? ` · Termine ${r.fiscale.termine}` : ''}</p>

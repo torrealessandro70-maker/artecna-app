@@ -16,7 +16,7 @@ export default function PreventiviCaricatiList({
   const righe = preventivi.filter((p) => p.cantiere === salCantiere)
 
   return (
-    <div style={{ marginTop: 14 }}>
+    <div className="qw-surface" style={{ marginTop: 14 }}>
       <strong>📄 Preventivi caricati per questo cantiere</strong>
 
       {righe.length === 0 ? (

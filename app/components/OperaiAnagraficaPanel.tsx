@@ -66,7 +66,7 @@ export default function OperaiAnagraficaPanel(p: Props) {
   )
 
   return (
-    <div style={p.cardStyle}>
+    <div className="staff-owner" style={p.cardStyle}>
       <h2>Anagrafica operai</h2>
 
       {p.operaioInModifica && (

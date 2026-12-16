@@ -1,5 +1,6 @@
 'use client'
 
+import StaffDashboard from './StaffDashboard'
 import OperaiAnagraficaPanel from './OperaiAnagraficaPanel'
 import OperaiTimbraturePanel from './OperaiTimbraturePanel'
 import OperaiPresenzeContainer from './OperaiPresenzeContainer'
@@ -18,6 +19,8 @@ export default function OperaiContainer(props: Props) {
     p.sezioneAttiva === 'operai' &&
     p.sottoSezioneOperai === 'anagrafica')
 ) && (
+  <div className="staff-owner">
+  <StaffDashboard people={p.operaiFiltrati ?? []} hours={p.totaleOrePeriodo} cost={p.totaleCostoPeriodo} from={p.dataDa} to={p.dataA} site={p.cantiereGrafico} formatMoney={p.formatMoney} />
   <OperaiAnagraficaPanel
     cardStyle={p.cardStyle}
     operaioInModifica={p.operaioInModifica}
@@ -58,6 +61,7 @@ export default function OperaiContainer(props: Props) {
     buttonPrimary={p.buttonPrimary}
     buttonSecondary={p.buttonSecondary}
   />
+</div>
 )}
       {(
   p.pagineAperte.includes('operai-timbrature') ||

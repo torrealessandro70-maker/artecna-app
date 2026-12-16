@@ -1,5 +1,6 @@
 'use client'
 
+import DateLabel from '../design/final/DateLabel';
 import { propostaDichiarazione, scegliSituazione } from '../engines/contabilita-ditta/dichiarazioniIncassi'
 import { spuntaImpresa, campoImpresa, etichettaImpresa } from './incassiImpresaStili'
 
@@ -29,7 +30,7 @@ export default function PagamentoImpresaForm({ fattura: f, pagamenti, value: op,
         <label style={etichettaImpresa}><input style={spuntaImpresa} type="checkbox" checked={op.documentata === true} onChange={e => cambia({ documentata: e.target.checked })} />Pagamento verificato sul documento originale; la sola dichiarazione non basta</label>
         {!op.documentata && <p>La conferma conserva soltanto la dichiarazione, senza creare un movimento verificato.</p>}
         {op.documentata && <>
-          <label style={etichettaImpresa}>Pagamento <select style={campoImpresa} aria-label="Pagamento esistente o nuovo" value={op.pagamento ?? ''} onChange={e => cambia({ pagamento: e.target.value || undefined })}><option value="">Registra pagamento documentato</option>{pagamenti.filter(p => p.direzione === (credito ? 'rimborso' : 'incasso')).map(p => <option key={p.id} value={p.id}>{p.data} · {euro(p.importo)} · disponibile {euro(p.disponibile)} · {p.riferimento}{p.cliente_verificato ? '' : ' · identità storica da verificare'}</option>)}</select></label>
+          <label style={etichettaImpresa}>Pagamento <select style={campoImpresa} aria-label="Pagamento esistente o nuovo" value={op.pagamento ?? ''} onChange={e => cambia({ pagamento: e.target.value || undefined })}><option value="">Registra pagamento documentato</option>{pagamenti.filter(p => p.direzione === (credito ? 'rimborso' : 'incasso')).map(p => <option key={p.id} value={p.id}><DateLabel value={p.data}/> · {euro(p.importo)} · disponibile {euro(p.disponibile)} · {p.riferimento}{p.cliente_verificato ? '' : ' · identità storica da verificare'}</option>)}</select></label>
           {op.pagamento && !pagamenti.find(p => p.id === op.pagamento)?.cliente_verificato && <label style={etichettaImpresa}><input style={spuntaImpresa} type="checkbox" checked={op.verifica_identita_storica === true} onChange={e => cambia({ verifica_identita_storica: e.target.checked })} />Ho riscontrato l’identità cliente sul documento originale di questo pagamento storico; importo e data non cambiano</label>}
           {!op.pagamento && <>
             <label style={etichettaImpresa}>Importo totale del pagamento (€) <input style={campoImpresa} inputMode="decimal" value={nuovo.importo} onChange={e => cambia({ nuovo: { ...nuovo, importo: e.target.value, verificato: false } })} /></label>

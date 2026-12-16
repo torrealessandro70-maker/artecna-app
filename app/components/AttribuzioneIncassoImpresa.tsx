@@ -1,5 +1,6 @@
 'use client'
 
+import DateLabel from '../design/final/DateLabel';
 import { pulsanteImpresa, spuntaImpresa, campoImpresa, etichettaImpresa } from './incassiImpresaStili'
 
 import { useState } from 'react'
@@ -14,7 +15,7 @@ export default function AttribuzioneIncassoImpresa({ client, snapshot, onAggiorn
   return <details><summary>Attribuzione gestionale successiva</summary>
     <p>Associa un pagamento esistente e, se appropriato, la fattura. Non crea denaro, non cambia contratto, SAL o imponibile. Le imputazioni contrattuali restano nel motore unificato.</p>
     <button style={pulsanteImpresa} type="button" disabled={disabled || busy} onClick={() => void esegui(async () => { const r = await client.rpc('leggi_gestioni_incassi_impresa', { p_impresa: snapshot.impresa });if (r.error || !Array.isArray(r.data)) throw Error();setGestioni(r.data as Gestione[]) })}>Leggi cantieri e acconti autorizzati</button>
-    <label style={etichettaImpresa}>Pagamento esistente <select style={campoImpresa} value={incasso} disabled={disabled || busy} onChange={e => { setIncasso(e.target.value);setConferma(false) }}><option value="">Seleziona</option>{snapshot.pagamenti.map(p => <option key={p.id} value={p.id}>{p.data} · {p.importo.toFixed(2)} · {p.riferimento}</option>)}</select></label>
+    <label style={etichettaImpresa}>Pagamento esistente <select style={campoImpresa} value={incasso} disabled={disabled || busy} onChange={e => { setIncasso(e.target.value);setConferma(false) }}><option value="">Seleziona</option>{snapshot.pagamenti.map(p => <option key={p.id} value={p.id}><DateLabel value={p.data}/> · {p.importo.toFixed(2)} · {p.riferimento}</option>)}</select></label>
     <label style={etichettaImpresa}>Cantiere <select style={campoImpresa} value={cantiere} disabled={disabled || busy} onChange={e => { setCantiere(e.target.value);setAcconto('');setConferma(false) }}><option value="">Seleziona</option>{gestioni.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>
     <label style={etichettaImpresa}>Acconto facoltativo <select style={campoImpresa} value={acconto} disabled={disabled || busy} onChange={e => { setAcconto(e.target.value);setConferma(false) }}><option value="">Nessun acconto</option>{site?.acconti.map(a => <option key={a.id} value={a.id}>{a.descrizione} · {a.importo.toFixed(2)}</option>)}</select></label>
     <label style={etichettaImpresa}>Fattura collegata da attribuire <select style={campoImpresa} value={fattura} disabled={disabled || busy} onChange={e => { setFattura(e.target.value);setConferma(false) }}><option value="">Solo il pagamento</option>{snapshot.fatture.filter(f => f.quote.some(q => !q.revocata && q.incasso_id === incasso)).map(f => <option key={f.id} value={f.id}>{f.numero} · {f.cliente}</option>)}</select></label>

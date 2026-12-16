@@ -30,7 +30,7 @@ export default function DettaglioPresenzeOggiPanel({
   buttonSecondary,
 }: Props) {
   return (
-    <>
+    <div className="staff-owner">
       <h3>Dettaglio presenze oggi</h3>
 
       {timbratureOggi.length === 0 ? (
@@ -103,6 +103,6 @@ export default function DettaglioPresenzeOggiPanel({
           ))}
         </div>
       )}
-    </>
+    </div>
   )
 }

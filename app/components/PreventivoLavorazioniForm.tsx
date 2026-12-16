@@ -30,7 +30,7 @@ export default function PreventivoLavorazioniForm({
   buttonPrimary,
 }: PreventivoLavorazioniFormProps) {
   return (
-    <>
+    <div className="qw-surface">
       <input
         placeholder="Descrizione"
         value={prevDescrizione}
@@ -72,6 +72,6 @@ export default function PreventivoLavorazioniForm({
       >
         Salva lavorazione preventivo
       </button>
-    </>
+    </div>
   )
 }

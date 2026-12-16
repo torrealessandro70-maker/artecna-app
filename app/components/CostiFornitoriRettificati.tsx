@@ -1,5 +1,6 @@
 'use client'
 
+import DateLabel from '../design/final/DateLabel';
 import { useEffect, useState } from 'react'
 import { leggiCostiFornitori, riepilogaCostiFornitori, type ClientNoteCredito, type CostoFornitori } from '../engines/fatture/note-credito'
 
@@ -47,8 +48,8 @@ export function CostiFornitoriVista({ dati, errore, compatta = false, soloKpi = 
         <p>{dati.perimetro}. Le note non riconciliate non riducono i costi. Il costo conserva la base già usata da ciascuna quota: imponibile per Economia, totale registrato per materiali/spese.</p>
       </details> : <p>{dati.perimetro}. Le note non riconciliate non riducono i costi. Il costo conserva la base già usata da ciascuna quota: imponibile per Economia, totale registrato per materiali/spese.</p>}
       {!soloKpi && <details style={compatta ? { marginTop: 12 } : undefined}><summary>Fonti originali e rettifiche</summary>
-        {dati.quote.map(q => <p key={`${q.tipo}:${q.id}`} style={{ overflowWrap: 'anywhere' }}>{q.data} · Documento {q.documento_id} · Quota {q.tipo}/{q.id} · {q.cantiere_id || 'Impresa'} / {q.categoria}: {euro(Number(q.costo))}</p>)}
-        {dati.rettifiche.map(r => <p key={r.id} style={{ overflowWrap: 'anywhere' }}>{r.data_nota} · Nota {r.nota_id} · Origine {r.origine_id}, riga {r.origine_riga_id} · Rettifica {r.id} · {r.cantiere_id || 'Impresa'} / {r.categoria}: {euro(Number(r.importo_costo))}</p>)}
+        {dati.quote.map(q => <p key={`${q.tipo}:${q.id}`} style={{ overflowWrap: 'anywhere' }}><DateLabel value={q.data}/> · Documento {q.documento_id} · Quota {q.tipo}/{q.id} · {q.cantiere_id || 'Impresa'} / {q.categoria}: {euro(Number(q.costo))}</p>)}
+        {dati.rettifiche.map(r => <p key={r.id} style={{ overflowWrap: 'anywhere' }}><DateLabel value={r.data_nota}/> · Nota {r.nota_id} · Origine {r.origine_id}, riga {r.origine_riga_id} · Rettifica {r.id} · {r.cantiere_id || 'Impresa'} / {r.categoria}: {euro(Number(r.importo_costo))}</p>)}
       </details>}
     </>}
   </section>

@@ -1,4 +1,5 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Timbratura } from '../types'
@@ -201,10 +202,11 @@ export default function PagamentiOperaiPanel({
     </form>
   )
   return (
-  <div style={cardStyle}>
+  <div className="staff-owner" style={cardStyle}>
     <h2>Pagamenti operai</h2>
+    <p className="staff-note">Totali complessivi delle timbrature e dei pagamenti registrati. Il periodo delle schede operaio non restringe questi totali. La valorizzazione operativa resta distinta dal maturato strutturato a tariffa storica.</p>
 
-    <div
+    <div className="staff-payment-kpis"
       style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
@@ -548,21 +550,19 @@ export default function PagamentiOperaiPanel({
     )}
 
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 15 }}>
-      <input
+      <div className="staff-payment-filters"><h3>Periodo delle schede operaio</h3><label className="staff-form-field"><span>Dal</span><input aria-label="Periodo di lavoro - Dal"
         type="date"
         placeholder="Periodo di lavoro - Dal"
         value={pagamentiDataDa || ''}
         onChange={(e) => setPagamentiDataDa(e.target.value)}
         style={{ padding: 8 }}
-      />
-
-      <input
+      /></label><label className="staff-form-field"><span>Al</span><input aria-label="Periodo di lavoro - Al"
         type="date"
         placeholder="Periodo di lavoro - Al"
         value={pagamentiDataA || ''}
         onChange={(e) => setPagamentiDataA(e.target.value)}
         style={{ padding: 8 }}
-      />
+      /></label></div>
     </div>
 
     {tipoPagamentoAperto ? (
@@ -745,7 +745,7 @@ export default function PagamentiOperaiPanel({
                   <ul style={{ marginTop: 6 }}>
                     {pagamentiOperaioPeriodo.map((p, idx) => (
                       <li key={p.id || idx}>
-                        {p.data_pagamento || '-'} —{' '}
+                        <DateLabel value={p.data_pagamento}/> —{' '}
                         {formatMoney(Number(p.importo || 0))}
                         {p.metodo ? ` — ${p.metodo}` : ''}
                         {p.nota ? ` — ${p.nota}` : ''}

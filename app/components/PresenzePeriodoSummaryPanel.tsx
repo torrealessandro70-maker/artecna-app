@@ -1,6 +1,7 @@
 'use client'
 
 import type { CSSProperties } from 'react'
+import StaffTimeline from './StaffTimeline'
 import OperaiList from './OperaiList'
 type Props = {
   timbrature: any[]
@@ -72,13 +73,14 @@ export default function PresenzePeriodoSummaryPanel({
     .filter((o) => o.presenze > 0)
 
   return (
-    <div
+    <div className="staff-owner"
       style={{
         display: 'grid',
         gap: 12,
         marginBottom: 20,
       }}
     >
+      <StaffTimeline rows={timbrature} from={dataDa} to={dataA} site={cantiereGrafico} hours={calcolaOre} cost={calcolaCostoTimbratura} formatMoney={formatMoney} />
       <div
         style={{
           padding: 12,

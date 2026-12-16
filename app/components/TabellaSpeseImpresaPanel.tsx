@@ -1,4 +1,5 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
 
 import type { CSSProperties, Dispatch, SetStateAction } from 'react'
 
@@ -175,37 +176,37 @@ export default function TabellaSpeseImpresaPanel({
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
                     onClick={() => ordinaSpeseImpresa('categoria')}
-                  >
+                  ><button type="button" className="e9-sort-control">
                     Categoria
-                  </th>
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
                     onClick={() => ordinaSpeseImpresa('descrizione')}
-                  >
+                  ><button type="button" className="e9-sort-control">
                     Descrizione
-                  </th>
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
                     onClick={() => ordinaSpeseImpresa('fornitore')}
-                  >
+                  ><button type="button" className="e9-sort-control">
                     Fornitore
-                  </th>
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
                     onClick={() => ordinaSpeseImpresa('data_documento')}
-                  >
+                  ><button type="button" className="e9-sort-control">
                     Data
-                  </th>
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
                     onClick={() => ordinaSpeseImpresa('importo')}
-                  >
+                  ><button type="button" className="e9-sort-control">
                     Importo
-                  </th>
+                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
                   <th style={excelTh}>File</th>
                 </tr>
@@ -240,7 +241,7 @@ export default function TabellaSpeseImpresaPanel({
                       <td style={excelTd}>{s.categoria}</td>
                       <td style={excelTd}>{s.descrizione}</td>
                       <td style={excelTd}>{s.fornitore}</td>
-                      <td style={excelTd}>{s.data_documento || '-'}</td>
+                      <td style={excelTd}><DateLabel value={s.data_documento}/></td>
                       <td style={excelTd}>
                         {formatMoney(Number(s.importo || 0))}
                       </td>

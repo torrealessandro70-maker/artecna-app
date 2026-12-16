@@ -12,7 +12,7 @@ export default function PresenzeCostiOperaiPanel({
   children,
 }: Props) {
   return (
-    <div style={cardStyle}>
+    <div className="staff-owner" style={cardStyle}>
       <h2>Presenze / costi operai</h2>
       {children}
     </div>

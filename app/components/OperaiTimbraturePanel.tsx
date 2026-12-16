@@ -42,7 +42,7 @@ type Props = {
 
 export default function OperaiTimbraturePanel(p: Props) {
   return (
-    <div style={p.cardStyle}>
+    <div className="staff-owner" style={p.cardStyle}>
       <h2>Timbrature operai</h2>
 
       {p.timbraturaInModifica && (
@@ -63,7 +63,7 @@ export default function OperaiTimbraturePanel(p: Props) {
       )}
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 15 }}>
-        <select
+        <select aria-label="p.operaio Timbratura || ''"
           value={p.operaioTimbratura || ''}
           onChange={(e) => p.setOperaioTimbratura(e.target.value)}
           style={{ padding: 8, width: 220 }}
@@ -76,7 +76,7 @@ export default function OperaiTimbraturePanel(p: Props) {
           ))}
         </select>
 
-        <select
+        <select aria-label="p.cantiere Timbratura || ''"
           value={p.cantiereTimbratura || ''}
           onChange={(e) => p.setCantiereTimbratura(e.target.value)}
           style={{ padding: 8, width: 240 }}
@@ -89,7 +89,7 @@ export default function OperaiTimbraturePanel(p: Props) {
           ))}
         </select>
 
-        <input
+        <input aria-label="PIN"
           placeholder="PIN"
           value={p.pinTimbratura || ''}
           onChange={(e) => p.setPinTimbratura(e.target.value)}

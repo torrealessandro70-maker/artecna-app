@@ -1,4 +1,5 @@
 'use client'
+import DialogFrame from '../design/final/DialogFrame'
 
 import type { CSSProperties } from 'react'
 
@@ -26,7 +27,7 @@ export default function PopupNuovaFatturaEmessa({
   buttonSecondary,
 }: Props) {
   return (
-    <div
+    <DialogFrame aria-label="Nuova fattura emessa"
       style={{
         position: 'fixed',
         inset: 0,
@@ -204,6 +205,6 @@ export default function PopupNuovaFatturaEmessa({
           </button>
         </div>
       </div>
-    </div>
+    </DialogFrame>
   )
 }

@@ -1,4 +1,5 @@
 'use client'
+import DateLabel from '../design/final/DateLabel';
 import { useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { leggiStoricoPrezzi, risolviPrezzoPrioritario } from '../engines/price-resolution/storico-prezzi'
@@ -56,7 +57,7 @@ export default function PrezzoWebVoce({descrizione,um,prezzi,memoria,onUsa,onInt
       <ul>{esito.percorso.map(p=><li key={p.area}>{p.area}: {p.riferimenti_validi} riferimenti validi — {p.stato}</li>)}</ul>
       <details><summary>Vedi fonti</summary>{esito.fonti.map(f=><p key={f.url}><a href={f.url} target="_blank" rel="noopener noreferrer">{f.titolo}</a><br/>
         {f.prezzo.toLocaleString('it-IT')} €/{f.unita_misura} — {f.ambito} — {f.area} — IVA {f.iva}<br/>
-        Data prezzo: {f.data_prezzo||'Non dichiarata'} — Ricerca: {esito.data_ricerca.slice(0,10)}<br/>{f.evidenza}<br/>
+        Data prezzo: <DateLabel value={f.data_prezzo||'Non dichiarata'}/> — Ricerca: {esito.data_ricerca.slice(0,10)}<br/>{f.evidenza}<br/>
         Geografia documentata: {f.geografia_documentata?.valore} — {f.geografia_documentata?.origine}: {f.geografia_documentata?.evidenza}</p>)}</details>
       <button type="button" disabled={busy||esito.stato!=='OK'} onClick={()=>{applicaPrezzoWeb({},esito);onUsa(esito)}}>Usa prezzo proposto</button>
     </div>}

@@ -1,4 +1,5 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
 
 import type { CSSProperties } from 'react'
 
@@ -79,7 +80,7 @@ export default function MaterialiCaricatiPanel({
                 <br />
                 Fornitore: {m.fornitore || '-'}
                 <br />
-                Data: {m.data_documento || '-'}
+                Data: <DateLabel value={m.data_documento}/>
 
                 {m.file_tipo === 'pdf' && m.file_url && (
                   <div

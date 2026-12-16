@@ -1,4 +1,5 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
 
 import type { CSSProperties } from 'react'
 
@@ -106,7 +107,7 @@ export default function RegistroRapportiniPanel({
     })
 
   return (
-    <div style={excelBox}>
+    <div className="staff-owner" style={excelBox}>
       <div style={excelToolbar}>
         <strong>📝 Registro rapportini</strong>
       </div>
@@ -125,9 +126,9 @@ export default function RegistroRapportiniPanel({
                     ordinaRapportiniCampo
                   )
                 }
-              >
-                Data ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Data 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -139,9 +140,9 @@ export default function RegistroRapportiniPanel({
                     ordinaRapportiniCampo
                   )
                 }
-              >
-                Cantiere ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Cantiere 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -153,9 +154,9 @@ export default function RegistroRapportiniPanel({
                     ordinaRapportiniCampo
                   )
                 }
-              >
-                Operaio ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Operaio 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -167,9 +168,9 @@ export default function RegistroRapportiniPanel({
                     ordinaRapportiniCampo
                   )
                 }
-              >
-                Ore ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Ore 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -181,9 +182,9 @@ export default function RegistroRapportiniPanel({
                     ordinaRapportiniCampo
                   )
                 }
-              >
-                Descrizione ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Descrizione 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th style={excelTh}>Azioni</th>
             </tr>
@@ -202,7 +203,7 @@ export default function RegistroRapportiniPanel({
               >
                 <td style={excelTd}>
                   {rapportinoRegistroEdit === String(r.id) ? (
-                    <input
+                    <input aria-label="rapportino Registro Data"
                       type="date"
                       value={rapportinoRegistroData}
                       onChange={(e) =>
@@ -211,13 +212,13 @@ export default function RegistroRapportiniPanel({
                       style={excelInput}
                     />
                   ) : (
-                    r.data || '-'
+                    <DateLabel value={r.data}/>
                   )}
                 </td>
 
                 <td style={excelTd}>
                   {rapportinoRegistroEdit === String(r.id) ? (
-                    <input
+                    <input aria-label="rapportino Registro Cantiere"
                       value={rapportinoRegistroCantiere}
                       onChange={(e) =>
                         setRapportinoRegistroCantiere(e.target.value)
@@ -231,7 +232,7 @@ export default function RegistroRapportiniPanel({
 
                 <td style={excelTd}>
                   {rapportinoRegistroEdit === String(r.id) ? (
-                    <input
+                    <input aria-label="rapportino Registro Operaio"
                       value={rapportinoRegistroOperaio}
                       onChange={(e) =>
                         setRapportinoRegistroOperaio(e.target.value)
@@ -245,7 +246,7 @@ export default function RegistroRapportiniPanel({
 
                 <td style={excelTd}>
                   {rapportinoRegistroEdit === String(r.id) ? (
-                    <input
+                    <input aria-label="rapportino Registro Ore"
                       value={rapportinoRegistroOre}
                       onChange={(e) =>
                         setRapportinoRegistroOre(e.target.value)
@@ -259,7 +260,7 @@ export default function RegistroRapportiniPanel({
 
                 <td style={excelTd}>
                   {rapportinoRegistroEdit === String(r.id) ? (
-                    <input
+                    <input aria-label="rapportino Registro Descrizione"
                       value={rapportinoRegistroDescrizione}
                       onChange={(e) =>
                         setRapportinoRegistroDescrizione(e.target.value)

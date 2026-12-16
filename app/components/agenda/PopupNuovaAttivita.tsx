@@ -130,6 +130,7 @@ export default function PopupNuovaAttivita({
 
   return (
     <div
+      className="ao-agenda-popup"
       role="presentation"
       onClick={onChiudi}
       style={{

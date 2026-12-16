@@ -1,5 +1,6 @@
 'use client'
 
+import StaffView from './StaffView'
 import PagamentiOperaiPanel from './PagamentiOperaiPanel'
 import PagamentiFornitoriPanel from './PagamentiFornitoriPanel'
 
@@ -17,6 +18,7 @@ export default function PagamentiContainer(props: Props) {
           p.sezioneAttiva === 'pagamenti' &&
           p.sottoSezionePagamenti === 'operai')
       ) && (
+        <StaffView scope="payments" label="Pagamenti personale">
         <PagamentiOperaiPanel
           cardStyle={p.cardStyle}
           buttonPrimary={p.buttonPrimary}
@@ -65,6 +67,7 @@ export default function PagamentiContainer(props: Props) {
           salvaPagamentoOperaio={p.salvaPagamentoOperaio}
           preparaPagamentoRapidoOperaio={p.preparaPagamentoRapidoOperaio}
         />
+        </StaffView>
       )}
 
       {/* ================= PAGAMENTI - FORNITORI ================= */}

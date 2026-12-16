@@ -1,5 +1,6 @@
 'use client'
 
+import DateLabel from '../design/final/DateLabel';
 import type { CSSProperties } from 'react'
 import type { FotoCantiere, Rapportino } from '../types'
 import RapportinoPrestazioniLetturaV1 from './RapportinoPrestazioniLetturaV1'
@@ -79,7 +80,7 @@ export default function RapportinoCard({
         background: '#fff',
       }}
     >
-      <strong>{r.cantiere}</strong> — {r.data} — {r.ore} ore
+      <strong>{r.cantiere}</strong> — <DateLabel value={r.data}/> — {r.ore} ore
       <br />
 {r.compilato_da_nome && (
   <>

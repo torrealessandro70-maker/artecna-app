@@ -12,7 +12,7 @@ export default function UploadPreventivoBox({
   handleUploadPreventivo,
 }: Props) {
   return (
-    <>
+    <div className="qw-surface">
       <div style={{ fontWeight: 700, marginBottom: 6 }}>
         Carica preventivo ufficiale
       </div>
@@ -38,6 +38,6 @@ export default function UploadPreventivoBox({
           margin: '0 auto',
         }}
       />
-    </>
+    </div>
   )
 }

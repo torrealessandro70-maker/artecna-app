@@ -1,5 +1,6 @@
 ﻿'use client'
 
+
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import RiferimentiLocaliPrezzo from './RiferimentiLocaliPrezzo'
 import { creaIndiceRiferimentiLocali, riferimentiLocaliDaVerificare } from '../engines/price-resolution/riferimenti-locali'
@@ -320,7 +321,7 @@ useEffect(() => {
 }
 
    return (
-    <div
+    <div className="qw-surface qw-editor"
       style={{
         marginTop: 20,
         padding: 16,
@@ -425,7 +426,8 @@ useEffect(() => {
       </div>
 
 
-      <table
+      <div className="qw-table-scroll" tabIndex={0} role="region" aria-label="Lavorazioni del preventivo">
+      <table className="qw-lines"
         style={{
           ...excelTable,
           width: '100%',
@@ -921,8 +923,9 @@ aggiornaVociConCronologia(nuove)
           })}
         </tbody>
       </table>
+      </div>
 
-      <div
+      <div className="qw-total" role="status" aria-label="Sub totale canonico del preventivo"
         style={{
           marginTop: 12,
           padding: 12,

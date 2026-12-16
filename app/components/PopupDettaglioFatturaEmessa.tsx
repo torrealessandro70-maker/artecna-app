@@ -1,4 +1,6 @@
 'use client'
+import DialogFrame from '../design/final/DialogFrame'
+import DateLabel from '../design/final/DateLabel'
 
 import { useRef, useState, type CSSProperties } from 'react'
 import IncassiLordiPanel from './IncassiLordiPanel'
@@ -64,7 +66,7 @@ export default function PopupDettaglioFatturaEmessa({
     } finally { invio.current = false; setAttesa(false) }
   }
   return (
-    <div
+    <DialogFrame
       role="dialog"
       aria-modal="true"
       aria-label="Dettaglio fattura emessa"
@@ -97,7 +99,7 @@ export default function PopupDettaglioFatturaEmessa({
         </p>
 
         <p>
-          <strong>Data:</strong> {fatturaEmessaAperta.data_fattura}
+          <strong>Data:</strong> <DateLabel value={fatturaEmessaAperta.data_fattura}/>
         </p>
 
         <p>
@@ -265,6 +267,6 @@ export default function PopupDettaglioFatturaEmessa({
           </button>
         </div>
       </div>
-    </div>
+    </DialogFrame>
   )
 }

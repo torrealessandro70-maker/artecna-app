@@ -1,5 +1,6 @@
 'use client'
 
+import DateLabel from '../design/final/DateLabel';
 import { useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import VistaOperativa from './VistaOperativa'
@@ -92,7 +93,7 @@ export default function PrestazioniRapportiniEconomia({ cantiereId, aggiornament
             disabled={!p.candidabile || p.stato === 'gia_acquisita' || selezioneBloccata} onChange={e => {
               const checked = e.target.checked; setSelezione(s => checked ? [...s.filter(id => id !== p.prestazione_id), p.prestazione_id] : s.filter(id => id !== p.prestazione_id)); setConferma(false)
             }} /></td>
-          <td data-label="Data">{p.data}</td><td data-label="Operaio">{p.operaio_nome}</td><td data-label="Lavorazione">Lavoro in economia da Rapportino</td>
+          <td data-label="Data"><DateLabel value={p.data}/></td><td data-label="Operaio">{p.operaio_nome}</td><td data-label="Lavorazione">Lavoro in economia da Rapportino</td>
           <td data-label="Ore">{p.ore.toLocaleString('it-IT')}</td><td data-label="Variante">{p.variante_id ? varianti.find(v => v.id === p.variante_id)?.titolo?.trim() || 'Titolo variante non disponibile' : 'Nessuna variante'}</td>
           <td data-label="Stato">{p.stato === 'gia_acquisita' ? 'Già acquisita' : p.stato === 'divergente' ? 'Divergente: verifica necessaria' : p.candidabile ? 'Da acquisire' : 'Non acquisibile: verifica Variante e ore'}</td>
         </tr>)}</tbody>

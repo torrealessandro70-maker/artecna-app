@@ -1,5 +1,8 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
 
+import FieldWorkspace from '../field-workspace/FieldWorkspace'
+import SurveyOverview from '../field-workspace/SurveyOverview'
 import { useEffect, useMemo, useState, type ReactNode, type CSSProperties } from 'react'
 
 const excelTable: CSSProperties = {
@@ -236,7 +239,7 @@ const toggleInLavorazione = (id: string) => {
 
 
   return (
-    <>
+    <FieldWorkspace scope="surveys" label="Sopralluoghi"><SurveyOverview rows={sopralluoghi} working={sopralluoghiInLavorazioneLista.length}/><>
       <style>{`.sopralluoghi-attivi-stato { display: inline-block; max-width: 100%; box-sizing: border-box; padding: 3px 4px; border-radius: 6px; background: #f1f5f9; color: #334155; font-size: 12px; line-height: 1.35; font-weight: 600; word-break: normal; overflow-wrap: normal; }
       @container sopralluoghi-lista (min-width: 1100.01px) {
         .sopralluoghi-attivi-tabella td:nth-child(2), .sopralluoghi-attivi-tabella td:nth-child(3) { white-space: normal; word-break: normal; overflow-wrap: break-word; }
@@ -337,7 +340,7 @@ const toggleInLavorazione = (id: string) => {
   </div>
 </div>
 
-    <div style={{ overflowX: 'auto', containerType: 'inline-size', containerName: 'sopralluoghi-lista', minWidth: 0 }}><table className="sopralluoghi-tabella sopralluoghi-attivi-tabella" style={{ ...excelTable, tableLayout: 'fixed' }}><colgroup><col style={{ width: '9%' }} /><col style={{ width: '16%' }} /><col style={{ width: '18%' }} /><col style={{ width: '29%' }} /><col style={{ width: '12%' }} /><col style={{ width: '16%' }} /></colgroup><thead><tr>{['Data', 'Cliente', 'Indirizzo', 'Intervento / Note', 'Stato', 'Azioni'].map(intestazioneOrdinabile)}</tr></thead><tbody>{attiviFiltrati.map((s) => (
+    <div role="region" aria-label="Tabella archivio sopralluoghi" tabIndex={0} style={{ overflowX: 'auto', containerType: 'inline-size', containerName: 'sopralluoghi-lista', minWidth: 0 }}><table className="sopralluoghi-tabella sopralluoghi-attivi-tabella" style={{ ...excelTable, tableLayout: 'fixed' }}><colgroup><col style={{ width: '9%' }} /><col style={{ width: '16%' }} /><col style={{ width: '18%' }} /><col style={{ width: '29%' }} /><col style={{ width: '12%' }} /><col style={{ width: '16%' }} /></colgroup><thead><tr>{['Data', 'Cliente', 'Indirizzo', 'Intervento / Note', 'Stato', 'Azioni'].map(intestazioneOrdinabile)}</tr></thead><tbody>{attiviFiltrati.map((s) => (
     <tr key={s.id}
 role="button"
 tabIndex={0}
@@ -358,7 +361,7 @@ onKeyDown={(event) => {
       setMostraElencoSopralluoghi(false)
     }
   }} style={{ background: '#fff', cursor: 'pointer' }}>
-<td style={{ ...excelTd, whiteSpace: 'nowrap' }}>{s.data_sopralluogo || '-'}</td>
+<td style={{ ...excelTd, whiteSpace: 'nowrap' }}><DateLabel value={s.data_sopralluogo}/></td>
         <td style={excelTd}>{evidenziaTesto(s.cliente || '-')}</td>
         <td style={excelTd}>{evidenziaTesto(s.indirizzo || '-')}</td>
         <td style={{ ...excelTd, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{evidenziaTesto([s.tipo_lavoro, s.note].filter(Boolean).join('\n') || '-')}</td>
@@ -439,11 +442,11 @@ onKeyDown={(event) => {
         <p>Nessun sopralluogo trovato</p>
       ) : (
        <div style={{ display: 'grid', gap: 10 }}>
-  <div style={{ overflowX: 'auto', containerType: 'inline-size', containerName: 'sopralluoghi-lista', minWidth: 0 }}><table className="sopralluoghi-tabella" style={excelTable}><thead><tr>{['Data', 'Cliente', 'Indirizzo', 'Intervento / Note', 'Stato', 'Azioni'].map(intestazioneOrdinabile)}</tr></thead><tbody>{archivioFiltrato
+  <div role="region" aria-label="Tabella archivio sopralluoghi" tabIndex={0} style={{ overflowX: 'auto', containerType: 'inline-size', containerName: 'sopralluoghi-lista', minWidth: 0 }}><table className="sopralluoghi-tabella" style={excelTable}><thead><tr>{['Data', 'Cliente', 'Indirizzo', 'Intervento / Note', 'Stato', 'Azioni'].map(intestazioneOrdinabile)}</tr></thead><tbody>{archivioFiltrato
     .slice(0, filtriAttivi || mostraElencoSopralluoghi ? undefined : 1)
     .map((s, i) => (
               <tr key={s.id || i} style={{ background: '#fff' }}>
-<td style={{ ...excelTd, whiteSpace: 'nowrap' }}>{s.data_sopralluogo || '-'}</td>
+<td style={{ ...excelTd, whiteSpace: 'nowrap' }}><DateLabel value={s.data_sopralluogo}/></td>
         <td style={excelTd}>{evidenziaTesto(s.cliente || '-')}</td>
         <td style={excelTd}>{evidenziaTesto(s.indirizzo || '-')}</td>
         <td style={{ ...excelTd, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{evidenziaTesto([s.tipo_lavoro, s.note].filter(Boolean).join('\n') || '-')}</td>
@@ -544,6 +547,6 @@ onKeyDown={(event) => {
             ))}</tbody></table></div>
         </div>
       )}
-    </>
+    </></FieldWorkspace>
   )
 }

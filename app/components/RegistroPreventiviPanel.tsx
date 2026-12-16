@@ -1,5 +1,8 @@
 'use client'
+import { FileText, FileSpreadsheet, Pencil, Trash2, Check, Save, X } from 'lucide-react'
 
+import QuoteWorkspace from '../quotes/QuoteWorkspace'
+import { origin, state, originLabels, stateLabels } from '../quotes/preferences'
 import type { DocumentoManuale } from './PreventivoManualePanel'
 import { Fragment, type CSSProperties, type ReactNode } from 'react'
 
@@ -140,9 +143,10 @@ export default function RegistroPreventiviPanel({
   : preventiviOrdinati
 
   return (
-    <div style={excelBox}>
+    <QuoteWorkspace documents={preventivi} focused={modalitaFocus} sort={ordinaPreventiviCampo} direction={ordinaPreventiviDirezione} onSort={field => ordinaRegistro(field, setOrdinaPreventiviCampo, setOrdinaPreventiviDirezione, ordinaPreventiviCampo)}>
+    <div className="qw-surface qw-register" style={excelBox}>
       <div style={excelToolbar}>
-        <strong>📄 Registro preventivi caricati</strong>
+        <strong><FileText size={16} aria-hidden="true" /> Registro preventivi caricati</strong>
       </div>
 
       {modalitaFocus ? (
@@ -197,7 +201,7 @@ export default function RegistroPreventiviPanel({
       )}
 
       <div style={{ overflowX: 'auto' }}>
-        <table style={excelTable}>
+        <table className="qw-archive-table" style={excelTable}>
           <thead>
             <tr>
               <th
@@ -210,9 +214,9 @@ export default function RegistroPreventiviPanel({
                     ordinaPreventiviCampo
                   )
                 }
-              >
-                Cantiere ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Cantiere 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -224,9 +228,9 @@ export default function RegistroPreventiviPanel({
                     ordinaPreventiviCampo
                   )
                 }
-              >
-                Nome file ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Nome file 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -238,9 +242,9 @@ export default function RegistroPreventiviPanel({
                     ordinaPreventiviCampo
                   )
                 }
-              >
-                Importo ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Importo 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -252,9 +256,9 @@ export default function RegistroPreventiviPanel({
                     ordinaPreventiviCampo
                   )
                 }
-              >
-                Note ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Note 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th style={excelTh}>Azioni</th>
             </tr>
@@ -263,7 +267,7 @@ export default function RegistroPreventiviPanel({
           <tbody>
             {preventiviFiltrati.map((p, i) => (
               <Fragment key={p.id || i}>
-              <tr
+              <tr data-quote-row="true" data-q-origin={origin(p)} data-q-state={state(p)}
                 style={{
                   backgroundColor:
                     preventivoRegistroEdit === String(p.id)
@@ -295,7 +299,7 @@ export default function RegistroPreventiviPanel({
                       style={excelInput}
                     />
                   ) : (
-                    p.nome_file || '-'
+                    <>{p.nome_file || '-'}<span className={'qw-badge qw-state-'+state(p)}>{stateLabels[state(p)]}</span><span className="qw-badge">{originLabels[origin(p)]}</span></>
                   )}
                   {!p.origine_ai && ((p.provenienza_generazione?.origine === 'manuale') || (Array.isArray(p.json_voci_ai) && p.json_voci_ai.some((v: { origine_documento?: string }) => v.origine_documento === 'manuale'))) && <small> · Origine: manuale</small>}
                 </td>
@@ -345,7 +349,7 @@ export default function RegistroPreventiviPanel({
                               backgroundColor: '#9333ea',
                             }}
                           >
-                            📄 Genera Excel AI
+                            <FileSpreadsheet size={16} aria-hidden="true" /> Genera Excel AI
                           </button>
 
                           <button
@@ -381,18 +385,18 @@ export default function RegistroPreventiviPanel({
                             backgroundColor: '#16a34a',
                           }}
                         >
-                          ✅ Approva e crea cantiere
+                          <Check size={16} aria-hidden="true" /> Approva e crea cantiere
                         </button>
                       )}
 
-                      <button
+                      <button data-visual-action="primary" aria-label="Salva modifica preventivo"
                         onClick={() => salvaModificaRegistroPreventivo(p.id)}
                         style={buttonPrimary}
                       >
-                        💾
+                        <Save size={16} aria-hidden="true" />
                       </button>
 
-                      <button
+                      <button aria-label="Annulla modifica preventivo"
                         onClick={() => {
                           setPreventivoRegistroEdit(null)
                           setPreventivoRegistroCantiere('')
@@ -402,12 +406,12 @@ export default function RegistroPreventiviPanel({
                         }}
                         style={buttonSecondary}
                       >
-                        ❌
+                        <X size={16} aria-hidden="true" />
                       </button>
                     </div>
                   ) : (
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <button
+                      <button aria-label="Modifica preventivo"
                         onClick={() => {
                           setPreventivoRegistroEdit(String(p.id))
                           setPreventivoRegistroCantiere(p.cantiere || '')
@@ -419,10 +423,10 @@ export default function RegistroPreventiviPanel({
                         }}
                         style={buttonSecondary}
                       >
-                        ✏️
+                        <Pencil size={16} aria-hidden="true" />
                       </button>
 
-                      <button
+                      <button data-visual-action="destructive" aria-label="Elimina preventivo"
                         onClick={() => eliminaPreventivoCantiere(p.id)}
                         style={{
                           ...buttonSecondary,
@@ -430,7 +434,7 @@ export default function RegistroPreventiviPanel({
                           color: '#fff',
                         }}
                       >
-                        🗑️
+                        <Trash2 size={16} aria-hidden="true" />
                       </button>
                     </div>
                   )}
@@ -449,5 +453,6 @@ export default function RegistroPreventiviPanel({
         </table>
       </div>
     </div>
+    </QuoteWorkspace>
   )
 }

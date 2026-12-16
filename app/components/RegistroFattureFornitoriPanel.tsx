@@ -1,4 +1,5 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
 import PagamentiFornitoriPanel from './PagamentiFornitoriPanel'
 
 
@@ -245,7 +246,7 @@ const input = e.currentTarget
 
     </div>
 
-    {notaInAnteprima && <section aria-label="Anteprima nota di credito"><h3>Nota di credito TD04 — da riconciliare</h3><p>I valori originali restano nel documento. Nessuna assegnazione positiva ordinaria e nessuna classificazione come “storno escluso”.</p><button type="button" onClick={salvaFatturaFornitore} style={buttonPrimary}>Importa nota di credito</button>{' '}<button type="button" onClick={() => { setFatturaNomeFile(''); setFatturaTestoOriginale(''); setRigheFatturaDaAssegnare([]) }} style={buttonSecondary}>Annulla anteprima</button></section>}
+    {notaInAnteprima && <section aria-label="Anteprima nota di credito"><h3>Nota di credito TD04 — da riconciliare</h3><p>I valori originali restano nel documento. Nessuna assegnazione positiva ordinaria e nessuna classificazione come “storno escluso”.</p><button type="button" onClick={salvaFatturaFornitore} style={buttonPrimary}>Importa nota di credito</button>{' '}<button data-visual-action="secondary" type="button" onClick={() => { setFatturaNomeFile(''); setFatturaTestoOriginale(''); setRigheFatturaDaAssegnare([]) }} style={buttonSecondary}>Annulla anteprima</button></section>}
     {fatturaNomeFile && (
       <div style={{ marginBottom: 16 }}>
         <strong>File:</strong> {fatturaNomeFile}<br />
@@ -298,7 +299,7 @@ const input = e.currentTarget
       Applica a tutte
     </button>
 
-    <button
+    <button data-visual-action="primary"
       onClick={salvaFatturaFornitore}
       style={buttonPrimary}
     >
@@ -400,7 +401,7 @@ const input = e.currentTarget
 <h3>📚 Fatture salvate</h3>
 
 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-  <button
+  <button data-visual-action="destructive"
     onClick={async () => {
       const conferma = confirm('Eliminare tutte le fatture metaDato importate?')
       if (!conferma) return
@@ -432,7 +433,7 @@ const input = e.currentTarget
     🗑 Elimina metaDato
   </button>
 
-  <button
+  <button data-visual-action="destructive"
     onClick={async () => {
       const conferma = confirm('Eliminare tutte le fatture senza righe collegate?')
       if (!conferma) return
@@ -492,24 +493,24 @@ const input = e.currentTarget
   >
     <thead>
       <tr>
-        <th onClick={() => ordinaFatture('data_fattura')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}>
-          Data ↕
-        </th>
-        <th onClick={() => ordinaFatture('numero_fattura')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}>
-          Numero ↕
-        </th>
-        <th onClick={() => ordinaFatture('fornitore')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}>
-          Fornitore ↕
-        </th>
-        <th onClick={() => ordinaFatture('importo_totale')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}>
-          Totale ↕
-        </th>
-        <th onClick={() => ordinaFatture('stato')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}>
-          Stato ↕
-        </th>
-        <th onClick={() => ordinaFatture('nome_file')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}>
-          File ↕
-        </th>
+        <th onClick={() => ordinaFatture('data_fattura')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
+          Data 
+        <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+        <th onClick={() => ordinaFatture('numero_fattura')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
+          Numero 
+        <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+        <th onClick={() => ordinaFatture('fornitore')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
+          Fornitore 
+        <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+        <th onClick={() => ordinaFatture('importo_totale')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
+          Totale 
+        <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+        <th onClick={() => ordinaFatture('stato')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
+          Stato 
+        <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+        <th onClick={() => ordinaFatture('nome_file')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
+          File 
+        <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
         <th style={{ ...excelTh, padding: '6px 8px', whiteSpace: 'normal' }}>
           Azioni
         </th>
@@ -533,7 +534,7 @@ const input = e.currentTarget
         .map((f, i) => (
           <tr key={f.id || i}>
             <td style={{ ...excelTd, padding: '5px 8px', whiteSpace: 'normal', wordBreak: 'break-word', verticalAlign: 'top' }}>
-              {f.data_fattura || '-'}
+              <DateLabel value={f.data_fattura}/>
             </td>
 
             <td style={{ ...excelTd, padding: '5px 8px', whiteSpace: 'normal', wordBreak: 'break-word', verticalAlign: 'top' }}>
@@ -557,11 +558,11 @@ const input = e.currentTarget
             </td>
 
             <td style={{ ...excelTd, padding: '5px 8px', whiteSpace: 'normal', verticalAlign: 'top' }}>
-              <button onClick={() => apriFatturaFornitore(String(f.id))} style={buttonSecondary}>
+              <button data-visual-action="secondary" onClick={() => apriFatturaFornitore(String(f.id))} style={buttonSecondary}>
                 👁 Apri
               </button>
 
-              <button
+              <button data-visual-action="destructive"
                 onClick={() => eliminaFatturaFornitore(f)}
                 style={{
                   ...buttonSecondary,
@@ -677,7 +678,7 @@ const input = e.currentTarget
 </>}
 
 
-      <button
+      <button data-visual-action="secondary"
         onClick={() => {
           setFatturaApertaId(null)
           setRigheFatturaAperta([])

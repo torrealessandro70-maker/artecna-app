@@ -13,6 +13,7 @@ import RapportinoForm, {
   type OperaioRapportinoTemp,
 } from './RapportinoForm'
 import RapportiniTable from './RapportiniTable'
+import StaffView from './StaffView'
 import LinkRapportiniMobile from './LinkRapportiniMobile'
 import { supabase } from '../../lib/supabaseClient'
 
@@ -158,7 +159,7 @@ export default function RapportiniPanel({
     : undefined
 
   return (
-    <section style={cardStyle}>
+    <section className="staff-owner" style={cardStyle}>
       <h2>📅 Diario di Cantiere</h2>
       <p style={{ color: '#64748b' }}>
         Riepilogo operativo dei rapportini salvati per cantiere.
@@ -318,7 +319,7 @@ export default function RapportiniPanel({
       {rapportiniVisualizzati.length === 0 ? (
         <p>Nessun rapportino trovato</p>
       ) : (
-      <RapportiniTable
+      <StaffView scope="reports" label="Rapportini"><RapportiniTable
         rapportini={rapportiniVisualizzati}
         queryRicerca={ricercaStorico}
         mostraCantiere={true}
@@ -327,7 +328,7 @@ export default function RapportiniPanel({
         onModifica={preparaModificaRapportino}
         eliminaRapportino={eliminaRapportino}
         generaPdfRapportinoFotografico={generaPdfRapportinoFotografico}
-      />
+      /></StaffView>
       )}
     </section>
   )

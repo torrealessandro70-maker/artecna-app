@@ -1,4 +1,5 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
 
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import CollegaIncassoPanel, { CollegaIncassoAzione } from './CollegaIncassoPanel'
@@ -45,8 +46,8 @@ export function RiepilogoDittaVista({ fonti, fotografia, onCollega, onApri, onAp
   const [dettaglioId, setDettaglioId] = useState<string | null>(null)
   const ritornoFocusRef = useRef<HTMLButtonElement | null>(null)
   const i = indicatori.find(indicatore => indicatore.id === dettaglioId)
-  return <section aria-label="Riepilogo ditta">
-    <h3>Riepilogo ditta</h3>
+  return <section aria-label="Riepilogo ditta" className="ds-economia-shell">
+    <details><summary>Periodo avanzato e fotografia delle fonti</summary>
     <fieldset className={styles.periodo}>
       <legend>Periodo di consultazione</legend>
       <label>Periodo <select value={tipo} onChange={e => setTipo(e.target.value as typeof tipo)}><option value="mese">Mese</option><option value="trimestre">Trimestre</option><option value="anno">Anno</option><option value="personalizzato">Intervallo personalizzato</option></select></label>
@@ -55,13 +56,14 @@ export function RiepilogoDittaVista({ fonti, fotografia, onCollega, onApri, onAp
         <label>Al <input type="date" value={manuale.a} onChange={e => setManuale(p => ({ ...p, a: e.target.value }))} /></label>
       </>}
     </fieldset>
-    <p className={styles.fotografia} aria-live="polite">Documenti e movimenti: {periodo.da || 'data mancante'} → {periodo.a || 'data mancante'}. Residui richiesti al {periodo.a || 'data mancante'}. Fotografia delle letture: {fotografia || 'in caricamento'}.</p>
-    <ContabilitaGeneralePanel fonti={fonti} periodo={periodo} onPeriodo={p => { setManuale(p); setTipo('personalizzato') }} client={letturaClient} incassi={contiIncassi} />
-    <QuadraturaContabilePanel fonti={fonti} periodo={periodo} incassi={contiIncassi ?? null} client={riconciliazioneClient} />
-    <PagamentiFornitoriSemplici fonti={fonti} periodo={periodo} client={riconciliazioneClient} />
+    <p className={styles.fotografia} aria-live="polite">Documenti e movimenti: <DateLabel value={periodo.da}/> → <DateLabel value={periodo.a}/>. Residui richiesti al <DateLabel value={periodo.a}/>. Fotografia delle letture: {fotografia || 'in caricamento'}.</p>
+    </details>
+    <ContabilitaGeneralePanel dashboard fonti={fonti} periodo={periodo} onPeriodo={p => { setManuale(p); setTipo('personalizzato') }} client={letturaClient} incassi={contiIncassi} />
+    <details><summary>Quadratura clienti e riconciliazioni</summary><QuadraturaContabilePanel fonti={fonti} periodo={periodo} incassi={contiIncassi ?? null} client={riconciliazioneClient} /></details>
+    <details><summary>Fornitori e pagamenti gestionali</summary><PagamentiFornitoriSemplici fonti={fonti} periodo={periodo} client={riconciliazioneClient} /></details>
     {importazioneMassiva && <details><summary>Importazione e riconciliazione massiva Bluenext</summary>{importazioneMassiva}</details>}
     <details><summary>Confronto separato con export Excel</summary><RiepilogoExcelPanel /></details>
-    <ProspettoIvaPanel fonti={fonti} periodo={periodo} onApriScadenziario={onApriScadenziario} onApri={onApri} />
+    <details><summary>IVA documentale e scadenziario</summary><ProspettoIvaPanel fonti={fonti} periodo={periodo} onApriScadenziario={onApriScadenziario} onApri={onApri} /></details>
     <details><summary>Controlli da completare e gestione analitica</summary><ContiDaVerificarePanel fonti={fonti} periodo={periodo} incassi={contiIncassi ?? null} correzioneAperta={correzioneAperta} onVerificaAcconto={onVerificaAcconto} /></details>
     <details><summary>Dettagli avanzati: indicatori originari, acconti e pagamenti</summary><div className={styles.scorrimentoFonti} role="region" aria-label="Tabella riepilogo ditta" tabIndex={0}>
       <table className={styles.riepilogo}>
@@ -98,13 +100,13 @@ export function RiepilogoDittaVista({ fonti, fotografia, onCollega, onApri, onAp
           {!!i.avvisi.length && <ul aria-label={'Segnalazioni ' + i.nome}>{i.avvisi.map((a, n) => <li key={n}>{a}</li>)}</ul>}
         </details>
         <details><summary>Contratto indicatore</summary>
-          <dl><dt>Fonte autorevole</dt><dd>{i.fonte || 'Collegamenti verificati non disponibili'}</dd><dt>Campo importo</dt><dd>{i.importo}</dd><dt>Campo data</dt><dd>{i.data}</dd><dt>Formula</dt><dd>{i.formula}</dd><dt>Esclusioni</dt><dd>{i.esclusioni}</dd></dl>
+          <dl><dt>Fonte autorevole</dt><dd>{i.fonte || 'Collegamenti verificati non disponibili'}</dd><dt>Campo importo</dt><dd>{i.importo}</dd><dt>Campo data</dt><dd><DateLabel value={i.data}/></dd><dt>Formula</dt><dd>{i.formula}</dd><dt>Esclusioni</dt><dd>{i.esclusioni}</dd></dl>
         </details>
         <details className={styles.fonti}><summary>Dettaglio delle fonti ({i.dettagli.length})</summary>
           {!i.dettagli.length ? <p>Nessuna riga disponibile per questo prospetto. Un errore o un caricamento non equivale a un archivio vuoto.</p> : <div className={styles.scorrimentoFonti} role="region" aria-label={`Fonti — ${i.nome}`} tabIndex={0}><table className={styles.tabellaFonti} style={{ borderCollapse: 'collapse', width: '100%' }}>
             <caption>Righe incluse ed escluse — {i.nome}</caption>
             <thead><tr>{['Fonte / ID', 'Documento o movimento', 'Data dichiarata', 'Importo originale', 'Contributo al totale', 'Qualità / scadenza / IVA'].map(t => <th key={t} scope="col" style={{ textAlign: 'left', padding: 6 }}>{t}</th>)}</tr></thead>
-            <tbody>{i.dettagli.map((d, n) => <tr key={`${d.id}:${n}`}><td style={{ padding: 6 }}>{d.fonte}<br /><span className={styles.identificativo}>{d.id}</span>{d.fonte === 'fatture_emesse' && onCollega && <div className={styles.azione}><CollegaIncassoAzione cantiereId={cantiereDocumento(fonti.fatture_emesse.righe, d.id)} onClick={() => onCollega(d.id)} /></div>}</td><td>{d.documento}{d.url && <p><a href={d.url} target="_blank" rel="noopener noreferrer">Apri documento originale</a></p>}</td><td>{d.data || 'Data mancante'}</td><td>{d.originale || 'Mancante'}</td><td>{d.incluso && i.centesimi !== null && d.centesimi !== null ? euro(d.centesimi) : 'Escluso / non sommato'}</td><td>{d.motivo || 'Incluso secondo il contratto indicatore'}<br />{d.scadenza}<br />{d.iva}</td></tr>)}</tbody>
+            <tbody>{i.dettagli.map((d, n) => <tr key={`${d.id}:${n}`}><td style={{ padding: 6 }}>{d.fonte}<br /><span className={styles.identificativo}>{d.id}</span>{d.fonte === 'fatture_emesse' && onCollega && <div className={styles.azione}><CollegaIncassoAzione cantiereId={cantiereDocumento(fonti.fatture_emesse.righe, d.id)} onClick={() => onCollega(d.id)} /></div>}</td><td>{d.documento}{d.url && <p><a href={d.url} target="_blank" rel="noopener noreferrer">Apri documento originale</a></p>}</td><td>{d.data || 'Data mancante'}</td><td>{d.originale || 'Mancante'}</td><td>{d.incluso && i.centesimi !== null && d.centesimi !== null ? euro(d.centesimi) : 'Escluso / non sommato'}</td><td>{d.motivo || 'Incluso secondo il contratto indicatore'}<br /><DateLabel value={d.scadenza}/><br />{d.iva}</td></tr>)}</tbody>
           </table></div>}
         </details>
       </article>
@@ -135,3 +137,4 @@ export default function RiepilogoDittaPanel({ client, onApri, onApriScadenziario
     {collegaId && <CollegaIncassoPanel key={collegaId} client={client} fatturaId={collegaId} cantiereId={valido ? cantiereDocumento(risultato.fonti.fatture_emesse.righe, collegaId) : undefined} onChiudi={() => setCollegaId(null)} />}
   </>
 }
+

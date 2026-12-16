@@ -67,7 +67,7 @@ export default function PreventiviEconomiaPanel({
     : undefined
 
   return (
-    <div style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8 }}>
+    <div className="qw-surface" style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8 }}>
       <strong>
         Documenti caricati: {preventiviCantiere.length}
       </strong>

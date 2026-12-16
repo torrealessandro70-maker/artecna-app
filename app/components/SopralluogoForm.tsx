@@ -68,14 +68,14 @@ export default function SopralluogoForm({
     <div style={{ display: 'grid', gap: 10, marginBottom: 20 }}>
       <input
         placeholder="Cliente"
-        value={clienteSopralluogo}
+        aria-label="Cliente" value={clienteSopralluogo}
         onChange={(e) => setClienteSopralluogo(e.target.value)}
       />
 
      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
   <input
     placeholder="Telefono"
-    value={telefonoSopralluogo}
+    aria-label="Telefono" value={telefonoSopralluogo}
     onChange={(e) => setTelefonoSopralluogo(e.target.value)}
     style={{ ...inputStyle, flex: 1 }}
   />
@@ -128,7 +128,7 @@ export default function SopralluogoForm({
      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
   <input
     placeholder="Indirizzo"
-    value={indirizzoSopralluogo}
+    aria-label="Indirizzo" value={indirizzoSopralluogo}
     onChange={(e) => setIndirizzoSopralluogo(e.target.value)}
     style={{ ...inputStyle, flex: 1 }}
   />
@@ -183,7 +183,7 @@ export default function SopralluogoForm({
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
         <input
           placeholder="Geolocalizzazione"
-          value={geolocalizzazioneSopralluogo}
+          aria-label="Geolocalizzazione" value={geolocalizzazioneSopralluogo}
           onChange={(e) =>
             setGeolocalizzazioneSopralluogo(e.target.value)
           }
@@ -201,7 +201,7 @@ export default function SopralluogoForm({
 
       <input
         type="date"
-        value={dataSopralluogo}
+        aria-label="Data sopralluogo" value={dataSopralluogo}
         onChange={(e) => setDataSopralluogo(e.target.value)}
       />
 
@@ -210,7 +210,7 @@ export default function SopralluogoForm({
 
         <input
           type="time"
-          value={oraSopralluogo}
+          aria-label="Ora appuntamento" value={oraSopralluogo}
           onChange={(e) => setOraSopralluogo(e.target.value)}
           style={inputStyle}
         />
@@ -222,7 +222,7 @@ export default function SopralluogoForm({
         <input
           type="text"
           placeholder="Es: chiamare cliente prima"
-          value={promemoriaSopralluogo}
+          aria-label="Promemoria" value={promemoriaSopralluogo}
           onChange={(e) =>
             setPromemoriaSopralluogo(e.target.value)
           }
@@ -232,7 +232,7 @@ export default function SopralluogoForm({
 
       <input
         placeholder="Tipo lavoro"
-        value={tipoLavoroSopralluogo}
+        aria-label="Tipo lavoro" value={tipoLavoroSopralluogo}
         onChange={(e) =>
           setTipoLavoroSopralluogo(e.target.value)
         }
@@ -240,7 +240,7 @@ export default function SopralluogoForm({
 
       <textarea
         placeholder="Note sopralluogo"
-        value={noteSopralluogo}
+        aria-label="Note sopralluogo" value={noteSopralluogo}
         onChange={(e) => setNoteSopralluogo(e.target.value)}
         style={{ minHeight: 100 }}
       />

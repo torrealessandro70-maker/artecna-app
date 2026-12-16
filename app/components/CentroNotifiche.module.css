@@ -23,3 +23,11 @@
 .elenco { list-style: none; padding: 0; }
 .elenco li { border-block-end: 1px solid #cbd5e1; padding: 0.6rem 0; }
 .elenco p { margin: 0.3rem 0; }
+
+.badge{background:var(--ao-negative-bg);color:var(--ao-negative);border:1px solid var(--ao-negative);min-width:1.5em;text-align:center;font-size:.78rem;line-height:1.4;font-variant-numeric:tabular-nums;white-space:nowrap}.pannello{max-width:100%;color:var(--ao-text)}.pannello button{background:var(--ao-surface);color:var(--ao-text);border-color:var(--ao-border);border-radius:var(--ao-radius-small);font:inherit}.pannello button[aria-pressed=true]{background:var(--ao-action);color:var(--ao-on-action)}.pannello :is(input,select,textarea){color:var(--ao-text);background:var(--ao-surface);border:1px solid var(--ao-border);border-radius:var(--ao-radius-small);min-height:40px;padding:7px;font:inherit;max-width:100%;box-sizing:border-box}.pannello :is(button,input,select,summary):focus-visible{outline:2px solid var(--ao-focus);outline-offset:3px}.pannello fieldset{border:1px solid var(--ao-border);border-radius:var(--ao-radius-small);padding:12px}.elenco{display:grid;gap:10px}.elenco li{padding:12px;border:1px solid var(--ao-border);border-radius:var(--ao-radius);background:var(--ao-surface);overflow-wrap:anywhere}.elenco li[data-read=false]{border-inline-start:4px solid var(--ao-info)}.elenco li[data-read=true]{background:var(--ao-soft)}.elenco li[data-priority=alta],.elenco li[data-priority=urgente]{border-inline-start:4px solid var(--ao-negative)}.elenco li[data-active=false]{border-style:dashed}.elenco time{font-variant-numeric:tabular-nums}.azioni{gap:6px}.azioni button{min-height:40px}@media(max-width:767px){.elenco li{padding:10px}.pannello input{font-size:16px}}
+
+:global(.ao-nav-notifications)>.campanella{justify-content:flex-end!important}
+
+/* R2.5: the sidebar already supplies its visual bell; keep the real button and badge. */
+:global(.ao-nav-notifications)>.campanella{display:flex!important;align-items:center;justify-content:flex-end!important}
+:global(.ao-nav-notifications)>.campanella>svg{display:none}

@@ -7,7 +7,7 @@ export const cockpitTheme = {
   dark: {
     container: {
       background:
-        'radial-gradient(circle at top left, #0f766e 0, #020617 34%, #020617 100%)',
+        'linear-gradient(135deg,var(--ao-soft),var(--ao-page) 40%)',
       color: dark.text,
       border: `1px solid ${dark.border}`,
       borderRadius: dark.radius.lg,

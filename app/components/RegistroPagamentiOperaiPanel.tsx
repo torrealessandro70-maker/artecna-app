@@ -1,6 +1,7 @@
 // app/components/RegistroPagamentiOperaiPanel.tsx
 
 'use client'
+import DateLabel from '../design/final/DateLabel'
 
 import type { CSSProperties } from 'react'
 
@@ -102,7 +103,7 @@ export default function RegistroPagamentiOperaiPanel({
     })
 
   return (
-    <div style={excelBox}>
+    <div className="staff-owner" style={excelBox}>
       <div
         style={{
           ...excelToolbar,
@@ -138,9 +139,9 @@ export default function RegistroPagamentiOperaiPanel({
                     ordinaPagamentiCampo
                   )
                 }
-              >
-                Operaio ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Operaio 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -152,9 +153,9 @@ export default function RegistroPagamentiOperaiPanel({
                     ordinaPagamentiCampo
                   )
                 }
-              >
-                Importo ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Importo 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -166,9 +167,9 @@ export default function RegistroPagamentiOperaiPanel({
                     ordinaPagamentiCampo
                   )
                 }
-              >
-                Data ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Data 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -180,9 +181,9 @@ export default function RegistroPagamentiOperaiPanel({
                     ordinaPagamentiCampo
                   )
                 }
-              >
-                Metodo ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Metodo 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -194,9 +195,9 @@ export default function RegistroPagamentiOperaiPanel({
                     ordinaPagamentiCampo
                   )
                 }
-              >
-                Nota ↕
-              </th>
+              ><button type="button" className="e9-sort-control">
+                Nota 
+              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
 
               <th style={excelTh}>Azioni</th>
             </tr>
@@ -215,7 +216,7 @@ export default function RegistroPagamentiOperaiPanel({
               >
                 <td style={excelTd}>
                   {pagamentoOperaioRegistroEdit === String(p.id) ? (
-                    <input
+                    <input aria-label="pagamento Operaio Registro Nome"
                       value={pagamentoOperaioRegistroNome}
                       onChange={(e) =>
                         setPagamentoOperaioRegistroNome(e.target.value)
@@ -229,7 +230,7 @@ export default function RegistroPagamentiOperaiPanel({
 
                 <td style={excelTd}>
                   {pagamentoOperaioRegistroEdit === String(p.id) ? (
-                    <input
+                    <input aria-label="pagamento Operaio Registro Importo"
                       value={pagamentoOperaioRegistroImporto}
                       onChange={(e) =>
                         setPagamentoOperaioRegistroImporto(e.target.value)
@@ -243,7 +244,7 @@ export default function RegistroPagamentiOperaiPanel({
 
                 <td style={excelTd}>
                   {pagamentoOperaioRegistroEdit === String(p.id) ? (
-                    <input
+                    <input aria-label="pagamento Operaio Registro Data"
                       type="date"
                       value={pagamentoOperaioRegistroData}
                       onChange={(e) =>
@@ -252,13 +253,13 @@ export default function RegistroPagamentiOperaiPanel({
                       style={excelInput}
                     />
                   ) : (
-                    p.data_pagamento || '-'
+                    <DateLabel value={p.data_pagamento}/>
                   )}
                 </td>
 
                 <td style={excelTd}>
                   {pagamentoOperaioRegistroEdit === String(p.id) ? (
-                    <input
+                    <input aria-label="pagamento Operaio Registro Metodo"
                       value={pagamentoOperaioRegistroMetodo}
                       onChange={(e) =>
                         setPagamentoOperaioRegistroMetodo(e.target.value)
@@ -272,7 +273,7 @@ export default function RegistroPagamentiOperaiPanel({
 
                 <td style={excelTd}>
                   {pagamentoOperaioRegistroEdit === String(p.id) ? (
-                    <input
+                    <input aria-label="pagamento Operaio Registro Nota"
                       value={pagamentoOperaioRegistroNota}
                       onChange={(e) =>
                         setPagamentoOperaioRegistroNota(e.target.value)

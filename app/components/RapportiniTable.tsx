@@ -48,8 +48,9 @@ export default function RapportiniTable({
   }
 
   return (
-    <div role="region" aria-label="Tabella rapportini" tabIndex={0} style={{ overflowX: 'auto' }}>
-      <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 950 }}>
+    <div className="staff-owner">
+<div className="staff-owner" role="region" aria-label="Tabella rapportini" tabIndex={0} style={{ overflowX: 'auto' }}>
+      <table className="staff-reports-table" style={{ borderCollapse: 'collapse', width: '100%', minWidth: 950 }}>
         <thead style={{ background: '#f8fafc', color: '#475569' }}>
           <tr>
             {[
@@ -104,5 +105,6 @@ export default function RapportiniTable({
         </tbody>
       </table>
     </div>
+</div>
   )
 }

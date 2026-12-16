@@ -1,5 +1,6 @@
 'use client'
 
+import DateLabel from '../design/final/DateLabel';
 import { useMemo, useRef, useState, type CSSProperties } from 'react'
 import { situazioneDichiarata } from '../engines/contabilita-ditta/dichiarazioniIncassi'
 import IncassiSempliciTable from './IncassiSempliciTable'
@@ -182,7 +183,7 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
         {!!analisi.anomalie.length && <details open><summary>Anomalie dei file</summary>{analisi.anomalie.map((s, i) => <p key={i}>{s}</p>)}</details>}
         <details><summary>Dettagli avanzati dei documenti, fonti e ripartizioni</summary>
         {analisi.documenti.map(d => <section key={d.xml_sha} aria-label={`Documento ${d.documento.numero}`} style={{ padding: 12, marginTop: 12, border: '1px solid #cbd5e1', borderRadius: 8, overflowWrap: 'anywhere' }}>
-          <strong>{d.documento.numero} · {d.documento.data} · {d.documento.cliente} · {euro(d.documento.totale)}</strong>
+          <strong>{d.documento.numero} · <DateLabel value={d.documento.data}/> · {d.documento.cliente} · {euro(d.documento.totale)}</strong>
           <p>Imponibile {euro(d.documento.imponibile)} · IVA {euro(d.documento.iva)} · Fonte: {d.nome}</p>
           <details><summary>Dettagli avanzati: identità e fonti originali</summary><p>Emittente fiscale XML: {d.documento.cedente} · Identificativi cliente: {d.identificativi.join(' · ') || 'Da verificare'}</p>
           {d.report ? <p>Report Bluenext: {d.report.esito || 'Non disponibile'} ({esitoIntermediario(d.report.esito)}) · Id SDI {d.report.idSdi || 'Non disponibile'}. Data Importazione: {d.report.importata || 'Non disponibile'}; non è una data di trasmissione verificata.</p> : <p>Report Excel non abbinato: l’importazione XML rimane possibile.</p>}

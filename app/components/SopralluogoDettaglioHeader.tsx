@@ -1,4 +1,5 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
 
 import type { CSSProperties } from 'react'
 import SopralluogoQuickActionBar from './SopralluogoQuickActionBar'
@@ -126,7 +127,7 @@ export default function SopralluogoDettaglioHeader({
 
   <div>
     <strong>Data sopralluogo:</strong>{' '}
-    {sopralluogoAperto.data_sopralluogo || '-'}
+    <DateLabel value={sopralluogoAperto.data_sopralluogo}/>
     {sopralluogoAperto.ora_appuntamento
       ? ` · ore ${String(sopralluogoAperto.ora_appuntamento).slice(0, 5)}`
       : ''}

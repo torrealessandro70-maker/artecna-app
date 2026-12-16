@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState, type CSSProperties } from 'react'
 import { supabase } from '../../lib/supabase'
+import '../../schedule/schedule.css'
+
 import AgendaTimeline from './AgendaTimeline'
 import PopupNuovaAttivita from './PopupNuovaAttivita'
 import {
@@ -381,7 +383,7 @@ export default function AgendaContainer({
   }
 
   return (
-    <section style={{ ...cardStyle, maxWidth: 1050, margin: '0 auto' }}>
+    <section className="ao-agenda" style={{ ...cardStyle, maxWidth: 1050, margin: '0 auto' }}>
       <div
         style={{
           display: 'flex',

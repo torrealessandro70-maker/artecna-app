@@ -1,4 +1,5 @@
 'use client'
+import DateLabel from '../design/final/DateLabel';
 import RuntimeInspector from './RuntimeInspector'
 import { useState, type ReactNode } from 'react'
 import FascicoloCockpit from './FascicoloCockpit'
@@ -1113,7 +1114,7 @@ function TimelineEvent({ evento }: { evento: TimelineEvent }) {
         </div>
         {evento.date && (
           <div style={{ color: '#94a3b8', fontSize: 12, marginTop: 4 }}>
-            {evento.date}
+            <DateLabel value={evento.date}/>
           </div>
         )}
       </div>

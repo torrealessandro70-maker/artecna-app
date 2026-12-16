@@ -1,0 +1,92 @@
+/* Final shared presentation layer. Operational state and CAD/portal are excluded. */
+.ao-app-shell{--ao-e9-secondary:max(13px,.875rem,calc(var(--ao-font-size,16px)*.875));--ao-e9-gap:clamp(7px,calc(var(--ao-space,16px)*.65),16px)}
+.ao-app-shell main{color:var(--ao-text);line-height:1.45}
+.ao-app-shell main :is(h1,h2,h3,h4){letter-spacing:-.02em;line-height:1.25;color:var(--ao-text)}
+.ao-app-shell main h1{font-size:clamp(1.5rem,2.2vw,2rem);margin-block:0 .6em}
+.ao-app-shell main h2{font-size:clamp(1.15rem,1.8vw,1.5rem)}
+.ao-app-shell main h3{font-size:1.08rem}
+.ao-app-shell main :is(.staff-note,.ao-schedule-help,.ao-inventory-heading p,.ao-inventory-kpis small,.ao-inventory-kpis span,.field-owner small){font-size:var(--ao-e9-secondary)!important;line-height:1.45}
+.ao-app-shell main :is(button,input,select,textarea):not([data-cad-control]){font-family:inherit;border-radius:var(--ao-radius-small)!important}
+.ao-app-shell main :is(input,select,textarea){border-color:var(--ao-border)!important;color:var(--ao-text)!important;background:var(--ao-surface)!important;min-height:var(--ao-row-height,40px);padding:7px 10px;max-width:100%;box-sizing:border-box}
+.ao-app-shell main input:is([type=checkbox],[type=radio],[type=color],[type=range]){min-height:initial;padding:initial}
+.ao-app-shell main button{transition:background-color .12s,border-color .12s;touch-action:manipulation;max-width:100%;cursor:pointer;line-height:1.3}
+.ao-app-shell main button:disabled{cursor:not-allowed;opacity:.65}
+.ao-app-shell main :is(button,a,input,select,textarea,summary):focus-visible{outline:2px solid var(--ao-focus)!important;outline-offset:3px;box-shadow:none!important}
+.ao-app-shell main button[data-visual-action=primary]{background:var(--ao-action)!important;color:var(--ao-on-action)!important;border:1px solid var(--ao-action)!important;font-weight:700;min-height:40px;padding:8px 13px}
+.ao-app-shell main button[data-visual-action=secondary]{background:var(--ao-surface)!important;color:var(--ao-text)!important;border:1px solid var(--ao-border)!important}
+.ao-app-shell main button[data-visual-action=destructive]{background:var(--ao-negative-bg)!important;color:var(--ao-negative)!important;border:1px solid var(--ao-negative)!important}
+.ao-app-shell main table:not([data-cad-table]){font-size:max(.875rem,calc(var(--ao-font-size,16px)*.88))!important;border-collapse:separate!important;border-spacing:0;font-variant-numeric:tabular-nums}
+.ao-app-shell main table :is(th,td){border-color:var(--ao-divider)!important;border-inline:0!important;padding:clamp(6px,calc(var(--ao-space,16px)*.55),12px)!important;vertical-align:top}
+.ao-app-shell main thead th{background:var(--ao-soft)!important;color:var(--ao-text)!important;font-weight:700;line-height:1.35;position:sticky;top:0;z-index:1;overflow-wrap:normal!important;word-break:normal!important}
+.ao-app-shell main :is(td,th) :is(time,[data-visual-money]){white-space:nowrap;word-break:normal!important;font-variant-numeric:tabular-nums}
+.ao-app-shell main [data-visual-money]{font-weight:750;letter-spacing:-.015em}
+.ao-app-shell main dialog{background:var(--ao-surface);color:var(--ao-text);border:1px solid var(--ao-border);border-radius:var(--ao-radius);box-shadow:var(--ao-shadow);max-width:calc(100vw - 24px)}
+.ao-app-shell main summary{min-height:36px;cursor:pointer;align-content:center}
+.ao-app-shell main [role=alert]{color:var(--ao-negative)!important}
+.ao-app-shell main :is(.ao-inventory,.staff-view,.site-owner,.quote-owner,.field-owner){border-radius:var(--ao-radius)!important}
+.ao-app-shell .ao-inventory-content>div{border:0!important;padding:8px 0!important}
+.ao-app-shell .ao-inventory-content>div>div[style*="box-shadow"]{box-shadow:none!important;border:0!important;border-radius:0!important}
+.ao-app-shell .ao-inventory-heading{gap:8px}
+.ao-app-shell .ao-inventory-heading h2{font-size:1.3rem}
+.ao-app-shell .ao-inventory-sort select{max-width:280px}
+.ao-app-shell .ao-inventory[data-view=cards] thead th{position:static}
+.ao-app-shell .ao-inventory-kpis strong{font-size:1.25rem}
+.ao-app-shell .ao-inventory-content>div>strong{font-size:1.12rem}
+.ao-app-shell .ao-inventory td:first-child{white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important}
+.ao-app-shell .ao-inventory td:nth-child(5),.ao-app-shell .ao-inventory td:nth-child(6){white-space:nowrap!important;word-break:normal!important;overflow-wrap:normal!important}
+.ao-app-shell .staff-owner table td:nth-child(6){font-weight:750;white-space:nowrap}
+.ao-app-shell [data-staff-state],.ao-app-shell [data-portal-state]{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:4px 8px;font-size:var(--ao-e9-secondary);font-weight:700;white-space:nowrap}
+.ao-app-shell [data-staff-state=attivo],.ao-app-shell [data-portal-state=enabled]{color:var(--ao-positive)!important;background:var(--ao-positive-bg)!important}
+.ao-app-shell [data-staff-state=sospeso],.ao-app-shell [data-portal-state=disabled]{color:var(--ao-warning)!important;background:var(--ao-warning-bg)!important}
+.ao-app-shell .staff-owner[data-staff-view=cards] tbody tr{box-shadow:none!important;border-color:var(--ao-border)!important;border-radius:var(--ao-radius)!important}
+.ao-app-shell .e9-registry-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ao-app-shell .e9-registry-tools button{border:1px solid var(--ao-border);background:var(--ao-surface);color:var(--ao-text);padding:8px 12px;min-height:40px}
+.ao-app-shell .e9-registry-tools button[aria-pressed=true]{background:var(--ao-action);color:var(--ao-on-action);border-color:var(--ao-action)}
+@media(prefers-reduced-motion:reduce){.ao-app-shell main button{transition:none}}
+@media(max-width:767px){.ao-app-shell main{line-height:1.45}.ao-app-shell main table{font-size:.875rem!important}.ao-app-shell main :is(input,select,textarea){font-size:16px}.ao-app-shell main :is(button,summary){min-height:40px}.ao-app-shell .ao-inventory[data-view=cards] tbody tr{padding:7px}.ao-app-shell .ao-inventory-kpis{gap:6px}}
+
+.ao-app-shell main .e9-sort-control{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:32px!important;width:100%;padding:0!important;border:0!important;background:transparent!important;color:inherit!important;font:inherit!important;font-weight:700!important;text-align:left}.ao-app-shell main .e9-sort-indicator{font-size:.875em;color:var(--ao-muted)}
+
+.ao-app-shell [data-e9-dialog]>div{background:var(--ao-surface)!important;color:var(--ao-text)!important;border-radius:var(--ao-radius)!important;max-height:calc(100dvh - 32px);overflow:auto;border:1px solid var(--ao-border)!important}.ao-app-shell [data-e9-dialog] [role=alert]{color:var(--ao-negative)!important}@media(max-width:767px){.ao-app-shell [data-e9-dialog]{padding:10px!important}.ao-app-shell [data-e9-dialog]>div{padding:14px!important}}
+
+.ao-app-shell :is(.e9-financial,.e9-finance-fixture){color:var(--ao-text)}.ao-app-shell :is(.e9-financial,.e9-finance-fixture) :is(div,section,article,fieldset)[style*="background: rgb(255, 255, 255)"]{background:var(--ao-surface)!important;color:var(--ao-text)!important;border-color:var(--ao-border)!important}.ao-app-shell :is(.e9-financial,.e9-finance-fixture) :is(div,section,article,fieldset)[style*="background: rgb(248, 250, 252)"],.ao-app-shell :is(.e9-financial,.e9-finance-fixture) :is(div,section,article,fieldset)[style*="background: rgb(249, 250, 251)"]{background:var(--ao-soft)!important;color:var(--ao-text)!important;border-color:var(--ao-border)!important}.ao-app-shell :is(.e9-financial,.e9-finance-fixture) [style*="color: rgb(102, 102, 102)"],.ao-app-shell :is(.e9-financial,.e9-finance-fixture) [style*="color: rgb(100, 116, 139)"]{color:var(--ao-muted)!important}.ao-app-shell main [aria-invalid=true]{border-color:var(--ao-negative)!important}
+
+.ao-app-shell main small{font-size:var(--ao-e9-secondary)!important;line-height:1.45}.ao-app-shell nav[aria-label="Registri cantiere"]{display:flex;gap:6px;flex-wrap:wrap;margin:8px 0}.ao-app-shell nav[aria-label="Registri cantiere"] button{min-height:40px;padding:8px 14px;border:1px solid var(--ao-border);background:var(--ao-surface);color:var(--ao-text);border-radius:var(--ao-radius-small)}.ao-app-shell nav[aria-label="Registri cantiere"] button[aria-pressed=true]{background:var(--ao-action);color:var(--ao-on-action);border-color:var(--ao-action);font-weight:700}
+/* Legacy worker portals: presentation bridge only; auth/session code remains byte-identical. */
+body:not(:has(.ao-app-shell)) main[style*="background: rgb(248, 250, 252)"]{background:var(--ao-page)!important;color:var(--ao-text)!important}body:not(:has(.ao-app-shell)) main>div[style*="max-width: 520px"]{background:var(--ao-surface)!important;color:var(--ao-text)!important;border-color:var(--ao-border)!important;border-radius:var(--ao-radius)!important}body:not(:has(.ao-app-shell)) :is(main>div[style*="max-width: 520px"],div[style*="max-width: 400px"]:has(input[placeholder="PIN operaio"])) :is(input,select,textarea,button){font:inherit;min-height:40px;border-radius:var(--ao-radius-small)!important;border-color:var(--ao-border)!important}body:not(:has(.ao-app-shell)) :is(main>div[style*="max-width: 520px"],div[style*="max-width: 400px"]:has(input[placeholder="PIN operaio"])) :is(input,select,textarea){background:var(--ao-surface)!important;color:var(--ao-text)!important}body:not(:has(.ao-app-shell)) :is(main>div[style*="max-width: 520px"],div[style*="max-width: 400px"]:has(input[placeholder="PIN operaio"])) p{color:var(--ao-muted)!important;font-size:max(13px,.875rem)!important}body:not(:has(.ao-app-shell)) :is(main>div[style*="max-width: 520px"],div[style*="max-width: 400px"]:has(input[placeholder="PIN operaio"])) :focus-visible{outline:2px solid var(--ao-focus);outline-offset:3px}
+
+body:not(:has(.ao-app-shell)) :is(main>div[style*="max-width: 520px"],div[style*="max-width: 400px"]:has(input[placeholder="PIN operaio"])) button{background:var(--ao-surface)!important;color:var(--ao-text)!important;border:1px solid var(--ao-border)!important}body:not(:has(.ao-app-shell)) :is(main>div[style*="max-width: 520px"],div[style*="max-width: 400px"]:has(input[placeholder="PIN operaio"])) button:is([style*="background: rgb(37, 99, 235)"],[style*="background-color: rgb(15, 23, 42)"]){background:var(--ao-action)!important;color:var(--ao-on-action)!important;border-color:var(--ao-action)!important}
+
+.ao-app-shell .e9-registry-tools button{background:var(--ao-surface)!important;color:var(--ao-text)!important;border-color:var(--ao-border)!important}.ao-app-shell .e9-registry-tools button[aria-pressed=true]{background:var(--ao-action)!important;color:var(--ao-on-action)!important;border-color:var(--ao-action)!important}
+
+.ao-app-shell main :is(.staff-owner,.site-owner,.quote-owner,.field-owner,.hc-owner) :is(.staff-eyebrow,.staff-source,.staff-kpis span,.staff-filters label,.staff-filters>span,.staff-form-field,.staff-day-grid li,.staff-chart strong,.staff-chart>button>span:first-child){font-size:var(--ao-e9-secondary)!important;line-height:1.45}
+.ao-app-shell .staff-owner.staff-view[data-staff-view=cards] .staff-people-table td::before{font-size:var(--ao-e9-secondary)!important;line-height:1.4;margin-bottom:4px}
+
+.ao-app-shell main .e9-row-link{border:0;background:transparent;color:var(--ao-action);padding:4px 0;min-height:32px;font-weight:700;text-decoration:underline;text-underline-offset:3px}
+
+/* Keep the selected legacy family first, with one shared reliable fallback. */
+.ao-app-shell{--ao-font-fallback:system-ui,-apple-system,'Segoe UI',sans-serif}
+.ao-app-shell main .e9-registry-tools+div{gap:8px!important;margin-bottom:12px!important}
+.ao-app-shell main .e9-registry-tools+div>input{width:auto!important;min-width:0!important;flex:1 1 220px}
+.ao-app-shell main .e9-registry-tools+div>div>input[type=date]{width:140px;min-width:0!important}
+@media(max-width:600px){.ao-app-shell main .e9-registry-tools+div>div>input[type=date]{width:120px}}
+
+/* R2.2: shared prominent actions; semantic destructive/status controls stay separate. */
+.ao-app-shell main :is(button[data-visual-action=primary],button.ds-accesso-operativo){background:var(--ao-emphasis)!important;color:var(--ao-on-emphasis)!important;border-color:var(--ao-emphasis-border)!important}
+.ao-app-shell main :is(button[data-visual-action=primary],button.ds-accesso-operativo):hover:not(:disabled){background:var(--ao-emphasis-hover)!important;color:var(--ao-on-emphasis-hover)!important}
+.ao-app-shell main :is(button[data-visual-action=primary],button.ds-accesso-operativo):active:not(:disabled){background:var(--ao-emphasis-active)!important;color:var(--ao-on-emphasis-active)!important}
+.ao-app-shell main :is(button[data-visual-action=primary],button.ds-accesso-operativo):disabled{background:var(--ao-emphasis-disabled)!important;color:var(--ao-on-emphasis-disabled)!important;border-color:var(--ao-emphasis-disabled-border)!important;opacity:var(--ao-emphasis-disabled-opacity)!important;transition:var(--ao-emphasis-disabled-transition)!important}
+
+/* R2.5: professional icons retain their labels and original handlers. */
+.ao-app-shell main :is(button[data-visual-action],.e9-registry-tools button){display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.ao-app-shell main :is(button,strong)>svg[aria-hidden=true]{vertical-align:middle;flex-shrink:0}
+.ao-app-shell #ao-settings label{display:grid;gap:6px;min-width:0;margin-block:8px}
+.ao-app-shell #ao-settings label :is(input,select){box-sizing:border-box;width:100%;min-width:0;max-width:100%}
+.ao-app-shell #ao-settings .ao-nav-icon{vertical-align:middle;flex-shrink:0}
+
+/* R2.5: legacy quote selectors carry a workspace ID; retain the shared action tokens. */
+.ao-app-shell #area-lavoro-principale .qw-workspace button[data-visual-action=primary]{background:var(--ao-emphasis)!important;color:var(--ao-on-emphasis)!important;border-color:var(--ao-emphasis-border)!important}
+.ao-app-shell #area-lavoro-principale .qw-workspace button[data-visual-action=primary]:hover:not(:disabled){background:var(--ao-emphasis-hover)!important;color:var(--ao-on-emphasis-hover)!important}
+.ao-app-shell #area-lavoro-principale .qw-workspace button[data-visual-action=primary]:active:not(:disabled){background:var(--ao-emphasis-active)!important;color:var(--ao-on-emphasis-active)!important}
+.ao-app-shell #area-lavoro-principale .qw-workspace button[data-visual-action=primary]:disabled{background:var(--ao-emphasis-disabled)!important;color:var(--ao-on-emphasis-disabled)!important;border-color:var(--ao-emphasis-disabled-border)!important;opacity:var(--ao-emphasis-disabled-opacity)!important;transition:var(--ao-emphasis-disabled-transition)!important}
+.ao-app-shell #area-lavoro-principale .qw-workspace button[data-visual-action=destructive]{background:var(--ao-negative-bg)!important;color:var(--ao-negative)!important;border-color:var(--ao-negative)!important}

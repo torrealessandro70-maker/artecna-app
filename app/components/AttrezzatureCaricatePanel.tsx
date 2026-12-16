@@ -1,4 +1,7 @@
 'use client'
+import DateLabel from '../design/final/DateLabel'
+
+import { formatInventoryQuantity } from '../inventory/preferences'
 
 import { useId, useRef, useState, type CSSProperties } from 'react'
 import VistaOperativa from './VistaOperativa'
@@ -73,9 +76,9 @@ export default function AttrezzatureCaricatePanel({
     const cellaStyle: CSSProperties = { ...excelTd, padding: '5px 8px', whiteSpace: 'normal', overflowWrap: 'anywhere', verticalAlign: 'top' }
     return (
       <div style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8, minWidth: 0 }}>
-        <strong>Totale attrezzature cantiere:</strong> {formatMoney(totaleAttrezzature ?? 0)}
+        <strong data-visual-money>Totale generale attrezzature cantiere:</strong> {formatMoney(totaleAttrezzature ?? 0)}
         <div style={{ marginTop: 12, overflow: 'auto', border: '1px solid #cbd5e1', borderRadius: 10, background: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
-          {formNuova && <button type="button" onClick={(e) => {
+          {formNuova && <button data-visual-action="primary" type="button" onClick={(e) => {
             ritornoFocusRef.current = e.currentTarget
             setModificaApertaId(null)
             setNuovaAperta(true)
@@ -85,7 +88,7 @@ export default function AttrezzatureCaricatePanel({
               contesto={cantiereScheda} etichettaRitorno="← Torna ad Attrezzature"
               ritornoFocusRef={ritornoFocusRef}
               onChiudi={() => { setNuovaAperta(false); setModificaApertaId(null); if (inModifica) modifica!.chiudi() }}>
-            <div style={{ padding: 15, border: '1px solid #cbd5e1', borderRadius: 12, marginBottom: 20, background: '#f8fafc' }}>
+            <div className="ao-inventory-equipment-form" style={{ padding: 15, border: '1px solid #cbd5e1', borderRadius: 12, marginBottom: 20, background: '#f8fafc' }}>
               <input aria-label="Descrizione attrezzatura" placeholder="Descrizione attrezzatura" list={descrizioniId}
                 value={form.descrizione} onChange={(e) => form.setDescrizione(e.target.value)}
                 style={{ ...campoStyle, marginBottom: 8 }} />
@@ -111,7 +114,7 @@ export default function AttrezzatureCaricatePanel({
               <textarea aria-label="Nota" placeholder="Nota" value={form.nota} onChange={(e) => form.setNota(e.target.value)}
                 style={{ ...campoStyle, minHeight: 70, marginTop: 10 }} />
               <p aria-live="polite"><strong>Totale:</strong> {manuale ? formatMoney(manuale.totale) : 'Inserisci quantità e prezzo validi'}</p>
-              <button type="button" onClick={form.salva} style={{ ...buttonPrimary, minHeight: 44, marginTop: 12 }}>Salva attrezzatura</button>
+              <button data-visual-action="primary" type="button" onClick={form.salva} style={{ ...buttonPrimary, minHeight: 44, marginTop: 12 }}>Salva attrezzatura</button>
             </div>
             </VistaOperativa>
           )}
@@ -132,22 +135,22 @@ export default function AttrezzatureCaricatePanel({
               </tr></thead>
               <tbody>{righe.map((a, i) => (
                 <tr key={a.id || i}>
-                  <td style={cellaStyle}>{a.data_documento || '-'}</td>
+                  <td style={cellaStyle}><DateLabel value={a.data_documento}/></td>
                   <td style={cellaStyle}>{a.descrizione || '-'}</td>
                   <td style={cellaStyle}>{a.fornitore || '-'}</td>
-                  <td style={cellaStyle}>{a.quantita ?? '-'}</td>
+                  <td style={cellaStyle}>{formatInventoryQuantity(a.quantita)}</td>
                   <td style={cellaStyle}>{formatMoney(Number(a.prezzo_unitario || 0))}</td>
                   <td style={cellaStyle}><strong>{formatMoney(Number(a.totale || 0))}</strong></td>
                   <td style={cellaStyle}>{a.file_url ? <a href={a.file_url} target="_blank" rel="noopener noreferrer">{a.nome_file || 'Apri file'}</a> : a.nome_file || '-'}</td>
                   <td style={cellaStyle}>{a.nota || '-'}</td>
                   <td style={cellaStyle}>
-                    {modifica && a.id && <button type="button" onClick={(e) => {
+                    {modifica && a.id && <button data-visual-action="secondary" type="button" onClick={(e) => {
                       ritornoFocusRef.current = e.currentTarget
                       setNuovaAperta(false)
                       setModificaApertaId(a.id)
                       modifica.apri(a)
                     }} style={{ ...buttonSecondary, minHeight: 44 }}>Modifica</button>}
-                    <button type="button" onClick={() => onElimina(a)}
+                    <button data-visual-action="destructive" type="button" onClick={() => onElimina(a)}
                     style={{ ...buttonSecondary, backgroundColor: '#dc2626', color: '#fff' }}>Elimina</button></td>
                 </tr>
               ))}</tbody>
@@ -204,7 +207,7 @@ export default function AttrezzatureCaricatePanel({
                   <br />
                   Fornitore: {a.fornitore || '-'}
                   <br />
-                  Data: {a.data_documento || '-'}
+                  Data: <DateLabel value={a.data_documento}/>
                   <br />
                   Nota: {a.nota || '-'}
 
@@ -258,7 +261,7 @@ export default function AttrezzatureCaricatePanel({
                   )}
 
                   <div style={{ marginTop: 10 }}>
-                    <button
+                    <button data-visual-action="destructive"
                       onClick={() => onElimina(a)}
                       style={{
                         backgroundColor: '#d9534f',

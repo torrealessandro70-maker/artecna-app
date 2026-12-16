@@ -59,7 +59,7 @@ export default function ImportaPreventivoExcelListinoPanel({ supabase, disabled,
     } catch (e) { setErrore(e instanceof Error ? e.message : 'Errore rilettura Listino.'); setDaRileggere(true) }
     finally { occupa(false) }
   }
-  return <section aria-label="Importazione preventivo Excel" style={{ marginTop: 10 }}>
+  return <section className="qw-surface" aria-label="Importazione preventivo Excel" style={{ marginTop: 10 }}>
     <button ref={ritornoFocus} type="button" disabled={disabled} style={bottoneStyle} onClick={() => setAperta(true)}>Importa da preventivo Excel</button>
     {aperta && <VistaOperativa titolo="Importa voci da preventivo Excel" etichettaRitorno="← Torna al Listino ARTECNA"
       onChiudi={() => setAperta(false)} occupata={occupata} ritornoFocusRef={ritornoFocus}>
