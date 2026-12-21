@@ -79,18 +79,15 @@ export async function importaLavorazioniSelezionateNelSal(
     if (error) throw error
     return data
   }
-  const { error } = await db.from('sal_lavorazioni').insert(nuove.map((r) => ({
-    cantiere_id: cantiere.id,
-    cantiere: cantiere.nome,
-    source_lavorazione_id: r.id,
-    descrizione: r.descrizione,
-    importo_previsto: r.importo_previsto,
-    percentuale: 0,
-    importo_maturato: 0,
-    completata: false,
-    note: 'Importata da preventivo',
-    data_aggiornamento: new Date().toISOString().slice(0, 10),
-  })))
+  // La guardia contrattuale è SECURITY INVOKER: l'INSERT diretto autenticato
+  // non può risolvere gli helper nello schema privato artecna_guardie.
+  // La RPC legge gli importi dalle sorgenti canoniche; nessun fallback diretto.
+  const { data, error } = await db.rpc('importa_sal_contrattuale_base', {
+    p_cantiere: cantiere.id, p_preventivo: preventivoId, p_ids: nuove.map(r => r.id),
+  })
   if (error) throw error
-  return nuove.length
+  if (!Number.isSafeInteger(data) || data < 0 || data > nuove.length) {
+    throw new Error('Risposta importazione SAL non verificabile. Riapri il SAL prima di riprovare.')
+  }
+  return data
 }
