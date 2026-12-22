@@ -7,7 +7,7 @@ import type { ExtraM1 } from '../engines/contabilita-ditta/contabilitaGenerale';
 import type { LetturaContiIncassi } from '../engines/contabilita-ditta/contiDaVerificare';
 import type { Destination } from './preferences';
 export type HomeClient=ClientLettura & ClientIncassi & Partial<Pick<SupabaseClient,'auth'>>;
-export type HomeSnapshot={fonti:Fonti;extra:ExtraM1;incassi:LetturaContiIncassi|null;fotografia:string};
+export type HomeSnapshot={fonti:Fonti;extra:ExtraM1;incassi:(LetturaContiIncassi & {storici?:number})|null;fotografia:string};
 export type Operations={oggi:string;totaleCantieri:number;totaleOperai:number;totaleRapportini:number;totaleRapportiniOggi:number;oreTotaliOggi:number;presenzeOggi:number;preventivi:readonly unknown[];sal:readonly unknown[];rapportini:readonly unknown[];sopralluoghi:readonly unknown[];badgeFornitori:number;badgeScadenziario:number;badgeAgenda:number;notificationsAvailable:boolean};
 export type HomeProps=LegacyHomeProps & {client?:HomeClient;operations?:Operations;onNavigate?:(destination:Destination)=>void;onScadenza?:(id:string)=>void};
 export type HomeViewProps=HomeProps & {snapshot:HomeSnapshot;periodo:Periodo;onPeriodo:(p:Periodo)=>void;refresh:()=>void};
