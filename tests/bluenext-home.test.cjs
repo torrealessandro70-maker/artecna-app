@@ -88,3 +88,27 @@ test('salvataggio isolato per autore e impresa, senza sovrascritture concorrenti
  assert.equal((await registro(client,'b','i')).revisione,0)
  assert.equal((await registro(client,'a','j')).revisione,0)
 })
+test('bonifico e contante senza giorno, settimana intera e selezione parziale',async()=>{
+ const a=await base(riga(1)),s=scenario([])
+ s.fonti.acconti_cantiere.righe[0].metodo='Bonifico'
+ s.fonti.acconti_cantiere.righe.push({id:'b',importo:12,metodo:'contanti',data_incasso:null,cantiere_id:'c',descrizione:'Secondo'})
+ a.extra=[{...extra,metodo:'bonifico'},{...extra,id:'b',importo:1200,descrizione:'Secondo',data:null,dal:'2026-11-23',al:'2026-11-29'}]
+ const v=await prova(a,s)
+ assert.deepEqual([v.bonifici,v.contante,v.totale],[2000,1200,8200])
+ const docs=await indicizza(a)
+ const vista=(da,aFine)=>{const pp={da,a:aFine};return prospetto(docs,a,s,pp,costruisciQuadratura(s.fonti,pp,s.incassi),cantieri)}
+ assert.equal(vista('2026-11-01','2026-11-30').totale,1200)
+ assert.equal(vista('2026-11-25','2026-11-25').totale,null)
+ assert.equal(vista('2026-11-01','2026-11-22').totale,0)
+ a.extra[1].al='2026-11-21';await assert.rejects(prova(a,s))
+ a.extra[1].al='2026-11-29';a.extra[0].metodo='contanti';await assert.rejects(prova(a,s))
+})
+test('integrazione dello stesso storico senza perdite né duplicati',async()=>{
+ const a=await base(riga(1)),s=scenario([])
+ const pacchetto=x=>new File([JSON.stringify(x)],'storico.json')
+ const v=await aggiungi(pacchetto({...a,extra:[extra]}),a,s,cantieri)
+ assert.equal(v.extra.length,1)
+ assert.equal(await aggiungi(pacchetto(v),v,s,cantieri),v)
+ await assert.rejects(aggiungi(pacchetto(a),v,s,cantieri))
+ await assert.rejects(aggiungi(pacchetto({...v,extra:[extra,extra]}),v,s,cantieri))
+})

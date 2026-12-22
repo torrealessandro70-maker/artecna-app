@@ -48,7 +48,7 @@ export default function RegistroExcel({client,autore,snapshot,periodo,quadratura
       const docs=await indicizza(a)
       const s={...sessione,archivio:a,docs}
       calcola(s)
-      if (file && a.storico!==sessione.archivio.storico) { setBozza({a,s}); return }
+      if (file && /\.json$/i.test(file.name)) { setBozza({a,s}); return }
       const live=await leggiIncassiImpresa(client,s.impresa,'1900-01-01','2999-12-31')
       if (live.autore!==autore || live.pagamenti.some(p=>a.extra.some(e=>e.id===p.acconto_id &&
           (e.importo!==Math.round(p.importo*100) || p.disponibile!==p.importo || e.data!==p.data ||
@@ -59,7 +59,7 @@ export default function RegistroExcel({client,autore,snapshot,periodo,quadratura
         throw Error('Fonti cambiate o acconto già collegato. Aggiorna le fonti.')
       await sessione.salva(a)
       const nuovo=await registro(client,autore,s.impresa)
-      const extraKey=(v:Archivio)=>JSON.stringify(v.extra.map(e=>[e.id,e.data,e.importo,e.nome,e.descrizione]))
+      const extraKey=(v:Archivio)=>JSON.stringify(v.extra.map(e=>[e.id,e.data,e.dal,e.al,e.metodo,e.importo,e.nome,e.descrizione]))
       if (extraKey(nuovo.archivio)!==extraKey(a) || nuovo.revisione!==s.revisione+1 || nuovo.archivio.storico!==a.storico ||
         nuovo.archivio.fonti.map(f=>f.sha256).join()!==a.fonti.map(f=>f.sha256).join())
         throw Error('Rilettura non confermata. Aggiorna le fonti.')
@@ -74,17 +74,20 @@ export default function RegistroExcel({client,autore,snapshot,periodo,quadratura
   try { if (sessione?.archivio.fonti.length) dati=calcola(sessione) }
   catch(e){ problema=e instanceof Error?e.message:'Riconciliazione da verificare.' }
   return <section className={styles.excel} aria-label="Riepilogo gestionale privato">
-    <h3>Fatture e contanti · {sessione?.nome || 'Bluenext'}</h3>
+    <h3>Fatture e acconti · {sessione?.nome || 'Bluenext'}</h3>
     {dati && <>
       <dl className={styles.cards}>
         <div><dt>Incassato gestionale</dt><dd>{euro(dati.totale)}</dd></div>
         <div><dt>Su fatture</dt><dd>{euro(dati.incassato)}</dd></div>
         <div><dt>Contanti aggiuntivi</dt><dd>{euro(dati.contante)}</dd></div>
+        <div><dt>Bonifici aggiuntivi</dt><dd>{euro(dati.bonifici)}</dd></div>
         <div><dt>Emesso con provvisorie</dt><dd>{euro(dati.lordo)}</dd></div>
       </dl>
+      {dati.parziali.length>0 && <p role="status">Il periodo copre solo parte di un intervallo da verificare. Seleziona il mese o l’anno completo per il totale.</p>}
+      {dati.extra.some(e=>!e.data) && <p>Inclusi acconti con giorno da verificare solo quando il periodo comprende l’intero intervallo indicato.</p>}
       <p>Per data fattura e data degli acconti separati. Include lo storico dichiarato, anche senza data di pagamento. Le verifiche fiscali restano distinte.</p>
       <details><summary>{dati.righe.length} fatture Excel · {dati.nuove.length} provvisorie · {dati.extra.length} acconti aggiuntivi</summary>
-        {dati.extra.map(e=><div key={e.id} className={styles.row}>{e.data} · {e.nome} · {e.descrizione}<strong>{euro(e.importo)}</strong></div>)}
+        {dati.extra.map(e=><div key={e.id} className={styles.row}>{e.data ?? ('Data da verificare · '+e.dal+' / '+e.al)} · {e.metodo ?? 'contanti'} · {e.nome} · {e.descrizione}<strong>{euro(e.importo)}</strong></div>)}
         {dati.righe.map(d=><div key={d.idSdi} className={styles.row}>N. {d.numero} · {d.data} · {d.cliente} · {d.id?'Presente':'Provvisoria, manca XML'} · {d.esito} {d.storico?'· Saldata secondo il titolare':''}<strong>{euro(d.importo)}</strong></div>)}
       </details>
     </>}
@@ -95,11 +98,11 @@ export default function RegistroExcel({client,autore,snapshot,periodo,quadratura
       }}/>
     </label>
     {bozza && <div>
-      <p>Storico iniziale · {bozza.s.docs.size} documenti complessivi. Solo le fatture del primo report saranno considerate saldate nel prospetto privato.</p>
+      <p>Storico dichiarato · {bozza.s.docs.size} documenti complessivi. Solo le fatture del primo report saranno considerate saldate nel prospetto privato.</p>
       <details><summary>Controlla le fatture dichiarate saldate</summary>
         {[...bozza.s.docs.values()].filter(d=>d.storico).map(d=><p key={d.idSdi}>{d.data} · N. {d.numero} · {d.cliente} · {euro(d.importo)}</p>)}
       </details>
-      {bozza.a.extra.map(e=><p key={e.id}>{e.nome} · {e.data} · {euro(e.importo)} aggiuntivi</p>)}
+      {bozza.a.extra.map(e=><p key={e.id}>{e.nome} · {e.data ?? ('Data da verificare · '+e.dal+' / '+e.al)} · {e.metodo ?? 'contanti'} · {euro(e.importo)} aggiuntivi</p>)}
       <button type="button" disabled={attesa} onClick={()=>void importa()}>Applica storico dichiarato</button>
       <button type="button" disabled={attesa} onClick={()=>setBozza(undefined)}>Annulla</button>
     </div>}
