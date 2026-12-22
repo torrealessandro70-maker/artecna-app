@@ -20,3 +20,9 @@
 .cards button:hover { text-decoration:underline; }
 .row { display:flex; align-items:center; flex-wrap:wrap; gap:.5rem 1rem; padding:.85rem 0; border-top:1px solid currentColor; overflow-wrap:anywhere; }
 .row strong { margin-left:auto; }
+.excel { display:grid; gap:.7rem; min-width:0; border-block:1px solid currentColor; padding-block:1rem; overflow-wrap:anywhere; }
+.excel label { display:grid; gap:.4rem; min-width:0; font-weight:600; }
+.excel input { max-width:100%; min-width:0; width:100%; font:inherit; }
+.excel summary { cursor:pointer; padding-block:.45rem; }
+.excel dd { font-variant-numeric:tabular-nums; }
+.excel .cards div:first-child { border:2px solid currentColor; }

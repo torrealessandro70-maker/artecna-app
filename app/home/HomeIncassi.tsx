@@ -6,12 +6,14 @@ import { pagamentiPersonale, usciteAziendali } from '../design-system/indicatori
 import { dataValida, periodoPreset } from '../engines/contabilita-ditta/riepilogo'
 import type { HomeViewProps } from './data'
 import { flussiDatati, incassiPeriodo } from './incassiHome'
+import { finanziario, contanti } from './prospettoIncassi'
+import RegistroExcel from './RegistroExcel'
 import styles from './HomeIncassi.module.css'
 
-type Props = Pick<HomeViewProps, 'snapshot' | 'periodo' | 'onPeriodo'> & { model: Modello }
+type Props = Pick<HomeViewProps, 'snapshot' | 'periodo' | 'onPeriodo'> & { model: Modello; contesto?: HomeViewProps }
 const voci = [
-  ['totale', 'Totale incassato'], ['fatturato', 'Con fattura'],
-  ['senzaFattura', 'Senza fattura'], ['riconciliare', 'Da riconciliare'],
+  ['totale', 'Totale incassato'], ['collegato', 'Con fattura collegata'],
+  ['senzaFattura', 'Senza fattura'], ['residuo', 'Da riconciliare'],
 ] as const
 type Voce = typeof voci[number][0]
 
@@ -40,10 +42,13 @@ function Intervallo({periodo, onPeriodo}: Pick<Props, 'periodo' | 'onPeriodo'>) 
   </div>
 }
 
-export default function HomeIncassi({snapshot, periodo, onPeriodo, model}: Props) {
+export default function HomeIncassi({snapshot, periodo, onPeriodo, model, contesto}: Props) {
   const id = useId()
   const [scelta, scegli] = useState<Voce | null>(null)
-  const dati = incassiPeriodo(snapshot.incassi, periodo)
+  const dati = finanziario(incassiPeriodo(snapshot.incassi, periodo))
+  const contante = contanti(snapshot.fonti.acconti_cantiere, periodo, dati)
+  const cantieri = [...(contesto?.classificaCantieri ?? []), ...(contesto?.cantieriConclusi ?? []),
+    ...(contesto?.gruppi ?? []).flatMap(g => g.cantieri)]
   const righe = scelta && dati ? dati.righe.filter(r=>r[scelta]>0).sort((a,b)=>b.data.localeCompare(a.data)) : []
   const {uscite, differenza} = flussiDatati(dati?.totale ?? null,
     seleziona(model, pagamentiPersonale).centesimi, seleziona(model, usciteAziendali).centesimi)
@@ -53,7 +58,10 @@ export default function HomeIncassi({snapshot, periodo, onPeriodo, model}: Props
   const storici = snapshot.incassi?.storici
   return <section className={styles.panel} aria-label="Incassi clienti">
     <Intervallo key={periodo.da+periodo.a} periodo={periodo} onPeriodo={onPeriodo}/>
-    <h3>Incassi clienti</h3>
+    {contesto?.client && snapshot.incassi?.autore && dati && <RegistroExcel
+      key={snapshot.incassi.autore} client={contesto.client} autore={snapshot.incassi.autore}
+      snapshot={snapshot} periodo={periodo} quadratura={model.quadratura} cantieri={cantieri}/>}
+    <h3>Incassi clienti · pagamenti datati</h3>
     <p>Importi lordi per data di incasso. Seleziona un importo per vedere i movimenti.</p>
     {!dati ? <p role="status">Incassi non disponibili per il periodo. Nessun importo stimato.</p> :
       <>
@@ -63,9 +71,16 @@ export default function HomeIncassi({snapshot, periodo, onPeriodo, model}: Props
             <span>{nome}</span><strong>{euro(dati[key])}</strong>
           </button>)}
         </div>
-        <p>Il totale include le quote da riconciliare. Ogni acconto è contato una sola volta.</p>
+        <p>Pagamenti già compresi nella gestione delle fatture se collegati. Non sommare i due prospetti.</p>
+        {dati.verifica > 0 && <p>Di cui {euro(dati.verifica)} con collegamento finanziario e verifica fiscale da completare.</p>}
+        {contante?.map(a => <div className={styles.row} key={a.id}>
+          <span>{cantieri.find(c=>c.id===a.cantiere)?.nome || 'Cantiere'} · {a.descrizione} · {a.data.split('-').reverse().join('/')}</span>
+          <strong>{euro(a.importo)} in contanti</strong>
+          <p>Acconto senza pagamento lordo collegato nel periodo. Escluso dai pagamenti datati. Verifica in SAL e acconti → Gestisci acconti → Incassi lordi verificati.</p>
+          {contesto?.apriCantiere && <button type="button" onClick={()=>contesto.apriCantiere?.(a.cantiere)}>Apri cantiere</button>}
+        </div>)}
         <details><summary>Come leggere gli importi</summary>
-          <p>Con fattura indica le quote coperte da fatture valide. Senza fattura indica le somme per cui è stata verificata l’assenza di collegamenti. Le altre quote restano da riconciliare.</p>
+          <p>Con fattura indica le quote attive collegate, indipendentemente dallo stato fiscale. Senza fattura indica le somme per cui è stata verificata l’assenza di collegamenti. Le altre quote restano da riconciliare.</p>
           <p>Qui conta la data del pagamento. L’incassato gestionale riportato più sotto segue le fatture del periodo e può includere dichiarazioni senza data.</p>
         </details>
         {!!storici && <p role="status">Movimenti storici esclusi per evitare doppioni: {storici}.</p>}
@@ -74,7 +89,7 @@ export default function HomeIncassi({snapshot, periodo, onPeriodo, model}: Props
             <h4>{voci.find(([k])=>k===scelta)?.[1]} · {righe.length} movimenti</h4>
             {righe.map(r=><div key={r.id} className={styles.row}>
               <span>{r.data.split('-').reverse().join('/')} · {r.metodo || 'Metodo da verificare'}</span>
-              <span>{r.cliente} · {r.cantiere || 'Cantiere non indicato'}</span>
+              <span>{r.cliente}{r.numeri && ' · Fatture '+r.numeri} · {r.cantiere || 'Cantiere non indicato'}</span>
               <strong>{euro(r[scelta])}</strong>
             </div>)}
             <button type="button" onClick={()=>scegli(null)}>Chiudi dettaglio</button>

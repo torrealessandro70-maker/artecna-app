@@ -12,7 +12,7 @@ export default function BozzeContabili({ client, impresa, tipo, dati, onRiprendi
   const [elenco, setElenco] = useState<BozzaContabile[]>([]), [attuale, setAttuale] = useState<BozzaContabile | null>(null)
   const [busy, setBusy] = useState(false), [messaggio, setMessaggio] = useState(''), [elimina, setElimina] = useState<string | null>(null)
   async function azione(fn: () => Promise<void>) { if (busy || disabled) return; setBusy(true); setMessaggio(''); try { await fn() } catch { setMessaggio('Operazione bozza non confermata. Rileggi le bozze prima di riprovare; nessuna operazione contabile eseguita.') } finally { setBusy(false) } }
-  async function leggi() { const r = await client.rpc('leggi_bozze_contabili', { p_impresa: impresa, p_id: null }); if (r.error || !Array.isArray(r.data)) throw Error(); setElenco((r.data as BozzaContabile[]).filter(b => b.tipo === tipo)) }
+  async function leggi() { const r = await client.rpc('leggi_bozze_contabili', { p_impresa: impresa, p_id: null }); if (r.error || !Array.isArray(r.data)) throw Error(); setElenco((r.data as BozzaContabile[]).filter(b => b.tipo === tipo && !/^b1eece10-[0-9a-f]{4}-8[0-9a-f]{3}-a/i.test(b.id))) }
   async function salva() {
     const r = await client.rpc('salva_bozza_contabile', { p_id: attuale?.id ?? crypto.randomUUID(), p_impresa: impresa, p_revisione: attuale?.revisione ?? 0, p_tipo: tipo, p_dati: senzaAttestazioni(dati) })
     if (r.error || !r.data) throw Error(); setAttuale(r.data as BozzaContabile); await leggi(); setMessaggio('Bozza privata salvata. Puoi riprenderla dopo il ricaricamento; conferme e attestazioni dovranno essere ripetute.')
