@@ -1,4 +1,5 @@
 'use client'
+import DettaglioResiduiOperaio from './DettaglioResiduiOperaio'
 import DateLabel from '../design/final/DateLabel'
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
@@ -694,6 +695,11 @@ export default function PagamentiOperaiPanel({
 
               <details aria-label={`Dettagli ${o.nome}`} style={{ marginTop: 10 }}>
                 <summary style={{ cursor: 'pointer', fontWeight: 600, padding: '8px 0' }}>Dettagli</summary>
+              <DettaglioResiduiOperaio key={o.nome} nome={o.nome} residuo={residuo} formatMoney={formatMoney}
+                lavori={() => timbratureOperaioPeriodo.map(t => ({
+                  data: t.data, cantiere: t.cantiere, idCantiere: t.cantiere_id,
+                  costo: calcolaCostoTimbratura(t), ore: calcolaOre(t),
+                }))}>
               <div style={{ marginTop: 10 }}>
                 <strong>Costi maturati per cantiere:</strong>
 
@@ -754,6 +760,7 @@ export default function PagamentiOperaiPanel({
                   </ul>
                 )}
               </div>
+              </DettaglioResiduiOperaio>
               </details>
             </div>
           )
