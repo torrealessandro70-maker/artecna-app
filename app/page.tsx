@@ -132,6 +132,7 @@ import PopupOperaiRapportino from './components/PopupOperaiRapportino'
 import PopupFotoRapportinoAperte from './components/PopupFotoRapportinoAperte'
 import RegistroHeaderToolbar from './components/RegistroHeaderToolbar'
 import AttivitaPanel from './components/AttivitaPanel'
+import { reportHours } from './components/planningHours'
 import AgendaContainer from './components/agenda/AgendaContainer'
 import SopralluoghiPanel from './components/SopralluoghiPanel'
 import FattureEmessePopupLayer from './components/FattureEmessePopupLayer'
@@ -4791,6 +4792,7 @@ const [sezioneAttiva, setSezioneAttiva] = useState('home')
 const [notificheMenu, setNotificheMenu] = useState<{ utente: string; scadenziario: number; agenda: number; sopralluoghi: number; rapportini: number; pagamentiFornitori: number } | null>(null)
 const [notificaAperta, setNotificaAperta] = useState<{ utente: string; id: string } | null>(null)
 const [sopralluogoDaNotifica, setSopralluogoDaNotifica] = useState<{ utente: string; id: string } | null>(null)
+const [filtroAttivita,setFiltroAttivita]=useState<{user:string;site:string;focus?:string}|null>(null)
 const [agendaDaNotifica, setAgendaDaNotifica] = useState<{ utente: string; id: string } | null>(null)
 const [notificaNonDisponibile, setNotificaNonDisponibile] = useState<{ utente: string; numero: number } | null>(null)
 const badgeScadenziario = notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.scadenziario ?? 0 : 0
@@ -11865,6 +11867,7 @@ textarea:not(.impostazioni-input) {
 
     <button
       onClick={() => {
+        setAgendaDaNotifica(null)
         setSezioneAttiva('agenda')
         setMenuAperto(null)
       }}
@@ -11875,6 +11878,7 @@ textarea:not(.impostazioni-input) {
     </button>
     <button
       onClick={() => {
+        setFiltroAttivita(null)
         setSezioneAttiva('attivita')
         setMenuAperto(null)
       }}
@@ -12313,6 +12317,12 @@ WebkitOverflowScrolling: 'touch',
 )}
 
 {vistaCantieriAttiva === 'scheda' && cantiereSelezionatoDaId?.id && <section>
+  <button type="button" onClick={()=>{
+    if(!idUtenteImpostazioni||!cantiereSelezionatoDaId.id)return
+    setFiltroAttivita({user:idUtenteImpostazioni,site:cantiereSelezionatoDaId.id})
+    if(modalitaMulti)setPagineAperte(prev=>prev.includes('attivita')?prev:[...prev,'attivita'])
+    setSezioneAttiva('attivita')
+  }}>Attività del cantiere</button>
   <button type="button" onClick={() => setMostraManualeCantiere(v => !v)}>+ Nuovo preventivo manuale per questo Cantiere</button>
   {mostraManualeCantiere && <PreventivoManualeFocus contesto={cantiereSelezionatoDaId.nome} onChiudi={() => setMostraManualeCantiere(false)}><PreventivoManualePanel key={cantiereSelezionatoDaId.id} db={supabase} cantieri={cantieri} cantiereId={cantiereSelezionatoDaId.id} chiudi={() => setMostraManualeCantiere(false)} salvato={caricaEconomia} excel={generaExcelDaPreventivoAi} /></PreventivoManualeFocus>}
 </section>}
@@ -13653,8 +13663,12 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
 )}
 
 {/* ================= AGENDA / TIME ENGINE ================= */}
-{sezioneAttiva === 'agenda' && (!modalitaMulti || (agendaDaNotifica && agendaDaNotifica.utente === idUtenteImpostazioni)) && (
-  <AgendaContainer
+{idUtenteImpostazioni && sezioneAttiva === 'agenda' && (
+  <AgendaContainer onApriAttivita={id=>{
+    setFiltroAttivita({user:idUtenteImpostazioni,site:'',focus:id})
+    if(modalitaMulti)setPagineAperte(prev=>prev.includes('attivita')?prev:[...prev,'attivita'])
+    setSezioneAttiva('attivita')
+  }} key={idUtenteImpostazioni} user={idUtenteImpostazioni} operai={operaiAnagrafica}
     attivitaDaNotifica={agendaDaNotifica?.utente === idUtenteImpostazioni ? agendaDaNotifica?.id : undefined}
     sopralluoghi={sopralluoghi}
     cantieri={cantieri}
@@ -13669,7 +13683,24 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
 {(
   pagineAperte.includes('attivita') ||
   (!modalitaMulti && sezioneAttiva === 'attivita')
-) && <AttivitaPanel cardStyle={cardStyle} />}
+) && <AttivitaPanel user={idUtenteImpostazioni} cantieri={cantieri} operai={operaiAnagrafica}
+  actuals={fontiCosti.rapportini && fontiCosti.timbrature && fontiCosti.operai
+    ? reportHours(rapportini, timbrature, operaiAnagrafica, cantieri)
+    : undefined}
+  key={(idUtenteImpostazioni||'')+':'+(filtroAttivita?.focus||filtroAttivita?.site||'')}
+  focusId={filtroAttivita?.user===idUtenteImpostazioni?filtroAttivita?.focus:undefined}
+  initialSite={filtroAttivita?.user===idUtenteImpostazioni?filtroAttivita?.site:undefined}
+  openAgenda={apriAgendaDaNotifica}
+  openSite={id=>{
+    const c=cantieri.find(t=>t.id===id)
+    if(!c)return
+    setCantiereIdScheda(id)
+    setCantiereScheda(c.nome)
+    setSottoSezioneCantieri('scheda')
+    if(modalitaMulti)setPagineAperte(prev=>prev.includes('cantieri-scheda')?prev:[...prev,'cantieri-scheda'])
+    setSezioneAttiva('cantieri')
+  }}
+/>}
  </main>
     </div>
   )

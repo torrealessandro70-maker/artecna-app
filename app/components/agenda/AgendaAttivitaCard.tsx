@@ -1,5 +1,8 @@
 'use client'
 
+import {statusOf} from './bridge'
+import {statuses,priorities} from '../attivitaModel'
+import {CollisionWarning} from '../CrewFields'
 import { italianDate } from '../../schedule/presentation'
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
@@ -13,6 +16,7 @@ import {
 
 type Props = {
   attivita: AttivitaAgenda
+  onApriAttivita?: (id:string)=>void
   onModifica: (attivita: AttivitaAgenda) => void
   onCambiaStato: (id: string) => void
   onElimina: (id: string) => void
@@ -21,6 +25,7 @@ type Props = {
 
 export default function AgendaAttivitaCard({
   attivita,
+  onApriAttivita,
   onModifica,
   onCambiaStato,
   onElimina,
@@ -29,7 +34,8 @@ export default function AgendaAttivitaCard({
   const [menuCalendarioAperto, setMenuCalendarioAperto] = useState(false)
   const [dispositivoApple, setDispositivoApple] = useState<boolean | null>(null)
   const menuCalendarioRef = useRef<HTMLDivElement>(null)
-  const completata = attivita.stato === 'completata'
+  const assenza = !!attivita.piano?.indisponibile
+  const completata = !assenza&&attivita.stato === 'completata'
   const totaleChecklist = attivita.checklist?.length || 0
   const checklistCompletate =
     attivita.checklist?.filter((voce) => voce.completata).length || 0
@@ -97,8 +103,9 @@ export default function AgendaAttivitaCard({
   )
 
   return (
-    <article className="ao-agenda-card" data-completed={completata} id={`agenda-riga-${attivita.id}`} tabIndex={-1}
+    <article className="ao-agenda-card" data-completed={completata} data-absence={assenza} id={`agenda-riga-${attivita.id}`} tabIndex={-1}
       style={{
+        minWidth:0,overflowWrap:'anywhere',
         padding: 16,
         border: completata ? '1px solid #bbf7d0' : '1px solid #dbeafe',
         borderRadius: 14,
@@ -111,6 +118,7 @@ export default function AgendaAttivitaCard({
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'flex-start',
+          flexWrap:'wrap',
           gap: 12,
         }}
       >
@@ -126,7 +134,12 @@ export default function AgendaAttivitaCard({
           </h3>
           <div style={{ marginTop: 5, color: '#475569', fontWeight: 700 }}>
             {italianDate(attivita.data)} · {intervalloOrario}
+            {attivita.responsabile&&' · '+(!assenza&&attivita.collaboratori?.length?'Responsabile ':'')+attivita.responsabile}
+            {!!attivita.piano?.priorita&&' · '+priorities[attivita.piano.priorita]}
           </div>
+          {!!attivita.collaboratori?.length&&<div className="a4-names">
+            <b>Altri operai</b> {attivita.collaboratori.join(' · ')}
+          </div>}
         </div>
         <span
           style={{
@@ -139,11 +152,12 @@ export default function AgendaAttivitaCard({
             whiteSpace: 'nowrap',
           }}
         >
-          {completata ? 'Completata' : 'Da fare'}
+          {assenza?'Indisponibilità':statuses[statusOf(attivita)]}
         </span>
       </div>
 
-      <div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 12 }}>
+      <CollisionWarning notes={attivita.sovrapposizioni}/>
+      {!assenza&&<div style={{ display: 'flex', gap: 7, flexWrap: 'wrap', marginTop: 12 }}>
         <span
           style={{
             padding: '5px 9px',
@@ -170,9 +184,9 @@ export default function AgendaAttivitaCard({
             Fascicolo: {attivita.collegamento.etichetta}
           </span>
         )}
-      </div>
+      </div>}
 
-      {totaleChecklist > 0 && (
+      {!assenza&&totaleChecklist > 0 && (
         <div
           style={{
             marginTop: 12,
@@ -254,6 +268,11 @@ export default function AgendaAttivitaCard({
       )}
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
+        {assenza ?
+          (onApriAttivita
+            ? <button type="button" onClick={()=>onApriAttivita(attivita.id)} style={buttonSecondary}>Modifica in Attività</button>
+            : <small>Per modificare l’indisponibilità apri Attività.</small>)
+          : <>
         <button
           type="button"
           onClick={() => onModifica(attivita)}
@@ -261,6 +280,7 @@ export default function AgendaAttivitaCard({
         >
           Modifica
         </button>
+        {onApriAttivita&&<button type="button" onClick={()=>onApriAttivita(attivita.id)} style={buttonSecondary}>Apri in Attività</button>}
         <div ref={menuCalendarioRef} style={{ position: 'relative' }}>
           <button
             type="button"
@@ -339,6 +359,7 @@ export default function AgendaAttivitaCard({
         >
           Elimina
         </button>
+        </>}
       </div>
     </article>
   )

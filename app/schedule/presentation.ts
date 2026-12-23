@@ -1,3 +1,5 @@
+import {statusOf} from '../components/agenda/bridge'
+import {statuses} from '../components/attivitaModel'
 import { dataValida } from '../engines/contabilita-ditta/riepilogo'
 import { evidenzaScadenza } from '../engines/contabilita-ditta/scadenziarioOperativo'
 import type { Scadenza } from '../engines/contabilita-ditta/scadenziario'
@@ -8,7 +10,7 @@ export function fiscalItems(rows: readonly Scadenza[], today: string): ScheduleI
 }
 export function agendaItems(rows: readonly AttivitaAgenda[], today: string): ScheduleItem[] {
   const tomorrow = aggiungiGiorni(today, 1)
-  return rows.map(row => ({ id: row.id, date: row.data, category: row.tipo, status: row.stato === 'completata' ? 'Completata' : 'Da fare', site: row.collegamento?.tipo === 'cantiere' ? row.collegamento.etichetta : undefined, bucket: row.stato === 'completata' ? 'Completate' : !dataValida(row.data) ? 'Senza data certa' : row.data < today ? 'Superate' : row.data <= tomorrow ? 'Imminenti' : 'Future' }))
+  return rows.map(row => ({ id: row.id, date: row.data, category: row.piano?.indisponibile ? 'Indisponibilità' : row.tipo, status: row.piano?.indisponibile ? 'Indisponibile' : statuses[statusOf(row)], site: row.collegamento?.tipo === 'cantiere' ? row.collegamento.etichetta : undefined, bucket: row.piano?.indisponibile ? 'Indisponibilità' : row.stato === 'completata' ? 'Completate' : !dataValida(row.data) ? 'Senza data certa' : row.data < today ? 'Superate' : row.data <= tomorrow ? 'Imminenti' : 'Future' }))
 }
 export function italianDate(value: string): string { return dataValida(value) ? value.slice(8,10)+'/'+value.slice(5,7)+'/'+value.slice(0,4) : value || 'Data non determinabile' }
 export function filterItems(rows: readonly ScheduleItem[], filters: { from: string; to: string; category: string; status: string; site: string; day: string }): ScheduleItem[] {

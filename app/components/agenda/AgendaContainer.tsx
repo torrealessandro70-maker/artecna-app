@@ -1,20 +1,17 @@
 'use client'
 
-import { useEffect, useMemo, useState, type CSSProperties } from 'react'
-import { supabase } from '../../lib/supabase'
+import { useMemo, useState, type CSSProperties } from 'react'
+import {useAgendaSync} from './useAgendaSync'
+import {asTask} from './bridge'
+import {collisionNotes,workerLabel} from '../CrewFields'
+import type {Task} from '../attivitaModel'
+import SyncBar from './SyncBar'
 import '../../schedule/schedule.css'
 
 import AgendaTimeline from './AgendaTimeline'
 import PopupNuovaAttivita from './PopupNuovaAttivita'
 import {
-  AGENDA_STORAGE_KEY,
-  TIPI_ATTIVITA,
-  aggiungiUnOra,
-  type AttivitaAgenda,
-  type CollegamentoAgenda,
-  type OpzioneCollegamento,
-  type StatoAttivita,
-  type VoceChecklistAttivita,
+  type AttivitaAgenda, type OpzioneCollegamento
 } from './utils'
 
 type SopralluogoAgenda = {
@@ -36,6 +33,9 @@ type PreventivoAgenda = {
 }
 
 type Props = {
+  onApriAttivita?: (id:string)=>void
+  user: string
+  operai: {id?:string;nome:string;stato?:string}[]
   attivitaDaNotifica?: string
   sopralluoghi: SopralluogoAgenda[]
   cantieri: CantiereAgenda[]
@@ -45,159 +45,7 @@ type Props = {
   buttonSecondary: CSSProperties
 }
 
-type RigaAgenda = {
-  id: string
-  titolo: string
-  descrizione: string | null
-  data: string
-  ora_inizio: string
-  ora_fine: string
-  tipo: string
-  stato: StatoAttivita
-  checklist: VoceChecklistAttivita[] | null
-  collegamento: CollegamentoAgenda | null
-  created_at: string
-}
-
-type OperazioneAgenda =
-  | { tipo: 'upsert'; attivita: AttivitaAgenda }
-  | { tipo: 'delete'; id: string }
-
-const CAMPI_AGENDA =
-  'id,titolo,descrizione,data,ora_inizio,ora_fine,tipo,stato,checklist,collegamento,created_at'
-
-function chiaveOperazioni(userId: string) {
-  return `${AGENDA_STORAGE_KEY}_pending_v1_${userId}`
-}
-
-function chiaveImportazione(userId: string) {
-  return `${AGENDA_STORAGE_KEY}_imported_v1_${userId}`
-}
-
-function leggiOperazioni(userId: string): OperazioneAgenda[] {
-  try {
-    const dati = JSON.parse(localStorage.getItem(chiaveOperazioni(userId)) || '[]')
-    return Array.isArray(dati) ? dati : []
-  } catch {
-    return []
-  }
-}
-
-function salvaOperazioni(userId: string, operazioni: OperazioneAgenda[]) {
-  localStorage.setItem(chiaveOperazioni(userId), JSON.stringify(operazioni))
-}
-
-function accodaOperazione(userId: string, operazione: OperazioneAgenda) {
-  const operazioni = leggiOperazioni(userId).filter((elemento) => {
-    const id = elemento.tipo === 'upsert' ? elemento.attivita.id : elemento.id
-    const nuovoId =
-      operazione.tipo === 'upsert' ? operazione.attivita.id : operazione.id
-    return id !== nuovoId
-  })
-  salvaOperazioni(userId, [...operazioni, operazione])
-}
-
-function rimuoviOperazione(userId: string, id: string) {
-  salvaOperazioni(
-    userId,
-    leggiOperazioni(userId).filter((elemento) =>
-      elemento.tipo === 'upsert' ? elemento.attivita.id !== id : elemento.id !== id
-    )
-  )
-}
-
-function daRigaSupabase(riga: RigaAgenda): AttivitaAgenda {
-  const tipo = TIPI_ATTIVITA.includes(riga.tipo as (typeof TIPI_ATTIVITA)[number])
-    ? (riga.tipo as (typeof TIPI_ATTIVITA)[number])
-    : 'Altro'
-
-  return {
-    id: riga.id,
-    titolo: riga.titolo,
-    descrizione: riga.descrizione || '',
-    data: riga.data,
-    ora: riga.ora_inizio.slice(0, 5),
-    oraFine: riga.ora_fine.slice(0, 5),
-    tipo,
-    stato: riga.stato,
-    checklist: Array.isArray(riga.checklist) ? riga.checklist : [],
-    collegamento: riga.collegamento || undefined,
-    createdAt: riga.created_at,
-  }
-}
-
-function perSupabase(attivita: AttivitaAgenda, userId: string) {
-  return {
-    id: attivita.id,
-    user_id: userId,
-    titolo: attivita.titolo,
-    descrizione: attivita.descrizione,
-    data: attivita.data,
-    ora_inizio: attivita.ora,
-    ora_fine: attivita.oraFine || aggiungiUnOra(attivita.ora),
-    tipo: attivita.tipo,
-    stato: attivita.stato,
-    checklist: attivita.checklist || [],
-    collegamento: attivita.collegamento || null,
-    created_at: attivita.createdAt,
-    updated_at: new Date().toISOString(),
-  }
-}
-
-function applicaOperazioniLocali(
-  attivita: AttivitaAgenda[],
-  operazioni: OperazioneAgenda[]
-) {
-  return operazioni.reduce<AttivitaAgenda[]>((correnti, operazione) => {
-    if (operazione.tipo === 'delete') {
-      return correnti.filter((item) => item.id !== operazione.id)
-    }
-    const esiste = correnti.some((item) => item.id === operazione.attivita.id)
-    return esiste
-      ? correnti.map((item) =>
-          item.id === operazione.attivita.id ? operazione.attivita : item
-        )
-      : [...correnti, operazione.attivita]
-  }, attivita)
-}
-
-async function eseguiOperazioneSupabase(
-  operazione: OperazioneAgenda,
-  userId: string
-) {
-  try {
-    if (operazione.tipo === 'delete') {
-      const { error } = await supabase
-        .from('agenda_attivita')
-        .delete()
-        .eq('id', operazione.id)
-        .eq('user_id', userId)
-      return !error
-    }
-
-    const { error } = await supabase
-      .from('agenda_attivita')
-      .upsert(perSupabase(operazione.attivita, userId), { onConflict: 'id' })
-    return !error
-  } catch {
-    return false
-  }
-}
-
-function leggiAttivitaLocali() {
-  try {
-    const dati = JSON.parse(localStorage.getItem(AGENDA_STORAGE_KEY) || '[]')
-    if (!Array.isArray(dati)) return []
-    return dati.filter(
-      (item): item is AttivitaAgenda =>
-        Boolean(item?.id && item?.titolo && item?.data && item?.tipo && item?.stato)
-    )
-  } catch {
-    return []
-  }
-}
-
-export default function AgendaContainer({
+export default function AgendaContainer({ user,operai,onApriAttivita,
   attivitaDaNotifica,
   sopralluoghi,
   cantieri,
@@ -206,94 +54,27 @@ export default function AgendaContainer({
   buttonPrimary,
   buttonSecondary,
 }: Props) {
-  const [attivita, setAttivita] = useState<AttivitaAgenda[]>([])
-  const [idRemoti, setIdRemoti] = useState<Set<string>>(() => new Set())
-  const [caricato, setCaricato] = useState(false)
-  const [userId, setUserId] = useState<string | null>(null)
-  const [statoSincronizzazione, setStatoSincronizzazione] = useState('')
+  const sync=useAgendaSync(user)
+  const caricato=sync.ready
+  const tasks=useMemo(()=>sync.items.map(asTask),[sync.items])
+  const attivita=useMemo(()=>{
+    const byDay=new Map<string,Task[]>()
+    for(const task of tasks){
+      if(!byDay.has(task.day))byDay.set(task.day,[])
+      byDay.get(task.day)!.push(task)
+    }
+    return sync.items.map((a,i)=>({
+      ...a,
+      responsabile:tasks[i].worker?workerLabel(tasks[i].worker,operai):undefined,
+      collaboratori:tasks[i].crew?.map(id=>workerLabel(id,operai)),
+      sovrapposizioni:collisionNotes(tasks[i],byDay.get(a.data)??[],operai),
+      collegamento:a.collegamento?.tipo==='cantiere'?{...a.collegamento,etichetta:cantieri.find(c=>c.id&&c.id===a.collegamento?.id)?.nome||a.collegamento.etichetta}:a.collegamento
+    }))
+  },[sync.items,tasks,operai,cantieri])
+  const idRemoti=new Set(attivita.map(a=>a.id))
   const [popupAperto, setPopupAperto] = useState(false)
   const [attivitaInModifica, setAttivitaInModifica] =
     useState<AttivitaAgenda | null>(null)
-
-  useEffect(() => {
-    let attivo = true
-
-    const caricaAttivita = async () => {
-      const locali = leggiAttivitaLocali()
-      setAttivita(locali)
-
-      try {
-        const { data: userData, error: erroreUtente } = await supabase.auth.getUser()
-        if (!attivo) return
-        if (erroreUtente || !userData.user) {
-          setStatoSincronizzazione('Agenda salvata su questo dispositivo')
-          setCaricato(true)
-          return
-        }
-
-        const idUtente = userData.user.id
-        setUserId(idUtente)
-
-        const chiaveImport = chiaveImportazione(idUtente)
-        const importazioneCompletata = localStorage.getItem(chiaveImport) === '1'
-        if (!importazioneCompletata) {
-          locali.forEach((item) =>
-            accodaOperazione(idUtente, { tipo: 'upsert', attivita: item })
-          )
-        }
-
-        const operazioni = leggiOperazioni(idUtente)
-        const operazioniFallite: OperazioneAgenda[] = []
-        for (const operazione of operazioni) {
-          const riuscita = await eseguiOperazioneSupabase(operazione, idUtente)
-          if (!riuscita) operazioniFallite.push(operazione)
-        }
-        salvaOperazioni(idUtente, operazioniFallite)
-        if (!importazioneCompletata && operazioniFallite.length === 0) {
-          localStorage.setItem(chiaveImport, '1')
-        }
-
-        const { data, error } = await supabase
-          .from('agenda_attivita')
-          .select(CAMPI_AGENDA)
-          .eq('user_id', idUtente)
-          .order('data', { ascending: true })
-          .order('ora_inizio', { ascending: true })
-
-        if (!attivo) return
-        if (error) {
-          setAttivita(applicaOperazioniLocali(locali, operazioniFallite))
-          setStatoSincronizzazione('Supabase non disponibile: fallback locale attivo')
-          setCaricato(true)
-          return
-        }
-
-        const remote = ((data || []) as RigaAgenda[]).map(daRigaSupabase)
-        setIdRemoti(new Set(remote.map(item => item.id)))
-        setAttivita(applicaOperazioniLocali(remote, operazioniFallite))
-        setStatoSincronizzazione(
-          operazioniFallite.length > 0
-            ? 'Alcune modifiche attendono la sincronizzazione'
-            : 'Agenda sincronizzata'
-        )
-        setCaricato(true)
-      } catch {
-        if (!attivo) return
-        setStatoSincronizzazione('Supabase non disponibile: fallback locale attivo')
-        setCaricato(true)
-      }
-    }
-
-    void caricaAttivita()
-    return () => {
-      attivo = false
-    }
-  }, [])
-
-  useEffect(() => {
-    if (!caricato) return
-    localStorage.setItem(AGENDA_STORAGE_KEY, JSON.stringify(attivita))
-  }, [attivita, caricato])
 
   const opzioniCollegamento = useMemo<OpzioneCollegamento[]>(() => {
     const opzioni: OpzioneCollegamento[] = []
@@ -311,8 +92,9 @@ export default function AgendaContainer({
       })
     })
 
-    cantieri.forEach((cantiere, indice) => {
-      const id = String(cantiere.id || indice)
+    cantieri.forEach((cantiere) => {
+      if(!cantiere.id)return
+      const id=cantiere.id
       opzioni.push({
         tipo: 'cantiere',
         id,
@@ -345,36 +127,16 @@ export default function AgendaContainer({
     return opzioni
   }, [cantieri, preventivi, sopralluoghi])
 
-  const sincronizza = async (operazione: OperazioneAgenda) => {
-    if (!userId) return
-    const id = operazione.tipo === 'upsert' ? operazione.attivita.id : operazione.id
-    const riuscita = await eseguiOperazioneSupabase(operazione, userId)
-    if (riuscita) {
-      rimuoviOperazione(userId, id)
-      setStatoSincronizzazione('Agenda sincronizzata')
-    } else {
-      accodaOperazione(userId, operazione)
-      setStatoSincronizzazione('Modifica salvata localmente, sincronizzazione in attesa')
-    }
+  const cambiaStato = (id:string)=>{
+    const a=sync.items.find(t=>t.id===id)
+    if(!a||a.piano?.indisponibile)return
+    const completed=a.stato!=='completata'
+    void sync.commit({...a,stato:completed?'completata':'da_fare',
+      checklist:completed?a.checklist?.map(s=>({...s,completata:true})):a.checklist})
   }
-
-  const cambiaStato = (id: string) => {
-    const corrente = attivita.find((item) => item.id === id)
-    if (!corrente) return
-    const aggiornata: AttivitaAgenda = {
-      ...corrente,
-      stato: corrente.stato === 'completata' ? 'da_fare' : 'completata',
-    }
-    setAttivita((elementi) =>
-      elementi.map((item) => (item.id === id ? aggiornata : item))
-    )
-    void sincronizza({ tipo: 'upsert', attivita: aggiornata })
-  }
-
-  const elimina = (id: string) => {
-    if (!confirm('Eliminare questa attività?')) return
-    setAttivita((correnti) => correnti.filter((item) => item.id !== id))
-    void sincronizza({ tipo: 'delete', id })
+  const elimina = (id:string)=>{
+    const a=sync.items.find(t=>t.id===id)
+    if(a&&!a.piano?.indisponibile&&confirm('Eliminare questa attività anche da Attività e dagli altri dispositivi?'))void sync.commit(a,true)
   }
 
   const chiudiPopup = () => {
@@ -399,14 +161,10 @@ export default function AgendaContainer({
           <p style={{ margin: '6px 0 0', color: '#64748b' }}>
             Attività operative collegate ai Fascicoli ARTECNA.
           </p>
-          {statoSincronizzazione && (
-            <div style={{ marginTop: 6, color: '#64748b', fontSize: 13 }}>
-              {statoSincronizzazione}
-            </div>
-          )}
+          <SyncBar sync={sync} workers={operai}/>
         </div>
         <button
-          type="button"
+          type="button" disabled={!caricato||sync.busy||sync.blocked||sync.conflicts.length>0}
           onClick={() => {
             setAttivitaInModifica(null)
             setPopupAperto(true)
@@ -427,10 +185,11 @@ export default function AgendaContainer({
       {!caricato ? (
         <div style={{ padding: 20, color: '#64748b' }}>Caricamento agenda...</div>
       ) : (
-        <AgendaTimeline
+        <AgendaTimeline onApriAttivita={onApriAttivita}
           attivita={attivita}
           attivitaDaNotifica={attivitaDaNotifica && idRemoti.has(attivitaDaNotifica) ? attivitaDaNotifica : undefined}
           onModifica={(item) => {
+            if(item.piano?.indisponibile){onApriAttivita?.(item.id);return}
             setAttivitaInModifica(item)
             setPopupAperto(true)
           }}
@@ -442,21 +201,11 @@ export default function AgendaContainer({
 
       {popupAperto && (
         <PopupNuovaAttivita
-          aperto
+          aperto operai={operai} tasks={tasks} issue={sync.issue|| (sync.conflicts.length ? sync.message : "")} busy={sync.busy||sync.blocked||sync.conflicts.length>0}
           attivitaInModifica={attivitaInModifica}
           opzioniCollegamento={opzioniCollegamento}
           onChiudi={chiudiPopup}
-          onSalva={(attivitaSalvata) => {
-            setAttivita((correnti) =>
-              attivitaInModifica
-                ? correnti.map((item) =>
-                    item.id === attivitaSalvata.id ? attivitaSalvata : item
-                  )
-                : [...correnti, attivitaSalvata]
-            )
-            void sincronizza({ tipo: 'upsert', attivita: attivitaSalvata })
-            chiudiPopup()
-          }}
+          onSalva={async item=>{if(await sync.commit(item))chiudiPopup()}}
           buttonPrimary={buttonPrimary}
           buttonSecondary={buttonSecondary}
         />

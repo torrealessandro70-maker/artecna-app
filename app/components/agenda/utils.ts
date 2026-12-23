@@ -40,6 +40,11 @@ export type AttivitaAgenda = {
   checklist?: VoceChecklistAttivita[]
   collegamento?: CollegamentoAgenda
   createdAt: string
+  revisione?: string | null
+  piano?: { livello: number; priorita: number; operaio: string; squadra?: string[]; indisponibile?: boolean }
+  responsabile?: string
+  collaboratori?: string[]
+  sovrapposizioni?: string[]
 }
 
 export type OpzioneCollegamento = CollegamentoAgenda & {

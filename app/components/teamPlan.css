@@ -1,0 +1,85 @@
+.act2 .a4-heading,.act2 .a4-switch,.act2 .a4-footer{flex-wrap:wrap}
+.act2 .a4-switch{gap:4px 12px;border-top:1px solid var(--line);margin-top:12px;padding-top:12px}
+.act2 .a4-switch>div{margin:0}
+.act2 .a4-heading .act-row{flex-wrap:wrap}
+.act2 .a4-sync .a4-sync-row [role=status]{background:none;border:0;padding:0;color:var(--muted);font-size:13px}
+.act2 .a4-sync .a4-sync-row button{min-height:32px;font-size:13px;padding:4px 10px}
+.act2 .a4-sync{margin:6px 0}
+.act2 .a4-rollup{display:flex;gap:14px 20px;align-items:center;padding:16px 18px;background:linear-gradient(108deg,#0c3058,#104374);color:white;border-radius:14px;flex-wrap:wrap}
+.act2 .a4-rollup>div{flex:1 1 auto}
+.act2 .a4-rollup>div+div{padding-left:17px;border-left:1px solid #ffffff44}
+.act2 .a4-rollup small{display:flex;align-items:center;gap:5px;color:#daedff;margin-bottom:3px}
+.act2 .a4-rollup small svg{width:15px;height:15px}
+.act2 .a4-rollup b{font-size:18px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.act2 .a4-rollup button{border:1px solid #ffffff70;background:#ffffff0f;color:white;font-size:13px}
+.act2 .a4-rollup [data-alert=true]{color:#712c09;background:#ffecd9;border-color:#ffc086}
+.act2 .a4-rollup button[aria-pressed=true]{background:white;color:#0b3968}
+.act2 .a4-rollup button:hover,.act2 .a4-rollup button:focus-visible{outline-color:#a1deff}
+.act2 .a4-tip{margin:10px 0 14px}
+.act2 .act-grid{grid-template-columns:144px repeat(7,minmax(125px,1fr));min-width:1027px}
+.act2 .act-grid>.a4-col{font-size:14px;font-weight:700;text-transform:capitalize;display:block;text-align:left;border:0;border-radius:0;background:var(--soft);padding:11px}
+.act2 .act-grid>button.a4-col[aria-pressed=true]{background:var(--blue);color:var(--ao-on-action,#fff)}
+.act2 .act-grid>button.a4-col[aria-pressed=true] small{color:inherit}
+.act2 .act-grid .a4-col small{text-transform:none;font-weight:500;font-size:12px}
+.act2 .act-grid>.a4-col:first-child{position:sticky;left:0;z-index:2}
+.act2 .act-grid>.a4-col:focus-visible,.act2 .act-grid>.a4-col:hover{outline-offset:-3px}
+.act2 .act-grid .act-crew>.a4-slot{padding:6px;min-height:104px}
+.act2 .act-grid .act-crew>.a4-current{background:color-mix(in srgb,var(--blue) 5%,var(--paper))}
+.act2 .a4-person>button{display:flex;flex-wrap:wrap;padding:2px;gap:4px;background:none;border:none;text-align:left;justify-content:space-between}
+.act2 .a4-person>button[draggable=true]{cursor:grab}
+.act2 .a4-person>button span{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--paper);font-size:12px;color:var(--blue);border:1px solid var(--line)}
+.act2 .a4-person>button b{width:100%;margin-top:3px;font-size:14px;line-height:1.25}
+.act2 .a4-person>button>svg{color:var(--muted);width:16px}
+.act2 .a4-person small{margin:3px 2px}
+.act2 .act-grid .act-add{min-height:30px;padding:2px;color:var(--muted);border-color:transparent}
+.act2 .act-grid .act-add:only-child{min-height:100%;border:1px dashed var(--line)}
+.act2 .act-grid .act-add:hover{background:var(--soft)}
+.act2 .act-grid .act-card{border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line));border-left:4px solid var(--accent);line-height:1.3;margin-bottom:5px}
+.act2 .act-grid .act-card b{font-size:13px}
+.act2 .act-grid .act-card small,.act2 .act-grid .act-card strong,.act2 .act-grid .act-card em{font-size:12px}
+.act2 .act-grid .act-card em{padding:2px 4px;margin:3px 0}
+.act2 .act-card small.a4-cardstate,.act2 .a4-cardstate span{display:flex;align-items:center;gap:4px;justify-content:space-between;margin-top:3px}
+.act2 .a4-cardstate span{margin:0}
+.act2 .a4-cardstate svg{width:14px;height:14px}
+.act2 button.act-card[data-away=true]{background:repeating-linear-gradient(-45deg,var(--soft) 0 5px,var(--paper) 5px 10px);border-left:4px solid var(--muted)}
+.act2 button.act-card[data-away=true] strong{display:block;color:var(--ink)}
+.act2 .a4-over{outline:3px dashed var(--blue);outline-offset:-3px}
+.act2 dialog{width:min(580px,96vw);overscroll-behavior:contain}
+.act2 form label.a4-all{display:flex;align-items:center;gap:8px;cursor:pointer}
+.act2 .a4-durations{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.act2 .a4-durations button{padding:4px;min-height:36px}
+.act2 .a4-footer{position:sticky;bottom:-18px;background:var(--paper);padding:10px 0;border-top:1px solid var(--line)}
+.act2 .a4-footer .act-primary{margin-left:auto}
+.act2 .a4-footer button:not(.act-primary){color:var(--ao-negative,#a43417)}
+@container activities (max-width:950px){
+ .act2 .a4-rollup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .act2 .a4-rollup>div:first-child{grid-column:1/-1}
+ .act2 .a4-rollup>div:nth-child(2){border:0;padding:0}
+ .act2 .a4-rollup button{padding:6px}
+}
+@container activities (max-width:767px){
+ .act2 .a4-switch>div{width:100%}
+ .act2 .a4-switch{gap:10px}
+ .act2 .act-grid{min-width:0;grid-template-columns:32% 1fr}
+ .act2 .act-grid .act-hide,.act2 .a4-person>button>svg{display:none}
+ .act2 .a4-person>button b{font-size:13px}
+ .act2 .a4-heading .act-row{width:100%;gap:6px}
+ .act2 .a4-heading .act-row button{flex:1;font-size:13px;padding:6px;gap:4px}
+ .act2 .a4-rollup{padding:12px;gap:10px}
+ .act2 .a4-rollup button{gap:4px;font-size:12px}
+ .act2 .a4-rollup small{font-size:12px}
+ .act2 .a4-rollup b{font-size:16px}
+ .act2 .act-grid .act-add{min-height:42px}
+ .act2 .act-grid .act-add:only-child{min-height:100%}
+ .act2 .act-grid .act-card b{font-size:15px}
+ .act2 .a4-footer button{font-size:13px;padding:6px 8px}
+}
+@container activities (max-width:390px){
+ .act2 .a4-rollup svg,.act2 .a4-heading .act-row button svg{display:none}
+}
+.act2 .a41-duplicate,.act2 .a41-return{display:grid;gap:6px;min-width:0;padding:13px;border-radius:12px;overflow-wrap:anywhere;font-size:14px}
+.act2 .a41-duplicate[role=alert]{color:#6b3705;background:#fff6e8;border:1px solid #e6ba82;border-left:4px solid #c86910}
+.act2 .a41-duplicate strong{font-size:16px}
+.act2 .a41-duplicate button{width:fit-content;padding:8px 14px;background:#753808;border:0;color:white}
+.act2 .a41-return{background:var(--soft);color:var(--ink)}
+.act2 .a41-return button{width:fit-content}

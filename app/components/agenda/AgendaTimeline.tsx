@@ -10,6 +10,7 @@ import { aggiungiGiorni, dataLocale, type AttivitaAgenda } from './utils'
 type Props = {
   attivitaDaNotifica?: string
   attivita: AttivitaAgenda[]
+  onApriAttivita?: (id:string)=>void
   onModifica: (attivita: AttivitaAgenda) => void
   onCambiaStato: (id: string) => void
   onElimina: (id: string) => void
@@ -19,6 +20,7 @@ type Props = {
 export default function AgendaTimeline({
   attivitaDaNotifica,
   attivita,
+  onApriAttivita,
   onModifica,
   onCambiaStato,
   onElimina,
@@ -101,6 +103,7 @@ export default function AgendaTimeline({
                 <AgendaAttivitaCard
                   key={item.id}
                   attivita={item}
+                  onApriAttivita={onApriAttivita}
                   onModifica={onModifica}
                   onCambiaStato={onCambiaStato}
                   onElimina={onElimina}

@@ -7,13 +7,21 @@ import {
   dataLocale,
   type AttivitaAgenda,
   type OpzioneCollegamento,
-  type StatoAttivita,
+
   type TipoAttivita,
   type TipoCollegamento,
   type VoceChecklistAttivita,
 } from './utils'
 
+import {statusOf} from './bridge'
+import {statuses,priorities, type Task} from '../attivitaModel'
+import CrewFields, {collisionNotes, CollisionWarning} from '../CrewFields'
+
 type Props = {
+  tasks:Task[]
+  operai:{id?:string;nome:string;stato?:string}[]
+  issue:string
+  busy:boolean
   aperto: boolean
   attivitaInModifica?: AttivitaAgenda | null
   opzioniCollegamento: OpzioneCollegamento[]
@@ -24,7 +32,7 @@ type Props = {
 }
 
 export default function PopupNuovaAttivita({
-  aperto,
+  aperto, operai, tasks, issue, busy,
   attivitaInModifica = null,
   opzioniCollegamento,
   onChiudi,
@@ -49,15 +57,17 @@ export default function PopupNuovaAttivita({
   const oraIniziale = attivitaInModifica?.ora || '09:00'
   const [ora, setOra] = useState(oraIniziale)
   const [oraFine, setOraFine] = useState(
-    attivitaInModifica?.oraFine || aggiungiUnOra(oraIniziale)
+    attivitaInModifica?.oraFine === '24:00' ? '23:59' : attivitaInModifica?.oraFine || aggiungiUnOra(oraIniziale)
   )
   const [erroreOrario, setErroreOrario] = useState('')
   const [tipo, setTipo] = useState<TipoAttivita>(
     attivitaInModifica?.tipo || 'Sopralluogo'
   )
-  const [stato, setStato] = useState<StatoAttivita>(
-    attivitaInModifica?.stato || 'da_fare'
-  )
+  const [livello,setLivello]=useState(attivitaInModifica?statusOf(attivitaInModifica):0)
+  const stato=livello===3?'completata':'da_fare'
+  const [priorita,setPriorita]=useState(attivitaInModifica?.piano?.priorita||0)
+  const [operaio,setOperaio]=useState(attivitaInModifica?.piano?.operaio||'')
+  const [squadra,setSquadra]=useState<string[]>(attivitaInModifica?.piano?.squadra??[])
   const [tipoCollegamento, setTipoCollegamento] =
     useState<TipoCollegamento | ''>(collegamentoIniziale?.tipo || '')
   const [valoreCollegamento, setValoreCollegamento] = useState(
@@ -87,6 +97,13 @@ export default function PopupNuovaAttivita({
   const checklistValida = checklist.filter((voce) => voce.testo.trim())
   const checklistCompletata =
     checklistValida.length > 0 && checklistValida.every((voce) => voce.completata)
+  const fineEffettiva=attivitaInModifica?.oraFine==='24:00' && oraFine==='23:59' ? '24:00' : oraFine
+  const minuti=(time:string)=>Number(time.slice(0,2))*60+Number(time.slice(3,5))
+  const avvisi=collisionNotes({
+    id:attivitaInModifica?.id||'', title:titolo, notes:descrizione, site:'', steps:[],
+    worker:operaio, crew:squadra, status:livello, priority:priorita,
+    day:data, time:ora, minutes:minuti(fineEffettiva)-minuti(ora)
+  },tasks,operai)
 
   const salva = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
@@ -104,11 +121,11 @@ export default function PopupNuovaAttivita({
       descrizione: descrizione.trim(),
       data,
       ora,
-      oraFine,
+      oraFine: fineEffettiva,
       tipo,
-      stato,
+      stato,revisione:attivitaInModifica?.revisione,piano:{livello,priorita,operaio,squadra},
       checklist: checklistValida.map((voce) => ({
-        ...voce,
+        ...voce,completata:livello===3||voce.completata,
         testo: voce.testo.trim(),
       })),
       collegamento: opzione
@@ -299,7 +316,7 @@ export default function PopupNuovaAttivita({
                 <span>Tutte le voci sono completate.</span>
                 <button
                   type="button"
-                  onClick={() => setStato('completata')}
+                  onClick={() => setLivello(3)}
                   style={{
                     ...buttonPrimary,
                     minHeight: 44,
@@ -401,17 +418,22 @@ export default function PopupNuovaAttivita({
               </select>
             </label>
             <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
+              {attivitaInModifica?.oraFine==='24:00'&&oraFine==='23:59'&&<small>Fine a mezzanotte conservata</small>}
               Stato
               <select
-                value={stato}
-                onChange={(event) => setStato(event.target.value as StatoAttivita)}
-                style={stileCampo}
-              >
-                <option value="da_fare">Da fare</option>
-                <option value="completata">Completata</option>
-              </select>
-            </label>
+                value={livello} style={stileCampo} onChange={e=>setLivello(+e.target.value)}>
+                 {statuses.map((x,i)=><option key={i} value={i}>{x}</option>)}
+               </select>
+              </label>
+              <label>Priorità
+               <select style={stileCampo} value={priorita} onChange={e=>setPriorita(+e.target.value)}>
+                {priorities.map((x,i)=><option key={i} value={i}>{x}</option>)}
+               </select>
+              </label>
           </div>
+          <CrewFields workers={operai} worker={operaio} crew={squadra}
+            onChange={(id,others)=>{setOperaio(id);setSquadra(others)}}/>
+          <CollisionWarning notes={avvisi}/>
 
           <fieldset
             style={{
@@ -487,12 +509,13 @@ export default function PopupNuovaAttivita({
             Annulla
           </button>
           <button
-            type="submit"
+            type="submit" disabled={busy}
             style={{ ...buttonPrimary, minHeight: 50, padding: '11px 20px' }}
           >
             {attivitaInModifica ? 'Salva modifiche' : 'Salva attività'}
           </button>
         </div>
+        {issue&&<p role="alert">{issue}</p>}
       </form>
     </div>
   )
