@@ -10,7 +10,8 @@ import {
 
 import { createPortal } from "react-dom";
 
-import { UI_THEME } from "@/app/components/ui";
+import { ExternalLink, PanelTopClose, GripVertical, X } from 'lucide-react'
+import { useFinestra } from './QuadernoPro'
 
 type WorkspacePanelPosizione = {
   x: number;
@@ -55,6 +56,7 @@ export default function WorkspacePanel({
   contentStyle,
  usaPortal = false,
 }: WorkspacePanelProps) {
+  const {popup,stacca,rientra,errore,vista}=useFinestra(titolo,aperto,dimensioni.width,dimensioni.height)
   const trascinamentoRef = useRef({
     attivo: false,
     offsetX: 0,
@@ -158,7 +160,7 @@ useEffect(() => {
   onCambiaDimensioni,
 ]);
 
-  if (!aperto) return null;
+  if (!aperto || vista.nascosta || !vista.visibile) return null;
 
   const iniziaTrascinamento = (
     event: PointerEvent<HTMLDivElement>,
@@ -351,133 +353,35 @@ const terminaRidimensionamento = (
     }
   };
 
-  const contenutoPannello = (
-  <div
-    role="dialog"
-  aria-label={ariaLabel ?? titolo}
-  style={{
-    position: "fixed",
-    left: posizione.x,
-    top: posizione.y,
-    width: dimensioni.width,
-    height: dimensioni.height,
-    zIndex,
-    padding: UI_THEME.spacing.md,
-    overflow: "auto",
-    border: `1px solid ${UI_THEME.colors.border}`,
-    borderRadius: UI_THEME.radius.xl,
-    background: UI_THEME.colors.panel,
-    backdropFilter: "blur(8px)",
-    boxShadow: UI_THEME.shadow.panel,
-    display: "flex",
-    flexDirection: "column",
-    gap: UI_THEME.spacing.md,
-    boxSizing: "border-box",
-  }}
->
-      <div
-        onPointerDown={(event) => {
-  console.log("HEADER POINTER DOWN", titolo)
-  iniziaTrascinamento(event)
-}}
-        onPointerMove={trascina}
-        onPointerUp={terminaTrascinamento}
-        onPointerCancel={terminaTrascinamento}
-       style={{
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  gap: UI_THEME.spacing.sm,
-  padding: `${UI_THEME.spacing.xs}px ${UI_THEME.spacing.sm}px`,
-  borderRadius: UI_THEME.radius.md,
-  background: UI_THEME.colors.primarySoft,
-  color: UI_THEME.colors.text,
-  fontWeight: 800,
-  cursor: "move",
-  userSelect: "none",
-  touchAction: "none",
-  flexShrink: 0,
-
-}}
-      >
-        <div
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 8,
-            minWidth: 0,
-          }}
-        >
-          <span aria-hidden="true">⋮⋮</span>
-
-          <span
-            style={{
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            }}
-          >
-         {titolo}
-          </span>
-        </div>
-
-        <button
-          type="button"
-          onPointerDown={(event) => event.stopPropagation()}
-          onClick={onChiudi}
-          aria-label={`Chiudi pannello ${titolo}`}
-          style={{
-            width: 28,
-            height: 28,
-            border: "none",
-            borderRadius: 6,
-            background: "#ef4444",
-            color: "#fff",
-            fontWeight: 700,
-            cursor: "pointer",
-            padding: 0,
-            lineHeight: "28px",
-            flexShrink: 0,
-          }}
-        >
-          ×
-        </button>
+  const esterna = popup && !popup.closed ? popup : null
+  const pannello = (
+    <div role="dialog" aria-label={ariaLabel ?? titolo} data-print-ui="true"
+      className="qp-panel" data-dark={vista.scura} data-out={!!esterna}
+      onFocusCapture={()=>vista.portaAvanti(titolo)}
+      onPointerDownCapture={()=>vista.portaAvanti(titolo)}
+      style={esterna ? { inset:0 } : {
+        left:posizione.x, top:posizione.y, width:dimensioni.width,height:dimensioni.height,
+        zIndex:vista.davanti===titolo?10065:zIndex
+      }}>
+      <div className="qp-grip"
+        onPointerDown={esterna?undefined:iniziaTrascinamento}
+        onPointerMove={trascina} onPointerUp={terminaTrascinamento} onPointerCancel={terminaTrascinamento}>
+        {!esterna && <GripVertical size={18}/>}
+        <strong>{titolo==='Strumenti Quaderno'?'Strumenti':titolo==='Layer'?'Livelli':titolo}</strong>
+        <button type="button" className="qp-pop" onPointerDown={e=>e.stopPropagation()}
+          aria-label={esterna?'Riporta nel Quaderno':'Apri in finestra'}
+          title={esterna?'Riporta nel Quaderno':'Apri in finestra e trascinala sul secondo monitor'}
+          onClick={esterna?rientra:stacca}>{esterna?<PanelTopClose size={19}/>:<ExternalLink size={18}/>}</button>
+        <button type="button" onPointerDown={e=>e.stopPropagation()} onClick={onChiudi}
+          aria-label={`Chiudi pannello ${titolo}`}><X size={20}/></button>
       </div>
-
-      <div
-        style={{
-          minWidth: 0,
-          flex: "1 1 auto",
-          ...contentStyle,
-        }}
-      >
-        {children}
-      </div>
-
-      <div
-        onPointerDown={iniziaRidimensionamento}
-        onPointerMove={ridimensiona}
-        onPointerUp={terminaRidimensionamento}
-        onPointerCancel={terminaRidimensionamento}
-        aria-label={`Ridimensiona pannello ${titolo}`}
-        style={{
-          position: "absolute",
-          right: 4,
-          bottom: 4,
-          width: 18,
-          height: 18,
-          cursor: "nwse-resize",
-          touchAction: "none",
-          userSelect: "none",
-          borderRight: "3px solid #64748b",
-          borderBottom: "3px solid #64748b",
-          borderRadius: 2,
-        }}
-      />
+      {errore && <p role="status">Finestra non disponibile. Consenti i popup di ARTECNA per spostare il pannello su un altro monitor.</p>}
+      <div className="qp-content" style={contentStyle}>{children}</div>
+      {!esterna && <div className="qp-resize" onPointerDown={iniziaRidimensionamento}
+        onPointerMove={ridimensiona} onPointerUp={terminaRidimensionamento}
+        onPointerCancel={terminaRidimensionamento} aria-label={`Ridimensiona pannello ${titolo}`}/>}
     </div>
- );
-
-return usaPortal && typeof document !== "undefined"
-  ? createPortal(contenutoPannello, document.body)
-  : contenutoPannello;
+  )
+  if(esterna)return createPortal(pannello,esterna.document.body)
+  return usaPortal ? createPortal(pannello,document.body) : pannello
 }

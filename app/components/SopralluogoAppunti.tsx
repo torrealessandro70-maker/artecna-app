@@ -14,7 +14,8 @@ import {
   type DragEvent,
 } from "react";
 import { flushSync, createPortal } from "react-dom";
-import { ArrowUpRight, CornerDownRight, Eraser } from "lucide-react";
+import { MousePointer2, Move, Hand, Ruler, ScanLine, Scissors, FlipHorizontal, CopyPlus, MoveUpRight, Pentagon, Scale, Grid2x2, Magnet, Axis3D, Compass, CornerDownRight, ZoomIn, ZoomOut, Undo2, Redo2, Merge, Split } from 'lucide-react'
+import { ComandiPro, DisegnoIcon, GruppiPro, VistaPro, useVistaPro } from './quaderno/QuadernoPro'
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { apriArteCna, esportaArteCna, scaricaFile, uriBinaria, type QuadernoFile } from '../engines/quaderno/fileNativo';
 import { esportaDxf, importaDxf, type UnitaDxf } from '../engines/quaderno/dxf';
@@ -131,9 +132,13 @@ import type {
   CadPoint,
 } from "../engines/cad/entities";
 
-import {
-  getSegmentIntersection,
-} from "../engines/cad/snap/geometry";
+import {Guida,strumenti,duplicaCad} from './quaderno/Guida'
+import Pianta from './quaderno/Pianta'
+import {House} from 'lucide-react'
+import Stanza, {stanzaIn} from './quaderno/Stanza'
+import type {Contorno} from './quaderno/perimetri'
+import ModificaLinee from './quaderno/ModificaLinee'
+import type {Comando} from './quaderno/modificheLinee'
 
 import {
   lineBehavior,
@@ -154,6 +159,7 @@ import type {
   QuadernoLayer,
   QuadernoLayerId,
 } from "@/app/engines/quaderno-layers/types";
+import TracciaRapida from "./quaderno/TracciaRapida";
 import WorkspacePanel from "./quaderno/WorkspacePanel";
 import CadStatusBar from "./quaderno/CadStatusBar";
 import TextPropertiesToolbar from "@/app/components/cad/TextPropertiesToolbar";
@@ -560,8 +566,9 @@ const [toolbarPosizione, setToolbarPosizione] = useState({
 });
 
 const [toolbarDimensioni, setToolbarDimensioni] = useState({
-  width: 240,
-  height: 700,
+  width: 320,
+  height: 640,
+
 });
 const [proprietaPanelAperto, setProprietaPanelAperto] =
   useState(false);
@@ -1262,6 +1269,7 @@ useEffect(() => {
 
 
 
+    if (!quadernoContainerRef.current?.getClientRects().length) return
     const elementoAttivo =
       event.target as HTMLElement | null;
 
@@ -1292,6 +1300,11 @@ useEffect(() => {
     if (staScrivendo) return;
 
     const tasto = event.key.toLowerCase();
+    if(event.defaultPrevented||event.isComposing||event.altKey)return
+    if(!event.repeat && tastiPro(tasto,event.ctrlKey||event.metaKey)){
+      event.preventDefault()
+      return
+    }
 
  if (
   tasto === "delete" ||
@@ -1332,7 +1345,18 @@ if (tasto === "escape") {
   event.preventDefault()
 
   setStrumentoDisegno(null)
-  setTrimAttivo(false)
+  setAreaSplitAttivo(false)
+  setSpostaTavolaAttivo(false)
+  setSpostaEntitaAttivo(false)
+  workspaceLineaStartRef.current = null
+  setWorkspaceLineaPreview(null)
+  workspaceAreaStateRef.current = createInitialAreaState()
+  setWorkspaceAreaPoints([])
+  setWorkspaceAreaPreview(null)
+  setWorkspaceMetroPreview(null)
+  puntoInizioMetroWorkspaceRef.current = null
+  setQuotaWorkspaceInPosizionamentoId(null)
+  attivaModificaLinea(null)
   setAreaAttiva(false)
   setMetroAttivo(false)
   setCalibrazioneScalaAttiva(false)
@@ -1353,34 +1377,13 @@ if (
   !event.metaKey &&
   !event.altKey
 ) {
-  if (tasto === "v") {
-    event.preventDefault()
-
-    setManoAttiva(false)
-    setPanInCorso(false)
-    setSpostaEntitaAttivo(false)
-    setSpostaTavolaAttivo(false)
-
-    setStrumentoDisegno(null)
-    setAreaAttiva(false)
-    setMetroAttivo(false)
-    setCalibrazioneScalaAttiva(false)
-
-    setModalitaSelezione(true)
-
-    setSfondoSelezionato(false)
-    setPinSelezionatoId(null)
-    setOggettoGraficoSelezionatoId(null)
-
-    return
-  }
-
   if (tasto === "m") {
     event.preventDefault()
 
     const prossimoValore =
       !spostaTavolaAttivo
 
+    if(prossimoValore)selezionaPro()
     setSpostaTavolaAttivo(
       prossimoValore,
     )
@@ -1390,31 +1393,6 @@ if (
       setPanInCorso(false)
       setModalitaSelezione(true)
     }
-
-    return
-  }
-
-  if (tasto === "h") {
-    event.preventDefault()
-
-    setManoAttiva(true)
-    setPanInCorso(false)
-
-    setModalitaSelezione(false)
-    setSpostaEntitaAttivo(false)
-    setSpostaTavolaAttivo(false)
-
-    setStrumentoDisegno(null)
-    setAreaAttiva(false)
-    setMetroAttivo(false)
-    setCalibrazioneScalaAttiva(false)
-
-    setSfondoSelezionato(false)
-    setPinSelezionatoId(null)
-    setOggettoGraficoSelezionatoId(null)
-
-    setCadEntitySelezionataId(null)
-    setCadEntitySelezionateIds([])
 
     return
   }
@@ -3120,7 +3098,10 @@ const [orthoAttivo, setOrthoAttivo] = useState(false)
 const [gridSnapAttivo, setGridSnapAttivo] = useState(false)
 const [metroAttivo, setMetroAttivo] =
   useState(false)
-const [trimAttivo, setTrimAttivo] = useState(false)
+const [modificaLinea, attivaModificaLinea] = useState<Comando|'Stanza'|'Pianta'|null>(null)
+const stanzaIniziale=useRef<Contorno|undefined>(undefined)
+const trimAttivo = modificaLinea !== null
+
 
 
 const [areaAttiva, setAreaAttiva] =
@@ -5840,11 +5821,400 @@ const panStartRef = useRef({
 });
   const checklistDaFocalizzareRef = useRef<string | null>(null);
   const notaVisibile = integrato || mostraAppuntiSopralluogo;
+  const vistaPro = useVistaPro(quadernoContainerRef, notaVisibile && !richiestaExportPdf)
+  const coordinatePro = useRef<HTMLSpanElement>(null)
+  const pannelliPro = [toolbarEspansa, foglioPanelAperto, layerPanelAperto, proprietaPanelAperto]
+  const impostaPannello = [setToolbarEspansa, setFoglioPanelAperto, setLayerPanelAperto, setProprietaPanelAperto]
+  const comandoPro = calibrazioneScalaAttiva ? 'Calibra scala' : metroAttivo ? 'Metro' :
+    areaSplitAttivo ? 'Dividi area' : areaAttiva ? 'Area' : modificaLinea ? modificaLinea :
+    manoAttiva ? 'Mano' : spostaEntitaAttivo ? 'Sposta' : spostaTavolaAttivo ? 'Sposta tavola' :
+    strumentoDisegno || 'Selezione'
+  function selezionaPro(){
+  setManoAttiva(false)
+  setPanInCorso(false)
+  setSpostaEntitaAttivo(false)
+  setSpostaTavolaAttivo(false)
+
+  setStrumentoDisegno(null)
+  setAreaSplitAttivo(false)
+  attivaModificaLinea(null)
+  setAreaAttiva(false)
+  setMetroAttivo(false)
+  setCalibrazioneScalaAttiva(false)
+
+  setModalitaSelezione(true)
+
+  setSfondoSelezionato(false)
+  setPinSelezionatoId(null)
+  setOggettoGraficoSelezionatoId(null)
+
+  }
+  function spostaPro(){
+  setSpostaEntitaAttivo(true)
+
+  setManoAttiva(false)
+  setPanInCorso(false)
+  setSpostaTavolaAttivo(false)
+
+  setModalitaSelezione(true)
+
+  setStrumentoDisegno(null)
+  setAreaSplitAttivo(false)
+  attivaModificaLinea(null)
+  setAreaAttiva(false)
+  setMetroAttivo(false)
+  setCalibrazioneScalaAttiva(false)
+
+  setSfondoSelezionato(false)
+  setPinSelezionatoId(null)
+  setOggettoGraficoSelezionatoId(null)
+
+  }
+  function manoPro(){
+  setManoAttiva(true)
+  setPanInCorso(false)
+
+  setModalitaSelezione(false)
+  setSpostaEntitaAttivo(false)
+  setSpostaTavolaAttivo(false)
+
+  setStrumentoDisegno(null)
+  setAreaSplitAttivo(false)
+  attivaModificaLinea(null)
+  setAreaAttiva(false)
+  setMetroAttivo(false)
+  setCalibrazioneScalaAttiva(false)
+
+  setSfondoSelezionato(false)
+  setPinSelezionatoId(null)
+  setOggettoGraficoSelezionatoId(null)
+
+  setCadEntitySelezionataId(null)
+  setCadEntitySelezionateIds([])
+
+  }
+  function disegnaPro(strumento:typeof STRUMENTI_DISEGNO[number]){
+ if (strumentoDisegno) {
+    setProfiliStrumenti((profiliCorrenti) => ({
+      ...profiliCorrenti,
+      [strumentoDisegno]: {
+        colore: coloreDisegno,
+        spessore: spessoreDisegno,
+      },
+    }));
+  }
+
+  const profiloNuovo =
+  profiliStrumenti[strumento.id] ??
+  PROFILI_PREDEFINITI[strumento.id];
+
+setColoreDisegno(profiloNuovo.colore);
+setSpessoreDisegno(profiloNuovo.spessore);
+
+ const disattivaFreccia =
+  strumento.id === "freccia" && strumentoDisegno === "freccia"
+
+const disattivaPerpendicolare =
+  strumento.id === "perpendicolare" && strumentoDisegno === "perpendicolare"
+
+if (strumento.id === "perpendicolare") {
+  setWorkspacePerpendicolareRiferimento(
+    disattivaPerpendicolare ? null : lineeRiferimentoPerpendicolare.find(
+      (entity) => entity.id === cadEntitySelezionataId || cadEntitySelezionateIds.includes(entity.id),
+    ) ?? null,
+  )
+}
+
+ // Clear pending gestures before changing drawing modes.
+  setMetroAttivo(false)
+  setAreaAttiva(false)
+  setAreaSplitAttivo(false)
+  setCalibrazioneScalaAttiva(false)
+  setSpostaTavolaAttivo(false)
+  setTrasformazioneOggettoAttiva(false)
+  spostaEntitaRef.current = { attivo: false, start: null }
+  trascinamentoPaginaRef.current.attivo = false
+  workspaceLineaStartRef.current = null
+  setWorkspaceLineaPreview(null)
+  workspacePennaPointsRef.current = []
+  workspacePennaPreviewRef.current?.setAttribute("points", "")
+  workspaceAreaStateRef.current = createInitialAreaState()
+  setWorkspaceAreaPoints([])
+  setWorkspaceAreaPreview(null)
+  puntoInizioMetroWorkspaceRef.current = null
+  setWorkspaceMetroPreview(null)
+  setQuotaWorkspaceInPosizionamentoId(null)
+  setWorkspaceSnapPoint(null)
+setStrumentoDisegno(disattivaFreccia || disattivaPerpendicolare ? null : strumento.id);
+setModalitaSelezione(disattivaFreccia || disattivaPerpendicolare);
+selezioneWorkspaceRef.current = {
+  attiva: false,
+  start: null,
+  ctrlKey: false,
+}
+
+pageMarqueeRectRef.current?.setAttribute("visibility", "hidden")
+setRettangoloSelezione(null)
+attivaModificaLinea(null);
+
+setSfondoSelezionato(false);
+setPinSelezionatoId(null);
+setOggettoGraficoSelezionatoId(null);
+setCadEntitySelezionataId(null);
+setCadEntitySelezionateIds([]);
+
+setManoAttiva(false);
+setSpostaEntitaAttivo(false)
+setPanInCorso(false);
+
+  }
+  function modificaPro(nome:Comando|'Stanza'|'Pianta'){
+      if(nome==='Pianta')setToolbarEspansa(false)
+      stanzaIniziale.current=undefined
+      const fine=modificaLinea===nome
+      attivaModificaLinea(fine?null:nome)
+      setStrumentoDisegno(null)
+      setAreaSplitAttivo(false)
+      setModalitaSelezione(fine)
+      setSfondoSelezionato(false)
+      setPinSelezionatoId(null)
+      setOggettoGraficoSelezionatoId(null)
+      setCadEntitySelezionataId(null)
+      setCadEntitySelezionateIds([])
+      setManoAttiva(false)
+      setPanInCorso(false)
+      setSpostaTavolaAttivo(false)
+      setSpostaEntitaAttivo(false)
+      setAreaAttiva(false)
+      setMetroAttivo(false)
+      setCalibrazioneScalaAttiva(false)
+
+  }
+  function calibraPro(){
+  const prossimoValore = !calibrazioneScalaAttiva
+  setCalibrazioneScalaAttiva(prossimoValore)
+
+  if (!prossimoValore) {
+    return
+  }
+
+  setStrumentoDisegno(null)
+  setModalitaSelezione(false)
+  setManoAttiva(false)
+  setPanInCorso(false)
+  setSpostaEntitaAttivo(false)
+  setSpostaTavolaAttivo(false)
+  attivaModificaLinea(null)
+  setMetroAttivo(false)
+  setAreaAttiva(false)
+  setAreaSplitAttivo(false)
+  setTrasformazioneOggettoAttiva(false)
+
+  setSfondoSelezionato(false)
+  setPinSelezionatoId(null)
+  setOggettoGraficoSelezionatoId(null)
+  setCadEntitySelezionataId(null)
+  setCadEntitySelezionateIds([])
+  setPagineWorkspaceSelezionateIds([])
+
+  // Annulla le interazioni pendenti senza cambiare SNAP.
+  selezioneWorkspaceRef.current = {
+    attiva: false,
+    start: null,
+    ctrlKey: false,
+  }
+  pageMarqueeRectRef.current?.setAttribute("visibility", "hidden")
+  setRettangoloSelezione(null)
+  spostaEntitaRef.current = {
+    attivo: false,
+    start: null,
+  }
+  trascinamentoPaginaRef.current.attivo = false
+
+  workspaceLineaStartRef.current = null
+  setWorkspaceLineaPreview(null)
+  workspacePennaPointsRef.current = []
+  workspacePennaPreviewRef.current?.setAttribute("points", "")
+  workspaceAreaStateRef.current = createInitialAreaState()
+  setWorkspaceAreaPoints([])
+  setWorkspaceAreaPreview(null)
+  puntoInizioMetroWorkspaceRef.current = null
+  setWorkspaceMetroPreview(null)
+  setQuotaWorkspaceInPosizionamentoId(null)
+  setWorkspaceSnapPoint(null)
+
+  }
+  function metroPro(){
+  setMetroAttivo((valoreCorrente) => {
+    const prossimoValore = !valoreCorrente
+
+    if (prossimoValore) {
+      setStrumentoDisegno(null)
+      setModalitaSelezione(false)
+
+      setSfondoSelezionato(false)
+      setPinSelezionatoId(null)
+      setOggettoGraficoSelezionatoId(null)
+
+      setCadEntitySelezionataId(null)
+      setCadEntitySelezionateIds([])
+
+      setManoAttiva(false)
+      setPanInCorso(false)
+
+    setSpostaTavolaAttivo(false)
+    setSpostaEntitaAttivo(false)
+      attivaModificaLinea(null)
+      setAreaAttiva(false)
+      setAreaSplitAttivo(false)
+      setCalibrazioneScalaAttiva(false)
+    }
+
+    return prossimoValore
+  })
+
+  }
+  function areaPro(){
+    setAreaAttiva((valoreCorrente) => {
+      const prossimoValore =
+        !valoreCorrente
+
+     if (prossimoValore) {
+    attivaModificaLinea(null)
+    setSpostaTavolaAttivo(false)
+    setSpostaEntitaAttivo(false)
+  setAreaSplitAttivo(false)
+  setMetroAttivo(false)
+  setCalibrazioneScalaAttiva(false)
+
+  setStrumentoDisegno(null)
+  setManoAttiva(false)
+  setModalitaSelezione(false)
+
+  setCadEntitySelezionataId(null)
+  setCadEntitySelezionateIds([])
+}
+
+      return prossimoValore
+    })
+
+  }
+  function dividiPro(){
+    setAreaSplitAttivo((valoreCorrente) => {
+      const prossimoValore =
+        !valoreCorrente
+
+      if (prossimoValore) {
+    attivaModificaLinea(null)
+    setSpostaTavolaAttivo(false)
+    setSpostaEntitaAttivo(false)
+        setAreaAttiva(false)
+        setMetroAttivo(false)
+        setCalibrazioneScalaAttiva(false)
+
+        setStrumentoDisegno(null)
+        setManoAttiva(false)
+        setModalitaSelezione(false)
+
+        setCadEntitySelezionataId(null)
+        setCadEntitySelezionateIds([])
+      }
+
+      return prossimoValore
+    })
+
+  }
+  const [aiuto,guidaPro]=useState(false)
+  const [esitoTasti,mostraEsito]=useState('')
+  const memoriaPro=useRef<{doc:string;dati:CadEntity[];passo:number}|null>(null)
+  useEffect(()=>{
+    if(!esitoTasti)return
+    const id=window.setTimeout(()=>mostraEsito(''),2600)
+    return ()=>window.clearTimeout(id)
+  },[esitoTasti])
+  function abilitatoPro(e:CadEntity){
+    return e.visible && e.selectable && !e.locked && !['pin','image','symbol'].includes(e.type) &&
+      layers.some(l=>l.id===e.layerId && l.visible && !l.locked && l.selectable!==false)
+  }
+  function evidenziaPro(el:CadEntity[]){
+    selezionaPro()
+    setPagineWorkspaceSelezionateIds([])
+    setCadEntitySelezionataId(el[0]?.id??null)
+    setCadEntitySelezionateIds(el.map(e=>e.id))
+  }
+  function appuntiPro(el:CadEntity[],taglia:boolean){
+    if(!el.length || !el.every(e=>abilitatoPro(e)&&workspaceCadEntities.includes(e))){
+      mostraEsito('Seleziona prima gli elementi del disegno');return
+    }
+    memoriaPro.current={doc:documentoId,dati:structuredClone(el),passo:0}
+    if(taglia){
+      registraSnapshotQuaderno()
+      const ids=new Set(el.map(e=>e.id))
+      setWorkspaceCadEntities(all=>all.filter(e=>!ids.has(e.id)))
+      setQuadernoDirty(true);evidenziaPro([])
+    }
+    mostraEsito(el.length+(taglia?' elementi tagliati':' elementi copiati'))
+  }
+  function incollaPro(){
+    const m=memoriaPro.current
+    if(!m || m.doc!==documentoId){mostraEsito('Copia prima una selezione');return}
+    if(!m.dati.every(abilitatoPro)){mostraEsito('Livello non modificabile');return}
+    const gruppi=new Map<string,string>()
+    const d=18*(m.passo+1)
+    const nuove=m.dati.map(e=>duplicaCad(e,d,gruppi))
+    registraSnapshotQuaderno()
+    setWorkspaceCadEntities(all=>[...all,...nuove])
+    evidenziaPro(nuove);m.passo++;setQuadernoDirty(true)
+    mostraEsito(nuove.length+' elementi incollati · S per spostare')
+  }
+  function tastiPro(tasto:string,cmd:boolean){
+    if(tasto==='?'){guidaPro(v=>!v);return true}
+    if(cmd){
+      if(tasto==='a'&&!spostaTavolaAttivo){
+        const tutti=workspaceCadEntities.filter(abilitatoPro)
+        evidenziaPro(tutti);mostraEsito(tutti.length+' elementi selezionati');return true
+      }
+      if(tasto==='v' && memoriaPro.current?.doc===documentoId){incollaPro();return true}
+      if(tasto==='c'||tasto==='x'){
+        const ids=new Set([...cadEntitySelezionateIds,cadEntitySelezionataId])
+        const el=workspaceCadEntities.filter(e=>ids.has(e.id))
+        if(!el.length)return false
+        appuntiPro(el,tasto==='x');return true
+      }
+      return false
+    }
+    if(tasto==='f3'){setSnapAttivo(v=>!v);return true}
+    if(tasto==='f8'){setOrthoAttivo(v=>!v);return true}
+    if(tasto==='f9'){setGridSnapAttivo(v=>!v);return true}
+    if(tasto==='f10'){setPolarTrackingAttivo(v=>!v);return true}
+    if(!strumenti[tasto]||tasto==='m')return false
+    const nome=strumenti[tasto][0]
+    const disegno=STRUMENTI_DISEGNO.find(s=>s.id===nome)
+    if(disegno)disegnaPro(disegno)
+    else if(tasto==='v')selezionaPro()
+    else if(tasto==='s')spostaPro()
+    else if(tasto==='h')manoPro()
+    else if(tasto==='q')metroPro()
+    else if(tasto==='k')calibraPro()
+    else if(tasto==='a')areaPro()
+    else if(tasto==='d')dividiPro()
+    else modificaPro(nome as Comando|'Stanza'|'Pianta')
+    return true
+  }
+  function riordinaPannelli() {
+    vistaPro.richiama(n=>n+1)
+    const destra = (w:number) => Math.max(8,window.innerWidth-w-18)
+    setToolbarPosizione({x:Math.ceil(quadernoContainerRef.current?.querySelector(".qp-nav")?.getBoundingClientRect().right ?? 138)+12,y:90})
+    setLayerPanelPosizione({x:destra(layerPanelDimensioni.width),y:70})
+    setProprietaPosizione({x:destra(proprietaDimensioni.width),y:410})
+    setFoglioPanelPosizione({x:Math.max(8,(window.innerWidth-foglioPanelDimensioni.width)/2),y:90})
+  }
 
 useEffect(() => {
   if (!notaVisibile) return;
 
   setToolbarEspansa(false);
+  vistaPro.nascondi(false);
 }, [notaVisibile]);
 
   const fotoCollegate = fotoGalleria.filter(
@@ -6980,9 +7350,11 @@ return (
       )}
 
       {notaVisibile && (
+<VistaPro.Provider value={vistaPro.value}>
   <div
     className="field-editor-surface" ref={quadernoContainerRef}
-    onChangeCapture={() => { if (pronto && !progettoQuadernoId && !richiamoAperto) setQuadernoDirty(true); }}
+    data-dark={vistaPro.value.scura} data-quiet={vistaPro.value.nascosta}
+    onChangeCapture={e => { if ((e.target as HTMLElement).closest(".qr-misura")) return; if (pronto && !progettoQuadernoId && !richiamoAperto) setQuadernoDirty(true); }}
     style={{
       position: quadernoEspanso
         ? "fixed"
@@ -7115,16 +7487,9 @@ return (
 {stato}{quadernoDirty ? ' · Modifiche pendenti' : ''}
 </span>
   </div>
-<div
-  style={{
-    display: "flex",
-    alignItems: "center",
-    gap: 12,
-    flexWrap: "wrap",
-    marginTop: 8,
-    marginBottom: 8,
-  }}
->
+<div className="qp-stage" data-expanded={quadernoEspanso}>
+  <details className="qp-pages" data-print-ui="true">
+    <summary>Pagina {paginaCorrenteIndex + 1} di {pagineQuaderno.length} · Tavole e immagini</summary>
 <div
               style={{
                 display: "flex",
@@ -7806,117 +8171,23 @@ style={{
 
 
 
-<div className="field-note-controls"
-  style={{
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-    flexWrap: "wrap",
-    marginTop: 10,
-    padding: 6,
-    width: "fit-content",
-    maxWidth: "100%",
-    border: "1px solid #cbd5e1",
-    borderRadius: 10,
-    background: "#f8fafc",
-    boxShadow: "0 4px 12px rgba(15, 23, 42, 0.08)",
-  }}
->
-  <button
-    type="button"
-    onClick={() =>
-      setToolbarEspansa((valore) => !valore)
-    }
-    aria-pressed={toolbarEspansa}
-    title="Apri o chiudi gli strumenti del Quaderno"
-    style={{
-      ...buttonSecondary,
-      padding: "6px 10px",
-      minHeight: 32,
-      fontSize: 13,
-      whiteSpace: "nowrap",
-      background: toolbarEspansa
-        ? "#dbeafe"
-        : buttonSecondary.background,
-      boxShadow: toolbarEspansa
-        ? "0 0 0 2px #2563eb"
-        : "none",
+  </details>
+  {vistaPro.value.visibile && !richiestaExportPdf && <Guida comando={comandoPro} aperta={aiuto} cambia={()=>guidaPro(v=>!v)} stato={esitoTasti}/>}
+  <ComandiPro vista={vistaPro} aperti={pannelliPro} attivo={comandoPro}
+    cambia={i=>{
+      const compatto = window.matchMedia('(max-width: 760px)').matches
+      if (!compatto && i===0 && !toolbarEspansa) {
+        const x = Math.ceil(quadernoContainerRef.current?.querySelector(".qp-nav")?.getBoundingClientRect().right ?? 138)+12
+        setToolbarPosizione(pos=>({...pos,x:Math.max(pos.x,x)}))
+      }
+      if (compatto) impostaPannello.forEach((set,j)=>{if(j!==i)set(false)})
+      vistaPro.value.portaAvanti(['Strumenti Quaderno','Foglio','Layer','Proprietà'][i])
+      impostaPannello[i](!pannelliPro[i])
     }}
-  >
-    Strumenti
-  </button>
-<button
-  type="button"
-  onClick={() =>
-    setFoglioPanelAperto((valore) => !valore)
-  }
-  aria-pressed={foglioPanelAperto}
-  title="Apri o chiudi il pannello Foglio"
-  style={{
-    ...buttonSecondary,
-    padding: "6px 10px",
-    minHeight: 32,
-    fontSize: 13,
-    whiteSpace: "nowrap",
-    background: foglioPanelAperto
-      ? "#dbeafe"
-      : buttonSecondary.background,
-    boxShadow: foglioPanelAperto
-      ? "0 0 0 2px #2563eb"
-      : "none",
-  }}
->
-  Foglio
-</button>
-
-<button
-  type="button"
-  onClick={() =>
-    setLayerPanelAperto((valore) => !valore)
-  }
-  aria-pressed={layerPanelAperto}
-  title="Apri o chiudi il pannello Layer"
-  style={{
-    ...buttonSecondary,
-    padding: "6px 10px",
-    minHeight: 32,
-    fontSize: 13,
-    whiteSpace: "nowrap",
-    background: layerPanelAperto
-      ? "#dbeafe"
-      : buttonSecondary.background,
-    boxShadow: layerPanelAperto
-      ? "0 0 0 2px #2563eb"
-      : "none",
-  }}
->
-  Layer
-</button>
-<button
-  type="button"
-  onClick={() =>
-    setProprietaPanelAperto((valore) => !valore)
-  }
-  aria-pressed={proprietaPanelAperto}
-  title="Apri o chiudi il pannello Proprietà"
-  style={{
-    ...buttonSecondary,
-    padding: "6px 10px",
-    minHeight: 32,
-    fontSize: 13,
-    whiteSpace: "nowrap",
-    background: proprietaPanelAperto
-      ? "#dbeafe"
-      : buttonSecondary.background,
-    boxShadow: proprietaPanelAperto
-      ? "0 0 0 2px #2563eb"
-      : "none",
-  }}
->
-  Proprietà
-</button>
-
-</div>
+    espanso={quadernoEspanso}
+    espandi={()=>{setQuadernoEspansoTop(2);setQuadernoEspanso(v=>!v)}}
+    anteprima={apriAnteprimaQuaderno} riordina={riordinaPannelli}
+  />
 
 
 
@@ -7936,29 +8207,12 @@ usaPortal
     overflow: "auto",
   }}
 >
-  <div
-    style={{
-      display: "flex",
-      flexWrap:
-        toolbarDimensioni.height <= 150 &&
-        toolbarDimensioni.width >= 600
-          ? "nowrap"
-          : "wrap",
-      alignItems: "center",
-      alignContent: "flex-start",
-      justifyContent: "flex-start",
-      gap: gapToolbar,
-      overflowX:
-        toolbarDimensioni.height <= 150 &&
-        toolbarDimensioni.width >= 600
-          ? "auto"
-          : "visible",
-      overflowY: "visible",
-    }}
-  >
+  <GruppiPro chiudi={()=>setToolbarEspansa(false)}>
+    <div className="qp-tools">
+    <strong>Vista e selezione</strong>
 
     <ToolButton
-  icon="↖"
+  icon={<MousePointer2 size={18}/>}
   label="Selezione"
   active={
   modalitaSelezione &&
@@ -7966,76 +8220,24 @@ usaPortal
   !spostaEntitaAttivo
 }
   compact={toolbarCompatta}
- onClick={() => {
-  setManoAttiva(false)
-  setPanInCorso(false)
-  setSpostaEntitaAttivo(false)
-  setSpostaTavolaAttivo(false)
-
-  setStrumentoDisegno(null)
-  setAreaAttiva(false)
-  setMetroAttivo(false)
-  setCalibrazioneScalaAttiva(false)
-
-  setModalitaSelezione(true)
-
-  setSfondoSelezionato(false)
-  setPinSelezionatoId(null)
-  setOggettoGraficoSelezionatoId(null)
-}}
+ onClick={selezionaPro}
 />
 
 
 <ToolButton
-  icon="✥"
+  icon={<Move size={18}/>}
   label="Sposta"
   active={spostaEntitaAttivo}
   compact={toolbarCompatta}
- onClick={() => {
-  setSpostaEntitaAttivo(true)
-
-  setManoAttiva(false)
-  setPanInCorso(false)
-  setSpostaTavolaAttivo(false)
-
-  setModalitaSelezione(true)
-
-  setStrumentoDisegno(null)
-  setAreaAttiva(false)
-  setMetroAttivo(false)
-  setCalibrazioneScalaAttiva(false)
-
-  setSfondoSelezionato(false)
-  setPinSelezionatoId(null)
-  setOggettoGraficoSelezionatoId(null)
-}}
+ onClick={spostaPro}
 />
 
 <ToolButton
-  icon="✋"
+  icon={<Hand size={18}/>}
   label="Mano"
   active={manoAttiva}
   compact={toolbarCompatta}
- onClick={() => {
-  setManoAttiva(true)
-  setPanInCorso(false)
-
-  setModalitaSelezione(false)
-  setSpostaEntitaAttivo(false)
-  setSpostaTavolaAttivo(false)
-
-  setStrumentoDisegno(null)
-  setAreaAttiva(false)
-  setMetroAttivo(false)
-  setCalibrazioneScalaAttiva(false)
-
-  setSfondoSelezionato(false)
-  setPinSelezionatoId(null)
-  setOggettoGraficoSelezionatoId(null)
-
-  setCadEntitySelezionataId(null)
-  setCadEntitySelezionateIds([])
-}}
+ onClick={manoPro}
 />
 
 <button
@@ -8050,7 +8252,7 @@ usaPortal
   }}
   title="Aumenta zoom del foglio"
 >
-  Zoom +
+    <ZoomIn size={18} aria-hidden/> Zoom +
 </button>
 
 <button
@@ -8065,7 +8267,7 @@ usaPortal
   }}
   title="Riduci zoom del foglio"
 >
-  Zoom -
+    <ZoomOut size={18} aria-hidden/> Zoom -
 </button>
 
 <button
@@ -8085,93 +8287,17 @@ usaPortal
   {Math.round(viewportScale * 100)}%
 </button>
 
+  </div>
+  <div className="qp-tools">
+  <strong>Disegno</strong>
               {STRUMENTI_DISEGNO.map((strumento) => (
                 <button
                   key={strumento.id}
                   type="button"
                   title={strumento.id === "gomma" ? "Gomma" : strumento.id === "perpendicolare" ? "Perpendicolare: seleziona una linea, poi origine e destinazione" : strumento.id === "freccia" ? "Freccia: origine e destinazione" : undefined}
                   aria-label={strumento.id === "gomma" ? "Gomma" : strumento.id === "perpendicolare" ? "Perpendicolare" : strumento.id === "freccia" ? "Freccia" : undefined}
-                  aria-pressed={strumento.id === "gomma" ? strumentoDisegno === "gomma" : strumento.id === "perpendicolare" ? strumentoDisegno === "perpendicolare" : strumento.id === "freccia" ? strumentoDisegno === "freccia" : undefined}
-                 onClick={() => {
- if (strumentoDisegno) {
-    setProfiliStrumenti((profiliCorrenti) => ({
-      ...profiliCorrenti,
-      [strumentoDisegno]: {
-        colore: coloreDisegno,
-        spessore: spessoreDisegno,
-      },
-    }));
-  }
-
-  const profiloNuovo =
-  profiliStrumenti[strumento.id] ??
-  PROFILI_PREDEFINITI[strumento.id];
-
-setColoreDisegno(profiloNuovo.colore);
-setSpessoreDisegno(profiloNuovo.spessore);
-
- const disattivaFreccia =
-  strumento.id === "freccia" && strumentoDisegno === "freccia"
-
-const disattivaPerpendicolare =
-  strumento.id === "perpendicolare" && strumentoDisegno === "perpendicolare"
-
-if (strumento.id === "perpendicolare") {
-  setWorkspacePerpendicolareRiferimento(
-    disattivaPerpendicolare ? null : lineeRiferimentoPerpendicolare.find(
-      (entity) => entity.id === cadEntitySelezionataId || cadEntitySelezionateIds.includes(entity.id),
-    ) ?? null,
-  )
-}
-
-if (strumento.id === "freccia" || strumento.id === "perpendicolare" || strumento.id === "gomma" || strumento.id === "testo") {
-  setMetroAttivo(false)
-  setAreaAttiva(false)
-  setAreaSplitAttivo(false)
-  setCalibrazioneScalaAttiva(false)
-  setSpostaTavolaAttivo(false)
-  setTrasformazioneOggettoAttiva(false)
-  spostaEntitaRef.current = { attivo: false, start: null }
-  trascinamentoPaginaRef.current.attivo = false
-  workspaceLineaStartRef.current = null
-  setWorkspaceLineaPreview(null)
-  workspacePennaPointsRef.current = []
-  workspacePennaPreviewRef.current?.setAttribute("points", "")
-  workspaceAreaStateRef.current = createInitialAreaState()
-  setWorkspaceAreaPoints([])
-  setWorkspaceAreaPreview(null)
-  puntoInizioMetroWorkspaceRef.current = null
-  setWorkspaceMetroPreview(null)
-  setQuotaWorkspaceInPosizionamentoId(null)
-  setWorkspaceSnapPoint(null)
-}
-
-if (strumento.id === "linea") {
-  setMetroAttivo(false)
-  setCalibrazioneScalaAttiva(false)
-}
-setStrumentoDisegno(disattivaFreccia || disattivaPerpendicolare ? null : strumento.id);
-setModalitaSelezione(disattivaFreccia || disattivaPerpendicolare);
-selezioneWorkspaceRef.current = {
-  attiva: false,
-  start: null,
-  ctrlKey: false,
-}
-
-pageMarqueeRectRef.current?.setAttribute("visibility", "hidden")
-setRettangoloSelezione(null)
-setTrimAttivo(false);
-
-setSfondoSelezionato(false);
-setPinSelezionatoId(null);
-setOggettoGraficoSelezionatoId(null);
-setCadEntitySelezionataId(null);
-setCadEntitySelezionateIds([]);
-
-setManoAttiva(false);
-setSpostaEntitaAttivo(false)
-setPanInCorso(false);
-}}
+                  aria-pressed={strumentoDisegno === strumento.id}
+                 onClick={()=>disegnaPro(strumento)}
                  style={{
   ...buttonSecondary,
   ...(strumento.id === "freccia" || strumento.id === "perpendicolare"
@@ -8192,58 +8318,20 @@ setPanInCorso(false);
   transition: "all .15s ease",
 }}
                 >
-                  {strumento.id === "gomma" ? <Eraser size={18} aria-hidden="true" /> : strumento.id === "perpendicolare" ? <CornerDownRight size={18} aria-hidden="true" /> : strumento.id === "freccia" ? <ArrowUpRight size={18} aria-hidden="true" /> : strumento.label}
+                  <DisegnoIcon tipo={strumento.id}/> {strumento.label.slice(strumento.label.indexOf(' ')+1)}
                 </button>
               ))}
 
+<button type="button" aria-pressed={modificaLinea==='Pianta'} style={buttonSecondary} onClick={()=>modificaPro('Pianta')}><House size={18}/> Pianta</button>
+<strong>Modifica linee</strong>
+{([['Stanza',ScanLine],['Specchia',FlipHorizontal],['Offset',CopyPlus],['Taglia',Scissors],['Estendi',MoveUpRight]] as const).map(([nome,Icon])=>
+  <button type="button" key={nome} aria-pressed={modificaLinea===nome} style={buttonSecondary}
+    onClick={()=>modificaPro(nome)}><Icon size={18} aria-hidden/>{nome==='Stanza'?'Linea / stanza':nome}</button>)}
+  </div>
+  <div className="qp-tools">
+  <strong>Precisione</strong>
 <button
-  type="button"
-  onClick={() => {
-    setTrimAttivo((valoreCorrente) => {
-      const prossimoValore =
-        !valoreCorrente
-
-      if (prossimoValore) {
-        setStrumentoDisegno(null)
-        setModalitaSelezione(false)
-
-        setSfondoSelezionato(false)
-        setPinSelezionatoId(null)
-        setOggettoGraficoSelezionatoId(null)
-
-        setCadEntitySelezionataId(null)
-        setCadEntitySelezionateIds([])
-
-        setManoAttiva(false)
-        setPanInCorso(false)
-
-        setAreaAttiva(false)
-        setMetroAttivo(false)
-        setCalibrazioneScalaAttiva(false)
-      }
-
-      return prossimoValore
-    })
-  }}
-  style={{
-    ...buttonSecondary,
-    background: trimAttivo
-      ? "#dbeafe"
-      : buttonSecondary.background,
-    transform: trimAttivo
-      ? "scale(1.05)"
-      : "scale(1)",
-    boxShadow: trimAttivo
-      ? "0 0 0 2px #2563eb"
-      : "none",
-    transition: "all .15s ease",
-  }}
-  title="Taglia un segmento tra due intersezioni"
->
-  Trim
-</button>
-
-<button
+  aria-pressed={orthoAttivo}
   type="button"
   onClick={() => setOrthoAttivo((v) => !v)}
   style={{
@@ -8261,10 +8349,11 @@ setPanInCorso(false);
   }}
   title="Modalità ORTHO (linee orizzontali e verticali)"
 >
-  ⊥ ORTHO
+    <Axis3D size={18} aria-hidden/> Orto
 </button>
 
 <button
+  aria-pressed={gridSnapAttivo}
   type="button"
   onClick={() =>
     setGridSnapAttivo((v) => !v)
@@ -8284,10 +8373,11 @@ setPanInCorso(false);
   }}
   title="Aggancio alla griglia"
 >
-  GRID SNAP
+    <Grid2x2 size={18} aria-hidden/> Griglia
 </button>
 
 <button
+  aria-pressed={snapAttivo}
   type="button"
   onClick={() => setSnapAttivo((v) => !v)}
   style={{
@@ -8296,9 +8386,10 @@ setPanInCorso(false);
     color: snapAttivo ? "#fff" : undefined,
   }}
 >
-  SNAP
+    <Magnet size={18} aria-hidden/> Snap
 </button>
 <button
+  aria-pressed={polarTrackingAttivo}
   type="button"
   onClick={() =>
     setPolarTrackingAttivo((v) => !v)
@@ -8318,10 +8409,11 @@ setPanInCorso(false);
   }}
   title="Tracciamento polare a 45°"
 >
-  POLAR 45°
+    <Compass size={18} aria-hidden/> Polare 45°
 </button>
 
 <button
+  aria-pressed={perpTrackingAttivo}
   type="button"
   onClick={() =>
     setPerpTrackingAttivo((v) => !v)
@@ -8341,64 +8433,16 @@ setPanInCorso(false);
   }}
   title="Tracciamento perpendicolare dinamico"
 >
-  ⟂ PERP TRACK
+    <CornerDownRight size={18} aria-hidden/> Traccia ⟂
 </button>
 
+  </div>
+  <div className="qp-tools">
+  <strong>Misure e superfici</strong>
 <button
+  aria-pressed={calibrazioneScalaAttiva}
   type="button"
-  onClick={() => {
-  const prossimoValore = !calibrazioneScalaAttiva
-  setCalibrazioneScalaAttiva(prossimoValore)
-
-  if (!prossimoValore) {
-    return
-  }
-
-  setStrumentoDisegno(null)
-  setModalitaSelezione(false)
-  setManoAttiva(false)
-  setPanInCorso(false)
-  setSpostaEntitaAttivo(false)
-  setSpostaTavolaAttivo(false)
-  setTrimAttivo(false)
-  setMetroAttivo(false)
-  setAreaAttiva(false)
-  setAreaSplitAttivo(false)
-  setTrasformazioneOggettoAttiva(false)
-
-  setSfondoSelezionato(false)
-  setPinSelezionatoId(null)
-  setOggettoGraficoSelezionatoId(null)
-  setCadEntitySelezionataId(null)
-  setCadEntitySelezionateIds([])
-  setPagineWorkspaceSelezionateIds([])
-
-  // Annulla le interazioni pendenti senza cambiare SNAP.
-  selezioneWorkspaceRef.current = {
-    attiva: false,
-    start: null,
-    ctrlKey: false,
-  }
-  pageMarqueeRectRef.current?.setAttribute("visibility", "hidden")
-  setRettangoloSelezione(null)
-  spostaEntitaRef.current = {
-    attivo: false,
-    start: null,
-  }
-  trascinamentoPaginaRef.current.attivo = false
-
-  workspaceLineaStartRef.current = null
-  setWorkspaceLineaPreview(null)
-  workspacePennaPointsRef.current = []
-  workspacePennaPreviewRef.current?.setAttribute("points", "")
-  workspaceAreaStateRef.current = createInitialAreaState()
-  setWorkspaceAreaPoints([])
-  setWorkspaceAreaPreview(null)
-  puntoInizioMetroWorkspaceRef.current = null
-  setWorkspaceMetroPreview(null)
-  setQuotaWorkspaceInPosizionamentoId(null)
-  setWorkspaceSnapPoint(null)
-}}
+  onClick={calibraPro}
   style={{
     ...buttonSecondary,
     background: calibrazioneScalaAttiva
@@ -8415,38 +8459,13 @@ setPanInCorso(false);
   title="Calibra la scala della planimetria"
 >
  
-  SCALA
+    <Scale size={18} aria-hidden/> Scala
 </button>
 
 <button
+  aria-pressed={metroAttivo}
   type="button"
-onClick={() => {
-  setMetroAttivo((valoreCorrente) => {
-    const prossimoValore = !valoreCorrente
-
-    if (prossimoValore) {
-      setStrumentoDisegno(null)
-      setModalitaSelezione(false)
-
-      setSfondoSelezionato(false)
-      setPinSelezionatoId(null)
-      setOggettoGraficoSelezionatoId(null)
-
-      setCadEntitySelezionataId(null)
-      setCadEntitySelezionateIds([])
-
-      setManoAttiva(false)
-      setPanInCorso(false)
-
-      setTrimAttivo(false)
-      setAreaAttiva(false)
-      setAreaSplitAttivo(false)
-      setCalibrazioneScalaAttiva(false)
-    }
-
-    return prossimoValore
-  })
-}}
+onClick={metroPro}
   style={{
     ...buttonSecondary,
     background: metroAttivo
@@ -8462,32 +8481,13 @@ onClick={() => {
   }}
   title="Misura distanze reali"
 >
-  METRO
+    <Ruler size={18} aria-hidden/> Metro
 </button>
 
 <button
+  aria-pressed={areaAttiva}
   type="button"
-  onClick={() => {
-    setAreaAttiva((valoreCorrente) => {
-      const prossimoValore =
-        !valoreCorrente
-
-     if (prossimoValore) {
-  setAreaSplitAttivo(false)
-  setMetroAttivo(false)
-  setCalibrazioneScalaAttiva(false)
-
-  setStrumentoDisegno(null)
-  setManoAttiva(false)
-  setModalitaSelezione(false)
-
-  setCadEntitySelezionataId(null)
-  setCadEntitySelezionateIds([])
-}
-
-      return prossimoValore
-    })
-  }}
+  onClick={areaPro}
   style={{
   ...buttonSecondary,
   width: 32,
@@ -8508,32 +8508,13 @@ onClick={() => {
 }}
  title="Crea area"
 >
-  ▱
+    <Pentagon size={18} aria-hidden/> Area
 </button>
 
 <button
+  aria-pressed={areaSplitAttivo}
   type="button"
-  onClick={() => {
-    setAreaSplitAttivo((valoreCorrente) => {
-      const prossimoValore =
-        !valoreCorrente
-
-      if (prossimoValore) {
-        setAreaAttiva(false)
-        setMetroAttivo(false)
-        setCalibrazioneScalaAttiva(false)
-
-        setStrumentoDisegno(null)
-        setManoAttiva(false)
-        setModalitaSelezione(false)
-
-        setCadEntitySelezionataId(null)
-        setCadEntitySelezionateIds([])
-      }
-
-      return prossimoValore
-    })
-  }}
+  onClick={dividiPro}
   style={{
     ...buttonSecondary,
 width: 32,
@@ -8554,7 +8535,7 @@ fontSize: 17,
   }}
  title="Dividi area"
 >
-  ✂
+    <Split size={18} aria-hidden/> Dividi area
 </button>
 
 {areeCadSelezionate.length === 2 && (
@@ -8611,7 +8592,7 @@ fontSize: 17,
     }}
     title="Unisci aree"
   >
-    ⇄
+    <Merge size={18} aria-hidden/> Unisci aree
   </button>
 )}
 
@@ -8640,6 +8621,9 @@ fontSize: 17,
   </div>
 )}
 
+  </div>
+  <div className="qp-tools">
+  <strong>Stile</strong><div className="qp-colors">
               {[
 
 
@@ -8674,6 +8658,7 @@ fontSize: 17,
                   aria-label={`Colore ${colore}`}
                 />
               ))}
+  </div>
 
 {strumentoDisegno === "testo" ? (
   <label
@@ -8737,6 +8722,9 @@ fontSize: 17,
   </label>
 )}
 
+  </div>
+  <div className="qp-tools">
+  <strong>Cronologia</strong>
               <button
                 type="button"
                 onClick={annullaModificaQuaderno}
@@ -8746,7 +8734,7 @@ fontSize: 17,
                   opacity: quadernoUndoStack.length === 0 ? 0.45 : 1,
                 }}
               >
-                ↶ Annulla
+    <Undo2 size={18} aria-hidden/> Annulla
               </button>
 
                            <button
@@ -8758,76 +8746,12 @@ fontSize: 17,
                   opacity: quadernoRedoStack.length === 0 ? 0.45 : 1,
                 }}
               >
-                ↷ Ripristina
+    <Redo2 size={18} aria-hidden/> Ripristina
               </button>
             </div>
+  </GruppiPro>
 </WorkspacePanel>
 
-            <div
-              style={{
-                display: "flex",
-                justifyContent: "flex-end",
-                gap: 8,
-                marginTop: 10,
-              }}
-            >
-              <button
-                type="button"
-                onClick={apriAnteprimaQuaderno}
-                style={buttonSecondary}
-              >
-                👁 Anteprima foglio
-              </button>
- <button
-              type="button"
-              onClick={() => {
- if (!quadernoEspanso) {
-  setQuadernoEspansoTop(2);
-}
-
-if (!quadernoEspanso) {
-  const margine = 16;
-  const top = 70;
-
-  setToolbarPosizione({
-    x: margine,
-    y: top,
-  });
-
-  setLayerPanelPosizione({
-    x:
-      window.innerWidth -
-      layerPanelDimensioni.width -
-      margine,
-    y: top,
-  });
-
-  if (!quadernoEspanso) {
-  const margine = 16;
-  const top = 70;
-
-  setToolbarPosizione({
-    x: margine,
-    y: top,
-  });
-
-  setLayerPanelPosizione({
-    x:
-      window.innerWidth -
-      layerPanelDimensioni.width -
-      margine,
-    y: top,
-  });
-}
-}
-
-  setQuadernoEspanso((valore) => !valore);
-}}
-              style={buttonSecondary}
-            >
-              {quadernoEspanso ? "🗗 Riduci quaderno" : "⛶ Espandi quaderno"}
-            </button>
-            </div>
 
             {anteprimaQuaderno && (
               <div
@@ -8952,6 +8876,7 @@ if (!quadernoEspanso) {
   larghezzaMinima={220}
   altezzaMinima={140}
   zIndex={10040}
+  usaPortal
 >
  <div
   style={{
@@ -9481,6 +9406,9 @@ usaPortal
   }}
 >
                <strong>PROPRIETÀ</strong>
+    {!oggettoGraficoSelezionatoId && !entitaCadSelezionate.length && !quotaWorkspaceSelezionata &&
+      !areaCadSelezionata && !lineaCadSelezionata && !lineaWorkspaceSelezionata && !testoWorkspaceProprieta && !testoCadSelezionato &&
+      <span>Seleziona un elemento sul disegno per vedere le sue proprietà.</span>}
 
 <div
   style={{
@@ -9828,14 +9756,14 @@ setWorkspaceCadEntities(
 
     <span>
       A=
-      {areaCadSelezionata.areaSquareMeters.toFixed(2)} m²
+    {scaleCalibration && areaCadSelezionata.areaSquareMeters > 0 ? areaCadSelezionata.areaSquareMeters.toFixed(2)+' m²' : 'Verifica scala e area'}
     </span>
 
     <span>|</span>
 
     <span>
       P=
-      {areaCadSelezionata.perimeterMeters.toFixed(2)} m
+    {scaleCalibration && areaCadSelezionata.perimeterMeters > 0 ? areaCadSelezionata.perimeterMeters.toFixed(2)+' m' : '—'}
     </span>
 <span>|</span>
 
@@ -9872,6 +9800,7 @@ setWorkspaceCadEntities(
 
                     <input
                       type="number"
+      aria-label="Lunghezza linea in metri" inputMode="decimal"
                       step="0.01"
                       placeholder="m"
                       value={nuovaLunghezzaLinea}
@@ -9896,6 +9825,7 @@ onKeyDown={(event) => {
                     />
 
                     <span>m</span>
+    <button type="button" style={buttonPrimary} disabled={!scaleCalibration || !nuovaLunghezzaLinea} onClick={applicaNuovaLunghezzaLinea}>Applica</button>
                   </>
                 )}
 
@@ -10056,6 +9986,7 @@ buttonStyle={buttonSecondary}
 
 <div
 ref={viewportRef}
+className="qp-canvas"
  onPointerDown={(event) => {
   // -----------------------------
   // GESTIONE DUE DITA (iPad)
@@ -10071,9 +10002,8 @@ ref={viewportRef}
       },
     );
 
-    event.currentTarget.setPointerCapture(
-      event.pointerId,
-    );
+    if (!(event.target as Element).closest('[aria-label="Tracciamento rapido"]'))
+      event.currentTarget.setPointerCapture(event.pointerId);
 
     const punti = Array.from(
       touchPointersRef.current.values(),
@@ -10329,7 +10259,7 @@ alignItems: "flex-start",
     ? `calc(100vh - ${quadernoEspansoTop + 115}px)`
     : "calc(100vh - 250px)",
 
-  minHeight: 700,
+    minHeight: 360,
   position: "relative",
 
   cursor: manoAttiva
@@ -10503,7 +10433,7 @@ alignItems: "flex-start",
     puntoInizioCalibrazioneWorkspaceRef.current = null
   }}
   onPointerMoveCapture={(event) => {
-    if (!calibrazioneScalaAttiva) return
+
 
     const rect = event.currentTarget.getBoundingClientRect()
     const puntoWorkspace = clientPointToWorkspace(
@@ -10513,6 +10443,11 @@ alignItems: "flex-start",
       dimensioniWorkspace.width,
       dimensioniWorkspace.height,
     )
+    if (coordinatePro.current) {
+      const x = Math.round(puntoWorkspace.x), y = Math.round(puntoWorkspace.y)
+      coordinatePro.current.textContent = `X ${x}   Y ${y} px`
+    }
+    if (!calibrazioneScalaAttiva) return
     const snap = snapAttivo
       ? resolveSnapPoint({
           entities: workspaceSnapEntities,
@@ -10526,6 +10461,7 @@ alignItems: "flex-start",
     )
   }}
   onPointerLeave={() => {
+    if (coordinatePro.current) coordinatePro.current.textContent = 'X —   Y — px'
     if (calibrazioneScalaAttiva) setWorkspaceSnapPoint(null)
   }}
   onClickCapture={(event) => {
@@ -10660,246 +10596,7 @@ if (
   )
   return
 }
-if (trimAttivo) {
-  const svg = event.currentTarget
-  const rect =
-    svg.getBoundingClientRect()
-
-  const puntoWorkspace: CadPoint = clientPointToWorkspace(event.clientX, event.clientY, rect, dimensioniWorkspace.width, dimensioniWorkspace.height)
-
-  const tolerance =
-    getSnapTolerance(
-      dimensioniWorkspace.width,
-      rect.width,
-    )
-
-  const lineeCad =
-    workspaceCadEntities.filter(
-      (
-        entity,
-      ): entity is CadLineEntity =>
-        entity.type === "line",
-    )
-
- const lineaTarget =
-    lineeCad.find(
-      (entity) =>
-        lineBehavior.hitTest?.(
-          entity,
-          puntoWorkspace,
-          tolerance,
-        ) === true,
-    )
-
-  if (!lineaTarget) {
-    return
-  }
-
-  const dx =
-    lineaTarget.end.x -
-    lineaTarget.start.x
-
-  const dy =
-    lineaTarget.end.y -
-    lineaTarget.start.y
-
-  const lengthSquared =
-    dx * dx + dy * dy
-
-  if (lengthSquared <= 0) {
-    return
-  }
-
-  const epsilon = 0.000001
-
-  const calcolaParametroLinea = (
-    point: CadPoint,
-  ) =>
-    (
-      (point.x - lineaTarget.start.x) *
-        dx +
-      (point.y - lineaTarget.start.y) *
-        dy
-    ) / lengthSquared
-
-  const intersectionTs =
-    lineeCad
-      .filter(
-        (entity) =>
-          entity.id !== lineaTarget.id,
-      )
-      .map((entity) =>
-        getSegmentIntersection(
-          lineaTarget.start,
-          lineaTarget.end,
-          entity.start,
-          entity.end,
-        ),
-      )
-      .filter(
-        (point): point is CadPoint =>
-          point !== null,
-      )
-      .map(calcolaParametroLinea)
-      .filter(
-        (t) =>
-          t >= -epsilon &&
-          t <= 1 + epsilon,
-      )
-      .map((t) =>
-        Math.max(
-          0,
-          Math.min(1, t),
-        ),
-      )
-      .sort((a, b) => a - b)
-
-  const uniqueIntersectionTs =
-    intersectionTs.filter(
-      (t, index, values) =>
-        index === 0 ||
-        Math.abs(
-          t - values[index - 1],
-        ) > epsilon,
-    )
-
-  if (
-    uniqueIntersectionTs.length === 0
-  ) {
-    return
-  }
-
-  const limiti = [
-    0,
-    ...uniqueIntersectionTs,
-    1,
-  ]
-
-  const clickT =
-    Math.max(
-      0,
-      Math.min(
-        1,
-        calcolaParametroLinea(
-          puntoWorkspace,
-        ),
-      ),
-    )
-
-
-  const indexTrattoDaEliminare =
-    limiti.findIndex(
-      (limite, index) =>
-        index <
-          limiti.length - 1 &&
-        clickT >=
-          limite - epsilon &&
-        clickT <=
-          limiti[index + 1] +
-            epsilon,
-    )
-
-  if (
-    indexTrattoDaEliminare < 0
-  ) {
-    return
-  }
-
-  const replacements =
-    limiti
-      .slice(0, -1)
-      .map(
-        (inizio, index) => ({
-          inizio,
-          fine:
-            limiti[index + 1],
-        }),
-      )
-      .filter(
-        (_, index) =>
-          index !==
-          indexTrattoDaEliminare,
-      )
-      .filter(
-        ({ inizio, fine }) =>
-          fine - inizio >
-          epsilon,
-      )
-      .map(
-        (
-          { inizio, fine },
-          index,
-        ) =>
-          createCadLine({
-            id:
-              index === 0
-                ? lineaTarget.id
-                : crypto.randomUUID(),
-
-            start: {
-              x:
-                lineaTarget.start.x +
-                dx * inizio,
-              y:
-                lineaTarget.start.y +
-                dy * inizio,
-            },
-
-            end: {
-              x:
-                lineaTarget.start.x +
-                dx * fine,
-              y:
-                lineaTarget.start.y +
-                dy * fine,
-            },
-
-            stroke:
-              lineaTarget.stroke,
-
-            layerId:
-              lineaTarget.layerId,
-
-            metadata:
-              lineaTarget.metadata,
-
-            visible:
-              lineaTarget.visible,
-
-            locked:
-              lineaTarget.locked,
-
-            selectable:
-              lineaTarget.selectable,
-          }),
-      )
-
-  setWorkspaceCadEntities(
-    (entitiesCorrenti) => [
-      ...entitiesCorrenti.filter(
-        (entity) =>
-          entity.id !==
-          lineaTarget.id,
-      ),
-      ...replacements,
-    ],
-  )
-
-  setCadEntitySelezionataId(null)
-
-  setCadEntitySelezionateIds(
-    (idsCorrenti) =>
-      idsCorrenti.filter(
-        (id) =>
-          id !==
-          lineaTarget.id,
-      ),
-  )
-
-  setQuadernoDirty(true)
-
-  return
-}
+if (trimAttivo) return
 if (metroAttivo) {
   if (quotaWorkspaceInPosizionamentoId) {
     event.preventDefault()
@@ -12114,6 +11811,14 @@ const distanza = Math.hypot(deltaX, deltaY)
 const soglia = 4
 const isDrag = distanza > soglia
 
+if(!isDrag && marqueeCadAttivo && !selezioneWorkspaceRef.current.ctrlKey && !event.shiftKey && event.isPrimary){
+  const stanza=stanzaIn(puntoFinale,workspaceCadEntities,id=>layers.some(l=>l.id===id && l.visible && !l.locked && l.selectable!==false))
+  if(stanza){
+    stanzaIniziale.current=stanza
+    attivaModificaLinea('Stanza')
+    setModalitaSelezione(false)
+  }
+}
 const idsTrovati = isDrag ? workspaceCadEntities.filter(entity => {
   if (entity.visible === false || entity.locked === true || entity.selectable === false) return false
   const layer = layers.find(item => item.id === entity.layerId)
@@ -13848,6 +13553,68 @@ return null
   </foreignObject>
 )}
 </svg>
+{!richiestaExportPdf && vistaPro.value.visibile && modificaLinea==='Pianta' && !manoAttiva && !spostaTavolaAttivo &&
+  <Pianta key={documentoId+':'+paginaQuadernoCorrente?.id} {...dimensioniWorkspace}
+    elementi={workspaceCadEntities} scala={scaleCalibration} livello={layerAttivoId} snap={snapAttivo} orto={orthoAttivo}
+    utilizzabile={id=>layers.some(l=>l.id===id && l.visible && !l.locked && l.selectable!==false)}
+    chiudi={selezionaPro} annulla={annullaModificaQuaderno}
+    applica={(fonti,risultati)=>{
+      registraSnapshotQuaderno()
+      const nuove=risultati.map(s=>({...s,metadata:{...s.metadata,workspacePageId:trovaPaginaDaPuntoWorkspace(s.start)?.id}}))
+      const rimossi=new Set(fonti.map(e=>e.id))
+      setWorkspaceCadEntities(all=>[...all.filter(e=>!rimossi.has(e.id)),...nuove])
+      setQuadernoDirty(true)
+    }}
+  />}
+{!richiestaExportPdf && vistaPro.value.visibile && modificaLinea==='Stanza' && !manoAttiva && !spostaTavolaAttivo &&
+  <Stanza appunti={appuntiPro} snap={snapAttivo} key={documentoId+':'+paginaQuadernoCorrente?.id}
+    inizio={stanzaIniziale.current} {...dimensioniWorkspace} elementi={workspaceCadEntities} scala={scaleCalibration}
+    utilizzabile={id=>layers.some(l=>l.id===id && l.visible && !l.locked && l.selectable!==false)}
+    chiudi={()=>{attivaModificaLinea(null);setModalitaSelezione(true)}}
+    applica={(fonti,risultati,copia)=>{
+      registraSnapshotQuaderno()
+      const nuove=risultati.map(s=>({...s,metadata:{...s.metadata,workspacePageId:trovaPaginaDaPuntoWorkspace(s.type==="rectangle"?s.transform:s.start)?.id}}))
+      const rimossi=new Set(fonti.map(e=>e.id))
+      setWorkspaceCadEntities(all=>[...(copia?all:all.filter(e=>!rimossi.has(e.id))),...nuove])
+      setQuadernoDirty(true)
+    }}
+  />}
+{!richiestaExportPdf && vistaPro.value.visibile && modificaLinea && modificaLinea!=='Stanza' && modificaLinea!=='Pianta' && !manoAttiva && !spostaTavolaAttivo &&
+  <ModificaLinee key={documentoId+':'+paginaQuadernoCorrente?.id+':'+modificaLinea}
+    modo={modificaLinea} {...dimensioniWorkspace} elementi={workspaceCadEntities}
+    scala={scaleCalibration} snap={snapAttivo} orto={orthoAttivo}
+    utilizzabile={id=>layers.some(l=>l.id===id && l.visible && !l.locked && l.selectable!==false)}
+    chiudi={()=>{attivaModificaLinea(null);setModalitaSelezione(true)}}
+    applica={(fonti,risultati,copia)=>{
+      registraSnapshotQuaderno()
+      const nuove=risultati.map(s=>({...s,metadata:{...s.metadata,workspacePageId:trovaPaginaDaPuntoWorkspace(s.type==="rectangle"?s.transform:s.start)?.id}}))
+      setWorkspaceCadEntities(all=>copia?[...all,...nuove]:all.flatMap(e=>e.id===fonti[0].id?nuove:[e]))
+      setQuadernoDirty(true)
+    }}
+  />}
+{!richiestaExportPdf && vistaPro.value.visibile && !calibrazioneScalaAttiva && !manoAttiva && !spostaTavolaAttivo &&
+  !trimAttivo && !areaAttiva && !areaSplitAttivo && (metroAttivo || strumentoDisegno==='linea') &&
+  <TracciaRapida appunti={appuntiPro}
+    key={documentoId+':'+paginaQuadernoCorrente?.id+':'+comandoPro}
+    modo={metroAttivo?'dimension':'line'} {...dimensioniWorkspace}
+    sorgenti={workspaceSnapEntities} elementi={workspaceCadEntities}
+    selezione={cadEntitySelezionataId} livello={layerAttivoId}
+    utilizzabile={id=>layers.some(l=>l.id===id && l.visible && !l.locked && l.selectable!==false)}
+    scala={scaleCalibration} orto={orthoAttivo} polare={polarTrackingAttivo}
+    snap={snapAttivo} griglia={gridSnapAttivo?gridSize:0}
+    colore={coloreDisegno} spessore={spessoreDisegno}
+    pagina={point=>trovaPaginaDaPuntoWorkspace(point)?.id}
+    seleziona={id=>{setCadEntitySelezionataId(id);setCadEntitySelezionateIds([id])}}
+    salva={(segmento,inizio)=>{
+      if(inizio)registraSnapshotQuaderno()
+      const next={...segmento,updatedAt:new Date().toISOString()}
+      setWorkspaceCadEntities(all=>all.some(e=>e.id===next.id)?all.map(e=>e.id===next.id?next:e):[...all,next])
+      setCadEntitySelezionataId(next.id)
+      setCadEntitySelezionateIds([next.id])
+      setQuadernoDirty(true)
+    }}
+  />}
+
 
 {pagineQuaderno
   .slice(0, paginaCorrenteIndex)
@@ -14206,7 +13973,7 @@ solaLettura={
   orthoAttivo={orthoAttivo}
   snapAttivo={snapAttivo}
 modalitaSelezione={modalitaSelezione}
-trimAttivo={trimAttivo}
+trimAttivo={modificaLinea==='Taglia'}
   gridSnapAttivo={gridSnapAttivo}
   gridSize={gridSize}
   polarTrackingAttivo={polarTrackingAttivo}
@@ -14976,6 +14743,7 @@ title={`Apri ${pagina.titolo}`}
 </div>
 </div>
 <div
+  className="qp-status"
   style={{
     position: "absolute",
     top: 8,
@@ -14988,6 +14756,7 @@ title={`Apri ${pagina.titolo}`}
   }}
 >
   <CadStatusBar
+    coordinate={coordinatePro} comando={comandoPro}
     zoom={viewportScale}
     snapAttivo={snapAttivo}
     gridAttivo={gridSnapAttivo}
@@ -15007,6 +14776,7 @@ title={`Apri ${pagina.titolo}`}
     </div>
 </>
 </div>
+</VistaPro.Provider>
 
       )}
 {notaVisibile && (
