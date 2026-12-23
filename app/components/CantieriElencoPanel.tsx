@@ -14,10 +14,11 @@ type Props = {
   preventivi: any[]
   ricercaCantiere: string
   setRicercaCantiere: (v: string) => void
+  nomeCantiere: string
   setNomeCantiere: (v: string) => void
   preventivoCantiereInput: string
   setPreventivoCantiereInput: (v: string) => void
-  aggiungiCantiere: () => void
+  aggiungiCantiere: () => Promise<{ nome: string; aggiornato: boolean } | undefined>
   mostraCantieriConclusi: boolean
   setMostraCantieriConclusi: (v: boolean) => void
   ordinaCantieriCampo: string
@@ -44,6 +45,7 @@ export default function CantieriElencoPanel({
   preventivi,
   ricercaCantiere,
   setRicercaCantiere,
+  nomeCantiere,
   setNomeCantiere,
   preventivoCantiereInput,
   setPreventivoCantiereInput,
@@ -66,6 +68,25 @@ export default function CantieriElencoPanel({
   buttonSecondary,
 }: Props) {
   const [mostraNuovo, setMostraNuovo] = useState(false)
+  const [invio, setInvio] = useState(false)
+  const invioRef = useRef(false)
+  const [conferma, setConferma] = useState('')
+  const crea = async () => {
+    if (invioRef.current || !nomeCantiere.trim()) return
+    invioRef.current = true
+    setInvio(true)
+    try {
+      const risultato = await aggiungiCantiere()
+      if (!risultato) return
+      setMostraNuovo(false)
+      setConferma(`Cantiere «${risultato.nome}» creato.` + (risultato.aggiornato
+        ? ' Se non lo vedi, seleziona Tutti i gruppi.'
+        : ' Elenco non aggiornato. Ricarica la pagina senza ripetere la creazione.'))
+    } finally {
+      invioRef.current = false
+      setInvio(false)
+    }
+  }
   const aperturaRef = useRef<HTMLButtonElement>(null)
   const preventiviPerCantiere = useMemo(() => mappaPreventiviElenco(preventivi), [preventivi])
   return (
@@ -86,35 +107,37 @@ export default function CantieriElencoPanel({
         .elenco-cantieri-tabella td > div { flex-wrap: wrap; }
       }`}</style>
 
-      <button type="button" ref={aperturaRef} onClick={() => setMostraNuovo(true)} style={buttonPrimary}>Nuovo cantiere</button>
+      {conferma && <p role="status" style={{ padding: 12, borderLeft: '4px solid #168361' }}>{conferma}</p>}
+      <button type="button" ref={aperturaRef} onClick={() => { setConferma(''); setMostraNuovo(true) }} style={buttonPrimary}>Nuovo cantiere</button>
       <input aria-label="Cerca cantiere" placeholder="Cerca cantiere..." value={ricercaCantiere || ''}
-        onChange={(e) => { setRicercaCantiere(e.target.value); setNomeCantiere(e.target.value) }}
+        onChange={(e) => setRicercaCantiere(e.target.value)}
         style={{ display: 'block', padding: 8, margin: '12px 0', width: 220, maxWidth: '100%', boxSizing: 'border-box' }} />
       {mostraNuovo && <VistaOperativa titolo="Nuovo cantiere" etichettaRitorno="← Torna ai cantieri"
-        onChiudi={() => setMostraNuovo(false)} ritornoFocusRef={aperturaRef}>
+        occupata={invio} onChiudi={() => setMostraNuovo(false)} ritornoFocusRef={aperturaRef}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 15 }}>
         <input
           placeholder="Nome cantiere"
-          value={ricercaCantiere || ''}
-          onChange={(e) => {
-            setRicercaCantiere(e.target.value)
-            setNomeCantiere(e.target.value)
-          }}
+          value={nomeCantiere}
+          disabled={invio}
+          onChange={(e) => setNomeCantiere(e.target.value)}
           style={{ padding: 8, width: 220, maxWidth: '100%', boxSizing: 'border-box' }}
         />
 
         <input
           placeholder="Preventivo €"
+          disabled={invio}
           value={preventivoCantiereInput || ''}
           onChange={(e) => setPreventivoCantiereInput(e.target.value)}
           style={{ padding: 8, width: 140, maxWidth: '100%', boxSizing: 'border-box' }}
         />
 
-        <button onClick={aggiungiCantiere} style={buttonPrimary}>
-          Aggiungi
+        <button type="button" onClick={crea} disabled={invio || !nomeCantiere.trim()} style={buttonPrimary}>
+          {invio ? 'Creazione in corso…' : 'Aggiungi'}
         </button>
       </div>
 
+        {nomeCantiere.trim() && cantieri.some(c => String(c.nome || '').trim().toLowerCase() === nomeCantiere.trim().toLowerCase()) &&
+          <p role="status">Esiste già un cantiere con questo nome. Controlla l’elenco prima di aggiungerne un altro.</p>}
       </VistaOperativa>}
 
       <div style={{ marginBottom: 12 }}>

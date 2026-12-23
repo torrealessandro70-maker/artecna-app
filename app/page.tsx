@@ -4620,6 +4620,7 @@ const [mostraImpostazioni, setMostraImpostazioni] = useState(false)
 const [dragAttivo, setDragAttivo] = useState(false)
 
   const [nomeCantiere, setNomeCantiere] = useState('')
+  const creazioneCantiereRef = useRef(false)
   const [cantiereDaModificare, setCantiereDaModificare] = useState('')
   const [nuovoNomeCantiere, setNuovoNomeCantiere] = useState('')
 
@@ -6035,6 +6036,16 @@ if (dati.cantiere) setCantiereRapporto(dati.cantiere)
 }
 
   const aggiungiCantiere = async () => {
+    if (creazioneCantiereRef.current) return
+    creazioneCantiereRef.current = true
+    try {
+      return await inviaNuovoCantiere()
+    } finally {
+      creazioneCantiereRef.current = false
+    }
+  }
+
+  const inviaNuovoCantiere = async () => {
     const nomeInviato = nomeCantiere.trim()
     if (!nomeInviato) return
 
@@ -6072,9 +6083,16 @@ if (dati.cantiere) setCantiereRapporto(dati.cantiere)
 
     setNomeCantiere('')
     setPreventivoCantiereInput('')
-    await caricaCantieri()
-    await caricaEconomia()
-    setCantiereScheda((prev) => prev)
+    setRicercaCantiere('')
+    try {
+      await caricaCantieri(true)
+    } catch {
+      return { nome: nomeInviato, aggiornato: false }
+    }
+    void caricaEconomia().catch(() => {
+      alert('Cantiere creato. Ricarica la pagina per aggiornare i dati economici.')
+    })
+    return { nome: nomeInviato, aggiornato: true }
   }
 
 
@@ -12339,6 +12357,7 @@ WebkitOverflowScrolling: 'touch',
     preventivi={preventivi}
     ricercaCantiere={ricercaCantiere}
     setRicercaCantiere={setRicercaCantiere}
+    nomeCantiere={nomeCantiere}
     setNomeCantiere={setNomeCantiere}
     preventivoCantiereInput={preventivoCantiereInput}
     setPreventivoCantiereInput={setPreventivoCantiereInput}
