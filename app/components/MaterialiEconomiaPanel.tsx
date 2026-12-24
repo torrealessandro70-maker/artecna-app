@@ -254,7 +254,7 @@ export default function MaterialiEconomiaPanel({
 
       {!contestuale && <>
         <button type="button" onClick={() => setInserimentoAperto(true)} style={{ ...buttonSecondary, marginLeft: 10, minHeight: 44, maxWidth: '100%', whiteSpace: 'normal' }}>Inserimento materiali manuali</button>
-        <VistaOperativa titolo="Inserimento materiali manuali" contesto={cantiereScheda + ' · Economia'} visibile={inserimentoAperto}
+        <VistaOperativa icona="Package" titolo="Inserimento materiali manuali" contesto={cantiereScheda + ' · Economia'} visibile={inserimentoAperto}
           etichettaRitorno="← Torna a Economia" onChiudi={() => setInserimentoAperto(false)}>
           <div className="materiali-inserimento" style={{ width: '100%', minWidth: 0 }}>{formMateriale}</div>
           <style>{`.materiali-inserimento input, .materiali-inserimento textarea { width: 100%; min-width: 0; max-width: 100%; box-sizing: border-box; } .materiali-inserimento button { min-height: 44px; max-width: 100%; white-space: normal; }`}</style>

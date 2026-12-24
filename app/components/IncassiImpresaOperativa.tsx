@@ -89,7 +89,7 @@ export default function IncassiImpresaOperativa({ client, periodo, onAggiorna }:
   const corrente = Math.min(pagina, Math.max(0, Math.ceil(righe.length / 10) - 1))
   return <>
     <button style={pulsanteImpresa} type="button" onClick={() => { cambiaVista('Da incassare', ''); setAperta(true); void azione(async () => { const all = await impreseContabili(client); setImprese(all); if (all.length === 1) await rileggi(all[0].id) }) }}>Gestisci incassi e fatture d’impresa</button>
-    {aperta && <VistaOperativa titolo="Incassi d’impresa" etichettaRitorno="Torna alla quadratura" onChiudi={() => setAperta(false)} occupata={busy}>
+    {aperta && <VistaOperativa icona="Wallet" titolo="Incassi d’impresa" etichettaRitorno="Torna alla quadratura" onChiudi={() => setAperta(false)} occupata={busy}>
       <p>Il cantiere è facoltativo. Conferma soltanto quanto effettivamente ricevuto; una fattura o un numero SdI non dimostrano il pagamento.</p>
       {imprese.length > 1 && <label style={etichettaImpresa}>Impresa <select style={campoImpresa} value={impresa} disabled={busy || !!pendente} onChange={e => void azione(() => rileggi(e.target.value))}><option value="">Seleziona impresa autorizzata</option>{imprese.map(i => <option key={i.id} value={i.id}>{i.denominazione}</option>)}</select></label>}
       {messaggio && <p role="status">{messaggio}</p>}

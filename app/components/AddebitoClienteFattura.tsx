@@ -65,7 +65,7 @@ export default function AddebitoClienteFattura({ fatturaId, client = supabase }:
     {quote?.map(q => <div key={q.materiale_id}><span>{q.descrizione} · {q.cantiere} · {q.quantita} {q.unita_misura} · costo {euro(q.costo)} · quota non riservata {q.disponibile}</span>{' '}
       <button type="button" disabled={busy || q.disponibile <= 0} onClick={e => apri(q, e.currentTarget)}>Addebita al cliente</button></div>)}
     {!dati && errore && <p role="alert">{errore}</p>}
-    {dati && <VistaOperativa titolo="Addebita al cliente" contesto={quota?.cantiere} etichettaRitorno="← Torna alla fattura fornitore" ritornoFocusRef={ritorno} occupata={busy} onChiudi={() => { if (!lock.current) { setDati(null); setAnteprima(null) } }}>
+    {dati && <VistaOperativa icona="ReceiptText" titolo="Addebita al cliente" contesto={quota?.cantiere} etichettaRitorno="← Torna alla fattura fornitore" ritornoFocusRef={ritorno} occupata={busy} onChiudi={() => { if (!lock.current) { setDati(null); setAnteprima(null) } }}>
       <p>Fattura UUID {fatturaId} · Riga sorgente UUID {quota?.fattura_riga_id} · Quota UUID {dati.materiale} · Cantiere UUID {quota?.cantiere_id}</p>
       <fieldset disabled={busy || incerto || !!esito}>
         <label>Quantità della quota ({quota?.unita_misura}) <input value={dati.quantita} onChange={e => modifica('quantita', e.target.value)} inputMode="decimal" /></label>

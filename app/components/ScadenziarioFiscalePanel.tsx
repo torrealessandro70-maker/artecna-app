@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import ScheduleExplorer from '../schedule/ScheduleExplorer'
 import { fiscalItems, italianDate } from '../schedule/presentation'
 
@@ -93,12 +94,12 @@ export default function ScadenziarioFiscalePanel({ persistenza, apertoEsterno, o
     <div><dt>Totale scaduto</dt><dd>{scaduto === null ? 'Non determinabile' : euro(scaduto)}<small>Residui noti inclusi. Importi previsti o pagati mancanti non sono sostituiti con zero.</small></dd></div>
   </dl>
   return <section className={styles.sezione} aria-label="Scadenziario fiscale e contributivo">
-    <h3>Scadenziario fiscale e contributivo <BadgeNotifiche count={badgeScadenziario} /></h3>
+    <h3><IconaApp nome="CalendarDays" /> Scadenziario fiscale e contributivo <BadgeNotifiche count={badgeScadenziario} /></h3>
     {persistenza ? <p><strong>Archivio scadenze manuali.</strong> Nessun calcolo fiscale o pagamento automatico. Le modifiche non inviate restano bozze.</p> : <p><strong>Bozza locale non salvata.</strong> Le voci si perdono ricaricando la pagina o lasciando Economia generale. Nessun dato inviato al server.</p>}
     {persistenza && <><p role="status">{persistenza.errore || (persistenza.pronta ? 'Archivio caricato.' : 'Archivio non disponibile / in caricamento: nessuno zero sostitutivo.')}</p><button type="button" disabled={persistenza.occupata} onClick={persistenza.onRileggi}>Rileggi archivio</button></>}
     {(!persistenza || persistenza.pronta) && kpi}
     <button type="button" ref={ritornoRef} onClick={() => { setOggi(oggiLocale()); setAperto(true) }}>Apri scadenziario locale</button>
-    {(aperto || apertoEsterno) && <VistaOperativa titolo="Scadenziario fiscale e contributivo" etichettaRitorno="← Torna a Economia generale" ritornoFocusRef={ritornoRef} occupata={persistenza?.occupata} onChiudi={() => { setAperto(false); onChiudiEsterno?.() }}>
+    {(aperto || apertoEsterno) && <VistaOperativa icona="CalendarDays" titolo="Scadenziario fiscale e contributivo" etichettaRitorno="← Torna a Economia generale" ritornoFocusRef={ritornoRef} occupata={persistenza?.occupata} onChiudi={() => { setAperto(false); onChiudiEsterno?.() }}>
       <div className={styles.sezione}>
         {persistenza ? <><p>Scadenze persistenti. Salva esplicitamente; nessun salvataggio implicito o fallback in memoria.</p><p role="status">{persistenza.errore || (persistenza.pronta ? 'Archivio caricato.' : 'Archivio non disponibile / in caricamento.')}</p><button type="button" disabled={persistenza.occupata} onClick={persistenza.onRileggi}>Rileggi archivio</button></> : <p><strong>Solo bozze in memoria.</strong> Nessun archivio fiscale/F24 collegato. Chiudere questa vista conserva le bozze; ricaricare o lasciare Economia generale le perde.</p>}
         <p>Importi e date inseriti manualmente da documenti verificati. Nessun calcolo di imposte, contributi, compensazioni o proroghe; il prospetto IVA gestionale non alimenta queste scadenze.</p>
@@ -109,7 +110,7 @@ export default function ScadenziarioFiscalePanel({ persistenza, apertoEsterno, o
         <p role="status">{messaggio}</p>
         {documenti && <RegistroDocumentiFiscali documenti={documenti} />}
         <label className={styles.filtri}>Mostra scadenze <select aria-label="Filtro scadenze" value={filtroVisibile} disabled={Boolean(scadenzaDaNotifica)} onChange={e => setFiltro(e.target.value as FiltroScadenze)}>{FILTRI_SCADENZE.map(f => <option key={f}>{f}</option>)}</select></label>
-        {!bozza && <button type="button" disabled={!!persistenza && (!persistenza.pronta || persistenza.occupata)} onClick={() => { setBozza(nuovaBozzaScadenza()); setModificaId(null); setRevisioneModifica(undefined); setChiusuraConfermata(false); setErrore(''); setMessaggio(''); richiestaRef.current = null }}>{persistenza ? 'Nuova scadenza' : 'Nuova scadenza locale'}</button>}
+        {!bozza && <button data-visual-action="primary" type="button" disabled={!!persistenza && (!persistenza.pronta || persistenza.occupata)} onClick={() => { setBozza(nuovaBozzaScadenza()); setModificaId(null); setRevisioneModifica(undefined); setChiusuraConfermata(false); setErrore(''); setMessaggio(''); richiestaRef.current = null }}><IconaApp nome="Plus" /> {persistenza ? 'Nuova scadenza' : 'Nuova scadenza locale'}</button>}
         {bozza && <form className={styles.form} onSubmit={registra}>
           <fieldset disabled={persistenza?.occupata}><legend>{persistenza ? (modificaId ? 'Modifica scadenza' : 'Nuova scadenza') : modificaId ? 'Modifica bozza locale' : 'Nuova bozza locale'}</legend>
             <label htmlFor={`${prefisso}-tipo`}>Tipo</label><select id={`${prefisso}-tipo`} value={personalizzato ? 'Altro' : bozza.tipo} onChange={e => { const tipo = e.target.value; setBozza(b => b ? { ...b, tipo: tipo === 'Altro' ? '' : tipo, includiNeiTotali: tipo !== 'F24' } : b) }}>

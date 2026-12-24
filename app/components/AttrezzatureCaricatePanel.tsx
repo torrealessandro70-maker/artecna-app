@@ -85,7 +85,7 @@ export default function AttrezzatureCaricatePanel({
             setNuovaAperta(true)
           }} style={{ ...buttonPrimary, minHeight: 44, margin: 12 }}><IconaApp nome="Plus" /> Nuova attrezzatura</button>}
           {form && (nuovaAperta || inModifica) && (
-            <VistaOperativa titolo={inModifica ? 'Modifica attrezzatura' : 'Nuova attrezzatura'}
+            <VistaOperativa icona="Wrench" titolo={inModifica ? 'Modifica attrezzatura' : 'Nuova attrezzatura'}
               contesto={cantiereScheda} etichettaRitorno="← Torna ad Attrezzature"
               ritornoFocusRef={ritornoFocusRef}
               onChiudi={() => { setNuovaAperta(false); setModificaApertaId(null); if (inModifica) modifica!.chiudi() }}>

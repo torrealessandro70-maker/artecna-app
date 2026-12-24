@@ -122,7 +122,7 @@ export default function RiconciliazioneUnificata({ client, fatturaId, accontoId,
       p_incasso: nuovo ? null : incassoScelto, p_nuovo: nuovo, p_allocazioni: calcolo.allocazioni, p_impronta: f.documento.impronta,
       p_verifica: verificaIva?.fattura===f.id?verificaIva.dati:null, p_fonte_base: fonte, p_conferma_fiscale: fiscale && (calcolo.netto === disponibile || riusaStorico && a.importo === a.attribuito) } })
   }
-  return <VistaOperativa titolo="Riconcilia acconto e fattura" etichettaRitorno="← Torna al riepilogo" onChiudi={onChiudi} occupata={occupata || !!pendente} ritornoFocusRef={ritornoFocusRef}>
+  return <VistaOperativa icona="CreditCard" titolo="Riconcilia acconto e fattura" etichettaRitorno="← Torna al riepilogo" onChiudi={onChiudi} occupata={occupata || !!pendente} ritornoFocusRef={ritornoFocusRef}>
     {errore && <p role="alert">{errore}</p>}{esito && <p role="status">{esito}</p>}
     {bozzaRipresa && <p role="status">Bozza ripresa in questa sessione. Dati e disponibilità sono stati riletti; le attestazioni devono essere confermate nuovamente.</p>}
     <p>Acconto contrattuale, pagamento lordo e copertura fiscale restano distinti. Nessuna fattura prova da sola l’incasso.</p>

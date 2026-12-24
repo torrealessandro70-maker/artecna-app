@@ -91,7 +91,7 @@ export function RiepilogoDittaVista({ fonti, fotografia, onCollega, onApri, onAp
         {!!indicatore.avvisi.length && <ul aria-label={'Segnalazioni ' + indicatore.nome}>{indicatore.avvisi.map((a, n) => <li key={n}>{a}</li>)}</ul>}
       </div>)}
     </details>
-    {i && <VistaOperativa titolo={i.nome} etichettaRitorno="← Torna a Economia generale" onChiudi={() => setDettaglioId(null)} ritornoFocusRef={ritornoFocusRef}>
+    {i && <VistaOperativa icona="ChartNoAxesCombined" titolo={i.nome} etichettaRitorno="← Torna a Economia generale" onChiudi={() => setDettaglioId(null)} ritornoFocusRef={ritornoFocusRef}>
       <article className={styles.indicatore} aria-label={i.nome}>
         <strong style={{ color: colori[i.stato] }}>{i.stato}</strong>
         <p className={styles.valore}>{i.centesimi === null ? 'Non determinabile' : euro(i.centesimi)}</p>

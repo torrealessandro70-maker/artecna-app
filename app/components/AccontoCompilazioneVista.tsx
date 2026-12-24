@@ -106,7 +106,7 @@ export default function AccontoCompilazioneVista({ id, cantiereId, cantiere, ute
     if (richiesta.current) { setErrore('Esito da verificare: recupera il salvataggio con gli stessi dati prima di chiudere.'); return }
     onChiudi()
   }
-  return <VistaOperativa titolo={id || record ? 'Modifica acconto' : 'Registra acconto'} contesto={cantiere}
+  return <VistaOperativa icona="Wallet" titolo={id || record ? 'Modifica acconto' : 'Registra acconto'} contesto={cantiere}
     onChiudi={chiudi} occupata={occupato} ritornoFocusRef={focusOrigine} etichettaRitorno="← Torna agli acconti">
     <span data-acconto-compilazione="true" />
     <style>{`

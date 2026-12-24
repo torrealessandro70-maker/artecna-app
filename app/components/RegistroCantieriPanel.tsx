@@ -245,7 +245,7 @@ export default function RegistroCantieriPanel({
                 </td>
               </tr>
               return mostraModifica && cantiereRegistroEdit === c.id ? (
-                <VistaOperativa key={c.id || i} titolo="Modifica cantiere" contesto={c.nome}
+                <VistaOperativa icona="Building2" key={c.id || i} titolo="Modifica cantiere" contesto={c.nome}
                   etichettaRitorno="← Torna al cantiere" onChiudi={() => setMostraModifica(false)}>
                   <div className="modifica-cantiere-focus" style={{ width: '100%', minWidth: 0, containerType: 'inline-size', containerName: 'registro-cantieri' }}>
                     <table className="registro-cantieri-tabella" style={{ ...excelTable, width: '100%' }}><thead><tr>

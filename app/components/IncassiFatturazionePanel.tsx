@@ -76,7 +76,7 @@ export default function IncassiFatturazionePanel({ client, onConti, periodoComun
   return <section aria-label="Incassi e fatturazione" style={{ border: '1px solid var(--ao-border)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
     <h3>Incassi e fatturazione</h3>{compatta ? <details><summary>Copertura fiscale degli incassi — quattro indicatori e fonti</summary>{comune}</details> : comune}
     <button type="button" ref={ritorno} onClick={() => setDettaglio(true)}>Dettaglio per cliente e cantiere</button>
-    {dettaglio && <VistaOperativa titolo="Incassi e fatturazione" etichettaRitorno="← Torna a Economia generale" onChiudi={() => setDettaglio(false)} ritornoFocusRef={ritorno}>
+    {dettaglio && <VistaOperativa icona="ReceiptText" titolo="Incassi e fatturazione" etichettaRitorno="← Torna a Economia generale" onChiudi={() => setDettaglio(false)} ritornoFocusRef={ritorno}>
       {comune}
       <fieldset><legend>Filtra posizioni</legend>
         <label>Cerca <input type="search" value={cerca} onChange={e => { setCerca(e.target.value); setPagina(0) }} /></label>{' '}

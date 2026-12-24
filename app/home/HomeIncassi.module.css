@@ -13,7 +13,7 @@
 .panel button[aria-pressed=true], .panel button[aria-expanded=true] { box-shadow:inset 0 0 0 2px currentColor; }
 .cards { display:grid; gap:.65rem; grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr)); }
 .panel .cards button, .panel .cards div { display:grid; justify-content:stretch; align-content:center; gap:.35rem; padding:1rem; text-align:left; overflow-wrap:anywhere; min-width:0; border-radius:.9rem; background:color-mix(in srgb,currentColor 5%,transparent); }
-.panel .cards button:first-child { background:#07554c; color:white; }
+.panel .cards button:first-child { background:var(--ao-emphasis); color:var(--ao-on-emphasis); }
 .panel .cards button:first-child span, .panel .cards button:first-child strong { color:inherit; }
 .cards strong, .cards dd { font-weight:700; font-size:1.15rem; font-variant-numeric:tabular-nums; }
 .cards button:first-child strong { font-size:1.45rem; }

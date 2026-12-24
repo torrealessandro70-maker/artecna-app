@@ -13,7 +13,7 @@ export default function AnalisiDocumentoFocus({ aperta, onChiudi, occupata, cont
   progresso?: ReactNode
   children: ReactNode
 }) {
-  return <VistaOperativa titolo="Analisi documento" etichettaRitorno="← Torna ai documenti"
+  return <VistaOperativa icona="FileSearch" titolo="Analisi documento" etichettaRitorno="← Torna ai documenti"
     attiva={!inlineChiusa || aperta} visibile={inlineChiusa || aperta} contesto={contesto}
     onChiudi={onChiudi} occupata={occupata} ritornoFocusRef={ritornoFocusRef}>
     <div className="analisi-documento-focus" style={{ width: '100%', minWidth: 0, overflowWrap: 'anywhere' }}>

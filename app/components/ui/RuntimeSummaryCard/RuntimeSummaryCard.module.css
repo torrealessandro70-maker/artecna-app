@@ -7,7 +7,7 @@
 }
 
 .eyebrow {
-  color: #94a3b8;
+  color: var(--ao-muted);
   font-size: 11px;
   font-weight: 900;
   letter-spacing: 0.5px;
@@ -16,7 +16,7 @@
 
 .title {
   margin-top: 4px;
-  color: #f8fafc;
+  color: var(--ao-text);
   font-size: 20px;
   font-weight: 950;
   letter-spacing: -0.4px;
@@ -25,9 +25,9 @@
 .badge {
   padding: 7px 10px;
   border-radius: 999px;
-  background: rgba(34, 197, 94, 0.16);
-  border: 1px solid rgba(34, 197, 94, 0.28);
-  color: #86efac;
+  background: var(--ao-positive-bg);
+  border: 1px solid var(--ao-positive);
+  color: var(--ao-positive);
   font-size: 11px;
   font-weight: 900;
   white-space: nowrap;
@@ -41,16 +41,16 @@
 
 .column {
   padding: 12px;
-  border-radius: 14px;
-  background: rgba(30, 41, 59, 0.62);
-  border: 1px solid rgba(148, 163, 184, 0.12);
+  border-radius: var(--ao-radius);
+  background: var(--ao-soft);
+  border: 1px solid var(--ao-divider);
 }
 
 .columnTitle {
   display: flex;
   gap: 8px;
   align-items: center;
-  color: #cbd5e1;
+  color: var(--ao-text);
   font-size: 12px;
   font-weight: 900;
   text-transform: uppercase;
@@ -63,7 +63,7 @@
 }
 
 .item {
-  color: #f8fafc;
+  color: var(--ao-text);
   font-size: 13px;
   line-height: 1.35;
 }

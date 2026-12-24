@@ -1,4 +1,4 @@
-.pannello { border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; margin-block: 16px; }
+.pannello { border: 1px solid var(--ao-border); border-radius: var(--ao-radius-small); padding: 12px; margin-block: 16px; }
 .gruppi, .dati { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: 12px; }
 .gruppi button { text-align: left; }
 .filtri, .azioni { display: flex; flex-wrap: wrap; gap: 12px; margin-block: 12px; }
@@ -6,7 +6,7 @@
 .filtri input, .filtri select { width: 100%; min-width: 0; box-sizing: border-box; }
 .pannello button, .filtri input, .filtri select, .scheda button { min-height: 44px; font: inherit; padding: 8px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 .elenco { padding: 0; list-style: none; display: grid; gap: 12px; }
-.voce { border: 1px solid #cbd5e1; border-radius: 8px; padding: 12px; overflow-wrap: anywhere; }
+.voce { border: 1px solid var(--ao-border); border-radius: var(--ao-radius-small); padding: 12px; overflow-wrap: anywhere; }
 .voce h3 { margin-block: 0 8px; }
 .scheda { overflow-wrap: anywhere; }
 .dati { margin: 0; }

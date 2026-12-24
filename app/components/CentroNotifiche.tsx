@@ -249,7 +249,7 @@ export default function CentroNotifiche({ client, stile, menuImpostazioni, onApr
       Fatture da emettere <BadgeNotifiche count={contatori.fatture_da_emettere ?? 0} />
     </button>}
     {menuImpostazioni && <button data-nav-leaf="true" type="button" style={stile} onClick={() => { cambiaVista('preferenze'); setAvviso(''); ricarica() }}>Notifiche</button>}
-    {acconto && <VistaOperativa titolo="Stato fiscale dell’acconto" etichettaRitorno="← Chiudi"
+    {acconto && <VistaOperativa icona="Bell" titolo="Stato fiscale dell’acconto" etichettaRitorno="← Chiudi"
       ritornoFocusRef={campanella} onChiudi={() => {
         const url = new URL(window.location.href)
         url.searchParams.delete('notifica')
@@ -298,7 +298,7 @@ export default function CentroNotifiche({ client, stile, menuImpostazioni, onApr
         setRiconciliazione(proposta)
         ricarica()
       }} />}
-    {vista && !acconto && <VistaOperativa titolo={vista === 'centro' ? 'Centro notifiche' : 'Impostazioni · Notifiche'} etichettaRitorno="← Chiudi"
+    {vista && !acconto && <VistaOperativa icona="Bell" titolo={vista === 'centro' ? 'Centro notifiche' : 'Impostazioni · Notifiche'} etichettaRitorno="← Chiudi"
       occupata={occupata} ritornoFocusRef={campanella} onChiudi={() => cambiaVista(null)}>
       <div className={styles.pannello}>
         {errore && <p role="alert">{errore}</p>}

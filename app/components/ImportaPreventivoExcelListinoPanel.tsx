@@ -61,7 +61,7 @@ export default function ImportaPreventivoExcelListinoPanel({ supabase, disabled,
   }
   return <section className="qw-surface" aria-label="Importazione preventivo Excel" style={{ marginTop: 10 }}>
     <button ref={ritornoFocus} type="button" disabled={disabled} style={bottoneStyle} onClick={() => setAperta(true)}>Importa da preventivo Excel</button>
-    {aperta && <VistaOperativa titolo="Importa voci da preventivo Excel" etichettaRitorno="← Torna al Listino ARTECNA"
+    {aperta && <VistaOperativa icona="Import" titolo="Importa voci da preventivo Excel" etichettaRitorno="← Torna al Listino ARTECNA"
       onChiudi={() => setAperta(false)} occupata={occupata} ritornoFocusRef={ritornoFocus}>
       <p>Seleziona personalmente le voci del preventivo che vuoi aggiungere. Caricamento, correzioni e selezione non scrivono nel Listino.</p>
       <label style={{ display: 'grid', gap: 8, minWidth: 0, marginBottom: 16 }}>Preventivo Excel (.xlsx / .xls)

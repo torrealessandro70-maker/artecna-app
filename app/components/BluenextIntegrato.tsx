@@ -166,7 +166,7 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
       totale: d.documento.tipo === 'TD04' ? -Math.abs(d.documento.totale) : d.documento.totale, cliente_documentato: null, storico_dichiarato: null, dichiarazione: null, quote: [], iva_documentale: { valida: true, imponibile: d.documento.imponibile, iva_importo: d.documento.iva }, sdi: {} }
   }
   return <><button ref={focus} type="button" style={buttonStyle} onClick={() => void apri()}>Analizza archivio Bluenext</button>
-    {aperta && <VistaOperativa titolo="Importazione Bluenext XML + Excel" etichettaRitorno="← Torna alle fatture emesse" ritornoFocusRef={focus} occupata={busy || !!pendente}
+    {aperta && <VistaOperativa icona="Import" titolo="Importazione Bluenext XML + Excel" etichettaRitorno="← Torna alle fatture emesse" ritornoFocusRef={focus} occupata={busy || !!pendente}
       onChiudi={() => { if (!busy && !pendente) setAperta(false) }}>
       <p>XML: dati fiscali. Excel: stato riportato dall’intermediario. Il caricamento non registra fatture o pagamenti.</p>
       {imprese.length > 1 && <label>Impresa <select value={impresa} disabled={busy || !!pendente} onChange={e => { const id = e.target.value; setImpresa(id);invalida();setPagamenti({});void leggiIncassiImpresa(client, id, '1900-01-01', '2999-12-31').then(setSituazione).catch(() => setErrore('Lettura d’impresa non autorizzata')) }}><option value="">Seleziona impresa</option>{imprese.map(i => <option key={i.id} value={i.id}>{i.denominazione}</option>)}</select></label>}

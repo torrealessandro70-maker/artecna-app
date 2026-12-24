@@ -92,7 +92,7 @@ export default function EconomiaGeneralePanel({
       <details style={{ marginTop: 16 }}><summary style={{ cursor: 'pointer', fontWeight: 600 }}>Costi fornitori assegnati e rettifiche</summary>
         <CostiFornitoriRettificati client={client} />
       </details>
-      {costiAperti && <VistaOperativa titolo="Costi generali impresa" etichettaRitorno="← Torna a Economia generale"
+      {costiAperti && <VistaOperativa icona="ChartNoAxesCombined" titolo="Costi generali impresa" etichettaRitorno="← Torna a Economia generale"
         onChiudi={() => setCostiAperti(false)} ritornoFocusRef={ritornoCostiRef}>
       <EconomiaSpeseImpresaPanel
         speseImpresa={speseImpresa}

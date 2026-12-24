@@ -940,11 +940,11 @@ function RaccolteEconomiaRegistrate({ cantiereId, aggiornamento, varianti, elenc
   const tornaElenco = () => { tokenDettaglio.current += 1; setApertaId(null); setDettaglio(null); setErroreDettaglio(''); setCaricamentoDettaglio(false) }
   return <section aria-label="Lavori in economia registrati" style={{ marginTop: 16 }}>
     {operativo && <button type="button" onClick={() => setElencoAperto(true)}>Raccolte lavori in economia</button>}
-    <VistaOperativa attiva={operativo} visibile={elencoAperto && !apertaId && !confermaCreazione} titolo="Raccolte lavori in economia" etichettaRitorno="← Torna a Economia" onChiudi={() => setElencoAperto(false)} occupata={operazioneInCorso || creazioneInCorso}>
+    <VistaOperativa icona="Files" attiva={operativo} visibile={elencoAperto && !apertaId && !confermaCreazione} titolo="Raccolte lavori in economia" etichettaRitorno="← Torna a Economia" onChiudi={() => setElencoAperto(false)} occupata={operazioneInCorso || creazioneInCorso}>
     {onCreata && <div>
       <button type="button" style={{ minHeight: 44, padding: '8px 14px', border: '1px solid #1d4ed8', borderRadius: 8, background: 'var(--ao-action)', color: 'var(--ao-on-action)' }} disabled={caricamentoElenco || Boolean(erroreElenco) || operazioneInCorso || creazioneInCorso || creazioneBloccata.current}
         onClick={() => setConfermaCreazione(true)}>Crea nuova raccolta</button>
-      {confermaCreazione && <VistaOperativa titolo="Nuova raccolta lavori in economia" etichettaRitorno="← Torna a Economia"
+      {confermaCreazione && <VistaOperativa icona="Files" titolo="Nuova raccolta lavori in economia" etichettaRitorno="← Torna a Economia"
         onChiudi={() => setConfermaCreazione(false)} occupata={creazioneInCorso || operazioneInCorso}>
       <div className="raccolta-economia-focus">
         <p>Crea una raccolta vuota in bozza per questo cantiere. Nessuna prestazione viene acquisita in questa operazione.</p>
@@ -959,7 +959,7 @@ function RaccolteEconomiaRegistrate({ cantiereId, aggiornamento, varianti, elenc
       {erroreCreazione && <p role="alert">{erroreCreazione}</p>}
       {messaggioCreazione && <p role="status">{messaggioCreazione}</p>}
     </div>}
-    {apertaId ? <VistaOperativa attiva={operativo} titolo={`Raccolta n. ${dettaglio?.raccolta.numero ?? elenco.find(r => r.id === apertaId)?.numero ?? '—'} — Lavori in economia`}
+    {apertaId ? <VistaOperativa icona="Files" attiva={operativo} titolo={`Raccolta n. ${dettaglio?.raccolta.numero ?? elenco.find(r => r.id === apertaId)?.numero ?? '—'} — Lavori in economia`}
       etichettaRitorno={operativo ? '← Torna alle raccolte' : '← Torna a Economia'} onChiudi={tornaElenco} occupata={valorizzazioneInCorso || operazioneInCorso || creazioneInCorso}>
       <div className={operativo ? 'raccolta-economia-focus' : undefined} style={{ minWidth: 0, containerType: 'inline-size', containerName: 'raccolta-economia' }}>
       <button type="button" disabled={valorizzazioneInCorso} onClick={tornaElenco}>Torna all'elenco</button>
@@ -1841,7 +1841,7 @@ function AnteprimaPreventivoVariante({ cantiereId, elencoVarianti, variantiCorre
       resetFile()
       setAperto(!aperto)
     }} ref={aperturaRef}>+ Variante da preventivo</button>}
-    {aperto && <VistaOperativa attiva={!economiaRapportini} titolo="Nuova variante da preventivo"
+    {aperto && <VistaOperativa icona="Files" attiva={!economiaRapportini} titolo="Nuova variante da preventivo"
       etichettaRitorno="← Torna alle varianti" onChiudi={() => setAperto(false)}
       occupata={operazioneSorgenti || invioEconomia} ritornoFocusRef={aperturaRef}>
     <section aria-label="Origine e acquisizione variante" className="acquisizione-variante"
@@ -2419,7 +2419,7 @@ export default function VariantiCantierePanel({ cantiereId, economiaRapportini =
       </div>}
       </div>
       {!economiaRapportini && formAperto && (
-        <VistaOperativa titolo="Nuova variante" contesto={stampaContesto?.nome}
+        <VistaOperativa icona="Files" titolo="Nuova variante" contesto={stampaContesto?.nome}
           etichettaRitorno="← Torna alle varianti"
           onChiudi={() => setFormAperto(false)} occupata={salvataggio} ritornoFocusRef={creazioneRef}>
         <form ref={formCreazioneRef} tabIndex={-1} onSubmit={salvaBozza} style={{ marginTop: 16 }}>
@@ -2457,7 +2457,7 @@ export default function VariantiCantierePanel({ cantiereId, economiaRapportini =
           onClick={() => setGruppoAperto({ tipo: g.tipo, ids: g.righe.map(v => v.id) })}>{titoliGruppiVarianti[g.tipo]} ({g.righe.length})</button>)}
       </nav>}
       {righe.length > 0 && (
-        <VistaOperativa attiva={!economiaRapportini} visibile={Boolean(gruppoAperto)} titolo={gruppoAperto ? titoliGruppiVarianti[gruppoAperto.tipo] : 'Varianti'}
+        <VistaOperativa icona="Files" attiva={!economiaRapportini} visibile={Boolean(gruppoAperto)} titolo={gruppoAperto ? titoliGruppiVarianti[gruppoAperto.tipo] : 'Varianti'}
           etichettaRitorno="← Torna a Varianti" onChiudi={() => setGruppoAperto(null)}>
         <div className="varianti-gruppo-lista" style={{ display: 'grid', gap: 12, minWidth: 0 }}>
           {(economiaRapportini ? righe.filter(v => v.id === varianteApertaId) : righe.filter(v => gruppoAperto && (gruppoVariante(v.stato, conteggi[v.id]) === gruppoAperto.tipo || (v.id === varianteApertaId && gruppoAperto.ids.includes(v.id))))).map(variante => (

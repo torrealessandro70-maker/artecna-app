@@ -31,7 +31,7 @@ export default function ContiDaVerificarePanel({ fonti, periodo, incassi, correz
     </button>)}</div>
     {!!archivio.avvisi.length && <p role="status">Copertura incompleta o da verificare: i conteggi descrivono solo le posizioni disponibili.</p>}
     <button type="button" onClick={e => { ritornoLista.current = e.currentTarget; setGruppo(''); setAperto(true) }}>Vedi tutti i conti da verificare</button>
-    {aperto && <VistaOperativa titolo="Conti da verificare" etichettaRitorno="Torna a Economia generale" onChiudi={() => { salvaPosizione(); setAperto(false) }} visibile={!selezione && !correzioneAperta} ritornoFocusRef={ritornoLista} scrollRef={scrollLista}>
+    {aperto && <VistaOperativa icona="FileSearch" titolo="Conti da verificare" etichettaRitorno="Torna a Economia generale" onChiudi={() => { salvaPosizione(); setAperto(false) }} visibile={!selezione && !correzioneAperta} ritornoFocusRef={ritornoLista} scrollRef={scrollLista}>
       <p>Periodo documenti e movimenti: {periodo.da} → {periodo.a}. Le esclusioni dai cumulativi dichiarati conservano il proprio ambito complessivo.</p>
       <p>Saldo fiscale: Non determinabile. IVA esposta e IVA detraibile restano distinte.</p>
       {!!archivio.avvisi.length && <details><summary>Disponibilità delle fonti</summary><ul>{archivio.avvisi.map((a, n) => <li key={n}>{a}</li>)}</ul></details>}
@@ -50,7 +50,7 @@ export default function ContiDaVerificarePanel({ fonti, periodo, incassi, correz
         <p>Lordo: {euro(c.lordo)}</p><button type="button" onClick={e => mostra(c, e.currentTarget)}>Apri dettaglio</button>
       </li>)}</ul>
     </VistaOperativa>}
-    {aperto && selezione && <VistaOperativa titolo="Dettaglio conto da verificare" etichettaRitorno="Torna ai conti da verificare" onChiudi={chiudiDettaglio} ritornoFocusRef={ritornoDettaglio} visibile={!correzioneAperta}>
+    {aperto && selezione && <VistaOperativa icona="FileSearch" titolo="Dettaglio conto da verificare" etichettaRitorno="Torna ai conti da verificare" onChiudi={chiudiDettaglio} ritornoFocusRef={ritornoDettaglio} visibile={!correzioneAperta}>
       {conto ? <SchedaConto conto={conto} onVerificaAcconto={onVerificaAcconto} onApriCollegata={id => {
         const scheda = archivio.schede.get(chiaveConto('fatture_emesse', id))
         if (scheda) { setVersioneAperta({ conto: scheda, fonti }); setSelezione(scheda.chiave) }

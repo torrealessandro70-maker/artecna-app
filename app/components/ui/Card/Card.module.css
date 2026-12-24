@@ -1,31 +1,31 @@
 .card {
-  border-radius: 18px;
+  border-radius: var(--ao-radius);
   padding: 16px;
-  border: 1px solid #e2e8f0;
-  background: #ffffff;
+  border: 1px solid var(--ao-divider);
+  background: var(--ao-surface);
 }
 
 .default {
-  background: #ffffff;
+  background: var(--ao-surface);
 }
 
 .cockpit {
-  background: rgba(15, 23, 42, 0.72);
-  border-color: rgba(148, 163, 184, 0.22);
-  color: #f8fafc;
+  background: var(--ao-surface);
+  border-color: var(--ao-divider);
+  color: var(--ao-text);
 }
 
 .success {
-  background: #ecfdf5;
-  border-color: #34d399;
+  background: var(--ao-positive-bg);
+  border-color: var(--ao-positive);
 }
 
 .warning {
-  background: #fffbeb;
-  border-color: #f59e0b;
+  background: var(--ao-warning-bg);
+  border-color: var(--ao-warning);
 }
 
 .danger {
-  background: #fef2f2;
-  border-color: #ef4444;
+  background: var(--ao-negative-bg);
+  border-color: var(--ao-negative);
 }

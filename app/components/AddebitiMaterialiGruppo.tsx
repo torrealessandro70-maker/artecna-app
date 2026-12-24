@@ -69,7 +69,7 @@ export default function AddebitiMaterialiGruppo({ fatturaId, chiudi }: { fattura
     } catch (e) { if (attiva.current) { setIncerto(true); setErrore(e instanceof Error ? e.message : 'Esito incerto: verificare le Varianti') } }
     finally { lock.current = false; if (attiva.current) setInvio(false) }
   }
-  return <VistaOperativa titolo="Addebiti aggiuntivi di gruppo" etichettaRitorno="← Torna alla fattura fornitore" onChiudi={chiudi} occupata={invio}>
+  return <VistaOperativa icona="Package" titolo="Addebiti aggiuntivi di gruppo" etichettaRitorno="← Torna alla fattura fornitore" onChiudi={chiudi} occupata={invio}>
     <p>Solo quote già assegnate direttamente al Cantiere. Il percorso Economia resta nella propria raccolta.</p>
     <p>Il costo è proposto soltanto come base di prezzo: non costituisce un prezzo commerciale concordato. Nessun ribasso contrattuale automatico sugli extra.</p>
     {caricamento && <p role="status">Lettura quote disponibili…</p>}

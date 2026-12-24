@@ -39,7 +39,7 @@ export default function ProspettoIvaPanel({ fonti, periodo, onApriScadenziario, 
     </>}
     </details>
     {onApriScadenziario && <button type="button" onClick={onApriScadenziario}>Apri scadenziario</button>}
-    {aperto && <VistaOperativa titolo="IVA documentale e fonti fiscali" etichettaRitorno="← Torna a Economia generale" onChiudi={() => setAperto(false)} ritornoFocusRef={ritornoRef}><DettagliIva fonti={fonti} archivio={archivio} prospetto={prospetto} periodo={periodo} onApri={onApri} /></VistaOperativa>}
+    {aperto && <VistaOperativa icona="ReceiptText" titolo="IVA documentale e fonti fiscali" etichettaRitorno="← Torna a Economia generale" onChiudi={() => setAperto(false)} ritornoFocusRef={ritornoRef}><DettagliIva fonti={fonti} archivio={archivio} prospetto={prospetto} periodo={periodo} onApri={onApri} /></VistaOperativa>}
   </section>
 }
 

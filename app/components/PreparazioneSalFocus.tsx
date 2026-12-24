@@ -15,7 +15,7 @@ export default function PreparazioneSalFocus({ contestuale, contesto, occupata, 
   if (!contestuale) return children
   return <>
     <button type="button" ref={aperturaRef} style={buttonStyle} onClick={() => setAperta(true)}>Preparazione SAL</button>
-    {aperta && <VistaOperativa titolo="Preparazione SAL" contesto={contesto} occupata={occupata}
+    {aperta && <VistaOperativa icona="ChartColumn" titolo="Preparazione SAL" contesto={contesto} occupata={occupata}
       onChiudi={() => setAperta(false)} ritornoFocusRef={aperturaRef}>
       <div className="sal-preparazione-focus" style={{ width: '100%', minWidth: 0 }}>
         {children}

@@ -128,7 +128,7 @@ export default function AccontiEconomiaPanel({
       />
 
       {mostraAcconti && (caricati || aggiornamento) && (
-        <VistaOperativa titolo="Gestione acconti"
+        <VistaOperativa icona="Wallet" titolo="Gestione acconti"
           contesto={`${cantiereScheda} · ${fascicolo?.origine ?? 'Economia · SAL e acconti'}`}
           etichettaRitorno={fascicolo ? (fascicolo.origine === 'SAL' ? '← Torna al SAL' : '← Torna a Economia') : '← Torna a SAL e acconti'}
           ritornoFocusRef={fascicolo?.comando}

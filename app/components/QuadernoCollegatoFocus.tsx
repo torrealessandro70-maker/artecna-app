@@ -12,7 +12,7 @@ export default function QuadernoCollegatoFocus({ aperto, attivo = true, contesto
   children: ReactNode
 }) {
   if (!attivo) return children
-  return <VistaOperativa titolo="Quaderno" attiva={attivo} visibile={aperto} contesto={contesto}
+  return <VistaOperativa icona="NotebookPen" titolo="Quaderno" attiva={attivo} visibile={aperto} contesto={contesto}
     etichettaRitorno={etichettaRitorno} onChiudi={onChiudi}>
     <div className="quaderno-collegato-focus" style={{ width: '100%', minWidth: 0, overflowWrap: 'anywhere', containerType: 'inline-size', containerName: 'quaderno-collegato' }}>
       {children}

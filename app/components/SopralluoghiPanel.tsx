@@ -160,7 +160,7 @@ export default function SopralluoghiPanel(props: Props) {
         buttonSecondary={props.buttonSecondary}
       />
 
-      {mostraNuovoSopralluogo && <VistaOperativa attiva={aperturaInFocus} titolo={props.sopralluogoModificaId ? 'Modifica sopralluogo' : 'Nuovo sopralluogo'}
+      {mostraNuovoSopralluogo && <VistaOperativa icona="MapPin" attiva={aperturaInFocus} titolo={props.sopralluogoModificaId ? 'Modifica sopralluogo' : 'Nuovo sopralluogo'}
         etichettaRitorno="← Torna ai sopralluoghi" contesto={props.contestoCantiere?.nome}
         onChiudi={() => setMostraNuovoSopralluogo(false)} ritornoFocusRef={nuovoSopralluogoRef}>
      <div className={aperturaInFocus ? 'nuovo-sopralluogo-focus' : undefined}

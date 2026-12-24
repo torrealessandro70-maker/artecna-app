@@ -113,7 +113,7 @@ export default function CantieriElencoPanel({
       <input aria-label="Cerca cantiere" placeholder="Cerca cantiere..." value={ricercaCantiere || ''}
         onChange={(e) => setRicercaCantiere(e.target.value)}
         style={{ display: 'block', padding: 8, margin: '12px 0', width: 220, maxWidth: '100%', boxSizing: 'border-box' }} />
-      {mostraNuovo && <VistaOperativa titolo="Nuovo cantiere" etichettaRitorno="← Torna ai cantieri"
+      {mostraNuovo && <VistaOperativa icona="Building2" titolo="Nuovo cantiere" etichettaRitorno="← Torna ai cantieri"
         occupata={invio} onChiudi={() => setMostraNuovo(false)} ritornoFocusRef={aperturaRef}>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 15 }}>
         <input
