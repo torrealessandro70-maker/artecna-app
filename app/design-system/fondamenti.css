@@ -37,3 +37,113 @@
 .ds-gestione-operativa>summary{color:var(--ao-accent)}
 .artecna-ds .recharts-default-tooltip{background:var(--ao-surface)!important;color:var(--ao-text)!important;border-color:var(--ao-border)!important;border-radius:var(--ao-radius-small)}
 .artecna-ds .recharts-tooltip-item,.artecna-ds .recharts-tooltip-label{color:var(--ao-text)!important}
+
+/* Incassi clienti nel periodo di pagamento */
+.artecna-ds .ds-incassi-clienti {
+  margin: 0 0 var(--ao-space);
+  padding: clamp(10px, 1.4vw, 16px);
+  background: var(--ao-surface);
+  border: 1px solid var(--ao-divider);
+  border-radius: var(--ao-radius);
+}
+.artecna-ds .ds-incassi-clienti h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 10px;
+}
+.artecna-ds .ds-incassi-clienti h3 svg { color: var(--ao-action); }
+.artecna-ds .ds-incassi-valori {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.artecna-ds .ds-incassi-valori button {
+  display: grid;
+  align-content: space-between;
+  gap: 10px;
+  padding: 12px;
+  text-align: left;
+  min-width: 0;
+  background: var(--ao-surface);
+  color: var(--ao-text);
+  border: 1px solid var(--ao-divider);
+  border-radius: var(--ao-radius-small);
+}
+.artecna-ds .ds-incassi-valori button:first-child {
+  background: var(--ao-soft);
+  border-color: var(--ao-action);
+}
+.artecna-ds .ds-incassi-valori button:enabled:hover {
+  border-color: var(--ao-action);
+  box-shadow: inset 0 0 0 1px var(--ao-action);
+}
+.artecna-ds .ds-incassi-valori button span {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 4px;
+  font-size: .875rem;
+  font-weight: 650;
+  color: var(--ao-action);
+}
+.artecna-ds .ds-incassi-valori svg { flex: none; }
+.artecna-ds .ds-incassi-valori strong {
+  font-size: clamp(1.1rem, 1.75vw, 1.55rem);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -.025em;
+  overflow-wrap: anywhere;
+}
+.artecna-ds .ds-incassi-clienti p { margin: 9px 0 0; color: var(--ao-muted); font-size: .875rem; }
+.artecna-ds .ds-incassi-clienti .ds-incassi-verifica { color: var(--ao-warning); }
+@media (max-width: 1100px) {
+  .artecna-ds .ds-incassi-valori { grid-template-columns: repeat(2, minmax(0,1fr)); gap: 7px; }
+  .artecna-ds .ds-incassi-valori button { padding: 9px; }
+}
+@media (max-width: 370px) {
+  .artecna-ds .ds-incassi-valori { grid-template-columns: minmax(0,1fr); }
+}
+
+.artecna-ds .ds-cassa dl { margin: 0; font-variant-numeric: tabular-nums; }
+.artecna-ds .ds-cassa dd { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.artecna-ds .ds-cassa-valori {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  background: var(--ao-soft);
+  border-radius: var(--ao-radius-small);
+}
+.artecna-ds .ds-cassa-valori > div { padding: 10px 12px; }
+.artecna-ds .ds-cassa-valori dt { font-weight: 600; font-size: .875rem; }
+.artecna-ds .ds-cassa-valori dd { font-size: clamp(1.1rem, 1.75vw, 1.55rem); letter-spacing: -.025em; }
+.artecna-ds .ds-cassa-meno { color: var(--ao-negative); }
+.artecna-ds .ds-cassa-piu { color: var(--ao-positive); }
+.artecna-ds .ds-cassa .ds-link { color: var(--ao-text); font-weight: 600; min-height: 36px; text-align: left; padding: 0; font-size: .875rem; }
+.artecna-ds .ds-cassa-fornitori {
+  margin-top: 10px;
+  padding: 5px 12px 10px;
+  border-left: 3px solid var(--ao-warning);
+  background: var(--ao-bg);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px 18px;
+}
+.artecna-ds .ds-cassa-fornitori > div { flex: 1 1 380px; }
+.artecna-ds .ds-cassa-fornitori p { margin: 0; }
+.artecna-ds .ds-cassa-fornitori > p strong { display: block; color: var(--ao-text); font-size: 1.15rem; }
+.artecna-ds .ds-cassa summary { display: flex; gap: 6px; align-items: center; min-height: 42px; cursor: pointer; color: var(--ao-text); font-weight: 650; font-size: .875rem; padding: 12px 0 2px; }
+.artecna-ds .ds-cassa details[open] > summary svg { transform: rotate(180deg); }
+.artecna-ds .ds-cassa-righe > div { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 7px 0; border-bottom: 1px solid var(--ao-divider); font-size: .9rem; }
+.artecna-ds .ds-cassa-righe dd { text-align: right; }
+@media (max-width: 760px) {
+  .artecna-ds .ds-filtri[aria-label="Filtri della dashboard"] > label:is(:first-child,:last-child) { flex-basis: 100%; }
+  .artecna-ds .ds-totale-anello small { display: none; }
+  .artecna-ds .ds-cassa-valori { grid-template-columns: repeat(2, minmax(0,1fr)); }
+  .artecna-ds .ds-cassa-valori > div { padding: 7px 9px; }
+  .artecna-ds .ds-cassa-valori > div:last-child { grid-column: 1/-1; border-top: 1px solid var(--ao-divider); }
+}
+@media (max-width: 370px) {
+  .artecna-ds .ds-cassa-valori { grid-template-columns: minmax(0,1fr); }
+  .artecna-ds .ds-legenda { grid-template-columns: repeat(2, minmax(0,1fr)); }
+}

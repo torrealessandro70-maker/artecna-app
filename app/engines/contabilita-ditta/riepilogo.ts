@@ -2,7 +2,11 @@ export const FONTI = ['fatture_emesse', 'fatture_fornitori', 'acconti_cantiere',
 export type Fonte = typeof FONTI[number]
 export type Riga = Record<string, unknown>
 export type Lettura = { stato: 'caricamento' | 'pronta' | 'parziale' | 'errore'; righe: readonly Riga[]; limite?: string }
-export type Fonti = Record<Fonte, Lettura>
+export type Fonti = Record<Fonte, Lettura> & {
+  fatture_emesse: Lettura & {
+    rimborsi?: { impresa: string; autore: string; movimenti: { id: string; data: string; centesimi: number }[] }
+  }
+}
 export type Periodo = { da: string; a: string }
 export type Stato = 'Disponibile' | 'Limitato' | 'Non calcolabile'
 export type Dettaglio = { id: string; fonte: Fonte; documento: string; data: string; centesimi: number | null; originale: string; incluso: boolean; motivo: string; iva: string; scadenza: string; url?: string }

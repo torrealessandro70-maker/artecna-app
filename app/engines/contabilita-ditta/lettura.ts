@@ -47,6 +47,14 @@ export async function leggiFontiDitta(client: ClientLettura): Promise<Fonti> {
       if (!dates.length) continue
       try {
         const snapshot = await leggiIncassiImpresa({ rpc: client.rpc.bind(client) }, impresa, dates[0], dates[dates.length - 1])
+        // Il registro include anche i rimborsi. Conserva solo i dati minimi della
+        // stessa lettura autorizzata, senza ricavare le uscite dalle note di credito.
+        if (groups.length === 1) result.fatture_emesse.rimborsi = {
+          impresa, autore: snapshot.autore,
+          movimenti: snapshot.pagamenti.filter(p => p.direzione === 'rimborso').map(p => ({
+            id: p.id, data: p.data, centesimi: centesimi(p.importo)!,
+          })),
+        }
         const invoices = new Map(snapshot.fatture.map(f => [f.id, f]))
         result.fatture_emesse.righe = result.fatture_emesse.righe.map(r => {
           const f = invoices.get(testo(r.id))
