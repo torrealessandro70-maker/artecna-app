@@ -19,7 +19,7 @@ test('ore mancanti e durate in ore e minuti restano distinte dallo zero', () => 
 
 test('formatta la durata di ogni operaio senza modificare nomi e orari', () => {
   const turni = 'Operaio 1 (07:30 / 12:30 - 5.0000000000000000 h)\nOperaio 2 (08:00-10:30, 2,5h)'
-  const atteso = 'Operaio 1 (07:30 / 12:30 - 5,00 h)\nOperaio 2 (08:00-10:30, 2,50 h)'
+  const atteso = 'Operaio 1 (07:30 / 12:30 - 5,00\u00a0h)\nOperaio 2 (08:00-10:30, 2,50\u00a0h)'
   assert.equal(oreNelRiepilogoOperai(turni), atteso)
   assert.equal(oreNelRiepilogoOperai(atteso), atteso)
   assert.equal(oreNelRiepilogoOperai('Squadra 2 · 5:30 h'), 'Squadra 2 · 5:30 h')

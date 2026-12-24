@@ -16,6 +16,6 @@ export function oreRapportino(valore: string | number | null | undefined, assent
 export function oreNelRiepilogoOperai(testo: string): string {
   return testo.replace(
     /(^|[\s(,;–-])(\d+(?:[.,]\d+)?)[ \t\u00a0]*h\b/gi,
-    (_, separatore: string, ore: string) => separatore + oreRapportino(ore) + ' h',
+    (_, separatore: string, ore: string) => separatore + oreRapportino(ore) + '\u00a0h',
   )
 }
