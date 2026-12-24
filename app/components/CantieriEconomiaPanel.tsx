@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { useState, type CSSProperties } from 'react'
 import './fascicolo.css'
 import type { FotoCantiere, Rapportino, Timbratura } from '../types'
@@ -107,11 +108,11 @@ export default function CantieriEconomiaPanel(props: Props) {
         }}
       >
         <div style={{ padding: '18px 20px 10px' }}>
-          <div style={{ color: '#64748b', fontSize: 12, fontWeight: 800 }}>
+          <div style={{ color: 'var(--ao-muted)', fontSize: 12, fontWeight: 800 }}>
             FASCICOLO CANTIERE
           </div>
           <h2 style={{ margin: '3px 0 14px' }}>
-            {p.cantiereNomeVisualizzato || 'Seleziona un cantiere'}
+            <IconaApp nome="Wallet" /> {p.cantiereNomeVisualizzato || 'Seleziona un cantiere'}
           </h2>
           <EconomiaSelezioneCantierePanel
             setCantiereIdScheda={p.setCantiereIdScheda}
@@ -130,9 +131,9 @@ export default function CantieriEconomiaPanel(props: Props) {
           <div
             style={{
               padding: 24,
-              border: '1px dashed #cbd5e1',
+              border: '1px dashed var(--ao-border)',
               borderRadius: 12,
-              color: '#64748b',
+              color: 'var(--ao-muted)',
               textAlign: 'center',
             }}
           >
@@ -191,7 +192,7 @@ export default function CantieriEconomiaPanel(props: Props) {
                     ['Utile gestionale', p.utileGestionale],
                   ].map(([etichetta, valore]) => (
                     <article key={String(etichetta)} style={stileKpi(etichetta === 'Utile gestionale' || etichetta === 'Contratto aggiornato')}>
-                      <div style={{ color: '#64748b', fontSize: 12, fontWeight: 700 }}>
+                      <div style={{ color: 'var(--ao-muted)', fontSize: 12, fontWeight: 700 }}>
                         {etichetta}
                       </div>
                       <strong
@@ -199,7 +200,7 @@ export default function CantieriEconomiaPanel(props: Props) {
                           display: 'block',
                           marginTop: 5,
                           fontSize: 20,
-                          color: etichetta === 'Utile gestionale' ? stato.colore : '#0f172a',
+                          color: etichetta === 'Utile gestionale' ? stato.colore : 'var(--ao-text)',
                         }}
                       >
                         {valore == null ? 'Non disponibile' : (etichetta === 'Varianti approvate' && valore > 0 ? '+' : '') + p.formatMoney(valore)}
@@ -207,7 +208,7 @@ export default function CantieriEconomiaPanel(props: Props) {
                     </article>
                   ))}
                   <article style={stileKpi(true)}>
-                    <div style={{ color: '#64748b', fontSize: 12, fontWeight: 700 }}>
+                    <div style={{ color: 'var(--ao-muted)', fontSize: 12, fontWeight: 700 }}>
                       Margine gestionale
                     </div>
                     <strong style={{ display: 'block', marginTop: 5, fontSize: 20, color: stato.colore }}>
@@ -217,7 +218,7 @@ export default function CantieriEconomiaPanel(props: Props) {
                 </div>
 
                 <details style={{ marginTop: 20 }}>
-                  <summary style={{ cursor: 'pointer', color: '#475569', fontWeight: 800 }}>
+                  <summary style={{ cursor: 'pointer', color: 'var(--ao-muted)', fontWeight: 800 }}>
                     Vedi grafici economici
                   </summary>
                   <div style={{ marginTop: 14 }}>
@@ -247,11 +248,11 @@ export default function CantieriEconomiaPanel(props: Props) {
             }
             azioniOperative={
               <section aria-label="Azioni del cantiere">
-                <p style={{ color: '#64748b' }}>
+                <p style={{ color: 'var(--ao-muted)' }}>
                   Aggiorna il fascicolo o modifica date e stato del cantiere.
                 </p>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
-                  <button
+                  <button data-visual-action="primary"
                     type="button"
                     onClick={async () => {
                       await p.caricaEconomia()
@@ -337,9 +338,9 @@ export default function CantieriEconomiaPanel(props: Props) {
                   }}
                   style={{
                     padding: 20,
-                    border: p.dragAttivo ? '2px solid #2563eb' : '2px dashed #cbd5e1',
+                    border: p.dragAttivo ? '2px solid var(--ao-action)' : '2px dashed var(--ao-border)',
                     borderRadius: 12,
-                    background: p.dragAttivo ? '#eff6ff' : '#f8fafc',
+                    background: p.dragAttivo ? 'var(--ao-soft)' : 'var(--ao-soft)',
                     marginBottom: 18,
                     textAlign: 'center',
                   }}
@@ -350,7 +351,7 @@ export default function CantieriEconomiaPanel(props: Props) {
                   />
                 </div>
                 <PreventiviEconomiaPanel {...p} />
-                <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1px solid #e2e8f0' }}>
+                <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1px solid var(--ao-divider)' }}>
                   <CantieriAnalisiDocumentoPanel
                     {...p}
                     integrato
@@ -380,19 +381,19 @@ export default function CantieriEconomiaPanel(props: Props) {
                 >
                   <article style={{ padding: 16, border: '1px solid #ddd6fe', borderRadius: 12, background: '#faf5ff' }}>
                     <strong>Analisi documento</strong>
-                    <p style={{ color: '#475569' }}>
+                    <p style={{ color: 'var(--ao-muted)' }}>
                       Estrai testo, importi e voci dai documenti del cantiere.
                     </p>
-                    <button type="button" onClick={() => { setSchedaAttiva('documenti'); setAnalisiAperta(true) }} style={p.buttonPrimary}>
+                    <button data-visual-action="primary" type="button" onClick={() => { setSchedaAttiva('documenti'); setAnalisiAperta(true) }} style={p.buttonPrimary}>
                       Apri analisi documento
                     </button>
                   </article>
-                  <article style={{ padding: 16, border: '1px solid #dbeafe', borderRadius: 12, background: '#eff6ff' }}>
+                  <article style={{ padding: 16, border: '1px solid var(--ao-divider)', borderRadius: 12, background: 'var(--ao-soft)' }}>
                     <strong>Revisione preventivo AI</strong>
-                    <p style={{ color: '#475569' }}>
+                    <p style={{ color: 'var(--ao-muted)' }}>
                       La revisione completa resta nel Registro preventivi, con lo stesso flusso già in uso.
                     </p>
-                    <button
+                    <button data-visual-action="primary"
                       type="button"
                       onClick={() => {
                         p.setRegistroTab('preventivi')

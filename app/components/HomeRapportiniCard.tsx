@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 
 type Props = {
@@ -17,7 +18,7 @@ export default function HomeRapportiniCard({
 }: Props) {
   return (
     <div style={cardStyle}>
-      <h3>📄 Rapportini</h3>
+      <h3><IconaApp nome="FileText" /> Rapportini</h3>
       <p>Totale rapportini: {totaleRapportini}</p>
       <p>Rapportini oggi: {totaleRapportiniOggi}</p>
       <p>Ore oggi: {oreTotaliOggi}</p>

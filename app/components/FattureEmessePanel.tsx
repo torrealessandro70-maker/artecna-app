@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel'
 import IncassiLordiPanel from './IncassiLordiPanel'
 import { RiconciliazioneAzione } from './RiconciliazioneUnificata'
@@ -68,7 +69,7 @@ export default function FattureEmessePanel({
 
   return (
     <section className="e9-financial" style={cardStyle}>
-      <h3>🧾 Fatture emesse</h3>
+      <h3><IconaApp nome="ReceiptText" /> Fatture emesse</h3>
 
       <BluenextIntegrato client={supabase} cantieri={nomiCantieri} onAggiorna={caricaFattureEmesse} buttonStyle={buttonSecondary} />
 
@@ -138,7 +139,7 @@ export default function FattureEmessePanel({
           }}
           style={buttonPrimary}
         >
-          ➕ Nuova fattura
+          <IconaApp nome="Plus" /> Nuova fattura
         </button>
       </div>
 
@@ -148,13 +149,13 @@ export default function FattureEmessePanel({
           width: '100%',
           resize: 'both',
           overflow: 'auto',
-          minWidth: 600,
+          minWidth: 0,
           minHeight: 300,
-          maxWidth: '95vw',
+          maxWidth: '100%',
           maxHeight: '80vh',
-          border: '1px solid #cbd5e1',
-          borderRadius: 10,
-          background: '#fff',
+          border: '1px solid var(--ao-border)',
+          borderRadius: 'var(--ao-radius)',
+          background: 'var(--ao-surface)',
           boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
         }}
       >
@@ -177,7 +178,7 @@ export default function FattureEmessePanel({
                 }}
               ><button type="button" className="e9-sort-control">
                 Data 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 onClick={() => ordinaFattureEmesse('numero_fattura')}
@@ -188,7 +189,7 @@ export default function FattureEmessePanel({
                 }}
               ><button type="button" className="e9-sort-control">
                 Numero 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 onClick={() => ordinaFattureEmesse('cliente')}
@@ -199,7 +200,7 @@ export default function FattureEmessePanel({
                 }}
               ><button type="button" className="e9-sort-control">
                 Cliente 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 onClick={() => ordinaFattureEmesse('cantiere')}
@@ -210,7 +211,7 @@ export default function FattureEmessePanel({
                 }}
               ><button type="button" className="e9-sort-control">
                 Cantiere 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 onClick={() => ordinaFattureEmesse('totale')}
@@ -221,7 +222,7 @@ export default function FattureEmessePanel({
                 }}
               ><button type="button" className="e9-sort-control">
                 Totale 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 onClick={() => ordinaFattureEmesse('importo_incassato')}
@@ -232,7 +233,7 @@ export default function FattureEmessePanel({
                 }}
               ><button type="button" className="e9-sort-control">
                 Incassato storico 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 onClick={() => ordinaFattureEmesse('stato')}
@@ -243,7 +244,7 @@ export default function FattureEmessePanel({
                 }}
               ><button type="button" className="e9-sort-control">
                 Stato storico 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th style={excelTh}>Incassi collegati</th><th style={{ ...excelTh, whiteSpace: 'normal' }}>PDF</th>
             </tr>
@@ -301,7 +302,7 @@ export default function FattureEmessePanel({
                           padding: '5px 8px',
                         }}
                       >
-                        📕 PDF
+                        <IconaApp nome="FileText" /> PDF
                       </a>
                     ) : (
                       '-'

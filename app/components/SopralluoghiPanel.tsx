@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import '../field-workspace/field.css'
 
 import {
@@ -124,24 +125,24 @@ export default function SopralluoghiPanel(props: Props) {
 
   return (
     <div className="field-owner field-surveys-panel" style={{ ...props.cardStyle, minWidth: 0, overflowWrap: 'anywhere' }}>
-      <h2>📍 Sopralluoghi</h2>
+      <h2><IconaApp nome="MapPin" /> Sopralluoghi</h2>
       {props.contestoCantiere && <div data-cantiere-id={props.contestoCantiere.id} style={{ marginBottom: 16 }}>
-        <button type="button" onClick={props.tornaAlCantiere} style={props.buttonSecondary}>← Torna al cantiere</button>
+        <button type="button" onClick={props.tornaAlCantiere} style={props.buttonSecondary}><IconaApp nome="ArrowLeft" /> Torna al cantiere</button>
         <p>Sopralluoghi del cantiere: <strong>{props.contestoCantiere.nome}</strong></p>
       </div>}
  <SopralluoghiList
         onApriPdf={props.onApriPdf}
         onApriPreventivo={props.onApriPreventivo}
         azioneNuovo={<>
-  <button
+  <button data-visual-action="primary"
     type="button"
     ref={nuovoSopralluogoRef}
     onClick={() => { setAperturaInFocus(true); setMostraNuovoSopralluogo((v) => !v) }}
     style={props.buttonPrimary}
   >
     {mostraNuovoSopralluogo
-      ? '✖ Chiudi nuovo sopralluogo'
-      : '➕ Nuovo sopralluogo'}
+      ? <><IconaApp nome="X" /> Chiudi nuovo sopralluogo</>
+      : <><IconaApp nome="Plus" /> Nuovo sopralluogo</>}
   </button>
         </>}
         sopralluoghi={props.sopralluoghi}
@@ -166,9 +167,9 @@ export default function SopralluoghiPanel(props: Props) {
   style={{
     margin: '20px 0',
     padding: 16,
-    border: '1px solid #e2e8f0',
+    border: '1px solid var(--ao-divider)',
     borderRadius: 12,
-    background: '#f8fafc',
+    background: 'var(--ao-soft)',
   }}
 >
   {!aperturaInFocus && <div
@@ -176,10 +177,10 @@ export default function SopralluoghiPanel(props: Props) {
       fontWeight: 800,
       fontSize: 16,
       marginBottom: 12,
-      color: '#0f172a',
+      color: 'var(--ao-text)',
     }}
   >
-    ➕ Nuovo sopralluogo
+    <IconaApp nome="Plus" /> Nuovo sopralluogo
   </div>}
 
 

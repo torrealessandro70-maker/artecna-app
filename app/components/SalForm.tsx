@@ -55,7 +55,7 @@ export default function SalForm({
         style={{ padding: 8, width: 220 }}
       />
 
-      <button onClick={onSalva} style={buttonPrimary}>
+      <button data-visual-action="primary" onClick={onSalva} style={buttonPrimary}>
         Salva lavorazione SAL
       </button>
     </>

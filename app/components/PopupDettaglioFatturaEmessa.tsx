@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import DialogFrame from '../design/final/DialogFrame'
 import DateLabel from '../design/final/DateLabel'
 
@@ -83,8 +84,8 @@ export default function PopupDettaglioFatturaEmessa({
     >
       <div
         style={{
-          background: '#fff',
-          borderRadius: 12,
+          background: 'var(--ao-surface)',
+          borderRadius: 'var(--ao-radius)',
           padding: 20,
           width: '100%',
           maxWidth: 750,
@@ -92,7 +93,7 @@ export default function PopupDettaglioFatturaEmessa({
           overflow: 'auto',
         }}
       >
-        <h3>🧾 Dettaglio fattura emessa</h3>
+        <h3><IconaApp nome="ReceiptText" /> Dettaglio fattura emessa</h3>
 
         <p>
           <strong>Numero:</strong> {fatturaEmessaAperta.numero_fattura}
@@ -184,9 +185,9 @@ export default function PopupDettaglioFatturaEmessa({
               style={{
                 marginTop: 6,
                 padding: 10,
-                border: '1px solid #ddd',
+                border: '1px solid var(--ao-divider)',
                 borderRadius: 8,
-                background: '#f8fafc',
+                background: 'var(--ao-soft)',
                 whiteSpace: 'pre-wrap',
               }}
             >
@@ -207,7 +208,7 @@ export default function PopupDettaglioFatturaEmessa({
                 textDecoration: 'none',
               }}
             >
-              📄 Apri XML
+              <IconaApp nome="FileText" /> Apri XML
             </a>
           </div>
         )}
@@ -224,7 +225,7 @@ export default function PopupDettaglioFatturaEmessa({
                 textDecoration: 'none',
               }}
             >
-              📕 Apri PDF fattura
+              <IconaApp nome="FileText" /> Apri PDF fattura
             </a>
           </div>
         )}
@@ -242,8 +243,8 @@ export default function PopupDettaglioFatturaEmessa({
             marginTop: 16,
           }}
         >
-          <button disabled={bloccato} onClick={() => void salva()} style={buttonPrimary}>
-            💾 Salva modifiche
+          <button data-visual-action="primary" disabled={bloccato} onClick={() => void salva()} style={buttonPrimary}>
+            <IconaApp nome="Save" /> Salva modifiche
           </button>
 
           <button
@@ -251,11 +252,11 @@ export default function PopupDettaglioFatturaEmessa({
             onClick={eliminaFatturaEmessa}
             style={{
               ...buttonSecondary,
-              backgroundColor: '#dc2626',
-              color: '#fff',
+              backgroundColor: 'var(--ao-negative-bg)',
+              color: 'var(--ao-negative)',
             }}
           >
-            🗑 Elimina
+            <IconaApp nome="Trash2" /> Elimina
           </button>
 
           <button

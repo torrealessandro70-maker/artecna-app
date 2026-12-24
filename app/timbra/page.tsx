@@ -1,5 +1,7 @@
 'use client'
 
+import BrandLogo from '../branding/BrandLogo'
+import { IconaApp } from '../design/IconaApp'
 import { Suspense, useEffect, useState } from 'react'
 import { useSearchParams } from 'next/navigation'
 import { supabase } from '../../lib/supabaseClient'
@@ -186,82 +188,46 @@ if (!cantiereSelezionato?.id) {
   }
 
   return (
-    <div style={{ padding: 20, maxWidth: 400, margin: '0 auto' }}>
-      <h2>Timbratura operai</h2>
-<p style={{ fontSize: 12, color: '#666' }}>
-  Parametro URL cantiere: {searchParams.get('cantiere') || 'nessuno'}
-</p>
-<p style={{ fontSize: 12, color: '#666' }}>
-  Cantiere selezionato: {cantiere || 'nessuno'}
-</p>
-      <select
-  value={cantiere}
-  onChange={(e) => setCantiere(e.target.value)}
-  style={{
-    width: '100%',
-    padding: 10,
-    marginBottom: 10,
-    background: 'white',
-    color: '#0f172a',
-    border: '1px solid #ccc',
-    borderRadius: 6,
-  }}
->
-        <option value="">Seleziona cantiere</option>
-        {cantieri.map((c) => (
-          <option key={c.id} value={c.nome}>
-            {c.nome}
-          </option>
-        ))}
-      </select>
-
-     <input
-  placeholder="PIN operaio"
-  value={pin}
-  onChange={(e) => setPin(e.target.value)}
-  style={{
-    width: '100%',
-    padding: 10,
-    marginBottom: 10,
-    background: 'white',
-    color: '#0f172a',
-    border: '1px solid #ccc',
-    borderRadius: 6,
-  }}
-/>
-
-      <select
-  value={tipo}
-  onChange={(e) => setTipo(e.target.value as 'entrata' | 'uscita')}
-  style={{
-    width: '100%',
-    padding: 10,
-    marginBottom: 10,
-    background: 'white',
-    color: '#0f172a',
-    border: '1px solid #ccc',
-    borderRadius: 6,
-  }}
->
-        <option value="entrata">Entrata</option>
-        <option value="uscita">Uscita</option>
-      </select>
-
-      <button
-        onClick={timbra}
-        style={{
-          width: '100%',
-          padding: 12,
-          backgroundColor: '#0f172a',
-          color: 'white',
-          border: 'none',
-          borderRadius: 8,
-          fontWeight: 600,
-        }}
-      >
-        TIMBRA
-      </button>
-    </div>
+    <main className="ao-portale">
+      <section className="ao-portale-scheda" aria-labelledby="titolo-timbratura">
+        <header className="ao-portale-testata">
+          <BrandLogo />
+          <h1 id="titolo-timbratura"><IconaApp nome="Clock3" /> Timbratura operai</h1>
+        </header>
+        <div className="ao-portale-campi">
+          <label>
+            Cantiere
+            <select value={cantiere} onChange={(e) => setCantiere(e.target.value)}>
+              <option value="">Seleziona cantiere</option>
+              {cantieri.map((c) => (
+                <option key={c.id} value={c.nome}>
+                  {c.nome}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            PIN operaio
+            <input placeholder="PIN operaio" value={pin} onChange={(e) => setPin(e.target.value)} />
+          </label>
+          <label>
+            Tipo di timbratura
+            <select value={tipo} onChange={(e) => setTipo(e.target.value as 'entrata' | 'uscita')}>
+              <option value="entrata">Entrata</option>
+              <option value="uscita">Uscita</option>
+            </select>
+          </label>
+          <button onClick={timbra} className="ao-portale-primario">
+            TIMBRA
+          </button>
+        </div>
+        <details className="ao-portale-dettagli">
+          <summary>Dettagli del cantiere</summary>
+          <p>Parametro URL cantiere: {searchParams.get('cantiere') || 'nessuno'}</p>
+          <p>Cantiere selezionato: {cantiere || 'nessuno'}</p>
+        </details>
+      </section>
+    </main>
   )
 }
 export default function TimbraPage() {

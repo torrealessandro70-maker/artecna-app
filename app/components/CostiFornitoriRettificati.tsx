@@ -34,14 +34,14 @@ export default function CostiFornitoriRettificati({ client, cantiereId, da, a }:
 export function CostiFornitoriVista({ dati, errore, compatta = false, soloKpi = false }: { dati: CostoFornitori | null; errore: string; compatta?: boolean; soloKpi?: boolean }) {
   const euro = (n: number) => n.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
   const totali = dati ? riepilogaCostiFornitori(dati) : null
-  return <section aria-label={soloKpi ? 'KPI costi fornitori' : 'Costi fornitori con rettifiche'} style={{ minWidth: 0, padding: 12, marginBlock: soloKpi ? 0 : 12, border: '1px solid #cbd5e1', borderRadius: 8 }}>
-    {compatta ? <h4 style={{ margin: '0 0 8px', fontSize: 14, color: '#475569' }}>Costi fornitori rettificati</h4> : <h3>Costi fornitori assegnati e rettifiche</h3>}
+  return <section aria-label={soloKpi ? 'KPI costi fornitori' : 'Costi fornitori con rettifiche'} style={{ minWidth: 0, padding: 12, marginBlock: soloKpi ? 0 : 12, border: '1px solid var(--ao-border)', borderRadius: 8 }}>
+    {compatta ? <h4 style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--ao-muted)' }}>Costi fornitori rettificati</h4> : <h3>Costi fornitori assegnati e rettifiche</h3>}
     {!compatta && <p>Quote documentali originali + rettifiche negative. Nessuna somma aggiuntiva del totale della nota, nessuna modifica a IVA o pagamenti. Non è l’utile contabile della ditta.</p>}
     {!totali && <p role={errore ? 'alert' : 'status'}>{errore ? `Dato non disponibile: ${errore}` : 'Caricamento costi e rettifiche…'}</p>}
     {totali && dati && <>
       {compatta ? <>
         <strong style={{ display: 'block', fontSize: 22 }}>{euro(totali.netto)}</strong>
-        <p style={{ margin: '8px 0 0', fontSize: 13, color: '#64748b' }}>Quote originali: {euro(totali.originali)}<br />Rettifiche applicate: {euro(totali.rettifiche)}</p>
+        <p style={{ margin: '8px 0 0', fontSize: 13, color: 'var(--ao-muted)' }}>Quote originali: {euro(totali.originali)}<br />Rettifiche applicate: {euro(totali.rettifiche)}</p>
       </> : <p>Quote originali: {euro(totali.originali)} · Rettifiche applicate: {euro(totali.rettifiche)} · <strong>Costi fornitori rettificati: {euro(totali.netto)}</strong></p>}
       {compatta ? !soloKpi && <details style={{ marginTop: 12 }}><summary>Dettagli sul calcolo</summary>
         <p>Quote documentali originali + rettifiche negative. Nessuna somma aggiuntiva del totale della nota, nessuna modifica a IVA o pagamenti. Non è l’utile contabile della ditta.</p>

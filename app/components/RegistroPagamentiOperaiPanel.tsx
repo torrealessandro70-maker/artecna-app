@@ -1,6 +1,7 @@
 // app/components/RegistroPagamentiOperaiPanel.tsx
 
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel'
 
 import type { CSSProperties } from 'react'
@@ -112,12 +113,12 @@ export default function RegistroPagamentiOperaiPanel({
           gap: 4,
         }}
       >
-        <strong>💳 Registro pagamenti operai</strong>
+        <strong><IconaApp nome="CreditCard" /> Registro pagamenti operai</strong>
 
         <span
           style={{
             fontSize: 12,
-            color: '#64748b',
+            color: 'var(--ao-muted)',
             fontWeight: 500,
           }}
         >
@@ -141,7 +142,7 @@ export default function RegistroPagamentiOperaiPanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Operaio 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -155,7 +156,7 @@ export default function RegistroPagamentiOperaiPanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Importo 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -169,7 +170,7 @@ export default function RegistroPagamentiOperaiPanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Data 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -183,7 +184,7 @@ export default function RegistroPagamentiOperaiPanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Metodo 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -197,7 +198,7 @@ export default function RegistroPagamentiOperaiPanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Nota 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th style={excelTh}>Azioni</th>
             </tr>
@@ -210,8 +211,8 @@ export default function RegistroPagamentiOperaiPanel({
                 style={{
                   backgroundColor:
                     pagamentoOperaioRegistroEdit === String(p.id)
-                      ? '#eff6ff'
-                      : '#fff',
+                      ? 'var(--ao-soft)'
+                      : 'var(--ao-surface)',
                 }}
               >
                 <td style={excelTd}>
@@ -288,42 +289,42 @@ export default function RegistroPagamentiOperaiPanel({
                 <td style={excelTd}>
                   {pagamentoOperaioRegistroEdit === String(p.id) ? (
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <button
+                      <button aria-label="Salva modifiche" title="Salva modifiche" data-visual-action="primary" data-ao-compact=""
                         onClick={() =>
                           salvaModificaRegistroPagamentoOperaio(p.id)
                         }
                         style={buttonPrimary}
                       >
-                        💾
+                        <IconaApp nome="Save" />
                       </button>
 
-                      <button
+                      <button aria-label="Annulla modifiche" title="Annulla modifiche" data-visual-action="secondary" data-ao-compact=""
                         onClick={annullaModificaRegistroPagamentoOperaio}
                         style={buttonSecondary}
                       >
-                        ❌
+                        <IconaApp nome="X" />
                       </button>
                     </div>
                   ) : (
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <button
+                      <button aria-label="Modifica pagamento" title="Modifica pagamento" data-visual-action="secondary" data-ao-compact=""
                         onClick={() =>
                           preparaModificaRegistroPagamentoOperaio(p)
                         }
                         style={buttonSecondary}
                       >
-                        ✏️
+                        <IconaApp nome="Pencil" />
                       </button>
 
-                      <button
+                      <button aria-label="Elimina pagamento" title="Elimina pagamento" data-visual-action="destructive" data-ao-compact=""
                         onClick={() => eliminaPagamentoOperaio(p.id)}
                         style={{
                           ...buttonSecondary,
-                          backgroundColor: '#dc2626',
-                          color: '#fff',
+                          backgroundColor: 'var(--ao-negative-bg)',
+                          color: 'var(--ao-negative)',
                         }}
                       >
-                        🗑️
+                        <IconaApp nome="Trash2" />
                       </button>
                     </div>
                   )}

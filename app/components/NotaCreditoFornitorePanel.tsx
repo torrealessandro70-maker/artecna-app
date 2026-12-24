@@ -43,7 +43,7 @@ export default function NotaCreditoFornitorePanel({ client, notaId, onAggiorname
     finally { lock.current = false; setBusy(false) }
   }
   const applicate = new Set(dati?.rettifiche.map(r => r.nota_riga_id))
-  return <section aria-label="Riconciliazione nota di credito" style={{ minWidth: 0, padding: 12, border: '1px solid #cbd5e1', borderRadius: 8 }}>
+  return <section aria-label="Riconciliazione nota di credito" style={{ minWidth: 0, padding: 12, border: '1px solid var(--ao-border)', borderRadius: 8 }}>
     <h3>Nota di credito TD04</h3>
     <p>Rettifica separata: non assegnare queste righe come acquisti ordinari. I valori XML originali e lo storico restano invariati.</p>
     {!dati && !errore && <p role="status">Caricamento riconciliazione…</p>}
@@ -78,7 +78,7 @@ export default function NotaCreditoFornitorePanel({ client, notaId, onAggiorname
         </div>})}
         <button type="button" disabled={busy} onClick={() => { setScelte(old => [...old, { riga: '', quota: '', quantita: '' }]); setConferma(false); setCorrispondenza(false) }}>Aggiungi ripartizione</button>{' '}
         <button type="button" disabled={busy || !scelte.length} onClick={() => { setConferma(true); setCorrispondenza(false) }}>Rivedi rettifica</button>
-        {conferma && <div role="group" aria-label="Conferma rettifica" style={{ marginTop: 12, padding: 12, background: '#fff7ed' }}>
+        {conferma && <div role="group" aria-label="Conferma rettifica" style={{ marginTop: 12, padding: 12, background: 'var(--ao-warning-bg)' }}>
           <p>Registrare una rettifica negativa sulle quote scelte? L’origine non verrà riscritta. L’operazione è immutabile e il server verifica segno, quantità e limiti disponibili.</p>
           <label style={{ display: 'block', marginBottom: 12 }}><input type="checkbox" checked={corrispondenza} disabled={busy} onChange={e => setCorrispondenza(e.target.checked)} /> Confermo la corrispondenza delle righe alle quote originarie selezionate</label>
           <button type="button" disabled={busy || !corrispondenza} onClick={() => { void applica().catch(e => setErrore(e.message)) }}>{busy ? 'Registrazione…' : 'Conferma rettifica negativa'}</button>{' '}

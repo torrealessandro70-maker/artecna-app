@@ -56,8 +56,8 @@ export default function PopupModificaTimbratura({
         style={{
           width: '100%',
           maxWidth: 700,
-          background: '#fff',
-          borderRadius: 14,
+          background: 'var(--ao-surface)',
+          borderRadius: 'var(--ao-radius)',
           padding: 20,
           boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
         }}
@@ -95,8 +95,8 @@ export default function PopupModificaTimbratura({
             marginTop: 15,
             padding: 12,
             borderRadius: 10,
-            background: '#f8fafc',
-            border: '1px solid #e2e8f0',
+            background: 'var(--ao-soft)',
+            border: '1px solid var(--ao-divider)',
           }}
         >
           <strong>Ore lavorate:</strong> {oreLavorate}
@@ -114,7 +114,7 @@ export default function PopupModificaTimbratura({
             Annulla
           </button>
 
-          <button onClick={onSalva} style={buttonPrimary}>
+          <button data-visual-action="primary" onClick={onSalva} style={buttonPrimary}>
             Salva modifica
           </button>
         </div>

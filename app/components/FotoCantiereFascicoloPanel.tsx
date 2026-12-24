@@ -28,7 +28,7 @@ export default function FotoCantiereFascicoloPanel(props: Props) {
     <div>
       <div style={{ marginBottom: 16 }}>
         <h3 style={{ margin: 0 }}>Galleria cantiere</h3>
-        <div style={{ marginTop: 4, color: '#64748b', fontSize: 13 }}>
+        <div style={{ marginTop: 4, color: 'var(--ao-muted)', fontSize: 13 }}>
           {totaleFoto} foto salvate per questo cantiere
         </div>
       </div>
@@ -95,7 +95,7 @@ export default function FotoCantiereFascicoloPanel(props: Props) {
       />
 
       {p.geolocalizzazioneFoto && (
-        <div style={{ marginBottom: 10, fontSize: 13, color: '#475569' }}>
+        <div style={{ marginBottom: 10, fontSize: 13, color: 'var(--ao-muted)' }}>
           Posizione: {p.geolocalizzazioneFoto}
         </div>
       )}

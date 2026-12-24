@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp, type NomeIcona } from '../../../design/IconaApp'
 import React from 'react'
 import { Card } from '../Card'
 import styles from './RuntimeSummaryCard.module.css'
@@ -28,10 +29,10 @@ export function RuntimeSummaryCard({
       </div>
 
       <div className={styles.grid}>
-        <RuntimeColumn title="Osservato" icon="👁" items={observed} />
-        <RuntimeColumn title="Compreso" icon="🧠" items={understood} />
-        <RuntimeColumn title="Attenzione" icon="⚠" items={attention} />
-        <RuntimeColumn title="Proposta" icon="🤖" items={proposed} />
+        <RuntimeColumn title="Osservato" icon="Eye" items={observed} />
+        <RuntimeColumn title="Compreso" icon="Brain" items={understood} />
+        <RuntimeColumn title="Attenzione" icon="TriangleAlert" items={attention} />
+        <RuntimeColumn title="Proposta" icon="Bot" items={proposed} />
       </div>
     </Card>
   )
@@ -43,13 +44,13 @@ function RuntimeColumn({
   items,
 }: {
   title: string
-  icon: string
+  icon: NomeIcona
   items: string[]
 }) {
   return (
     <div className={styles.column}>
       <div className={styles.columnTitle}>
-        <span>{icon}</span>
+        <IconaApp nome={icon} />
         <span>{title}</span>
       </div>
 

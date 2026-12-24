@@ -16,7 +16,7 @@ export default function PagamentoImpresaForm({ fattura: f, pagamenti, value: op,
   const cambia = (v: Partial<OperazioneIncasso>) => onChange({ ...op, ...v })
   const nuovo = op.nuovo ?? operazioneIniziale(f, []).nuovo!
   const residuo = residuoImpresa(f), credito = (f.totale ?? 0) < 0
-  return <fieldset disabled={disabled} style={{ border: '1px solid #cbd5e1', padding: 12, minWidth: 0 }}>
+  return <fieldset disabled={disabled} style={{ border: '1px solid var(--ao-border)', padding: 12, minWidth: 0 }}>
     <legend>Fattura {f.numero} · {f.cliente}</legend>
     <p>{f.data || 'Data da verificare'} · Lordo documentale {f.totale === null ? 'Non determinabile' : euro(f.totale)} · Quote attive {f.totale === null ? 'Da verificare' : euro((Math.abs(Math.round(f.totale * 100)) - (residuo ?? 0)) / 100)} · Residuo {residuo === null ? 'Da verificare' : euro(residuo / 100)}</p>
     {(!f.data || residuo === null) && <p role="alert">Verifica data e totale sul documento originale e correggi la fattura nel Registro prima di attribuire un pagamento. UUID: {f.id}. Le altre fatture restano gestibili.</p>}

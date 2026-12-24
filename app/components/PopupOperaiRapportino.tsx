@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties, Dispatch, SetStateAction } from 'react'
 
 type OperaioRapportinoTemp = {
@@ -50,8 +51,8 @@ export default function PopupOperaiRapportino({
     >
       <div
         style={{
-          background: '#fff',
-          borderRadius: 12,
+          background: 'var(--ao-surface)',
+          borderRadius: 'var(--ao-radius)',
           padding: 20,
           width: '95%',
           maxWidth: 980,
@@ -59,7 +60,7 @@ export default function PopupOperaiRapportino({
           overflow: 'auto',
         }}
       >
-        <h3>👷 Operai presenti</h3>
+        <h3><IconaApp nome="Users" /> Operai presenti</h3>
 
         <div style={{ display: 'grid', gap: 10 }}>
           {operaiAnagrafica.map((o, i) => {
@@ -76,7 +77,7 @@ export default function PopupOperaiRapportino({
                   gap: 10,
                   alignItems: 'center',
                   padding: 10,
-                  border: '1px solid #cbd5e1',
+                  border: '1px solid var(--ao-border)',
                   borderRadius: 10,
                 }}
               >
@@ -166,7 +167,7 @@ export default function PopupOperaiRapportino({
                   )}
                 </div>
 
-                <button
+                <button aria-label="Chiudi" title="Chiudi"
                   type="button"
                   onClick={() =>
                     setOperaiRapportinoTemp((prev) =>
@@ -175,11 +176,11 @@ export default function PopupOperaiRapportino({
                   }
                   style={{
                     ...buttonSecondary,
-                    backgroundColor: '#dc2626',
-                    color: '#fff',
+                    backgroundColor: 'var(--ao-negative-bg)',
+                    color: 'var(--ao-negative)',
                   }}
                 >
-                  ✕
+                  <IconaApp nome="X" />
                 </button>
               </div>
             )
@@ -213,7 +214,7 @@ export default function PopupOperaiRapportino({
               Chiudi
             </button>
 
-            <button
+            <button data-visual-action="primary"
               type="button"
               onClick={() => {
                 const riepilogo = operaiRapportinoTemp

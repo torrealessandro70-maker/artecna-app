@@ -17,7 +17,7 @@ export default function AnalisiDocumentoFocus({ aperta, onChiudi, occupata, cont
     attiva={!inlineChiusa || aperta} visibile={inlineChiusa || aperta} contesto={contesto}
     onChiudi={onChiudi} occupata={occupata} ritornoFocusRef={ritornoFocusRef}>
     <div className="analisi-documento-focus" style={{ width: '100%', minWidth: 0, overflowWrap: 'anywhere' }}>
-      {aperta && progresso && <div aria-label="Avanzamento analisi documento" style={{ position: 'sticky', top: 0, zIndex: 20, padding: '8px 0', background: '#fff' }}>{progresso}</div>}
+      {aperta && progresso && <div aria-label="Avanzamento analisi documento" style={{ position: 'sticky', top: 0, zIndex: 20, padding: '8px 0', background: 'var(--ao-surface)' }}>{progresso}</div>}
       {children}
       <style>{`
         .analisi-documento-focus input, .analisi-documento-focus select, .analisi-documento-focus textarea { min-width: 0; max-width: 100%; box-sizing: border-box; }

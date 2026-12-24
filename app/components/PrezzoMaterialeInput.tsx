@@ -102,7 +102,7 @@ export default function PrezzoMaterialeInput({ value, onChange, inputStyle, butt
           <h3 id={id + '-titolo'} style={{ margin: 0, fontSize: 18 }}>Calcolatrice prezzo</h3>
           <button autoFocus type="button" aria-label="Chiudi calcolatrice" onClick={() => setAperta(false)} style={{ ...tasto, width: 48 }}><X size={20} aria-hidden="true" /></button>
         </header>
-        <p aria-label="Operazione" style={{ minHeight: 22, margin: '12px 0 6px', color: '#475569', overflowWrap: 'anywhere' }}>{formula}</p>
+        <p aria-label="Operazione" style={{ minHeight: 22, margin: '12px 0 6px', color: 'var(--ao-muted)', overflowWrap: 'anywhere' }}>{formula}</p>
         <output aria-label="Prezzo corrente" aria-live="polite" style={{ display: 'block', textAlign: 'right', fontSize: 32, fontVariantNumeric: 'tabular-nums', marginBottom: 12, overflowWrap: 'anywhere' }}>{value ? mostra(value) + ' €' : '—'}</output>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 8 }}>
           {['7','8','9','/','4','5','6','*','1','2','3','-','0',',','%','+'].map((key) => (
@@ -119,12 +119,12 @@ export default function PrezzoMaterialeInput({ value, onChange, inputStyle, butt
           <button type="button" aria-label="Annulla ultimo calcolo" disabled={history.length < 2} onClick={undo} style={tasto}><Undo2 size={20} aria-hidden="true" /></button>
           <button type="button" aria-label="Calcola" onClick={applica} style={tasto}>=</button>
         </div>
-        {errore && <p role="alert" style={{ color: '#b91c1c', fontSize: 13 }}>{errore}</p>}
+        {errore && <p role="alert" style={{ color: 'var(--ao-negative)', fontSize: 13 }}>{errore}</p>}
         <div style={{ display: 'flex', gap: 8, marginTop: 8 }}>
           <button type="button" aria-label="Cancella prezzo" onClick={() => { onChange(''); resetOperazione() }} style={tasto}>C</button>
           <button type="button" onClick={() => setAperta(false)} style={tasto}>Chiudi</button>
         </div>
-        <section aria-label="Cronologia" style={{ marginTop: 16, borderTop: '1px solid #e2e8f0', paddingTop: 10 }}>
+        <section aria-label="Cronologia" style={{ marginTop: 16, borderTop: '1px solid var(--ao-divider)', paddingTop: 10 }}>
           <h4 style={{ margin: '0 0 8px' }}>Cronologia</h4>
           <ol style={{ margin: 0, paddingLeft: 20, maxHeight: 120, overflowY: 'auto' }}>
             {history.map((passaggio, index) => <li key={index} style={{ padding: '4px 0', overflowWrap: 'anywhere' }}><strong>{mostra(passaggio.valore) || '—'}</strong> — {passaggio.formula}</li>)}

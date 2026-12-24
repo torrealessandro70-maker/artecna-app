@@ -20,7 +20,7 @@ export default function UploadPreventivoBox({
       <div
         style={{
           fontSize: 13,
-          color: '#64748b',
+          color: 'var(--ao-muted)',
           marginBottom: 10,
         }}
       >

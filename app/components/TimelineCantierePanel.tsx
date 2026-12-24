@@ -73,21 +73,21 @@ export default function TimelineCantierePanel({ cantiere, panelProps: p }: { can
   }
   const oggi = new Date().toISOString().slice(0, 10)
   return (
-    <section aria-label="Timeline del cantiere" style={{ padding: 20, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 12, minWidth: 0 }}>
+    <section aria-label="Timeline del cantiere" style={{ padding: 20, background: 'var(--ao-surface)', border: '1px solid var(--ao-divider)', borderRadius: 'var(--ao-radius)', minWidth: 0 }}>
       <h3 style={{ margin: '0 0 8px', fontSize: 22 }}>Timeline cantiere</h3>
-      <p style={{ color: '#64748b', overflowWrap: 'anywhere' }}>{cantiere.nome} · Attività registrate, dalla più recente. Orari in UTC quando disponibili.</p>
+      <p style={{ color: 'var(--ao-muted)', overflowWrap: 'anywhere' }}>{cantiere.nome} · Attività registrate, dalla più recente. Orari in UTC quando disponibili.</p>
       <nav aria-label="Filtri timeline" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 12, marginBottom: 20 }}>
         {[{ id: 'tutti' as const, label: 'Tutti' }, ...categorie].map(c => <button key={c.id} type="button" aria-pressed={filtro === c.id} onClick={() => setFiltro(c.id)}
           style={{ minHeight: 44, padding: '10px 16px', whiteSpace: 'nowrap', border: '1px solid #cbd5e1', borderRadius: 8, cursor: 'pointer', background: filtro === c.id ? '#0f172a' : '#fff', color: filtro === c.id ? '#fff' : '#334155' }}>{c.label}</button>)}
       </nav>
-      {visibili.length === 0 && <p style={{ color: '#64748b' }}>{eventi.length === 0 ? 'Nessuna attività registrata per questo cantiere.' : 'Nessuna attività per il filtro selezionato.'}</p>}
+      {visibili.length === 0 && <p style={{ color: 'var(--ao-muted)' }}>{eventi.length === 0 ? 'Nessuna attività registrata per questo cantiere.' : 'Nessuna attività per il filtro selezionato.'}</p>}
       {[...gruppi].map(([giorno, eventiGiorno]) => <section key={giorno} style={{ marginBottom: 24 }}>
-        <h4 style={{ borderBottom: '1px solid #e2e8f0', paddingBottom: 10 }}>{giorno === oggi ? 'Oggi' : new Intl.DateTimeFormat('it-IT', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(giorno))}</h4>
+        <h4 style={{ borderBottom: '1px solid var(--ao-divider)', paddingBottom: 10 }}>{giorno === oggi ? 'Oggi' : new Intl.DateTimeFormat('it-IT', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(giorno))}</h4>
         <ol style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 12 }}>
-          {eventiGiorno.map(e => <li key={e.id} style={{ padding: 14, border: '1px solid #e2e8f0', borderRadius: 8, minWidth: 0, overflowWrap: 'anywhere' }}>
+          {eventiGiorno.map(e => <li key={e.id} style={{ padding: 14, border: '1px solid var(--ao-divider)', borderRadius: 8, minWidth: 0, overflowWrap: 'anywhere' }}>
             <time dateTime={e.date} style={{ color: '#64748b', fontSize: 13 }}>{e.date.length === 10 ? 'Ora non disponibile' : new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(new Date(e.date))}</time>
             <div style={{ fontWeight: 700, marginTop: 4 }}>{e.title}</div>
-            <p style={{ margin: '6px 0 0', color: '#475569' }}>{e.description}</p>
+            <p style={{ margin: '6px 0 0', color: 'var(--ao-muted)' }}>{e.description}</p>
           </li>)}
         </ol>
       </section>)}

@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 
 type Props = {
@@ -32,18 +33,18 @@ export default function SopralluogoToolbar({
         marginBottom: 16,
       }}
     >
-      <button
+      <button data-visual-action="primary"
         type="button"
         onClick={() => setPopupFotoSopralluogo(true)}
         style={{
           ...buttonPrimary,
-          backgroundColor: '#0f172a',
+          backgroundColor: 'var(--ao-emphasis)',
         }}
       >
-        📸 Carica foto sopralluogo
+        <IconaApp nome="Camera" /> Carica foto sopralluogo
       </button>
 
-      <button
+      <button data-visual-action="primary"
         type="button"
         onClick={() => {
           setMostraGestioneFotoSopralluogo(
@@ -53,15 +54,15 @@ export default function SopralluogoToolbar({
         }}
         style={{
           ...buttonPrimary,
-          backgroundColor: '#16a34a',
+          backgroundColor: 'var(--ao-emphasis)',
         }}
       >
         {mostraGestioneFotoSopralluogo
           ? 'Nascondi gestione foto'
-          : '🗑 Gestisci / elimina foto'}
+          : <><IconaApp nome="Trash2" /> Gestisci / elimina foto</>}
       </button>
 
-      <button
+      <button data-visual-action="primary"
         type="button"
         onClick={() => {
           setMostraFotoPreventivoSopralluogo(
@@ -71,12 +72,12 @@ export default function SopralluogoToolbar({
         }}
         style={{
           ...buttonPrimary,
-          backgroundColor: '#2563eb',
+          backgroundColor: 'var(--ao-emphasis)',
         }}
       >
         {mostraFotoPreventivoSopralluogo
           ? 'Nascondi foto preventivo'
-          : '🖼 Foto da usare nel preventivo'}
+          : <><IconaApp nome="Images" /> Foto da usare nel preventivo</>}
       </button>
     </div>
   )

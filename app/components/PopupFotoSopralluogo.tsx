@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import {
   useRef,
   useState,
@@ -131,8 +132,8 @@ export default function PopupFotoSopralluogo({
           maxHeight: '92vh',
           overflow: 'auto',
           padding: 20,
-          borderRadius: 16,
-          background: '#fff',
+          borderRadius: 'var(--ao-radius)',
+          background: 'var(--ao-surface)',
         }}
       >
         <div
@@ -145,7 +146,7 @@ export default function PopupFotoSopralluogo({
         >
           <div>
             <h2 style={{ margin: 0 }}>Foto sopralluogo</h2>
-            <div style={{ marginTop: 4, color: '#64748b', fontSize: 14 }}>
+            <div style={{ marginTop: 4, color: 'var(--ao-muted)', fontSize: 14 }}>
               Scatta tutte le foto, poi salvale insieme.
             </div>
           </div>
@@ -166,12 +167,12 @@ export default function PopupFotoSopralluogo({
               fontSize: 22,
             }}
           >
-            ×
+            <IconaApp nome="X" />
           </button>
         </div>
 
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
-          <button
+          <button data-visual-action="primary"
             type="button"
             onClick={() => setCameraSopralluogoAttiva(!cameraSopralluogoAttiva)}
             disabled={salvataggioAttivo}
@@ -287,7 +288,7 @@ export default function PopupFotoSopralluogo({
                 cursor: 'pointer',
               }}
             >
-              {cameraSopralluogoFullscreen ? '↙' : '↗'}
+              {cameraSopralluogoFullscreen ? <IconaApp nome="Minimize" descrizione="Riduci fotocamera" /> : <IconaApp nome="Maximize" descrizione="Ingrandisci fotocamera" />}
             </button>
 
             <button
@@ -305,8 +306,8 @@ export default function PopupFotoSopralluogo({
                 transform: 'translateX(-50%)',
                 border: '5px solid #fff',
                 borderRadius: '50%',
-                background: '#2563eb',
-                color: '#fff',
+                background: 'var(--ao-action)',
+                color: 'var(--ao-on-action)',
                 fontSize: 30,
                 cursor: salvataggioAttivo ? 'default' : 'pointer',
                 boxShadow: '0 4px 14px rgba(0,0,0,0.35)',
@@ -327,7 +328,7 @@ export default function PopupFotoSopralluogo({
             minHeight: 76,
             marginTop: 15,
             padding: 10,
-            border: '1px solid #cbd5e1',
+            border: '1px solid var(--ao-border)',
             borderRadius: 10,
           }}
         />
@@ -340,10 +341,10 @@ export default function PopupFotoSopralluogo({
               padding: 14,
               border: '2px solid #bfdbfe',
               borderRadius: 14,
-              background: '#eff6ff',
+              background: 'var(--ao-soft)',
             }}
           >
-            <strong style={{ color: '#1e3a8a', fontSize: 16 }}>
+            <strong style={{ color: 'var(--ao-action)', fontSize: 16 }}>
               {fotoSopralluogoTemp.length}{' '}
               {fotoSopralluogoTemp.length === 1 ? 'foto pronta' : 'foto pronte'}
             </strong>
@@ -393,7 +394,7 @@ export default function PopupFotoSopralluogo({
                       cursor: salvataggioAttivo ? 'default' : 'pointer',
                     }}
                   >
-                    ×
+                    <IconaApp nome="X" />
                   </button>
                 </figure>
               ))}
@@ -402,13 +403,13 @@ export default function PopupFotoSopralluogo({
         )}
 
         {messaggio && (
-          <div role="status" aria-live="polite" style={{ marginTop: 12, color: '#334155' }}>
+          <div role="status" aria-live="polite" style={{ marginTop: 12, color: 'var(--ao-text)' }}>
             {messaggio}
           </div>
         )}
 
         {fotoSopralluogoTemp.length > 0 && (
-          <button
+          <button data-visual-action="primary"
             type="button"
             onClick={() => void salvaTutte()}
             disabled={salvataggioAttivo}

@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../../design/IconaApp'
 import { useMemo, useState, type CSSProperties } from 'react'
 import {useAgendaSync} from './useAgendaSync'
 import {asTask} from './bridge'
@@ -157,13 +158,13 @@ export default function AgendaContainer({ user,operai,onApriAttivita,
         }}
       >
         <div>
-          <h1 style={{ margin: 0 }}>Agenda</h1>
-          <p style={{ margin: '6px 0 0', color: '#64748b' }}>
+          <h1 style={{ margin: 0 }}><IconaApp nome="CalendarDays" /> Agenda</h1>
+          <p style={{ margin: '6px 0 0', color: 'var(--ao-muted)' }}>
             Attività operative collegate ai Fascicoli ARTECNA.
           </p>
           <SyncBar sync={sync} workers={operai}/>
         </div>
-        <button
+        <button data-visual-action="primary"
           type="button" disabled={!caricato||sync.busy||sync.blocked||sync.conflicts.length>0}
           onClick={() => {
             setAttivitaInModifica(null)
@@ -177,13 +178,13 @@ export default function AgendaContainer({ user,operai,onApriAttivita,
             fontWeight: 800,
           }}
         >
-          + Nuova attività
+          <IconaApp nome="Plus" /> Nuova attività
         </button>
       </div>
 
       {caricato && attivitaDaNotifica && !idRemoti.has(attivitaDaNotifica) && <p role='status'>Attività non disponibile in Agenda.</p>}
       {!caricato ? (
-        <div style={{ padding: 20, color: '#64748b' }}>Caricamento agenda...</div>
+        <div style={{ padding: 20, color: 'var(--ao-muted)' }}>Caricamento agenda...</div>
       ) : (
         <AgendaTimeline onApriAttivita={onApriAttivita}
           attivita={attivita}

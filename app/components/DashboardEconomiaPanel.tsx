@@ -28,9 +28,9 @@ export default function DashboardEconomiaPanel({
           gap: 10,
           marginBottom: 15,
           padding: 12,
-          border: '1px solid #ddd',
+          border: '1px solid var(--ao-divider)',
           borderRadius: 8,
-          background: '#f8fafc',
+          background: 'var(--ao-soft)',
         }}
       >
         <label>

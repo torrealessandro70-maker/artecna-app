@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 
 type Props = {
@@ -13,7 +14,7 @@ export default function HomeTimbratureCard({
 }: Props) {
   return (
     <div style={cardStyle}>
-      <h3>🕒 Timbrature</h3>
+      <h3><IconaApp nome="Clock3" /> Timbrature</h3>
 
       <p>Timbrature oggi: {timbratureOggi.length}</p>
 

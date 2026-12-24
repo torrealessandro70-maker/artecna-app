@@ -50,14 +50,14 @@ export default function RapportinoOperaiEditor({
         display: 'grid',
         gap: 10,
         padding: 14,
-        border: '1px solid #e2e8f0',
+        border: '1px solid var(--ao-divider)',
         borderRadius: 10,
-        background: '#f8fafc',
+        background: 'var(--ao-soft)',
       }}
     >
       <div>
         <strong>Operai presenti</strong>
-        <div style={{ marginTop: 4, fontSize: 13, color: '#64748b' }}>
+        <div style={{ marginTop: 4, fontSize: 13, color: 'var(--ao-muted)' }}>
           Seleziona gli operai che hanno lavorato oggi in questo cantiere.
         </div>
       </div>
@@ -77,9 +77,9 @@ export default function RapportinoOperaiEditor({
               display: 'grid',
               gap: 10,
               padding: 10,
-              border: '1px solid #e2e8f0',
+              border: '1px solid var(--ao-divider)',
               borderRadius: 8,
-              background: '#fff',
+              background: 'var(--ao-surface)',
             }}
           >
             <label style={{
@@ -138,7 +138,7 @@ export default function RapportinoOperaiEditor({
                     value={operaio.pausa_minuti}
                     disabled={disabled}
                     onChange={(event) => aggiornaOperaio(item.id, { pausa_minuti: Number(event.target.value) })}
-                    style={{ ...inputStyle, background: '#fff' }}
+                    style={{ ...inputStyle, background: 'var(--ao-surface)' }}
                   >
                     <option value={0}>Nessuna</option>
                     <option value={15}>15 minuti</option>
@@ -151,7 +151,7 @@ export default function RapportinoOperaiEditor({
                 {operaio.ora_inizio && operaio.ora_fine && (
                   <div style={{
                     gridColumn: '1 / -1', fontSize: 14, fontWeight: 700,
-                    color: ore > 0 ? '#166534' : '#991b1b',
+                    color: ore > 0 ? 'var(--ao-positive)' : 'var(--ao-negative)',
                   }}>
                     {ore > 0
                       ? `Ore lavorate: ${ore.toLocaleString('it-IT', {

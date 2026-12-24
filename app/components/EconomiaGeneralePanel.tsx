@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 
 import CostiFornitoriRettificati from './CostiFornitoriRettificati'
@@ -75,7 +76,7 @@ export default function EconomiaGeneralePanel({
   const ritornoCostiRef = useRef<HTMLButtonElement | null>(null)
   return (
     <div style={cardStyle}>
-      <h2>Economia generale</h2>
+      <h2><IconaApp nome="ChartNoAxesCombined" /> Economia generale</h2>
       <IncassiFatturazionePanel client={client} onConti={setContiIncassi} periodoComune={periodoComune} compatta />
 
       <RiepilogoDittaPanel client={client} onPeriodo={setPeriodoComune} importazioneMassiva={<BluenextIntegrato client={client} cantieri={Object.fromEntries(cantieri.flatMap(c => {

@@ -62,7 +62,7 @@ export default function AnalisiPrezzoVoce({descrizione,um,quantita,prezzo,prezzi
       if(ancoraValida())setAvviso({testo:daVerificare('Analisi non disponibile: Prezzo da verificare.').motivazione,firma:expected})
     } finally {running.current=false;if(mounted.current)setBusy(false)}
   }
-  return <section aria-label="Analisi AI prezzo" style={{marginTop:10,padding:10,border:'1px solid #cbd5e1',borderRadius:8}}>
+  return <section aria-label="Analisi AI prezzo" style={{marginTop:10,padding:10,border:'1px solid var(--ao-border)',borderRadius:8}}>
     <strong>Analisi AI prezzo</strong>
     <p>Confronto delle sole fonti disponibili. Nessuna ricerca Web, applicazione o salvataggio automatico.</p>
     <button type="button" disabled={busy||!descrizione||!um||quantita<=0} onClick={analizza}>{busy?'Analisi in corso…':'Analizza riferimenti prezzo'}</button>

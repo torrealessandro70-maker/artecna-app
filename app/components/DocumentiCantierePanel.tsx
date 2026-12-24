@@ -139,7 +139,7 @@ else
     }
   }
   return (
-    <section aria-label="Documenti del cantiere" style={{ padding: 20, border: '1px solid #e2e8f0', borderRadius: 12, background: '#fff', minWidth: 0 }}>
+    <section aria-label="Documenti del cantiere" style={{ padding: 20, border: '1px solid var(--ao-divider)', borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)', minWidth: 0 }}>
       <h3 style={{ margin: '0 0 16px', fontSize: 22 }}>Documenti del cantiere</h3>
       {!analisiAperta && <button type="button" ref={aperturaAnalisiRef} onClick={() => setAnalisiAperta(true)} style={{ minHeight: 44, marginBottom: 12 }}>Analizza documento</button>}
       <div style={{ display: 'grid', gap: 20, minWidth: 0 }}>
@@ -156,26 +156,26 @@ else
             selezionaFile(e.dataTransfer.files[0])
           }}
           aria-busy={azioneInCorso !== null}
-          style={{ padding: 16, minWidth: 0, border: dragAttivo ? '2px solid #2563eb' : '2px dashed #cbd5e1', borderRadius: 12, background: dragAttivo ? '#eff6ff' : '#f8fafc' }}>
+          style={{ padding: 16, minWidth: 0, border: dragAttivo ? '2px solid var(--ao-action)' : '2px dashed var(--ao-border)', borderRadius: 12, background: dragAttivo ? 'var(--ao-soft)' : 'var(--ao-soft)' }}>
           <label htmlFor={inputId} style={{ display: 'block', fontSize: 18, fontWeight: 700, marginBottom: 12 }}>
             {fileSelezionato ? 'Cambia file' : 'Carica documento'}
           </label>
           <input id={inputId} type="file" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp"
             disabled={azioneInCorso !== null} style={{ maxWidth: '100%', minHeight: 44 }}
             onChange={(e) => { selezionaFile(e.target.files?.[0]); e.target.value = '' }} />
-          <p style={{ color: '#64748b' }}>Seleziona o trascina un file, poi scegli cosa farne.</p>
+          <p style={{ color: 'var(--ao-muted)' }}>Seleziona o trascina un file, poi scegli cosa farne.</p>
           {fileSelezionato && <>
             <p style={{ overflowWrap: 'anywhere' }}><strong>File selezionato:</strong> {fileSelezionato.name}</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 12 }}>
               {!analisiAvviata && <div>
                 <button type="button" disabled={azioneInCorso !== null} onClick={() => esegui('preventivo')}
-                  style={{ minHeight: 44, padding: '10px 16px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer' }}>Archivia come preventivo</button>
-                <p style={{ color: '#475569', fontSize: 14 }}>Registra il documento tra i preventivi del cantiere e lo rende disponibile al flusso economico/SAL.</p>
+                  style={{ minHeight: 44, padding: '10px 16px', borderRadius: 8, border: '1px solid var(--ao-border)', background: 'var(--ao-surface)', cursor: 'pointer' }}>Archivia come preventivo</button>
+                <p style={{ color: 'var(--ao-muted)', fontSize: 14 }}>Registra il documento tra i preventivi del cantiere e lo rende disponibile al flusso economico/SAL.</p>
               </div>}
               {analisiAperta && <div>
                 <button type="button" disabled={azioneInCorso !== null || analisiAvviata} onClick={() => esegui('analisi')}
-                  style={{ minHeight: 44, padding: '10px 16px', borderRadius: 8, border: '1px solid #cbd5e1', background: '#fff', cursor: 'pointer' }}>Analizza documento</button>
-                <p style={{ color: '#475569', fontSize: 14 }}>Legge il documento ed estrae testo, importi e voci senza registrarlo automaticamente come preventivo.</p>
+                  style={{ minHeight: 44, padding: '10px 16px', borderRadius: 8, border: '1px solid var(--ao-border)', background: 'var(--ao-surface)', cursor: 'pointer' }}>Analizza documento</button>
+                <p style={{ color: 'var(--ao-muted)', fontSize: 14 }}>Legge il documento ed estrae testo, importi e voci senza registrarlo automaticamente come preventivo.</p>
               </div>}
             </div>
           </>}
@@ -227,9 +227,9 @@ else
       style={{
         marginTop: 12,
         padding: 14,
-        border: '1px solid #cbd5e1',
+        border: '1px solid var(--ao-border)',
         borderRadius: 10,
-        background: '#f8fafc',
+        background: 'var(--ao-soft)',
       }}
     >
       <strong>Preventivo esistente rilevato</strong>
@@ -270,7 +270,7 @@ else
     </button>
   )}
 </div>}
-          </> : <p style={{ color: '#64748b' }}>Seleziona un file e scegli Analizza documento per visualizzare il risultato.</p>}
+          </> : <p style={{ color: 'var(--ao-muted)' }}>Seleziona un file e scegli Analizza documento per visualizzare il risultato.</p>}
         </section>
         </AnalisiDocumentoFocus>
         <section aria-label="Preventivi del cantiere" style={{ minWidth: 0, overflowX: 'auto' }}>

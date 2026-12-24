@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 type PreventiviCaricatiListProps = {
   preventivi: any[]
   salCantiere: string
@@ -17,10 +18,10 @@ export default function PreventiviCaricatiList({
 
   return (
     <div className="qw-surface" style={{ marginTop: 14 }}>
-      <strong>📄 Preventivi caricati per questo cantiere</strong>
+      <strong><IconaApp nome="FileText" /> Preventivi caricati per questo cantiere</strong>
 
       {righe.length === 0 ? (
-        <div style={{ marginTop: 8, color: '#64748b' }}>
+        <div style={{ marginTop: 8, color: 'var(--ao-muted)' }}>
           Nessun preventivo caricato.
         </div>
       ) : (
@@ -30,9 +31,9 @@ export default function PreventiviCaricatiList({
             style={{
               marginTop: 8,
               padding: 10,
-              border: '1px solid #ddd',
+              border: '1px solid var(--ao-divider)',
               borderRadius: 8,
-              background: '#fff',
+              background: 'var(--ao-surface)',
               display: 'flex',
               justifyContent: 'space-between',
               gap: 10,
@@ -48,8 +49,8 @@ export default function PreventiviCaricatiList({
             <button
               onClick={() => onElimina(p)}
               style={{
-                background: '#dc2626',
-                color: '#fff',
+                background: 'var(--ao-negative-bg)',
+                color: 'var(--ao-negative)',
                 border: 'none',
                 borderRadius: 6,
                 padding: '6px 10px',

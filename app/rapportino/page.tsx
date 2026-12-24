@@ -1,5 +1,7 @@
 'use client'
 
+import BrandLogo from '../branding/BrandLogo'
+import { IconaApp } from '../design/IconaApp'
 import { useRef, useState } from 'react'
 import RapportinoForm from '../components/RapportinoForm'
 import FotoRapportinoMobileV1 from '../components/FotoRapportinoMobileV1'
@@ -409,35 +411,16 @@ setCostoMateriali('')
   }
 
   return (
-    <main
-      style={{
-        minHeight: '100vh',
-        background: '#f8fafc',
-        padding: 16,
-      }}
-    >
-      <div
-        style={{
-          width: '100%',
-          maxWidth: 520,
-          margin: '0 auto',
-          background: '#fff',
-          border: '1px solid #e2e8f0',
-          borderRadius: 16,
-          padding: 20,
-          boxSizing: 'border-box',
-        }}
-      >
-        <h1 style={{ margin: 0, fontSize: 26 }}>
-          Rapportino giornaliero
-        </h1>
-
-        <p style={{ color: '#64748b', marginTop: 8 }}>
-          Portale operai ARTECNA
-        </p>
+    <main className="ao-portale">
+      <div className="ao-portale-scheda ao-portale-rapportino">
+        <header className="ao-portale-testata">
+          <BrandLogo />
+          <h1><IconaApp nome="ClipboardList" /> Rapportino giornaliero</h1>
+          <p>Portale operai ARTECNA</p>
+        </header>
 
         {!operaio ? (
-          <div style={{ display: 'grid', gap: 12, marginTop: 24 }}>
+          <div className="ao-portale-campi">
             <label style={{ fontWeight: 700 }}>
               PIN operaio
               <input
@@ -451,16 +434,6 @@ setCostoMateriali('')
                     void accedi()
                   }
                 }}
-                style={{
-                  display: 'block',
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  marginTop: 6,
-                  padding: 12,
-                  fontSize: 18,
-                  border: '1px solid #cbd5e1',
-                  borderRadius: 10,
-                }}
               />
             </label>
 
@@ -470,8 +443,8 @@ setCostoMateriali('')
                 style={{
                   padding: 10,
                   borderRadius: 8,
-                  background: '#fef2f2',
-                  color: '#991b1b',
+                  background: 'var(--ao-negative-bg)',
+                  color: 'var(--ao-negative)',
                 }}
               >
                 {errore}
@@ -482,17 +455,8 @@ setCostoMateriali('')
               type="button"
               disabled={!pin.trim() || accessoInCorso}
               onClick={() => void accedi()}
-              style={{
-                minHeight: 48,
-                border: 0,
-                borderRadius: 10,
-                background: '#2563eb',
-                color: '#fff',
-                fontSize: 16,
-                fontWeight: 700,
-                cursor: accessoInCorso ? 'wait' : 'pointer',
-                opacity: !pin.trim() || accessoInCorso ? 0.6 : 1,
-              }}
+              className="ao-portale-primario"
+              style={{ cursor: accessoInCorso ? 'wait' : 'pointer' }}
             >
               {accessoInCorso ? 'Accesso...' : 'Accedi'}
             </button>
@@ -502,8 +466,8 @@ setCostoMateriali('')
             <div
               style={{
                 padding: 14,
-                background: '#f0fdf4',
-                border: '1px solid #bbf7d0',
+                background: 'var(--ao-positive-bg)',
+                border: '1px solid var(--ao-positive)',
                 borderRadius: 10,
               }}
             >
@@ -513,9 +477,9 @@ setCostoMateriali('')
     style={{
       padding: 12,
       borderRadius: 8,
-      background: '#fef2f2',
-      border: '1px solid #fecaca',
-      color: '#991b1b',
+      background: 'var(--ao-negative-bg)',
+      border: '1px solid var(--ao-negative)',
+      color: 'var(--ao-negative)',
       fontWeight: 600,
     }}
   >
@@ -523,7 +487,7 @@ setCostoMateriali('')
   </div>
 )}
               <strong>{operaio.nome}</strong>
-              <div style={{ color: '#166534', marginTop: 4 }}>
+              <div style={{ color: 'var(--ao-positive)', marginTop: 4 }}>
                 Accesso effettuato
               </div>
             </div>
@@ -549,9 +513,9 @@ setCostoMateriali('')
                   marginTop: 6,
                   padding: 12,
                   minHeight: 48,
-                  border: '1px solid #cbd5e1',
+                  border: '1px solid var(--ao-border)',
                   borderRadius: 10,
-                  background: '#fff',
+                  background: 'var(--ao-surface)',
                   fontSize: 16,
                 }}
               >
@@ -585,8 +549,8 @@ setCostoMateriali('')
     minHeight: 48,
     border: 0,
     borderRadius: 10,
-    background: '#2563eb',
-    color: '#fff',
+    background: 'var(--ao-action)',
+    color: 'var(--ao-on-action)',
     fontSize: 16,
     fontWeight: 700,
     opacity: cantiereId && !statoInCorso ? 1 : 0.6,
@@ -600,11 +564,11 @@ setCostoMateriali('')
       padding: 16,
       borderRadius: 10,
       border: statoRapportino.presente
-        ? '1px solid #bbf7d0'
-        : '1px solid #fde68a',
+        ? '1px solid var(--ao-positive)'
+        : '1px solid var(--ao-warning)',
       background: statoRapportino.presente
-        ? '#f0fdf4'
-        : '#fffbeb',
+        ? 'var(--ao-positive-bg)'
+        : 'var(--ao-warning-bg)',
     }}
   >
     <strong>{cantiereSelezionato.nome}</strong>
@@ -614,8 +578,8 @@ setCostoMateriali('')
         marginTop: 8,
         fontWeight: 700,
         color: statoRapportino.presente
-          ? '#166534'
-          : '#92400e',
+          ? 'var(--ao-positive)'
+          : 'var(--ao-warning)',
       }}
     >
       {statoRapportino.versionePrestazioni === 1
@@ -635,8 +599,8 @@ setCostoMateriali('')
           marginTop: 14,
           border: 0,
           borderRadius: 10,
-          background: '#2563eb',
-          color: '#fff',
+          background: 'var(--ao-action)',
+          color: 'var(--ao-on-action)',
           fontSize: 16,
           fontWeight: 700,
           cursor: 'pointer',
@@ -704,8 +668,8 @@ setOperaiRapportino(operaiRicostruiti)
         marginTop: 14,
         border: 0,
         borderRadius: 10,
-        background: '#2563eb',
-        color: '#fff',
+        background: 'var(--ao-action)',
+        color: 'var(--ao-on-action)',
         fontSize: 16,
         fontWeight: 700,
         cursor: 'pointer',
@@ -738,16 +702,16 @@ setOperaiRapportino(operaiRicostruiti)
         display: 'grid',
         gap: 14,
         padding: 16,
-        border: '1px solid #cbd5e1',
+        border: '1px solid var(--ao-border)',
         borderRadius: 12,
-        background: '#fff',
+        background: 'var(--ao-surface)',
       }}
     >
       <div>
         <div
           style={{
             fontSize: 13,
-            color: '#64748b',
+            color: 'var(--ao-muted)',
           }}
         >
           Cantiere
@@ -759,7 +723,7 @@ setOperaiRapportino(operaiRicostruiti)
         <div
           style={{
             fontSize: 13,
-            color: '#64748b',
+            color: 'var(--ao-muted)',
           }}
         >
           Data
@@ -771,7 +735,7 @@ setOperaiRapportino(operaiRicostruiti)
         <div
           style={{
             fontSize: 13,
-            color: '#64748b',
+            color: 'var(--ao-muted)',
           }}
         >
           Compilato da
@@ -789,9 +753,9 @@ setOperaiRapportino(operaiRicostruiti)
     display: 'grid',
     gap: 10,
     padding: 14,
-    border: '1px solid #e2e8f0',
+    border: '1px solid var(--ao-divider)',
     borderRadius: 10,
-    background: '#fff',
+    background: 'var(--ao-surface)',
   }}
 >
   <strong>Foto del lavoro</strong>
@@ -844,7 +808,7 @@ setOperaiRapportino(operaiRicostruiti)
             }}
           />
 
-          <button
+          <button aria-label={`Rimuovi foto ${indice + 1}`} title="Rimuovi foto" className="ao-portale-rimuovi"
             type="button"
             onClick={() =>
               setFotoRapportino((correnti) =>
@@ -855,14 +819,14 @@ setOperaiRapportino(operaiRicostruiti)
               position: 'absolute',
               top: 4,
               right: 4,
-              width: 30,
-              height: 30,
+              width: 40,
+              height: 40,
               borderRadius: '50%',
               border: 0,
               cursor: 'pointer',
             }}
           >
-            ×
+            <IconaApp nome="X" />
           </button>
         </div>
       ))}
@@ -915,7 +879,7 @@ setData={cambiaDataRapportino}
   applicazioneOperaiDisabilitata={statoInCorso}
 />
 {messaggioApplicazioneOperai && (
-  <p role="status" style={{ margin: '12px 0', color: '#475569' }}>
+  <p role="status" style={{ margin: '12px 0', color: 'var(--ao-muted)' }}>
     {messaggioApplicazioneOperai}
   </p>
 )}
@@ -924,8 +888,8 @@ setData={cambiaDataRapportino}
         style={{
           padding: 14,
           borderRadius: 10,
-          background: '#f8fafc',
-          color: '#475569',
+          background: 'var(--ao-soft)',
+          color: 'var(--ao-muted)',
         }}
       >
         Nel prossimo passaggio inseriremo operai presenti,
@@ -937,9 +901,9 @@ setData={cambiaDataRapportino}
         onClick={() => setMostraForm(false)}
         style={{
           minHeight: 44,
-          border: '1px solid #cbd5e1',
+          border: '1px solid var(--ao-border)',
           borderRadius: 10,
-          background: '#fff',
+          background: 'var(--ao-surface)',
           fontWeight: 700,
         }}
       >
@@ -953,9 +917,9 @@ setData={cambiaDataRapportino}
               onClick={esci}
               style={{
                 minHeight: 44,
-                border: '1px solid #cbd5e1',
+                border: '1px solid var(--ao-border)',
                 borderRadius: 10,
-                background: '#fff',
+                background: 'var(--ao-surface)',
                 fontWeight: 700,
               }}
             >

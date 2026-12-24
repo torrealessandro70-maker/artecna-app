@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp, type NomeIcona } from '../design/IconaApp'
 import { useEffect, useId, useState } from 'react'
 import SiteSheetChrome, { SiteAreas, SiteProgress, SiteStatus } from '../cantieri/SiteSheetChrome'
 import SiteDisclosure from '../cantieri/SiteDisclosure'
@@ -50,31 +51,32 @@ export default function CantieriSchedaPanel(props: any) {
   }
 
   const azioniRapide: Array<{
+    icona: NomeIcona
     id: LavoriSezione
     titolo: string
     sezione: string
     descrizione: string
   }> = [
     {
-      id: 'rapportini', sezione: 'Rapportini',
+      id: 'rapportini', icona: 'ClipboardList', sezione: 'Rapportini',
       titolo: 'Rapportino', descrizione: 'Apri area rapportini',
 
     },
     {
-      id: 'foto', sezione: 'Foto',
+      id: 'foto', icona: 'Camera', sezione: 'Foto',
       titolo: 'Foto', descrizione: 'Galleria e caricamento',
 
     },
     {
-      id: 'presenze', sezione: 'Presenze',
+      id: 'presenze', icona: 'Users', sezione: 'Presenze',
       titolo: 'Presenza', descrizione: 'Dettaglio manodopera',
     },
     {
-      id: 'materiali', sezione: 'Materiali',
+      id: 'materiali', icona: 'Package', sezione: 'Materiali',
       titolo: 'Materiale', descrizione: 'Materiali del cantiere',
     },
     {
-      id: 'attrezzature', sezione: 'Attrezzature',
+      id: 'attrezzature', icona: 'Wrench', sezione: 'Attrezzature',
       titolo: 'Attrezzature', descrizione: 'Attrezzature del cantiere',
     },
   ]
@@ -85,37 +87,37 @@ export default function CantieriSchedaPanel(props: any) {
       <header
         style={{
           display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start',
-          gap: 24, padding: 24, background: '#fff',
-          border: '1px solid #e2e8f0', borderRadius: 16,
+          gap: 24, padding: 24, background: 'var(--ao-surface)',
+          border: '1px solid var(--ao-divider)', borderRadius: 'var(--ao-radius)',
           boxShadow: '0 2px 6px rgb(15 23 42 / 3%)',
         }}
       >
         <div style={{ flex: '1 1 240px', minWidth: 0 }}>
-          <p style={{ margin: '0 0 12px', color: '#64748b', fontSize: 13 }}>
+          <p style={{ margin: '0 0 12px', color: 'var(--ao-muted)', fontSize: 13 }}>
             Scheda cantiere
           </p>
           <SiteStatus site={p.cantiereSelezionatoDaId} />
           {!archivioPersonale && typeof p.cantiereSelezionatoDaId?.lavori_conclusi === 'boolean' && (
             <span style={{
               display: 'inline-block', padding: '4px 10px', borderRadius: 20,
-              background: '#f1f5f9', color: '#475569', fontSize: 12,
+              background: 'var(--ao-soft)', color: 'var(--ao-muted)', fontSize: 12,
               fontWeight: 600, marginBottom: 12,
             }}>
               {p.cantiereSelezionatoDaId.lavori_conclusi ? 'Lavori conclusi' : 'Lavori non conclusi'}
             </span>
           )}
           <h2 style={{
-            margin: 0, color: '#0f172a', fontSize: 28, lineHeight: 1.2,
+            margin: 0, color: 'var(--ao-text)', fontSize: 'clamp(1.25rem, 3vw, 1.75rem)', lineHeight: 1.2,
             letterSpacing: '-0.02em', overflowWrap: 'anywhere',
           }}>
-            {p.cantiereNomeVisualizzato || 'Seleziona un cantiere'}
+            <IconaApp nome="Building2" /> {p.cantiereNomeVisualizzato || 'Seleziona un cantiere'}
           </h2>
         </div>
 
         <div style={{ minWidth: 0, maxWidth: '100%' }}>
-          <button type="button" onClick={() => p.setSottoSezioneCantieri('elenco')} style={{ ...p.buttonSecondary, minHeight: 44, maxWidth: '100%', whiteSpace: 'normal' }}>← Torna ai cantieri</button>
+          <button type="button" onClick={() => p.setSottoSezioneCantieri('elenco')} style={{ ...p.buttonSecondary, minHeight: 44, maxWidth: '100%', whiteSpace: 'normal' }}><IconaApp nome="ArrowLeft" /> Torna ai cantieri</button>
           {p.cantiereSelezionatoDaId && (
-            <details style={{ marginTop: 12, color: '#475569', fontSize: 13 }}>
+            <details style={{ marginTop: 12, color: 'var(--ao-muted)', fontSize: 13 }}>
               <summary style={{ cursor: 'pointer', padding: '8px 0' }}>Altro</summary>
               <button
                 type="button"
@@ -164,13 +166,13 @@ export default function CantieriSchedaPanel(props: any) {
       {p.cantiereSelezionatoDaId && (
         <SiteDisclosure id="quick" title="Operazioni rapide" hidden={paginaAttiva !== 'panoramica'}>
         <section aria-label="Azioni rapide" style={{ marginBottom: 24 }}>
-          <h3 style={{ margin: '0 0 14px', fontSize: 18, color: '#0f172a' }}>
+          <h3 style={{ margin: '0 0 14px', fontSize: 18, color: 'var(--ao-text)' }}>
             Azioni rapide
           </h3>
           <div className="scheda-cantiere-azioni-rapide">
             <button type="button" onClick={() => p.apriQuadernoCantiere?.(p.cantiereSelezionatoDaId.id)} className="scheda-cantiere-azione-rapida">
-              <span style={{ display: 'block', fontSize: 16, fontWeight: 600 }}>📓 Quaderno</span>
-              <span style={{ display: 'block', marginTop: 8, fontSize: 13, color: '#64748b', lineHeight: 1.5 }}>Quaderno e sopralluoghi del cantiere</span>
+              <span style={{ display: 'block', fontSize: 16, fontWeight: 600 }}><IconaApp nome="NotebookPen" /> Quaderno</span>
+              <span style={{ display: 'block', marginTop: 8, fontSize: 13, color: 'var(--ao-muted)', lineHeight: 1.5 }}>Quaderno e sopralluoghi del cantiere</span>
             </button>
             {azioniRapide.map((azione) => (
               <button
@@ -180,9 +182,9 @@ export default function CantieriSchedaPanel(props: any) {
                 className="scheda-cantiere-azione-rapida"
               >
                 <span style={{ display: 'block', fontSize: 16, fontWeight: 600 }}>
-                  {azione.titolo}
+                  <IconaApp nome={azione.icona} /> {azione.titolo}
                 </span>
-                <span style={{ display: 'block', marginTop: 8, fontSize: 13, color: '#64748b', lineHeight: 1.5 }}>
+                <span style={{ display: 'block', marginTop: 8, fontSize: 13, color: 'var(--ao-muted)', lineHeight: 1.5 }}>
                   {azione.descrizione}
                 </span>
               </button>
@@ -258,7 +260,7 @@ export default function CantieriSchedaPanel(props: any) {
           }}>
             <ArrowLeft size={18} aria-hidden="true" /> Panoramica
           </button>
-          <h3 style={{ margin: '0 0 16px', color: '#0f172a', fontSize: 22 }}>Lavori</h3>
+          <h3 style={{ margin: '0 0 16px', color: 'var(--ao-text)', fontSize: 22 }}>Lavori</h3>
           <nav aria-label="Sezioni lavori" style={{
             display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 12,
             borderBottom: '1px solid #e2e8f0', marginBottom: 20,
@@ -269,9 +271,9 @@ export default function CantieriSchedaPanel(props: any) {
                 onClick={() => setLavoriSezione(azione.id)}
                 style={{
                   minHeight: 44, flexShrink: 0, padding: '10px 16px', borderRadius: 8,
-                  border: lavoriSezione === azione.id ? '1px solid #2563eb' : '1px solid #e2e8f0',
-                  background: lavoriSezione === azione.id ? '#eff6ff' : '#fff',
-                  color: lavoriSezione === azione.id ? '#1d4ed8' : '#475569',
+                  border: lavoriSezione === azione.id ? '1px solid var(--ao-action)' : '1px solid var(--ao-divider)',
+                  background: lavoriSezione === azione.id ? 'var(--ao-soft)' : 'var(--ao-surface)',
+                  color: lavoriSezione === azione.id ? 'var(--ao-action)' : 'var(--ao-muted)',
                   fontWeight: 600, cursor: 'pointer',
                 }}>
                 {azione.sezione}
@@ -292,7 +294,7 @@ export default function CantieriSchedaPanel(props: any) {
             />
           )}
           {lavoriSezione === 'presenze' && (
-            <section aria-label="Presenze del cantiere" style={{ padding: 20, border: '1px solid #e2e8f0', borderRadius: 12, background: '#fff', minWidth: 0 }}>
+            <section aria-label="Presenze del cantiere" style={{ padding: 20, border: '1px solid var(--ao-divider)', borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)', minWidth: 0 }}>
               <h4 style={{ margin: '0 0 16px', fontSize: 18 }}>Presenze del cantiere</h4>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', marginBottom: 16 }}>
                 <label style={{ display: 'grid', gap: 6 }}>
@@ -337,7 +339,7 @@ export default function CantieriSchedaPanel(props: any) {
                 cantiereScheda={p.cantiereSelezionatoDaId.nome}
                 totaleManodoperaCantiere={p.calcolaTotaleManodoperaCantiere(p.cantiereSelezionatoDaId.nome)}
               />
-              <p style={{ margin: '12px 0 0', fontSize: 13, color: '#64748b' }}>
+              <p style={{ margin: '12px 0 0', fontSize: 13, color: 'var(--ao-muted)' }}>
                 La tabella mostra le timbrature filtrate. Il totale manodopera riguarda tutti gli operai del cantiere nel periodo selezionato e comprende anche i costi dei rapportini; non cambia con il filtro Operaio.
               </p>
             </section>
@@ -376,7 +378,7 @@ export default function CantieriSchedaPanel(props: any) {
                 style={{
                   marginTop: 15,
                   padding: 15,
-                  border: '1px solid #ddd',
+                  border: '1px solid var(--ao-divider)',
                   borderRadius: 10,
                 }}
               >
@@ -393,7 +395,7 @@ export default function CantieriSchedaPanel(props: any) {
                 <p>Attrezzature: {dati?.costoTotale == null ? 'Non disponibile' : euro(dati.costoAttrezzi)}</p>
                 <p><strong>Costi totali: {euro(dati?.costoTotale)}</strong></p>
                 {!archivioPersonale && <>
-                <p><strong style={{ color: utile === null ? undefined : utile >= 0 ? 'green' : 'red' }}>
+                <p><strong style={{ color: utile === null ? undefined : utile >= 0 ? 'var(--ao-positive)' : 'var(--ao-negative)' }}>
                   Utile gestionale: {euro(utile)}
                 </strong></p>
                 <p><strong>Margine gestionale: {margine === null ? 'Non disponibile' : margine.toFixed(1) + '%'}</strong></p>
@@ -410,9 +412,9 @@ export default function CantieriSchedaPanel(props: any) {
                 style={{
                   marginTop: 20,
                   padding: 15,
-                  border: '1px solid #d1d5db',
-                  borderRadius: 12,
-                  background: '#fff',
+                  border: '1px solid var(--ao-border)',
+                  borderRadius: 'var(--ao-radius)',
+                  background: 'var(--ao-surface)',
                 }}
               >
 
@@ -485,7 +487,7 @@ export default function CantieriSchedaPanel(props: any) {
                 />
 
                 {fotoDelCantiere.length === 0 && (
-                  <p style={{ margin: '18px 0', color: '#64748b' }}>
+                  <p style={{ margin: '18px 0', color: 'var(--ao-muted)' }}>
                     Nessuna foto registrata per questo cantiere.
                   </p>
                 )}
@@ -513,10 +515,10 @@ export default function CantieriSchedaPanel(props: any) {
                     style={{
                       marginBottom: 10,
                       fontSize: 13,
-                      color: '#475569',
+                      color: 'var(--ao-muted)',
                     }}
                   >
-                    📍 {p.geolocalizzazioneFoto}
+                    <IconaApp nome="MapPin" /> {p.geolocalizzazioneFoto}
                   </div>
                 )}
 

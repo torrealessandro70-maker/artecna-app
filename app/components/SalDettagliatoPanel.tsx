@@ -1,3 +1,4 @@
+import { IconaApp } from '../design/IconaApp'
 import { leggiOriginiExport, riconciliaOriginiEconomia, type IdentitaEconomia } from '../utils/originiEconomiaExport'
 import { preparaAggiornamentiContrattuali, documentoAggiornamentiContrattuali, excelAggiornamentiContrattuali, nomeFileAggiornamenti } from '../utils/exportAggiornamentiContrattuali'
 import ImportaPreventivoSalPanel from './ImportaPreventivoSalPanel'
@@ -154,18 +155,18 @@ export function AggiornamentiContrattualiSal({ lavori, righe, verificabile, form
         const origine = righe.find(r => l.riferimento_preventivo_lavorazione_id != null ? String(r.source_lavorazione_id) === String(l.riferimento_preventivo_lavorazione_id)
           : l.riferimento_variante_lavorazione_id != null && String(r.source_variante_lavorazione_id) === String(l.riferimento_variante_lavorazione_id))
         const componente = lavori.find(r => l.riferimento_variante_lavorazione_id != null && String(r.id) === String(l.riferimento_variante_lavorazione_id))
-        return <tr key={l.id} style={{ background: indice % 2 ? '#f8fafc' : '#fff' }}>
+        return <tr key={l.id} style={{ background: indice % 2 ? 'var(--ao-soft)' : 'var(--ao-surface)' }}>
           <td style={cella}>{indice + 1}</td>
           <td style={{ ...cella, whiteSpace: 'nowrap' }}>{data(l.variante.data_variante)}{l.variante.approvata_at && <small style={secondario}>Approvata: {data(l.variante.approvata_at)}</small>}</td>
           <td style={{ ...cella, minWidth: 170 }}><strong>{l.variante.titolo || 'Senza titolo'}</strong></td>
           <td style={{ ...cella, minWidth: 280, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{l.descrizione}
             {(origine?.descrizione || componente?.descrizione) && <small style={secondario}>Origine: {origine?.descrizione || componente.descrizione}</small>}</td>
           <td style={cella}><span style={{ display: 'inline-block', padding: '3px 8px', borderRadius: 6,
-            background: Number(l.delta_contratto) < 0 ? '#fff1f2' : '#ecfdf5', color: Number(l.delta_contratto) < 0 ? '#9f1239' : '#065f46' }}>{tipi[l.operazione]}</span></td>
+            background: Number(l.delta_contratto) < 0 ? 'var(--ao-negative-bg)' : 'var(--ao-positive-bg)', color: Number(l.delta_contratto) < 0 ? '#9f1239' : 'var(--ao-positive)' }}>{tipi[l.operazione]}</span></td>
           <td style={{ ...cella, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{conSegno(Number(l.delta_contratto))}</td>
         </tr>
       })}</tbody></table></div>}
-      {totali && <dl aria-label="Totali aggiornamenti contrattuali" style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px 20px', padding: 16, background: '#f8fafc', border: '1px solid #dbe3ee' }}>
+      {totali && <dl aria-label="Totali aggiornamenti contrattuali" style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px 20px', padding: 16, background: 'var(--ao-soft)', border: '1px solid var(--ao-divider)' }}>
         <dt>Totale incrementi</dt><dd style={{ margin: 0, textAlign: 'right' }}>{conSegno(totali.incrementi)}</dd>
         <dt>Totale riduzioni</dt><dd style={{ margin: 0, textAlign: 'right' }}>{conSegno(-totali.riduzioni)}</dd>
         <dt><strong>Delta aggiornamenti</strong></dt><dd style={{ margin: 0, textAlign: 'right' }}><strong>{conSegno(totali.delta)}</strong></dd>
@@ -483,9 +484,9 @@ export default function SalDettagliatoPanel({
 
 
 <div style={cardStyle}>
-  <h2>📊 SAL dettagliato</h2>
+  <h2><IconaApp nome="ChartColumn" /> SAL dettagliato</h2>
 
-  <p style={{ color: '#64748b', marginTop: 0 }}>
+  <p style={{ color: 'var(--ao-muted)', marginTop: 0 }}>
     Gestisci lo stato avanzamento lavori per singola lavorazione.
   </p>
 
@@ -598,12 +599,12 @@ export default function SalDettagliatoPanel({
       marginTop: 20,
       marginBottom: 20,
       padding: 14,
-      border: '1px solid #ddd',
-      borderRadius: 10,
-      background: '#fff',
+      border: '1px solid var(--ao-divider)',
+      borderRadius: 'var(--ao-radius)',
+      background: 'var(--ao-surface)',
     }}
   >
-    <h3 style={{ marginTop: 0 }}>📋 Lavorazioni preventivo</h3>
+    <h3 style={{ marginTop: 0 }}><IconaApp nome="ClipboardList" /> Lavorazioni preventivo</h3>
 
     <div
       style={{
@@ -647,10 +648,10 @@ export default function SalDettagliatoPanel({
         padding: 12,
         border: '2px solid #0f172a',
         borderRadius: 8,
-        background: '#f8fafc',
+        background: 'var(--ao-soft)',
       }}
     >
-      <strong>📊 Controllo importazione preventivo</strong>
+      <strong><IconaApp nome="ChartColumn" /> Controllo importazione preventivo</strong>
 
       <div style={{ marginTop: 8 }}>
         Totale preventivi caricati: € {formatMoney(totalePreventiviPdf)}
@@ -665,15 +666,15 @@ export default function SalDettagliatoPanel({
 
 <div style={{ marginTop: 16 }}>
   <strong style={{ fontSize: 18 }}>
-    📋 Lavorazioni preventivo caricate
+    <IconaApp nome="ClipboardList" /> Lavorazioni preventivo caricate
   </strong>
 
   <div
   style={{
     marginTop: 12,
-   background: '#fff',
-    border: '1px solid #cbd5e1',
-    borderRadius: 10,
+   background: 'var(--ao-surface)',
+    border: '1px solid var(--ao-border)',
+    borderRadius: 'var(--ao-radius)',
     padding: 18,
 boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
 
@@ -694,7 +695,7 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
     ).length === 0 ? (
       <div
         style={{
-          background: '#fff',
+          background: 'var(--ao-surface)',
           borderRadius: 8,
           padding: 20,
         }}
@@ -708,12 +709,12 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
           <div
             key={p.id || i}
             style={{
-              background: '#fff',
+              background: 'var(--ao-surface)',
               marginBottom: 18,
               padding: '22px 26px',
               borderRadius: 4,
               boxShadow: '0 1px 4px rgba(0,0,0,0.08)',
-              border: '1px solid #e5e7eb',
+              border: '1px solid var(--ao-divider)',
               position: 'relative',
             }}
           >
@@ -751,8 +752,8 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
                   alert('Lavorazione eliminata')
                 }}
                 style={{
-                  background: '#dc2626',
-                  color: '#fff',
+                  background: 'var(--ao-negative-bg)',
+                  color: 'var(--ao-negative)',
                   border: 'none',
                   borderRadius: 6,
                   padding: '6px 10px',
@@ -766,7 +767,7 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
             <div
               style={{
                 fontSize: 13,
-                color: '#64748b',
+                color: 'var(--ao-muted)',
                 marginBottom: 8,
               }}
             >
@@ -842,15 +843,15 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
         style={{
           marginTop: 8,
           fontWeight: 700,
-          color: Math.abs(differenza) > 1 ? '#b91c1c' : '#15803d',
+          color: Math.abs(differenza) > 1 ? 'var(--ao-negative)' : 'var(--ao-positive)',
         }}
       >
         Differenza: € {formatMoney(differenza)}
       </div>
 
       {Math.abs(differenza) > 1 && (
-        <div style={{ marginTop: 8, color: '#92400e' }}>
-          ⚠️ Il totale delle lavorazioni non coincide con il totale del preventivo.
+        <div style={{ marginTop: 8, color: 'var(--ao-warning)' }}>
+          <IconaApp nome="TriangleAlert" /> Il totale delle lavorazioni non coincide con il totale del preventivo.
           Potrebbero mancare alcune voci oppure alcune righe sono state lette male.
         </div>
       )}
@@ -1102,7 +1103,7 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
                 }
               }}>Stampa SAL</button>
             {anteprimaSal && <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
-              <section role="dialog" aria-modal="true" aria-labelledby="anteprima-sal-titolo" style={{ background: 'white', color: '#172033', padding: 24, borderRadius: 12, maxWidth: 620, width: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
+              <section role="dialog" aria-modal="true" aria-labelledby="anteprima-sal-titolo" style={{ background: 'var(--ao-surface)', color: 'var(--ao-text)', padding: 24, borderRadius: 'var(--ao-radius)', maxWidth: 620, width: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
                 <h2 id="anteprima-sal-titolo">Anteprima SAL</h2>
                 <p>{anteprimaSal.dati.cantiere} — stato cumulativo attuale</p>
                 <p>Percentuali valide solo per questa stampa. Nessun dato viene salvato.</p>
@@ -1126,7 +1127,7 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
                 </dl>
                 {(erroreStampa || anteprimaObsoleta) && <p role="alert">{anteprimaObsoleta ? 'Dati SAL aggiornati: chiudi e riapri l’anteprima.' : erroreStampa}</p>}
                 <p>Eventuale saldo/trattenuta finale da liquidare al collaudo secondo gli accordi contrattuali.</p>
-                <button type="button" style={buttonPrimary} disabled={!riepilogoStampa || !!anteprimaObsoleta || operazioniInCorso > 0} onClick={() => {
+                <button data-visual-action="primary" type="button" style={buttonPrimary} disabled={!riepilogoStampa || !!anteprimaObsoleta || operazioniInCorso > 0} onClick={() => {
                   if (operazioniSal.current > 0 || !riepilogoStampa || anteprimaObsoleta) return
                   try {
                     const documento = documentoSalCliente(anteprimaSal.dati, { detrazioneAccontoPercentuale: detrazioneAcconto, ivaPercentuale: ivaStampa })

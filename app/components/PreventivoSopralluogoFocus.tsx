@@ -19,7 +19,7 @@ export default function PreventivoSopralluogoFocus({ sopralluogo, preventivi, in
     <div data-sopralluogo-id={sopralluogo.id} data-preventivo-id={documento?.id}>
       {associati.length === 0 ? iniziale : documento ? <div className="preventivo-sopralluogo-registro">{children(documento)}</div> : <section aria-label="Preventivi del sopralluogo">
         <p>Sono disponibili più preventivi per questo sopralluogo. Scegli quale aprire.</p>
-        {associati.map(p => <article key={p.id} style={{ padding: 16, border: '1px solid #cbd5e1', borderRadius: 8, marginBottom: 12 }}>
+        {associati.map(p => <article key={p.id} style={{ padding: 16, border: '1px solid var(--ao-border)', borderRadius: 8, marginBottom: 12 }}>
           <strong>{p.nome_file || p.cantiere}</strong><p>{p.data_preventivo || p.created_at || ''} · {formatMoney?.(p.importo_totale ?? 0)}</p><small style={{ display: 'block', marginBottom: 8 }}>Documento: {p.id}</small>
           <button type="button" style={{ minHeight: 44 }} onClick={() => setScelta(p.id!)}>Apri preventivo</button>
         </article>)}

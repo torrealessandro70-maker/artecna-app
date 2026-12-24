@@ -94,7 +94,7 @@ export default function ImportaPreventivoSalPanel({ cantiere, supabase, caricaSa
   const disabilitato = caricamento || importazione
   const totale = righe.filter((r) => selezione.has(String(r.id)) && !giaPresenti.has(String(r.id)))
     .reduce((sum, r) => sum + Number(r.importo_previsto || 0), 0)
-  return <section aria-label="Importa lavorazioni dal preventivo" style={{ width: '100%', minWidth: 0, padding: 12, border: '1px solid #cbd5e1', borderRadius: 10, boxSizing: 'border-box' }}>
+  return <section aria-label="Importa lavorazioni dal preventivo" style={{ width: '100%', minWidth: 0, padding: 12, border: '1px solid var(--ao-border)', borderRadius: 10, boxSizing: 'border-box' }}>
     <h3>Importa lavorazioni dal preventivo</h3>
     <label>Preventivo
       <select value={preventivoId} disabled={disabilitato} style={{ width: '100%', minHeight: 44 }} onChange={(e) => {
@@ -268,7 +268,7 @@ function ImportaVariantiApprovatePanel({ cantiere, supabase, caricaSalLavorazion
     }
   }
 
-  return <section aria-label="Importa nuove lavorazioni operative nel SAL" style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid #cbd5e1' }}>
+  return <section aria-label="Importa nuove lavorazioni operative nel SAL" style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--ao-border)' }}>
     <h3>Importa lavorazioni da varianti approvate</h3>
     <button type="button" style={buttonStyle} disabled={caricamento || inCorso !== null} onClick={() => setRefresh(v => v + 1)}>Ricarica varianti</button>
     {caricamento && <p role="status">Caricamento varianti approvate...</p>}
@@ -277,7 +277,7 @@ function ImportaVariantiApprovatePanel({ cantiere, supabase, caricaSalLavorazion
     {messaggio && <p role="status">{messaggio}</p>}
     {!caricamento && !erroreLettura && varianti.length === 0 && <p>Nessuna variante approvata disponibile per questo cantiere.</p>}
     <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
-      {varianti.map(variante => <article key={variante.id} style={{ padding: 12, border: '1px solid #e2e8f0', borderRadius: 8 }}>
+      {varianti.map(variante => <article key={variante.id} style={{ padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 8 }}>
         <h4 style={{ marginTop: 0 }}>Variante n. {variante.numero} — {variante.titolo || 'Senza titolo'}</h4>
         <p>Delta approvato: {formatMoney(Number(variante.importo_delta_approvato))}</p>
         {variante.importabili.length > 0 ? <>

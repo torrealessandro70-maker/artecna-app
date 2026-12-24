@@ -1,4 +1,6 @@
 @import './design/final/polish.css';
+@import './design/final/uniforme.css';
+@import './design/final/portali.css';
 :root {
   --background: #ffffff;
   --foreground: #171717;

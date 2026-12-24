@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import EsclusioneRigaEconomia from './EsclusioneRigaEconomia'
 import OrigineFatturaEconomia from './OrigineFatturaEconomia'
 import VistaOperativa from './VistaOperativa'
@@ -116,9 +117,9 @@ function RevisioneVarianteLocale({ righe, onChange, onAnnulla, onRipristina }: {
       <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 900, fontSize: 14 }}>
         <caption style={{ textAlign: 'left', padding: 8 }}>Lavorazioni revisionabili — solo in questa sessione</caption>
         <thead><tr>{['Includi', 'Descrizione', 'UM', 'Quantità', 'Prezzo unitario', 'Totale', 'Stato'].map(t =>
-          <th key={t} scope="col" style={{ ...cella, textAlign: 'left', background: '#f1f5f9' }}>{t}</th>)}</tr></thead>
+          <th key={t} scope="col" style={{ ...cella, textAlign: 'left', background: 'var(--ao-soft)' }}>{t}</th>)}</tr></thead>
         <tbody>{valutate.map(({ riga, totale: totaleRiga, valida }, indice) => <tr
-          key={riga.indiceSorgente} style={{ background: indice % 2 ? '#f8fafc' : '#fff' }}>
+          key={riga.indiceSorgente} style={{ background: indice % 2 ? 'var(--ao-soft)' : 'var(--ao-surface)' }}>
           <td style={cella}><input type="checkbox" aria-label={'Includi voce ' + (indice + 1)}
             checked={riga.inclusa} onChange={e => cambia(indice, { inclusa: e.target.checked })} /></td>
           <td style={{ ...cella, minWidth: 260 }}><input type="text" aria-label={'Descrizione voce ' + (indice + 1)}
@@ -196,9 +197,9 @@ function RevisioneCumulativaLocale({ valore, onChange, onAnnulla, pronta, indici
     <div style={{ overflowX: 'auto', marginTop: 12 }}>
       <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 1050, fontSize: 14 }}>
         <thead><tr>{['Includi', 'Sorgente', 'Descrizione', 'UM', 'Quantità', 'Prezzo unitario', 'Totale riga', 'Verifica', 'Azioni'].map(t =>
-          <th key={t} scope="col" style={{ ...cella, textAlign: 'left', background: '#f1f5f9' }}>{t}</th>)}</tr></thead>
+          <th key={t} scope="col" style={{ ...cella, textAlign: 'left', background: 'var(--ao-soft)' }}>{t}</th>)}</tr></thead>
         <tbody>{valutate.map(({ riga, totale: totaleRiga, valida }, indice) => <tr
-          key={riga.sorgenteId + ':' + riga.indiceVoce} style={{ background: indice % 2 ? '#f8fafc' : '#fff' }}>
+          key={riga.sorgenteId + ':' + riga.indiceVoce} style={{ background: indice % 2 ? 'var(--ao-soft)' : 'var(--ao-surface)' }}>
           <td style={cella}><input type="checkbox" aria-label={'Includi riga cumulativa ' + (indice + 1)} checked={riga.inclusa}
             onChange={e => cambia(indice, { inclusa: e.target.checked })} /></td>
           <td style={{ ...cella, overflowWrap: 'anywhere' }}>{riga.titoloSorgente}<br /><small>Voce {riga.indiceVoce + 1}</small></td>
@@ -382,7 +383,7 @@ function GuidaPassoSuccessivo({ stato, conteggio = null, modificabile = false, o
   } else if (stato !== 'bozza') {
     testo = 'Verifica lo stato della Variante nei controlli esistenti.'
   }
-  return <aside aria-label="Passo successivo" style={{ marginTop: 12, marginBottom: 16, padding: 12, border: '1px solid #e2e8f0', borderRadius: 8 }}>
+  return <aside aria-label="Passo successivo" style={{ marginTop: 12, marginBottom: 16, padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 8 }}>
     <ol aria-label="Percorso Variante" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, listStyle: 'none', padding: 0, margin: '0 0 8px', fontSize: 12 }}>
       {['Crea', 'Acquisisci', 'Verifica', 'Proponi', 'Approva'].map((nome, indice) => {
         const passo = indice + 1
@@ -585,7 +586,7 @@ function AreaAcquisizioneFile({ bloccata, onFile }: { bloccata: boolean; onFile:
         if (!f) return
         e.preventDefault(); e.stopPropagation(); riceviFile(f)
       }}
-      style={{ marginTop: 16, padding: 16, border: drag || zonaFocalizzata ? '2px solid #2563eb' : '2px dashed #94a3b8', borderRadius: 12, background: drag || zonaFocalizzata ? '#eff6ff' : '#f8fafc' }}>
+      style={{ marginTop: 16, padding: 16, border: drag || zonaFocalizzata ? '2px solid var(--ao-action)' : '2px dashed #94a3b8', borderRadius: 12, background: drag || zonaFocalizzata ? 'var(--ao-soft)' : 'var(--ao-soft)' }}>
       <p>Trascina qui un file</p>
       <p>oppure copia un file e premi Ctrl+V in quest'area</p>
     </div>
@@ -922,7 +923,7 @@ function RaccolteEconomiaRegistrate({ cantiereId, aggiornamento, varianti, elenc
   }, [aggiornamento])
   const riepilogo = (r: RaccoltaConsultazioneEconomia) => <>
     <h5 style={{ margin: 0, fontSize: 16, overflowWrap: 'anywhere' }}>Raccolta n. {r.numero} — {r.titolo}</h5>
-    <p style={{ margin: '4px 0', fontSize: 13, color: '#64748b' }}>{r.stato === 'bozza' ? 'Bozza' : 'Chiusa'} · {dataConsultazioneEconomia(r.data)} · Rev. {r.revisione}</p>
+    <p style={{ margin: '4px 0', fontSize: 13, color: 'var(--ao-muted)' }}>{r.stato === 'bozza' ? 'Bozza' : 'Chiusa'} · {dataConsultazioneEconomia(r.data)} · Rev. {r.revisione}</p>
     <p style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 16px', margin: '4px 0 8px', fontSize: 14 }}><strong>Totale{r.nonValorizzate > 0 ? ' parziale' : ''}: {r.totale === null ? 'Non valorizzato' : importoConsultazioneEconomia(r.totale)}</strong><span>{r.nonValorizzate} righe non valorizzate</span></p>
   </>
   const tabella = (tipo: RigaConsultazioneEconomia['tipo'], titolo: string, colonne: string[], celle: (r: RigaConsultazioneEconomia) => ReactNode[]) => {
@@ -930,8 +931,8 @@ function RaccolteEconomiaRegistrate({ cantiereId, aggiornamento, varianti, elenc
     if (tipo === 'generica' && !righe.length) return null
     return <section aria-label={titolo}><h5>{titolo} — {righe.length} registrazioni</h5>
       {!righe.length ? <p>Nessuna registrazione.</p> : <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 14 }}>
-        <thead><tr>{colonne.map(c => <th scope="col" key={c} style={{ textAlign: 'left', padding: 8, borderBottom: '1px solid #cbd5e1' }}>{c}</th>)}{tipo === 'materiale' && <th scope="col">Prezzo cliente</th>}</tr></thead>
-        <tbody>{righe.map(r => <tr key={r.id} id={`economia-${dettaglio?.raccolta.id}-${r.id}`} tabIndex={-1}>{celle(r).map((v,i) => <td key={i} data-label={colonne[i]} style={{ padding: 8, verticalAlign: 'top', whiteSpace: 'pre-wrap', borderBottom: '1px solid #e2e8f0' }}>{v}</td>)}{tipo === 'materiale' && dettaglio && <td data-label="Prezzo cliente" style={{ padding: 8, minWidth: 180 }}><PrezziMaterialiEconomia key={`${r.id}:${dettaglio.raccolta.revisione}:${letturaDettaglio}`} raccolta={dettaglio.raccolta} righe={[r]} bloccato={valorizzazioneInCorso || operazioneInCorso || creazioneInCorso || caricamentoDettaglio} onInvio={busy => { setValorizzazioneInCorso(busy); onInvio?.(busy) }} onRileggi={async () => { setRilettura(v => v + 1); await apri(dettaglio.raccolta.id, true) }} /><EsclusioneRigaEconomia key={'esclusione:'+r.id+':'+dettaglio.raccolta.revisione+':'+letturaDettaglio} raccolta={dettaglio.raccolta} riga={r} bloccato={valorizzazioneInCorso || operazioneInCorso || creazioneInCorso || caricamentoDettaglio} onInvio={busy => { setValorizzazioneInCorso(busy); onInvio?.(busy) }} onRileggi={async () => { setRilettura(v => v + 1); await apri(dettaglio.raccolta.id,true) }} /></td>}</tr>)}</tbody>
+        <thead><tr>{colonne.map(c => <th scope="col" key={c} style={{ textAlign: 'left', padding: 8, borderBottom: '1px solid var(--ao-border)' }}>{c}</th>)}{tipo === 'materiale' && <th scope="col">Prezzo cliente</th>}</tr></thead>
+        <tbody>{righe.map(r => <tr key={r.id} id={`economia-${dettaglio?.raccolta.id}-${r.id}`} tabIndex={-1}>{celle(r).map((v,i) => <td key={i} data-label={colonne[i]} style={{ padding: 8, verticalAlign: 'top', whiteSpace: 'pre-wrap', borderBottom: '1px solid var(--ao-divider)' }}>{v}</td>)}{tipo === 'materiale' && dettaglio && <td data-label="Prezzo cliente" style={{ padding: 8, minWidth: 180 }}><PrezziMaterialiEconomia key={`${r.id}:${dettaglio.raccolta.revisione}:${letturaDettaglio}`} raccolta={dettaglio.raccolta} righe={[r]} bloccato={valorizzazioneInCorso || operazioneInCorso || creazioneInCorso || caricamentoDettaglio} onInvio={busy => { setValorizzazioneInCorso(busy); onInvio?.(busy) }} onRileggi={async () => { setRilettura(v => v + 1); await apri(dettaglio.raccolta.id, true) }} /><EsclusioneRigaEconomia key={'esclusione:'+r.id+':'+dettaglio.raccolta.revisione+':'+letturaDettaglio} raccolta={dettaglio.raccolta} riga={r} bloccato={valorizzazioneInCorso || operazioneInCorso || creazioneInCorso || caricamentoDettaglio} onInvio={busy => { setValorizzazioneInCorso(busy); onInvio?.(busy) }} onRileggi={async () => { setRilettura(v => v + 1); await apri(dettaglio.raccolta.id,true) }} /></td>}</tr>)}</tbody>
       </table></div>}
     </section>
   }
@@ -941,7 +942,7 @@ function RaccolteEconomiaRegistrate({ cantiereId, aggiornamento, varianti, elenc
     {operativo && <button type="button" onClick={() => setElencoAperto(true)}>Raccolte lavori in economia</button>}
     <VistaOperativa attiva={operativo} visibile={elencoAperto && !apertaId && !confermaCreazione} titolo="Raccolte lavori in economia" etichettaRitorno="← Torna a Economia" onChiudi={() => setElencoAperto(false)} occupata={operazioneInCorso || creazioneInCorso}>
     {onCreata && <div>
-      <button type="button" style={{ minHeight: 44, padding: '8px 14px', border: '1px solid #1d4ed8', borderRadius: 8, background: '#1d4ed8', color: '#fff' }} disabled={caricamentoElenco || Boolean(erroreElenco) || operazioneInCorso || creazioneInCorso || creazioneBloccata.current}
+      <button type="button" style={{ minHeight: 44, padding: '8px 14px', border: '1px solid #1d4ed8', borderRadius: 8, background: 'var(--ao-action)', color: 'var(--ao-on-action)' }} disabled={caricamentoElenco || Boolean(erroreElenco) || operazioneInCorso || creazioneInCorso || creazioneBloccata.current}
         onClick={() => setConfermaCreazione(true)}>Crea nuova raccolta</button>
       {confermaCreazione && <VistaOperativa titolo="Nuova raccolta lavori in economia" etichettaRitorno="← Torna a Economia"
         onChiudi={() => setConfermaCreazione(false)} occupata={creazioneInCorso || operazioneInCorso}>
@@ -997,7 +998,7 @@ function RaccolteEconomiaRegistrate({ cantiereId, aggiornamento, varianti, elenc
     </VistaOperativa> : <>
       {caricamentoElenco && <p role="status">Caricamento raccolte Economia...</p>}
       {erroreElenco && <div role="alert"><p>{erroreElenco}</p><button type="button" onClick={() => setRilettura(v => v+1)}>Riprova</button></div>}
-      {!caricamentoElenco && !erroreElenco && (elenco.length === 0 ? <p style={{ fontSize: 14 }}>Nessuna raccolta Economia registrata per questo cantiere.</p> : <div style={{ display: 'grid', gap: 8 }}>{elenco.map(r => <article key={r.id} style={{ padding: 12, minWidth: 0, overflowWrap: 'anywhere', border: '1px solid #e2e8f0', borderRadius: 8 }}>
+      {!caricamentoElenco && !erroreElenco && (elenco.length === 0 ? <p style={{ fontSize: 14 }}>Nessuna raccolta Economia registrata per questo cantiere.</p> : <div style={{ display: 'grid', gap: 8 }}>{elenco.map(r => <article key={r.id} style={{ padding: 12, minWidth: 0, overflowWrap: 'anywhere', border: '1px solid var(--ao-divider)', borderRadius: 8 }}>
         {riepilogo(r)}<button type="button" onClick={() => void apri(r.id)}>Apri</button>
         <EliminaBozzaVuota tipo="raccolta" id={r.id} contestoId={cantiereId}
           aggiornamento={`${aggiornamento}:${rilettura}:${r.revisione}`}
@@ -1844,7 +1845,7 @@ function AnteprimaPreventivoVariante({ cantiereId, elencoVarianti, variantiCorre
       etichettaRitorno="← Torna alle varianti" onChiudi={() => setAperto(false)}
       occupata={operazioneSorgenti || invioEconomia} ritornoFocusRef={aperturaRef}>
     <section aria-label="Origine e acquisizione variante" className="acquisizione-variante"
-      style={{ marginTop: economiaRapportini ? 0 : 12, padding: economiaRapportini ? 0 : 16, border: economiaRapportini ? 'none' : '1px solid #e2e8f0', borderRadius: 12, background: '#fff' }}>
+      style={{ marginTop: economiaRapportini ? 0 : 12, padding: economiaRapportini ? 0 : 16, border: economiaRapportini ? 'none' : '1px solid var(--ao-divider)', borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)' }}>
       {!economiaRapportini && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 16 }}>
         <label>Origine variante<select disabled={operazioneSorgenti || !acquisizioneConsentita || invioEconomia} value={natura} style={{ display: 'block', padding: 8 }}
           onChange={e => {
@@ -1910,7 +1911,7 @@ function AnteprimaPreventivoVariante({ cantiereId, elencoVarianti, variantiCorre
         <div style={{ overflowX: 'auto' }}>
           <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 650, fontSize: 14 }}>
             <thead><tr>{['Tipo', 'Sorgente', 'Voci', 'Totale sorgente', 'Azioni'].map(t =>
-              <th key={t} scope="col" style={{ ...cella, textAlign: 'left', background: '#f1f5f9' }}>{t}</th>)}</tr></thead>
+              <th key={t} scope="col" style={{ ...cella, textAlign: 'left', background: 'var(--ao-soft)' }}>{t}</th>)}</tr></thead>
             <tbody>{sorgenti.map(sorgente => {
               const totaleSorgente = sorgente.snapshot?.proposta.lavorazioni.reduce((somma, voce) =>
                 somma + (typeof voce.totale === 'number' && Number.isFinite(voce.totale) && voce.totale >= 0
@@ -1973,10 +1974,10 @@ function AnteprimaPreventivoVariante({ cantiereId, elencoVarianti, variantiCorre
             <table style={{ borderCollapse: 'collapse', width: '100%', minWidth: 780, fontSize: 14 }}>
               <caption style={{ textAlign: 'left', padding: 8 }}>Lavorazioni del file — sola lettura</caption>
               <thead><tr>{['Descrizione', 'UM', 'Quantità', 'Prezzo sorgente', 'Totale sorgente', 'Verifica'].map(t =>
-                <th key={t} scope="col" style={{ ...cella, textAlign: 'left', background: '#f1f5f9' }}>{t}</th>)}</tr></thead>
+                <th key={t} scope="col" style={{ ...cella, textAlign: 'left', background: 'var(--ao-soft)' }}>{t}</th>)}</tr></thead>
               <tbody>{propostaFile.lavorazioni.map((voce, indice) => {
                 const anomalie = propostaFile.anomalie.filter(a => a.indiceVoce === indice)
-                return <tr key={indice} style={{ background: indice % 2 ? '#f8fafc' : '#fff' }}>
+                return <tr key={indice} style={{ background: indice % 2 ? 'var(--ao-soft)' : 'var(--ao-surface)' }}>
                   <td style={{ ...cella, whiteSpace: 'pre-wrap' }}>{voce.descrizione ?? 'Non disponibile'}</td>
                   <td style={cella}>{voce.unitaMisura ?? 'Non disponibile'}</td>
                   <td style={cella}>{numero(voce.quantita)}</td>
@@ -2035,13 +2036,13 @@ function AnteprimaPreventivoVariante({ cantiereId, elencoVarianti, variantiCorre
             <caption style={{ textAlign: 'left', padding: 8 }}>Lavorazioni sorgente — sola lettura</caption>
             <colgroup>{['38%', '7%', '10%', '14%', '14%', '17%'].map((width, i) => <col key={i} style={{ width }} />)}</colgroup>
             <thead><tr>{['Descrizione', 'UM', 'Quantità', 'Prezzo sorgente', 'Totale sorgente', 'Verifica'].map(t =>
-              <th key={t} scope="col" style={{ ...cella, textAlign: 'left', background: '#f1f5f9' }}>{t}</th>)}</tr></thead>
+              <th key={t} scope="col" style={{ ...cella, textAlign: 'left', background: 'var(--ao-soft)' }}>{t}</th>)}</tr></thead>
             <tbody>{anteprima.proposta.lavorazioni.map((voce, indice) => {
               const anomalie = [
                 ...anteprima.anomalieMapper.filter(a => a.indiceRiga === indice).map(a => `Mapper: ${a.codice.replaceAll('_', ' ')}`),
                 ...anteprima.proposta.anomalie.filter(a => a.indiceVoce === indice).map(a => `Adapter: ${a.codice.replaceAll('_', ' ')}`),
               ]
-              return <tr key={indice} style={{ background: indice % 2 ? '#f8fafc' : '#fff' }}>
+              return <tr key={indice} style={{ background: indice % 2 ? 'var(--ao-soft)' : 'var(--ao-surface)' }}>
                 <td data-label="Descrizione" style={{ ...cella, whiteSpace: 'pre-wrap' }}>{voce.descrizione ?? 'Non disponibile'}</td>
                 <td data-label="UM" style={cella}>{voce.unitaMisura ?? 'Non disponibile'}</td>
                 <td data-label="Quantità" style={cella}>{numero(voce.quantita)}</td>
@@ -2399,7 +2400,7 @@ export default function VariantiCantierePanel({ cantiereId, economiaRapportini =
     <section className="qw-surface" aria-label={economiaRapportini ? 'Lavori in economia dai Rapportini' : 'Varianti'} style={{ marginTop: 16 }}>
       {economiaRapportini && <ol aria-label="Percorso lavori in economia" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '0 0 12px', padding: 0, listStyle: 'none' }}>
         {['Prestazioni da acquisire', 'Prezzi fatturabili', 'Totale lavori', 'Crea proposta', 'Approva proposta', 'KPI aggiornati'].map((passo, i) => <li key={passo}
-          style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 8px', background: '#f1f5f9', borderRadius: 8, fontSize: 12, minWidth: 0 }}><span aria-hidden="true" style={{ fontWeight: 700 }}>{i + 1}</span>{passo}</li>)}
+          style={{ display: 'flex', alignItems: 'center', gap: 6, padding: '4px 8px', background: 'var(--ao-soft)', borderRadius: 8, fontSize: 12, minWidth: 0 }}><span aria-hidden="true" style={{ fontWeight: 700 }}>{i + 1}</span>{passo}</li>)}
       </ol>}
       {economiaRapportini && stampaContesto && <details><summary>Stampa varianti</summary><button type="button" disabled={stampaInCorso || stato.tipo !== 'elenco'} onClick={() => void stampaVarianti()}>Stampa varianti</button>
         <label><input type="checkbox" checked={includiProposte} disabled={stampaInCorso} onChange={e => setIncludiProposte(e.target.checked)} /> Includi proposte e bozze, con stato indicato</label></details>}
@@ -2409,7 +2410,7 @@ export default function VariantiCantierePanel({ cantiereId, economiaRapportini =
         style={{ display: economiaRapportini ? 'block' : 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginBottom: 12 }}>
       {!economiaRapportini && !formAperto && (
         <button ref={creazioneRef} type="button" disabled={!cantiereId || salvataggio}
-          onClick={apriNuovaVariante}>+ Nuova variante</button>
+          onClick={apriNuovaVariante}><IconaApp nome="Plus" /> Nuova variante</button>
       )}
       {cantiereId && <div ref={anteprimaRef} tabIndex={-1}>
         <AnteprimaPreventivoVariante key={cantiereId} cantiereId={cantiereId} elencoVarianti={stato} variantiCorrenti={righe}
@@ -2422,7 +2423,7 @@ export default function VariantiCantierePanel({ cantiereId, economiaRapportini =
           etichettaRitorno="← Torna alle varianti"
           onChiudi={() => setFormAperto(false)} occupata={salvataggio} ritornoFocusRef={creazioneRef}>
         <form ref={formCreazioneRef} tabIndex={-1} onSubmit={salvaBozza} style={{ marginTop: 16 }}>
-          <fieldset disabled={salvataggio} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, padding: 16, minWidth: 0, boxSizing: 'border-box', border: '1px solid #e2e8f0', borderRadius: 12 }}>
+          <fieldset disabled={salvataggio} style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 12, padding: 16, minWidth: 0, boxSizing: 'border-box', border: '1px solid var(--ao-divider)', borderRadius: 12 }}>
             <legend>Nuova variante</legend>
             <label>Titolo *<input required value={titolo} onChange={e => setTitolo(e.target.value)}
               style={{ display: 'block', width: '100%', boxSizing: 'border-box', padding: 8 }} /></label>
@@ -2460,7 +2461,7 @@ export default function VariantiCantierePanel({ cantiereId, economiaRapportini =
           etichettaRitorno="← Torna a Varianti" onChiudi={() => setGruppoAperto(null)}>
         <div className="varianti-gruppo-lista" style={{ display: 'grid', gap: 12, minWidth: 0 }}>
           {(economiaRapportini ? righe.filter(v => v.id === varianteApertaId) : righe.filter(v => gruppoAperto && (gruppoVariante(v.stato, conteggi[v.id]) === gruppoAperto.tipo || (v.id === varianteApertaId && gruppoAperto.ids.includes(v.id))))).map(variante => (
-            <article key={variante.id} style={{ padding: economiaRapportini ? 16 : 12, minWidth: 0, overflowWrap: 'anywhere', border: '1px solid #e2e8f0', borderRadius: 12, background: '#fff' }}>
+            <article key={variante.id} style={{ padding: economiaRapportini ? 16 : 12, minWidth: 0, overflowWrap: 'anywhere', border: '1px solid var(--ao-divider)', borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)' }}>
               {economiaRapportini ? <>
               <h4 style={{ marginTop: 0 }}>
                 {variante.stato === 'approvata' ? 'Approvata' : variante.stato === 'proposta' ? 'Proposta' : variante.numero === null ? 'Bozza' : `Variante n. ${variante.numero}`}
@@ -2761,7 +2762,7 @@ function SelettoreComponentiContrattuali({ variante, cantiereId, elencoVarianti,
   }
   const numero = (v: number) => v.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 20 })
   const euro = (v: number) => v.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
-  return <section aria-label="Modifica lavorazione contrattuale" style={{ marginTop: 16, padding: 12, border: '1px solid #e2e8f0' }}>
+  return <section aria-label="Modifica lavorazione contrattuale" style={{ marginTop: 16, padding: 12, border: '1px solid var(--ao-divider)' }}>
     <h5>Modifica lavorazione contrattuale</h5>
     <p>Seleziona una lavorazione del contratto da modificare.</p>
     <p><small>Le lavorazioni con descrizioni simili possono avere origini contrattuali diverse. Verifica l'origine prima di selezionare.</small></p>
@@ -3096,7 +3097,7 @@ function LavorazioniVariantePanel({ varianteId, cantiereId, preventivoId, statoV
   const inputStyle = { display: 'block', width: '100%', boxSizing: 'border-box' as const, padding: 8 }
 
   return (
-    <section aria-label="Lavorazioni della variante" style={{ marginTop: 20, borderTop: '1px solid #e2e8f0', paddingTop: 12 }}>
+    <section aria-label="Lavorazioni della variante" style={{ marginTop: 20, borderTop: '1px solid var(--ao-divider)', paddingTop: 12 }}>
       {cantiereId && <RaccoltaSorgenteVariante client={supabase} varianteId={varianteId} cantiereId={cantiereId} sorgenti={sorgentiEconomiaCollegate} />}
       {!sintetico && <GuidaPassoSuccessivo stato={statoVariante} modificabile={modificabile}
         conteggio={lettura === 'elenco' && !nonRilette ? visibili.length : null}
@@ -3118,10 +3119,10 @@ function LavorazioniVariantePanel({ varianteId, cantiereId, preventivoId, statoV
         </button>
       )}
       {erroreProposta && <p role="alert">{erroreProposta}</p>}
-      {!sintetico && modificabile && !aperto && <button type="button" disabled={propostaInCorso || correzioneInCorso} onClick={() => { setAperto(true); setErroreSalvataggio(''); setSuccesso('') }}>+ Nuova lavorazione</button>}
+      {!sintetico && modificabile && !aperto && <button type="button" disabled={propostaInCorso || correzioneInCorso} onClick={() => { setAperto(true); setErroreSalvataggio(''); setSuccesso('') }}><IconaApp nome="Plus" /> Nuova lavorazione</button>}
       {!sintetico && modificabile && aperto && (
         <form onSubmit={salvaLavorazione} style={{ marginTop: 12 }}>
-          <fieldset disabled={salvataggio || propostaInCorso || correzioneInCorso} style={{ display: 'grid', gap: 12, padding: 12, border: '1px solid #e2e8f0' }}>
+          <fieldset disabled={salvataggio || propostaInCorso || correzioneInCorso} style={{ display: 'grid', gap: 12, padding: 12, border: '1px solid var(--ao-divider)' }}>
             <legend>Nuova lavorazione</legend>
             <label>Descrizione *<textarea required value={descrizione} onChange={e => setDescrizione(e.target.value)} rows={3} style={inputStyle} /></label>
             <label>UM<input value={unita} onChange={e => setUnita(e.target.value)} style={inputStyle} /></label>
@@ -3366,7 +3367,7 @@ function ApprovazioneVarianteForm({ variante, cantiereId, lavorazioniLette, onAp
     <div style={{ marginTop: 12 }}>
       {!aperto && <button type="button" onClick={() => { setAperto(true); setErrore('') }}>Approva proposta</button>}
       {aperto && <form onSubmit={approva}>
-        <fieldset disabled={inCorso} style={{ display: 'grid', gap: 12, padding: 12, border: '1px solid #e2e8f0' }}>
+        <fieldset disabled={inCorso} style={{ display: 'grid', gap: 12, padding: 12, border: '1px solid var(--ao-divider)' }}>
           <legend>Approva proposta</legend>
           <div>
             <p>Variante n. {variante.numero}</p>

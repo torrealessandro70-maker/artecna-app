@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 
 type Props = {
@@ -60,7 +61,7 @@ export default function DettaglioManodoperaPanel({
     : 0
 
   return (
-    <div style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8 }}>
+    <div style={{ padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 8 }}>
       <strong>Manodopera:</strong> {formatMoney(totaleManodoperaCantiere)}
 
       {!contestuale && <button
@@ -89,8 +90,7 @@ export default function DettaglioManodoperaPanel({
                       )
                     }}
                   ><button type="button" className="e9-sort-control">
-                    Data {ordineOperai === 'data' ? (direzioneOperai === 'asc' ? '▲' : '▼') : ''}
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                    Data <IconaApp nome={ordineOperai === 'data' ? (direzioneOperai === 'asc' ? 'ArrowUp' : 'ArrowDown') : 'ArrowUpDown'} /></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
@@ -103,8 +103,7 @@ export default function DettaglioManodoperaPanel({
                       )
                     }}
                   ><button type="button" className="e9-sort-control">
-                    Operaio {ordineOperai === 'operaio' ? (direzioneOperai === 'asc' ? '▲' : '▼') : ''}
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                    Operaio <IconaApp nome={ordineOperai === 'operaio' ? (direzioneOperai === 'asc' ? 'ArrowUp' : 'ArrowDown') : 'ArrowUpDown'} /></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
@@ -117,8 +116,7 @@ export default function DettaglioManodoperaPanel({
                       )
                     }}
                   ><button type="button" className="e9-sort-control">
-                    Entrata {ordineOperai === 'entrata' ? (direzioneOperai === 'asc' ? '▲' : '▼') : ''}
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                    Entrata <IconaApp nome={ordineOperai === 'entrata' ? (direzioneOperai === 'asc' ? 'ArrowUp' : 'ArrowDown') : 'ArrowUpDown'} /></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
@@ -131,8 +129,7 @@ export default function DettaglioManodoperaPanel({
                       )
                     }}
                   ><button type="button" className="e9-sort-control">
-                    Uscita {ordineOperai === 'uscita' ? (direzioneOperai === 'asc' ? '▲' : '▼') : ''}
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                    Uscita <IconaApp nome={ordineOperai === 'uscita' ? (direzioneOperai === 'asc' ? 'ArrowUp' : 'ArrowDown') : 'ArrowUpDown'} /></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
@@ -145,8 +142,7 @@ export default function DettaglioManodoperaPanel({
                       )
                     }}
                   ><button type="button" className="e9-sort-control">
-                    Ore {ordineOperai === 'ore' ? (direzioneOperai === 'asc' ? '▲' : '▼') : ''}
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                    Ore <IconaApp nome={ordineOperai === 'ore' ? (direzioneOperai === 'asc' ? 'ArrowUp' : 'ArrowDown') : 'ArrowUpDown'} /></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
@@ -159,8 +155,7 @@ export default function DettaglioManodoperaPanel({
                       )
                     }}
                   ><button type="button" className="e9-sort-control">
-                    Costo {ordineOperai === 'costo' ? (direzioneOperai === 'asc' ? '▲' : '▼') : ''}
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                    Costo <IconaApp nome={ordineOperai === 'costo' ? (direzioneOperai === 'asc' ? 'ArrowUp' : 'ArrowDown') : 'ArrowUpDown'} /></button></th>
                 </tr>
               </thead>
 

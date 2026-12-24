@@ -75,7 +75,7 @@ export default function AgendaTimeline({
             <h2 id={`agenda-${gruppo.titolo.toLowerCase().replaceAll(' ', '-')}`} style={{ margin: 0, fontSize: 20 }}>
               {gruppo.titolo}
             </h2>
-            <span style={{ color: '#64748b', fontSize: 13 }}>{gruppo.elementi.filter(item => visibleIds.has(item.id)).length}</span>
+            <span style={{ color: 'var(--ao-muted)', fontSize: 13 }}>{gruppo.elementi.filter(item => visibleIds.has(item.id)).length}</span>
           </div>
 
           {gruppo.elementi.filter(item => visibleIds.has(item.id)).length === 0 ? (
@@ -83,8 +83,8 @@ export default function AgendaTimeline({
               style={{
                 marginLeft: 5,
                 padding: '12px 16px 12px 22px',
-                borderLeft: '2px solid #e2e8f0',
-                color: '#94a3b8',
+                borderLeft: '2px solid var(--ao-divider)',
+                color: 'var(--ao-muted)',
               }}
             >
               Nessuna attività

@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import {useEffect,useMemo,useRef,useState, type DragEvent} from 'react'
 import {durataDaFine,minuteTime,oraFineAttivita} from './orariAttivita'
 import {propostaDaAttivita,type PropostaAttivita} from '../engines/rapportini/daAttivita'
@@ -240,7 +241,7 @@ function Workspace({storageKey,actuals,openReport,reportOpen,cantieri,operai,syn
  const msg=error||sync.issue||notice
  const existing=draft?.source
  return <section className="act2" hidden={reportOpen}>
-  <header className="act-row a4-heading"><div><h2>Attività</h2><small>Programmazione condivisa con Agenda</small></div>
+  <header className="act-row a4-heading"><div><h2><IconaApp nome="ListTodo" /> Attività</h2><small>Programmazione condivisa con Agenda</small></div>
    <div className="act-row"><button disabled={disabled||!workers.length} onClick={()=>create(0,who,day,true)}><CalendarOff/>Indisponibilità</button>
    <button className="act-primary" disabled={disabled} onClick={()=>create(view===1?lane:0)}><Plus/>Nuova attività</button></div></header>
   <SyncBar sync={sync} workers={operai}/>

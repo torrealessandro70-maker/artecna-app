@@ -44,8 +44,8 @@ export default function FotoCantiereCategoriaModal({
     >
       <div
         style={{
-          background: '#fff',
-          borderRadius: 14,
+          background: 'var(--ao-surface)',
+          borderRadius: 'var(--ao-radius)',
           width: '100%',
           maxWidth: 420,
           padding: 20,
@@ -54,7 +54,7 @@ export default function FotoCantiereCategoriaModal({
       >
         <h3 style={{ marginTop: 0 }}>Classifica foto cantiere</h3>
 
-        <p style={{ color: '#475569' }}>
+        <p style={{ color: 'var(--ao-muted)' }}>
           Stai per salvare {fotoDaCaricare.length} foto. Scegli dove inserirle.
         </p>
 
@@ -65,14 +65,14 @@ export default function FotoCantiereCategoriaModal({
             width: '100%',
             padding: 10,
             borderRadius: 8,
-            border: '1px solid #cbd5e1',
+            border: '1px solid var(--ao-border)',
             marginTop: 10,
           }}
         >
-          <option value="prima">📷 Prima</option>
-          <option value="durante">🔨 Durante</option>
-          <option value="dopo">✅ Dopo</option>
-          <option value="problema">⚠ Problema</option>
+          <option value="prima">Prima</option>
+          <option value="durante">Durante</option>
+          <option value="dopo">Dopo</option>
+          <option value="problema">Problema</option>
         </select>
 
         <div
@@ -91,7 +91,7 @@ export default function FotoCantiereCategoriaModal({
             Annulla
           </button>
 
-          <button
+          <button data-visual-action="primary"
             type="button"
             disabled={salvataggioInCorso}
             onClick={async () => {

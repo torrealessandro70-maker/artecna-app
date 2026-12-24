@@ -67,7 +67,7 @@ export default function PreventiviEconomiaPanel({
     : undefined
 
   return (
-    <div className="qw-surface" style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8 }}>
+    <div className="qw-surface" style={{ padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 8 }}>
       <strong>
         Documenti caricati: {preventiviCantiere.length}
       </strong>
@@ -77,7 +77,7 @@ export default function PreventiviEconomiaPanel({
           ? importoContrattoPreventivo(preventivoContrattuale) === null ? 'Non verificabile' : formatMoney(importoContrattoPreventivo(preventivoContrattuale)!)
           : formatMoney(importoUsato(preventivoContrattuale))}
       </div>}
-      {contratto && !preventivoContrattuale && <p style={{ margin: '6px 0', color: '#475569' }}>
+      {contratto && !preventivoContrattuale && <p style={{ margin: '6px 0', color: 'var(--ao-muted)' }}>
         {contratto.preventivoId ? 'Preventivo contrattuale non disponibile.' : 'Nessun preventivo contrattuale impostato.'}
       </p>}
 
@@ -112,9 +112,9 @@ export default function PreventiviEconomiaPanel({
                     minWidth: 0,
                     overflowWrap: 'anywhere',
                     padding: 12,
-                    border: '1px solid #ddd',
+                    border: '1px solid var(--ao-divider)',
                     borderRadius: 8,
-                    background: '#fff',
+                    background: 'var(--ao-surface)',
                   }}
                 >
                   <strong>{p.nome_file || `Preventivo ${i + 1}`}</strong>
@@ -134,7 +134,7 @@ export default function PreventiviEconomiaPanel({
                   </div>
 
                   {importoCorretto && (
-                    <div style={{ marginTop: 5, color: '#475569' }}>
+                    <div style={{ marginTop: 5, color: 'var(--ao-muted)' }}>
                       <strong>Importo corretto:</strong>{' '}
                       {formatMoney(parseImporto(importoCorretto))}
                     </div>
@@ -146,10 +146,10 @@ export default function PreventiviEconomiaPanel({
                       style={{
                         marginTop: 10,
                         padding: 10,
-                        border: '1px solid #fde68a',
+                        border: '1px solid var(--ao-warning)',
                         borderRadius: 8,
-                        background: '#fffbeb',
-                        color: '#92400e',
+                        background: 'var(--ao-warning-bg)',
+                        color: 'var(--ao-warning)',
                         fontWeight: 700,
                       }}
                     >
@@ -180,7 +180,7 @@ export default function PreventiviEconomiaPanel({
                         maxWidth: 180,
                         padding: 8,
                         borderRadius: 8,
-                        border: '1px solid #cbd5e1',
+                        border: '1px solid var(--ao-border)',
                       }}
                     />
                   </label>
@@ -240,7 +240,7 @@ export default function PreventiviEconomiaPanel({
                         {anteprimaAperta ? 'Nascondi anteprima' : 'Mostra anteprima'}
                       </button>
                     ) : (
-                      <span style={{ color: '#64748b', fontSize: 13 }}>
+                      <span style={{ color: 'var(--ao-muted)', fontSize: 13 }}>
                         Anteprima non disponibile
                       </span>
                     )}
@@ -257,7 +257,7 @@ export default function PreventiviEconomiaPanel({
                         resize: 'vertical',
                         boxSizing: 'border-box',
                         overflow: 'auto',
-                        border: '1px solid #ddd',
+                        border: '1px solid var(--ao-divider)',
                         borderRadius: 8,
                         marginTop: 10,
                       }}
@@ -278,17 +278,17 @@ export default function PreventiviEconomiaPanel({
                     <div
                       style={{
                         marginTop: 12,
-                        border: '1px solid #cbd5e1',
-                        borderRadius: 10,
-                        background: '#ffffff',
+                        border: '1px solid var(--ao-border)',
+                        borderRadius: 'var(--ao-radius)',
+                        background: 'var(--ao-surface)',
                         overflow: 'visible',
                       }}
                     >
                       <div
                         style={{
                           padding: '10px 12px',
-                          background: '#f1f5f9',
-                          borderBottom: '1px solid #cbd5e1',
+                          background: 'var(--ao-soft)',
+                          borderBottom: '1px solid var(--ao-border)',
                           fontWeight: 700,
                         }}
                       >
@@ -325,14 +325,14 @@ export default function PreventiviEconomiaPanel({
                                       <td
                                         key={j}
                                         style={{
-                                          border: '1px solid #e2e8f0',
+                                          border: '1px solid var(--ao-divider)',
                                           padding: '8px 10px',
                                           whiteSpace: 'normal',
                                           wordBreak: 'break-word',
                                           lineHeight: 1.4,
                                           verticalAlign: 'top',
                                           fontWeight: i === 0 ? 700 : 400,
-                                          background: i === 0 ? '#f8fafc' : '#ffffff',
+                                          background: i === 0 ? 'var(--ao-soft)' : 'var(--ao-surface)',
                                           maxWidth: 220,
                                         }}
                                       >
@@ -375,8 +375,8 @@ export default function PreventiviEconomiaPanel({
                       }}
                       style={{
                         ...buttonSecondary,
-                        backgroundColor: '#d9534f',
-                        color: 'white',
+                        backgroundColor: 'var(--ao-negative-bg)',
+                        color: 'var(--ao-negative)',
                       }}
                     >
                       Elimina preventivo

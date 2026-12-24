@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { leggiPrezzarioSic24, type VocePrezzarioSic24 } from '../engines/price-import/prezzario-sic24'
@@ -72,14 +73,14 @@ export default function PrezzarioSic24Panel({ supabase }: { supabase: SupabaseCl
     } catch (e) { setOverrideError(e instanceof Error ? e.message : 'Origine non verificabile.') }
     finally { operation.current = false; setBusy(false) }
   }
-  return <section aria-label="Prezzario SIC24" style={{ padding: 18, background: '#fff', border: '1px solid #dbe3ee', borderRadius: 18, marginTop: 18 }}>
-    <h2>PREZZARIO SIC24</h2>
+  return <section aria-label="Prezzario SIC24" style={{ padding: 18, background: 'var(--ao-surface)', border: '1px solid var(--ao-divider)', borderRadius: 'var(--ao-radius)', marginTop: 18 }}>
+    <h2><IconaApp nome="Library" /> Prezzario SIC24</h2>
     <p>Dati ufficiali in sola lettura. Le personalizzazioni ARTECNA restano separate.</p>
     <input aria-label="Ricerca prezzario SIC24" placeholder="Cerca descrizione o codice" value={search}
       onChange={e => { setSearch(e.target.value); setPage(0); setCurrentId(null) }} />{' '}
     <span role="status" aria-label="Risultati ricerca Prezzario SIC24" aria-live="polite">{search ? `${activeIndex + 1} / ${filtered.length}` : '—'}</span>{' '}
-    <button type="button" aria-label="Risultato SIC24 precedente" disabled={activeIndex < 0} onClick={() => naviga(-1)}>↑</button>{' '}
-    <button type="button" aria-label="Risultato SIC24 successivo" disabled={activeIndex < 0} onClick={() => naviga(1)}>↓</button>
+    <button type="button" aria-label="Risultato SIC24 precedente" disabled={activeIndex < 0} onClick={() => naviga(-1)}><IconaApp nome="ArrowUp" /></button>{' '}
+    <button type="button" aria-label="Risultato SIC24 successivo" disabled={activeIndex < 0} onClick={() => naviga(1)}><IconaApp nome="ArrowDown" /></button>
     {loading && <p role="status">Caricamento prezzario SIC24...</p>}
     {error && <p role="alert">{error}</p>}
     {overrideError && <p role="alert">{overrideError}</p>}{message && <p role="status">{message}</p>}
@@ -88,10 +89,10 @@ export default function PrezzarioSic24Panel({ supabase }: { supabase: SupabaseCl
       <div ref={contenitoreRighe} role="region" aria-label="Righe Prezzario SIC24" tabIndex={0} style={stileRighePrezzari}>
         <div style={{ padding: 2 }}>
           {visible.map(row => <article key={row.id} aria-label={`Voce ${row.codice}`} ref={row.id === activeId ? currentRow : undefined}
-            style={{ marginBottom: 14, padding: 16, border: '1px solid #cbd5e1', borderRadius: 10,
-              background: row.id === activeId ? '#eff6ff' : '#fff', boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
+            style={{ marginBottom: 14, padding: 16, border: '1px solid var(--ao-border)', borderRadius: 10,
+              background: row.id === activeId ? 'var(--ao-soft)' : 'var(--ao-surface)', boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
             <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-              <strong style={{ fontFamily: 'monospace', fontSize: 17, color: '#0f172a', overflowWrap: 'anywhere' }}>
+              <strong style={{ fontFamily: 'monospace', fontSize: 17, color: 'var(--ao-text)', overflowWrap: 'anywhere' }}>
                 {evidenziaRicerca(row.codice, search)}
               </strong>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -111,21 +112,21 @@ export default function PrezzarioSic24Panel({ supabase }: { supabase: SupabaseCl
               </div>
             </header>
             <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '12px 18px', margin: '14px 0 0', fontSize: 14 }}>
-              <div><dt style={{ color: '#64748b' }}>U.M.</dt><dd style={{ margin: '4px 0 0', fontWeight: 600 }}>{row.unita_misura || '—'}</dd></div>
-              <div style={{ textAlign: 'right' }}><dt style={{ color: '#64748b' }}>Prezzo unitario</dt><dd style={{ margin: '4px 0 0', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formattaManodopera(row.prezzo_unitario)}</dd></div>
-              <div style={{ textAlign: 'right' }}><dt style={{ color: '#64748b' }}>% Manodopera</dt><dd style={{ margin: '4px 0 0', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formattaManodopera(row.incidenza_manodopera)}</dd></div>
-              <div style={{ textAlign: 'right' }}><dt style={{ color: '#64748b' }}>Manodopera €/U.M.</dt><dd style={{ margin: '4px 0 0', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formattaManodopera(row.prezzo_manodopera)}</dd></div>
-              <div><dt style={{ color: '#64748b' }}>Fonte</dt><dd style={{ margin: '4px 0 0' }}>{row.fonte}</dd></div>
-              <div><dt style={{ color: '#64748b' }}>Anno</dt><dd style={{ margin: '4px 0 0' }}>{row.anno ?? '—'}</dd></div>
-              <div><dt style={{ color: '#64748b' }}>Versione</dt><dd style={{ margin: '4px 0 0' }}>{row.versione}</dd></div>
+              <div><dt style={{ color: 'var(--ao-muted)' }}>U.M.</dt><dd style={{ margin: '4px 0 0', fontWeight: 600 }}>{row.unita_misura || '—'}</dd></div>
+              <div style={{ textAlign: 'right' }}><dt style={{ color: 'var(--ao-muted)' }}>Prezzo unitario</dt><dd style={{ margin: '4px 0 0', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formattaManodopera(row.prezzo_unitario)}</dd></div>
+              <div style={{ textAlign: 'right' }}><dt style={{ color: 'var(--ao-muted)' }}>% Manodopera</dt><dd style={{ margin: '4px 0 0', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formattaManodopera(row.incidenza_manodopera)}</dd></div>
+              <div style={{ textAlign: 'right' }}><dt style={{ color: 'var(--ao-muted)' }}>Manodopera €/U.M.</dt><dd style={{ margin: '4px 0 0', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formattaManodopera(row.prezzo_manodopera)}</dd></div>
+              <div><dt style={{ color: 'var(--ao-muted)' }}>Fonte</dt><dd style={{ margin: '4px 0 0' }}>{row.fonte}</dd></div>
+              <div><dt style={{ color: 'var(--ao-muted)' }}>Anno</dt><dd style={{ margin: '4px 0 0' }}>{row.anno ?? '—'}</dd></div>
+              <div><dt style={{ color: 'var(--ao-muted)' }}>Versione</dt><dd style={{ margin: '4px 0 0' }}>{row.versione}</dd></div>
             </dl>
-            {overrides[row.id] && <div aria-label={`Confronto ${row.codice}`} style={{ marginTop: 14, padding: 10, borderRadius: 6, background: '#f8fafc' }}>
+            {overrides[row.id] && <div aria-label={`Confronto ${row.codice}`} style={{ marginTop: 14, padding: 10, borderRadius: 6, background: 'var(--ao-soft)' }}>
               <strong>UFFICIALE</strong>: {formattaManodopera(row.prezzo_unitario)} €/{row.unita_misura || '—'}<br />
               Manodopera: {formattaManodopera(row.incidenza_manodopera)}% / {formattaManodopera(row.prezzo_manodopera)} €/{row.unita_misura || '—'}<br />
               <strong>ARTECNA</strong>: {formattaManodopera(overrides[row.id].prezzo_unitario)} €/{overrides[row.id].unita_misura}<br />
               Manodopera: {formattaManodopera(overrides[row.id].incidenza_manodopera)}% / {formattaManodopera(overrides[row.id].prezzo_manodopera)} €/{overrides[row.id].unita_misura}
             </div>}
-            <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid #e2e8f0', lineHeight: 1.65, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+            <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--ao-divider)', lineHeight: 1.65, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
               {evidenziaRicerca(row.descrizione || '—', search)}
             </div>
           </article>)}

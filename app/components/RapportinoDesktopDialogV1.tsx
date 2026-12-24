@@ -20,7 +20,7 @@ export default function RapportinoDesktopDialogV1(props: Props) {
   if (aperto) return <RapportinoDesktopEditorV1 {...props} cantiereId={cantiereId} data={data}
     nomeCantiere={cantiere?.nome} onCambiaContesto={proposta ? ()=>setAperto(false) : undefined} />
   return <section className={proposta?'a42-scegli':undefined} role="dialog" aria-modal="true" aria-label="Nuovo Rapportino strutturato"
-    style={{ position: 'fixed', inset: 30, zIndex: 2000, padding: 24, background: '#fff', border: '2px solid #2563eb', borderRadius: 12 }}>
+    style={{ position: 'fixed', inset: 30, zIndex: 2000, padding: 24, background: 'var(--ao-surface)', border: '2px solid var(--ao-action)', borderRadius: 'var(--ao-radius)' }}>
     <h2>{proposta?'Crea rapportino':'Nuovo Rapportino strutturato'}</h2>
     {proposta&&<div>
       <strong>{proposta.titolo||'Attività'} · {proposta.inizio}–{proposta.fine}</strong>

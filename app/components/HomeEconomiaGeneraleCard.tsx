@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 import { useCostiFornitori } from './CostiFornitoriRettificati'
 import { deltaRettifiche, rettificheCompatibiliConBase, type ClientNoteCredito } from '../engines/fatture/note-credito'
@@ -46,14 +47,14 @@ export default function HomeEconomiaGeneraleCard({
   const { utile, margine } = calcolaGestione(totalePreventiviImpresa, costi)
   return (
     <div style={{ ...cardStyle, minWidth: 420, maxWidth: 480 }}>
-      <h3>💶 Economia generale</h3>
+      <h3><IconaApp nome="Wallet" /> Economia generale</h3>
       <p>Totale contratti aggiornati: {totalePreventiviImpresa === null ? statoContratti : formatMoney(totalePreventiviImpresa)}</p>
       {parziale !== undefined && <p>Totale parziale dei contratti verificati: {parziale === null ? 'Non disponibile' : formatMoney(parziale)}</p>}
       {nonDeterminabili != null && <p>Cantieri lavori con contratto non determinabile: {nonDeterminabili}</p>}
       {daClassificare != null && <p>Perimetro da classificare: {daClassificare}</p>}
       <p>Totale costi cantieri: {costi === null ? 'Non disponibile' : formatMoney(costi)}</p>
       <p>
-        <strong style={{ color: utile !== null && utile >= 0 ? 'green' : 'red' }}>
+        <strong style={{ color: utile !== null && utile >= 0 ? 'var(--ao-positive)' : 'var(--ao-negative)' }}>
           Utile gestionale: {utile === null ? 'Non disponibile' : formatMoney(utile)}
         </strong>
       </p>

@@ -38,7 +38,7 @@ export default function PrezzoWebVoce({descrizione,um,prezzi,memoria,onUsa,onInt
     }catch(e){if(current.current===expected)setErrore(e instanceof Error?e.message:'RICERCA_WEB_FALLITA')}
     finally{setBusy(false)}
   }
-  return <div style={{marginTop:10,padding:10,border:'1px solid #cbd5e1',borderRadius:8}}>
+  return <div style={{marginTop:10,padding:10,border:'1px solid var(--ao-border)',borderRadius:8}}>
     <strong>Riferimenti prezzo — Web fallback</strong>
     <p>Ricerca: Catania → Sicilia → Sud Italia → Italia. Nessun prezzo sostituito automaticamente.</p>
     <label>Ambito <select disabled={busy} value={ambito} onChange={e=>{setAmbito(e.target.value as AmbitoPrezzo|'');setEsito(null);onVerificato?.(null)}}>

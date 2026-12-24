@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { useRef, type CSSProperties, type ChangeEvent } from 'react'
 
 type Props = {
@@ -36,7 +37,7 @@ export default function FotoCantiereToolbar({
 
   return (
     <>
-      <h3 style={{ marginTop: 0 }}>{contestuale ? 'Foto del cantiere' : '📸 Foto cantiere'}</h3>
+      <h3 style={{ marginTop: 0 }}>{contestuale ? 'Foto del cantiere' : <><IconaApp nome="Camera" /> Foto cantiere</>}</h3>
 
       <div
         style={{
@@ -56,26 +57,26 @@ export default function FotoCantiereToolbar({
           style={{ display: 'none' }}
         />
 
-        <button
+        <button data-visual-action="primary"
           type="button"
           onClick={() => fotocameraNativaRef.current?.click()}
           style={buttonPrimary}
         >
-          📷 Scatta con fotocamera
+          <IconaApp nome="Camera" /> Scatta con fotocamera
         </button>
 
         {contestuale ? (
           <>
             <input ref={selezioneFileRef} type="file" accept="image/*" multiple
               onChange={caricaFotoDaInput} style={{ display: 'none' }} />
-            <button type="button" onClick={() => selezioneFileRef.current?.click()}
+            <button data-visual-action="primary" type="button" onClick={() => selezioneFileRef.current?.click()}
               style={{ ...buttonPrimary, minHeight: 44 }}>
-              + Aggiungi foto
+              <IconaApp nome="Plus" /> Aggiungi foto
             </button>
           </>
         ) : (
         <label style={{ ...buttonSecondary, cursor: 'pointer' }}>
-          🖼️ Scegli dalla galleria
+          <IconaApp nome="Images" /> Scegli dalla galleria
           <input
           type="file"
           accept="image/*"
@@ -103,11 +104,11 @@ export default function FotoCantiereToolbar({
           onClick={rilevaPosizioneFoto}
           style={buttonSecondary}
         >
-          📍 Geolocalizza
+          <IconaApp nome="MapPin" /> Geolocalizza
         </button>
 
        {fotoDaCaricare.length > 0 && (
-  <button
+  <button data-visual-action="primary"
     type="button"
     onClick={() => {
       setCategoriaFotoDaSalvare(categoriaFoto || 'durante')
@@ -124,7 +125,7 @@ export default function FotoCantiereToolbar({
           onClick={esportaPdfFotoCantiere}
           style={buttonSecondary}
         >
-          📄 Esporta PDF foto
+          <IconaApp nome="FileText" /> Esporta PDF foto
         </button>
       </div>
     </>

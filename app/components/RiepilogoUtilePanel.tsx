@@ -18,7 +18,7 @@ export default function RiepilogoUtilePanel({
       <div
         style={{
           padding: 12,
-          border: '2px solid #111827',
+          border: '2px solid var(--ao-border)',
           borderRadius: 8,
         }}
       >
@@ -28,15 +28,15 @@ export default function RiepilogoUtilePanel({
       <div
         style={{
           padding: 12,
-          border: utileCantiere >= 0 ? '2px solid green' : '2px solid red',
+          border: utileCantiere >= 0 ? '2px solid var(--ao-positive)' : '2px solid var(--ao-negative)',
           borderRadius: 8,
-          background: utileCantiere >= 0 ? '#dcfce7' : '#fee2e2',
+          background: utileCantiere >= 0 ? 'var(--ao-positive-bg)' : 'var(--ao-negative-bg)',
         }}
       >
         <strong>Utile:</strong>{' '}
         <span
           style={{
-            color: utileCantiere >= 0 ? 'green' : 'red',
+            color: utileCantiere >= 0 ? 'var(--ao-positive)' : 'var(--ao-negative)',
             fontWeight: 700,
           }}
         >

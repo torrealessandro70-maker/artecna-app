@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import DialogFrame from '../design/final/DialogFrame'
 
 import type { CSSProperties } from 'react'
@@ -41,14 +42,14 @@ export default function PopupNuovaFatturaEmessa({
     >
       <div
         style={{
-          background: '#fff',
-          borderRadius: 12,
+          background: 'var(--ao-surface)',
+          borderRadius: 'var(--ao-radius)',
           padding: 20,
           width: '100%',
           maxWidth: 700,
         }}
       >
-        <h3>🧾 Nuova fattura emessa</h3>
+        <h3><IconaApp nome="ReceiptText" /> Nuova fattura emessa</h3>
 
         <div
           style={{
@@ -193,8 +194,8 @@ export default function PopupNuovaFatturaEmessa({
             marginTop: 16,
           }}
         >
-          <button onClick={salvaNuovaFatturaEmessa} style={buttonPrimary}>
-            💾 Salva fattura
+          <button data-visual-action="primary" onClick={salvaNuovaFatturaEmessa} style={buttonPrimary}>
+            <IconaApp nome="Save" /> Salva fattura
           </button>
 
           <button

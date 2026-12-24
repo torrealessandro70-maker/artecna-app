@@ -30,9 +30,9 @@ export default function EconomiaGraficiPanel(props: any) {
       <div
         style={{
           height: 260,
-          background: '#fff',
-          border: '1px solid #ddd',
-          borderRadius: 12,
+          background: 'var(--ao-surface)',
+          border: '1px solid var(--ao-divider)',
+          borderRadius: 'var(--ao-radius)',
           padding: 10,
         }}
       >
@@ -71,9 +71,9 @@ export default function EconomiaGraficiPanel(props: any) {
       <div
         style={{
           height: 260,
-          background: '#fff',
-          border: '1px solid #ddd',
-          borderRadius: 12,
+          background: 'var(--ao-surface)',
+          border: '1px solid var(--ao-divider)',
+          borderRadius: 'var(--ao-radius)',
           padding: 10,
         }}
       >

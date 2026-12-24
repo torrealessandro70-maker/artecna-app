@@ -1,3 +1,4 @@
+import { IconaApp } from './design/IconaApp'
 import React, { useState } from 'react'
 import { formatMoney } from './lib/utils'
 
@@ -75,11 +76,11 @@ export default function Dashboard() {
 
               <div style={{ marginTop: 15 }}>
                 {datiCantiere.utileReale < 0 ? (
-                  <strong style={{ color: 'red' }}>🚨 Cantiere in perdita</strong>
+                  <strong style={{ color: 'red' }}><IconaApp nome="CircleAlert" /> Cantiere in perdita</strong>
                 ) : Number(margine) < 10 ? (
-                  <strong style={{ color: '#f59e0b' }}>⚠️ Margine basso</strong>
+                  <strong style={{ color: '#f59e0b' }}><IconaApp nome="TriangleAlert" /> Margine basso</strong>
                 ) : (
-                  <strong style={{ color: 'green' }}>✅ Cantiere in utile</strong>
+                  <strong style={{ color: 'green' }}><IconaApp nome="CircleCheck" /> Cantiere in utile</strong>
                 )}
               </div>
             </div>

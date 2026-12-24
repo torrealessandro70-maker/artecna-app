@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { messaggioEliminazione } from '../utils/eliminazionePreventivo'
 
 import type { CSSProperties } from 'react'
@@ -56,7 +57,7 @@ export default function ConfrontoPdfSalPanel({
 
       {mostraConfrontoPdfSal && (
         <div style={{ marginTop: 16 }}>
-          <strong>🔍 Confronto PDF ↔ Lavorazioni SAL</strong>
+          <strong><IconaApp nome="Search" /> Confronto PDF ↔ Lavorazioni SAL</strong>
 
           {(() => {
             const preventivoPdf = preventivi.find(
@@ -73,7 +74,7 @@ export default function ConfrontoPdfSalPanel({
 
             if (!preventivoPdf) {
               return (
-                <div style={{ marginTop: 8, color: '#64748b' }}>
+                <div style={{ marginTop: 8, color: 'var(--ao-muted)' }}>
                   Nessun PDF/preventivo caricato da confrontare.
                 </div>
               )
@@ -121,13 +122,13 @@ export default function ConfrontoPdfSalPanel({
                         style={{
                           marginTop: 8,
                           padding: 8,
-                          border: '1px solid #ddd',
+                          border: '1px solid var(--ao-divider)',
                           borderRadius: 8,
-                          background: abbinata ? '#f0fdf4' : '#fef2f2',
+                          background: abbinata ? 'var(--ao-positive-bg)' : 'var(--ao-negative-bg)',
                         }}
                       >
                         <strong>
-                          {abbinata ? '✅' : '❌'} {r.descrizione}
+                          {abbinata ? <IconaApp nome="CircleCheck" descrizione="Confermato" /> : <IconaApp nome="CircleX" descrizione="Errore" />} {r.descrizione}
                         </strong>
 
                         <br />
@@ -171,8 +172,8 @@ export default function ConfrontoPdfSalPanel({
                             }}
                             style={{
                               marginTop: 4,
-                              background: '#2563eb',
-                              color: '#fff',
+                              background: 'var(--ao-action)',
+                              color: 'var(--ao-on-action)',
                               border: 'none',
                               borderRadius: 6,
                               padding: '5px 8px',
@@ -181,8 +182,8 @@ export default function ConfrontoPdfSalPanel({
                             }}
                           >
                             {giaImportata
-                              ? '✅ Riga già importata'
-                              : '📥 Usa questa riga PDF'}
+                              ? <><IconaApp nome="CircleCheck" /> Riga già importata</>
+                              : <><IconaApp nome="Import" /> Usa questa riga PDF</>}
                           </button>
                         </div>
                       </div>
@@ -247,7 +248,7 @@ export default function ConfrontoPdfSalPanel({
                               }
                               style={{
                                 padding: 8,
-                                border: '1px solid #ccc',
+                                border: '1px solid var(--ao-border)',
                                 borderRadius: 6,
                                 minHeight: 120,
                                 width: '100%',
@@ -264,7 +265,7 @@ export default function ConfrontoPdfSalPanel({
                               }
                               style={{
                                 padding: 6,
-                                border: '1px solid #ccc',
+                                border: '1px solid var(--ao-border)',
                                 borderRadius: 6,
                               }}
                             />
@@ -273,8 +274,8 @@ export default function ConfrontoPdfSalPanel({
                           <>
                             <strong>
                               {abbinata && !descrizioneTroppoLunga
-                                ? '✅'
-                                : '⚠️'}{' '}
+                                ? <IconaApp nome="CircleCheck" descrizione="Confermato" />
+                                : <IconaApp nome="TriangleAlert" descrizione="Attenzione" />}{' '}
                               {s.descrizione}
                             </strong>
                             <br />
@@ -288,10 +289,10 @@ export default function ConfrontoPdfSalPanel({
                             style={{
                               marginTop: 4,
                               fontSize: 12,
-                              color: '#1d4ed8',
+                              color: 'var(--ao-action)',
                             }}
                           >
-                            📄 Riga PDF simile: {pdfSimile.descrizione}
+                            <IconaApp nome="FileText" /> Riga PDF simile: {pdfSimile.descrizione}
                           </div>
                         )}
 
@@ -347,15 +348,15 @@ export default function ConfrontoPdfSalPanel({
                                   alert('Lavorazione aggiornata')
                                 }}
                                 style={{
-                                  background: '#16a34a',
-                                  color: '#fff',
+                                  background: 'var(--ao-action)',
+                                  color: 'var(--ao-on-action)',
                                   border: 'none',
                                   borderRadius: 6,
                                   padding: '5px 8px',
                                   cursor: 'pointer',
                                 }}
                               >
-                                💾 Salva
+                                <IconaApp nome="Save" /> Salva
                               </button>
 
                               <button
@@ -365,8 +366,8 @@ export default function ConfrontoPdfSalPanel({
                                   setLavorazioneEditImporto('')
                                 }}
                                 style={{
-                                  background: '#64748b',
-                                  color: '#fff',
+                                  background: 'var(--ao-action)',
+                                  color: 'var(--ao-on-action)',
                                   border: 'none',
                                   borderRadius: 6,
                                   padding: '5px 8px',
@@ -388,15 +389,15 @@ export default function ConfrontoPdfSalPanel({
                                 )
                               }}
                               style={{
-                                background: '#2563eb',
-                                color: '#fff',
+                                background: 'var(--ao-action)',
+                                color: 'var(--ao-on-action)',
                                 border: 'none',
                                 borderRadius: 6,
                                 padding: '5px 8px',
                                 cursor: 'pointer',
                               }}
                             >
-                              ✏️ Modifica
+                              <IconaApp nome="Pencil" /> Modifica
                             </button>
                           )}
 
@@ -423,15 +424,15 @@ export default function ConfrontoPdfSalPanel({
                               alert('Lavorazione eliminata')
                             }}
                             style={{
-                              background: '#dc2626',
-                              color: '#fff',
+                              background: 'var(--ao-negative-bg)',
+                              color: 'var(--ao-negative)',
                               border: 'none',
                               borderRadius: 6,
                               padding: '5px 8px',
                               cursor: 'pointer',
                             }}
                           >
-                            🗑 Elimina
+                            <IconaApp nome="Trash2" /> Elimina
                           </button>
 
                           <button
@@ -459,26 +460,26 @@ export default function ConfrontoPdfSalPanel({
                               alert('Lavorazione duplicata')
                             }}
                             style={{
-                              background: '#16a34a',
-                              color: '#fff',
+                              background: 'var(--ao-action)',
+                              color: 'var(--ao-on-action)',
                               border: 'none',
                               borderRadius: 6,
                               padding: '5px 8px',
                               cursor: 'pointer',
                             }}
                           >
-                            ➕ Duplica
+                            <IconaApp nome="Plus" /> Duplica
                           </button>
                         </div>
 
                         {descrizioneTroppoLunga && (
-                          <div style={{ color: '#b91c1c', marginTop: 4 }}>
+                          <div style={{ color: 'var(--ao-negative)', marginTop: 4 }}>
                             Descrizione troppo lunga: possibile riga accorpata.
                           </div>
                         )}
 
                         {!abbinata && (
-                          <div style={{ color: '#b91c1c', marginTop: 4 }}>
+                          <div style={{ color: 'var(--ao-negative)', marginTop: 4 }}>
                             Non trovata corrispondenza nel PDF.
                           </div>
                         )}

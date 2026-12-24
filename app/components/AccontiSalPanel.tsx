@@ -61,9 +61,9 @@ export default function AccontiSalPanel({
           style={{
             color: comandoFascicolo ? 'var(--ao-text)' :
               residuoDaIncassare > 0
-                ? 'red'
+                ? 'var(--ao-negative)'
                 : residuoDaIncassare === 0
-                ? 'green'
+                ? 'var(--ao-positive)'
                 : '#f59e0b',
             fontWeight: 700,
           }}

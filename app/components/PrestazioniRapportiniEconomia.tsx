@@ -58,11 +58,11 @@ export default function PrestazioniRapportiniEconomia({ cantiereId, aggiornament
       if (token === generation.current) { setErrore(e instanceof Error ? e.message : 'Esito non verificabile. Rileggi prima di riprovare.'); setDaRileggere(true) }
     } finally { invio.current = false; setBusy(false); onInvio(false) }
   }
-  return <section aria-label="Prestazioni Economia dai Rapportini" style={{ marginTop: 12, padding: 12, border: '1px solid #e2e8f0', borderRadius: 10, minWidth: 0 }}>
+  return <section aria-label="Prestazioni Economia dai Rapportini" style={{ marginTop: 12, padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 10, minWidth: 0 }}>
     <button type="button" onClick={() => setAperta(true)}>Lavori in economia dai Rapportini</button>
     <VistaOperativa titolo="Lavori in economia dai Rapportini" etichettaRitorno="← Torna a Economia" visibile={aperta} onChiudi={() => setAperta(false)} occupata={busy}>
     <div className="prestazioni-economia-focus" style={{ minWidth: 0, width: '100%', overflowWrap: 'anywhere', containerType: 'inline-size', containerName: 'prestazioni-economia' }}>
-    <p style={{ margin: '0 0 8px', fontSize: 11, color: '#64748b', letterSpacing: '.04em' }}>ECONOMIA DAI RAPPORTINI MOBILE</p>
+    <p style={{ margin: '0 0 8px', fontSize: 11, color: 'var(--ao-muted)', letterSpacing: '.04em' }}>ECONOMIA DAI RAPPORTINI MOBILE</p>
     <p style={{ margin: '0 0 12px', fontSize: 14 }}>Acquisisci le ore nella raccolta in bozza. Il costo interno non diventa il prezzo fatturabile.</p>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
       <button type="button" disabled={busy || loading} onClick={() => { setConferma(false); setLettura(v => v + 1) }}>Rileggi prestazioni</button>

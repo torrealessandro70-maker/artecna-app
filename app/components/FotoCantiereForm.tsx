@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties, Dispatch, SetStateAction } from 'react'
 
 type Props = {
@@ -42,7 +43,7 @@ export default function FotoCantiereForm({
           minHeight: 70,
           padding: 10,
           borderRadius: 8,
-          border: '1px solid #cbd5e1',
+          border: '1px solid var(--ao-border)',
           marginBottom: 12,
         }}
       />
@@ -55,15 +56,15 @@ export default function FotoCantiereForm({
         style={{
           padding: 10,
           borderRadius: 8,
-          border: '1px solid #cbd5e1',
+          border: '1px solid var(--ao-border)',
           marginBottom: 12,
           marginTop: 10,
         }}
       >
-        <option value="prima">📷 Prima</option>
-        <option value="durante">🔨 Durante</option>
-        <option value="dopo">✅ Dopo</option>
-        <option value="problema">⚠ Problema</option>
+        <option value="prima">Prima</option>
+        <option value="durante">Durante</option>
+        <option value="dopo">Dopo</option>
+        <option value="problema">Problema</option>
       </select>
 
       <textarea
@@ -90,7 +91,7 @@ export default function FotoCantiereForm({
           marginTop: 8,
         }}
       >
-        🎤 Avvia dettatura
+        <IconaApp nome="Mic" /> Avvia dettatura
       </button>
     </>
   )

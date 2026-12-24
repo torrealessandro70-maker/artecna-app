@@ -1,4 +1,5 @@
 "use client";
+import { IconaApp } from '../design/IconaApp'
 import "../field-workspace/field.css";
 import { eraseFreehand } from "@/app/engines/cad/operations/erase-freehand"
 
@@ -7345,7 +7346,7 @@ return (
           onClick={() => setMostraAppuntiSopralluogo(!mostraAppuntiSopralluogo)}
           style={{ ...buttonPrimary, marginTop: 0 }}
         >
-          📝 {mostraAppuntiSopralluogo ? "Chiudi Note" : "Apri Note"}
+          <IconaApp nome="NotebookPen" /> {mostraAppuntiSopralluogo ? "Chiudi Note" : "Apri Note"}
         </button>
       )}
 
@@ -7443,7 +7444,7 @@ return (
         "0 4px 14px rgba(15,23,42,0.18)",
     }}
   >
-    ×
+    <IconaApp nome="X" />
   </button>
 )}
           <div className="field-note-actions"
@@ -7481,7 +7482,7 @@ return (
             <button type="button" style={buttonSecondary} disabled={!pronto || fileOccupato || salvataggioInCorso} onClick={() => void esportaCad()}>Esporta CAD (.dxf) — pagina attiva</button>
             <label role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}>Importa CAD (.dxf) — nuova pagina<input aria-label="Importa CAD (.dxf)" type="file" accept=".dxf" disabled={!pronto || fileOccupato || salvataggioInCorso} style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; importaCad(f); }} /></label>
             <button type="button" onClick={stampaNota} style={buttonSecondary}>
-              🖨️ Stampa nota
+              <IconaApp nome="Printer" /> Stampa nota
             </button></div></details>
             <span style={{ fontSize: 13, color: "#64748b" }}>
 {stato}{quadernoDirty ? ' · Modifiche pendenti' : ''}
@@ -7499,26 +7500,26 @@ return (
                 marginBottom: 0,
               }}
             >
-              <button
+              <button aria-label="Pagina precedente" title="Pagina precedente"
                 type="button"
                 onClick={() => vaiAllaPagina(paginaCorrenteIndex - 1)}
                 disabled={paginaCorrenteIndex === 0}
                 style={buttonSecondary}
               >
-                ◀
+                <IconaApp nome="ChevronLeft" />
               </button>
 
               <strong>
                 Pagina {paginaCorrenteIndex + 1} di {pagineQuaderno.length}
               </strong>
 
-              <button
+              <button aria-label="Pagina successiva" title="Pagina successiva"
                 type="button"
                 onClick={() => vaiAllaPagina(paginaCorrenteIndex + 1)}
                 disabled={paginaCorrenteIndex === pagineQuaderno.length - 1}
                 style={buttonSecondary}
               >
-                ▶
+                <IconaApp nome="ChevronRight" />
               </button>
 
               <button
@@ -7526,7 +7527,7 @@ return (
                 onClick={aggiungiPagina}
                 style={buttonPrimary}
               >
-                ➕ Pagina
+                <IconaApp nome="Plus" /> Pagina
               </button>
 
 <button
@@ -7561,7 +7562,7 @@ return (
         : undefined,
   }}
 >
-  ↔ Sposta tavola
+  <IconaApp nome="ArrowLeftRight" /> Sposta tavola
 </button>
 
 <button
@@ -7582,7 +7583,7 @@ return (
     color: "#991b1b",
   }}
 >
-  🗑 Elimina pagina
+  <IconaApp nome="Trash2" /> Elimina pagina
 </button>
             </div>
          
@@ -7608,7 +7609,7 @@ return (
                   cursor: "pointer",
                 }}
               >
-                🗂 Base di lavoro
+                <IconaApp nome="Folders" /> Base di lavoro
                 <input
                   type="file"
                   accept="image/*"
@@ -7750,7 +7751,7 @@ const dimensioniNaturali =
                 onClick={() => void salvaNota()}
                 style={buttonPrimary}
               >
-                💾 Salva
+                <IconaApp nome="Save" /> Salva
               </button>
 
 <button
@@ -8115,6 +8116,7 @@ style={{
 
 <button
   type="button"
+  aria-label="Riduci immagine selezionata"
   onClick={() =>
     aggiornaScalaImmagineSelezionata(
       percentualeScalaImmagine - 10,
@@ -8122,13 +8124,14 @@ style={{
   }
   style={buttonSecondary}
 >
-  −
+  <IconaApp nome="Minus" />
 </button>
 
 <strong>{percentualeScalaImmagine}%</strong>
 
 <button
   type="button"
+  aria-label="Ingrandisci immagine selezionata"
   onClick={() =>
     aggiornaScalaImmagineSelezionata(
       percentualeScalaImmagine + 10,
@@ -8136,7 +8139,7 @@ style={{
   }
   style={buttonSecondary}
 >
-  +
+  <IconaApp nome="Plus" />
 </button>
 
 <input
@@ -9030,7 +9033,7 @@ fontSize: 17,
     cursor: "pointer",
   }}
 >
-  + Nuovo layer
+  <IconaApp nome="Plus" /> Nuovo layer
 </button>
 <div
   style={{
@@ -9115,7 +9118,7 @@ fontSize: 17,
   });
 }}
 >
-  👁
+  <IconaApp nome="Eye" />
 </button>
 
  <button
@@ -9151,7 +9154,7 @@ onClick={(event) => {
   })
 }}
 >
-   🔒
+   <IconaApp nome="Lock" />
       </button>
 <button
   type="button"
@@ -9343,7 +9346,7 @@ onClick={(event) => {
     setPinSelezionatoId(null)
   }}
 >
-  ×
+  <IconaApp nome="X" />
 </button>
 
     </div>
@@ -9796,7 +9799,7 @@ setWorkspaceCadEntities(
     ? `${lunghezzaLineaSelezionata.toFixed(2)} m`
     : "---"}
 </span>
-                    <span>→</span>
+                    <IconaApp nome="ArrowRight" />
 
                     <input
                       type="number"
@@ -14837,7 +14840,7 @@ title={`Apri ${pagina.titolo}`}
                   fontWeight: 800,
                 }}
               >
-                + Aggiungi controllo
+                <IconaApp nome="Plus" /> Aggiungi controllo
               </button>
             </div>
 
@@ -14965,7 +14968,7 @@ title={`Apri ${pagina.titolo}`}
                     }}
                     aria-label={`Elimina controllo: ${voce.testo || "senza testo"}`}
                   >
-                    ×
+                    <IconaApp nome="X" />
                   </button>
                 </div>
               ))}
@@ -15011,7 +15014,7 @@ title={`Apri ${pagina.titolo}`}
 
                 }}
               >
-                <div style={{ fontWeight: 800 }}>📎 Allegati</div>
+                <div style={{ fontWeight: 800 }}><IconaApp nome="Paperclip" /> Allegati</div>
 
                 <div
                   style={{
@@ -15047,8 +15050,8 @@ height: "100%",
                 }}
               >
                 {registrazioneAttiva
-                  ? "■ Ferma registrazione"
-                  : "🎤 Registra audio"}
+                  ? <><IconaApp nome="Square" /> Ferma registrazione</>
+                  : <><IconaApp nome="Mic" /> Registra audio</>}
               </button>
            
 <div
@@ -15188,7 +15191,7 @@ minWidth: 280,
                   onClick={() => void analizzaNota()}
                   style={buttonPrimary}
                 >
-                  ✨ Analizza nota
+                  <IconaApp nome="Sparkles" /> Analizza nota
                 </button>
               </div>
 
@@ -15407,7 +15410,7 @@ polarTolerance={8}
                   }}
                 >
                   <h3 style={{ margin: 0 }}>
-                    📍 Pin {pinSelezionato.metadati?.numero}
+                    <IconaApp nome="MapPin" /> Pin {pinSelezionato.metadati?.numero}
                   </h3>
 
                   <input
@@ -15443,9 +15446,9 @@ polarTolerance={8}
 
                   <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
                     {[
-                      ["nuovo", "🔴 Nuovo"],
-                      ["in_lavorazione", "🟡 In lavorazione"],
-                      ["risolto", "🟢 Risolto"],
+                      ["nuovo", "Nuovo"],
+                      ["in_lavorazione", "In lavorazione"],
+                      ["risolto", "Risolto"],
                     ].map(([stato, label]) => (
                       <button
                         key={stato}
@@ -15464,7 +15467,7 @@ polarTolerance={8}
                               : buttonSecondary.background,
                         }}
                       >
-                        {label}
+                        <IconaApp nome={stato === 'risolto' ? 'CircleCheck' : stato === 'in_lavorazione' ? 'Clock3' : 'CircleAlert'} /> {label}
                       </button>
                     ))}
                   </div>

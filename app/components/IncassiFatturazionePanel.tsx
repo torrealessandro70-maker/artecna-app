@@ -14,7 +14,7 @@ import type { Periodo } from '../engines/contabilita-ditta/riepilogo'
 const euro = (n: number) => (n / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
 const oggi = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())
 function IndicatoriIncassi({ dati }: { dati: RiepilogoIncassi | null }) {
-  return <div data-incassi-kpi style={{ position: 'sticky', top: 0, zIndex: 2, background: '#fff', borderBottom: '1px solid #cbd5e1' }}><dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
+  return <div data-incassi-kpi style={{ position: 'sticky', top: 0, zIndex: 2, background: 'var(--ao-surface)', borderBottom: '1px solid var(--ao-border)' }}><dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
     {([['totale', 'Totale incassi verificati'], ['fatturato', 'Quota coperta da fatture valide'], ['senzaFattura', 'Quota senza fattura collegata'], ['riconciliare', 'Copertura documentale da verificare']] as const).map(([key, label]) =>
       <div key={key}><dt>{label}</dt><dd style={{ margin: 0, fontWeight: 700 }}>{dati ? euro(dati[key]) : 'Non disponibile'}</dd></div>)}
   </dl></div>
@@ -73,7 +73,7 @@ export default function IncassiFatturazionePanel({ client, onConti, periodoComun
     {snapshot && <p>Fonte: incassi lordi verificati e quote documentali · Fotografia {new Date(snapshot.fotografia).toLocaleString('it-IT')}.
       {' '}{snapshot.storici_da_riconciliare} movimenti nel registro storico non fatturati, esclusi da questi totali per evitare duplicazioni.</p>}
   </>
-  return <section aria-label="Incassi e fatturazione" style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: 12, marginBottom: 16 }}>
+  return <section aria-label="Incassi e fatturazione" style={{ border: '1px solid var(--ao-border)', borderRadius: 8, padding: 12, marginBottom: 16 }}>
     <h3>Incassi e fatturazione</h3>{compatta ? <details><summary>Copertura fiscale degli incassi — quattro indicatori e fonti</summary>{comune}</details> : comune}
     <button type="button" ref={ritorno} onClick={() => setDettaglio(true)}>Dettaglio per cliente e cantiere</button>
     {dettaglio && <VistaOperativa titolo="Incassi e fatturazione" etichettaRitorno="← Torna a Economia generale" onChiudi={() => setDettaglio(false)} ritornoFocusRef={ritorno}>

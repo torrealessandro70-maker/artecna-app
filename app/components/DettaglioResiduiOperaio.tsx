@@ -28,7 +28,7 @@ export default function DettaglioResiduiOperaio({ nome, lavori, residuo, formatM
           <p className="staff-note">Nel periodo selezionato i pagamenti coprono prima le giornate più vecchie.
             Per più cantieri nello stesso giorno la stima è proporzionale al costo.</p>
           {righe.map(r=><div key={r.key} style={{display:'flex',flexWrap:'wrap',justifyContent:'space-between',
-            gap:8,padding:'10px 0',borderBottom:'1px solid #cbd5e1',overflowWrap:'anywhere'}}>
+            gap:8,padding:'10px 0',borderBottom:'1px solid var(--ao-border)',overflowWrap:'anywhere'}}>
             <span><strong>{r.nome}</strong><br/>Ore residue stimate: {r.ore.toLocaleString('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})}</span>
             <strong style={{fontVariantNumeric:'tabular-nums'}}>{formatMoney(r.centesimi/100)}</strong>
           </div>)}

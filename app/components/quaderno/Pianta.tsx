@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../../design/IconaApp'
 import {useEffect,useMemo,useState,type PointerEvent} from 'react'
 import {createPortal} from 'react-dom'
 import {BrickWall,DoorOpen,PanelsTopLeft,Sofa,Bath,Zap,Move,RotateCw,Check,X,Undo2} from 'lucide-react'
@@ -210,8 +211,8 @@ export default function Pianta({width,height,scala,livello,elementi,snap,orto,ut
     </svg>
     {createPortal(<aside className="qp-casa" data-mini={mini} data-altro={altro} aria-label="Pianta e impianti">
       <header><strong>{modifica?'Sposta vano':muovi?'Sposta blocco':nome}</strong>
-        <button type="button" aria-label="Cambia lato" onClick={()=>scambia(!altro)}>↔</button>
-        <button type="button" aria-label="Riduci o espandi" onClick={()=>riduci(!mini)}>{mini?'+':'−'}</button>
+        <button type="button" aria-label="Cambia lato" onClick={()=>scambia(!altro)}><IconaApp nome="ArrowLeftRight" /></button>
+        <button type="button" aria-label="Riduci o espandi" onClick={()=>riduci(!mini)}><IconaApp nome={mini?'Plus':'Minus'} /></button>
         <button type="button" aria-label="Chiudi pianta" onClick={chiudi}><X size={17}/></button>
       </header>
       {!mini&&<>

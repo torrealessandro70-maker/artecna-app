@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
 type CampoEditorSal = 'descrizione' | 'importo_previsto' | 'percentuale'
@@ -250,7 +251,7 @@ export default function SalTable({
           type="button"
           aria-expanded={espansa}
           onClick={() => setEspansa((value) => !value)}
-          style={{ minHeight: 44, padding: '8px 16px', border: '1px solid #cbd5e1', borderRadius: 8, background: '#f8fafc', color: '#0f172a', cursor: 'pointer' }}
+          style={{ minHeight: 44, padding: '8px 16px', border: '1px solid var(--ao-border)', borderRadius: 8, background: 'var(--ao-soft)', color: 'var(--ao-text)', cursor: 'pointer' }}
         >
           {espansa ? 'Riduci' : 'Espandi'}
         </button>
@@ -262,9 +263,9 @@ export default function SalTable({
       onTouchMove={() => { pendingScroll.current = null }}
       style={{
         marginTop: 12,
-        background: '#fff',
-        border: '1px solid #cbd5e1',
-        borderRadius: 10,
+        background: 'var(--ao-surface)',
+        border: '1px solid var(--ao-border)',
+        borderRadius: 'var(--ao-radius)',
         padding: 12,
         boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
         width: '100%',
@@ -306,7 +307,7 @@ export default function SalTable({
             const rettificaVisibile = attesaEditor && (!rettifica || !rettifica.verificabile) ? attesaEditor.rettifiche?.[String(s.id)] || rettifica : rettifica
             const solaBozza = !!attesaEditor && attesaEditor.righe.some(r => r.id === s.id) && (!rettifica || !rettifica.verificabile)
             const erroreCampo = (campo: CampoEditorSal) => bozze[`${cantiereId}:${s.id}:${campo}`]?.errore
-            const feedbackCampo = (campo: CampoEditorSal) => erroreCampo(campo) ? <small role="alert" style={{ display: 'block', color: '#b91c1c', whiteSpace: 'pre-wrap' }}>{erroreCampo(campo)}</small> : null
+            const feedbackCampo = (campo: CampoEditorSal) => erroreCampo(campo) ? <small role="alert" style={{ display: 'block', color: 'var(--ao-negative)', whiteSpace: 'pre-wrap' }}>{erroreCampo(campo)}</small> : null
             const testoSospetto = String(s.descrizione || '').toLowerCase()
 
             const rigaSospetta =
@@ -342,7 +343,7 @@ export default function SalTable({
                       width: '100%',
                       minWidth: espansa ? 360 : 260,
                       minHeight: 80,
-                      border: '1px solid #ccc',
+                      border: '1px solid var(--ao-border)',
                       borderRadius: 6,
                       padding: 6,
                       resize: 'vertical',
@@ -373,7 +374,7 @@ export default function SalTable({
                       width: 110,
                       padding: 6,
                       borderRadius: 6,
-                      border: '1px solid #ccc',
+                      border: '1px solid var(--ao-border)',
                     }}
                   />}
                   {feedbackCampo('importo_previsto')}
@@ -387,7 +388,7 @@ export default function SalTable({
                       width: 70,
                       padding: 6,
                       borderRadius: 6,
-                      border: '1px solid #ccc',
+                      border: '1px solid var(--ao-border)',
                     }}
                   />
                   {feedbackCampo('percentuale')}
@@ -397,7 +398,7 @@ export default function SalTable({
                   style={{
                     ...excelTd,
                     fontWeight: 700,
-                    color: '#16a34a',
+                    color: 'var(--ao-positive)',
                   }}
                 >
                   {formatMoney(Number(s.importo_maturato || 0))}
@@ -409,7 +410,7 @@ export default function SalTable({
 
                 <td style={espansa ? { ...excelTd, minWidth: 220, whiteSpace: 'normal', overflowWrap: 'anywhere' } : excelTd}>
                   {rigaSospetta
-                    ? '⚠️ Probabile errore OCR/importazione'
+                    ? <><IconaApp nome="TriangleAlert" /> Probabile errore OCR/importazione</>
                     : s.note || '-'}
                 </td>
 
@@ -418,8 +419,8 @@ export default function SalTable({
                     disabled={temporanea}
                     onClick={() => onElimina(s.id)}
                     style={{
-                      background: '#dc2626',
-                      color: '#fff',
+                      background: 'var(--ao-negative-bg)',
+                      color: 'var(--ao-negative)',
                       border: 'none',
                       borderRadius: 6,
                       padding: '6px 10px',

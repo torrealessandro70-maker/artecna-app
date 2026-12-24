@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel'
 import PagamentiFornitoriPanel from './PagamentiFornitoriPanel'
 
@@ -166,7 +167,7 @@ export default function RegistroFattureFornitoriPanel({
           setCantiereMassivoFattura('')
         }} />
 <label style={buttonPrimary}>
-  🔄 Aggiorna fatture Bluenext
+  <IconaApp nome="RefreshCw" /> Aggiorna fatture Bluenext
   <input
     type="file"
     multiple
@@ -246,7 +247,7 @@ const input = e.currentTarget
 
     </div>
 
-    {notaInAnteprima && <section aria-label="Anteprima nota di credito"><h3>Nota di credito TD04 — da riconciliare</h3><p>I valori originali restano nel documento. Nessuna assegnazione positiva ordinaria e nessuna classificazione come “storno escluso”.</p><button type="button" onClick={salvaFatturaFornitore} style={buttonPrimary}>Importa nota di credito</button>{' '}<button data-visual-action="secondary" type="button" onClick={() => { setFatturaNomeFile(''); setFatturaTestoOriginale(''); setRigheFatturaDaAssegnare([]) }} style={buttonSecondary}>Annulla anteprima</button></section>}
+    {notaInAnteprima && <section aria-label="Anteprima nota di credito"><h3>Nota di credito TD04 — da riconciliare</h3><p>I valori originali restano nel documento. Nessuna assegnazione positiva ordinaria e nessuna classificazione come “storno escluso”.</p><button data-visual-action="primary" type="button" onClick={salvaFatturaFornitore} style={buttonPrimary}>Importa nota di credito</button>{' '}<button data-visual-action="secondary" type="button" onClick={() => { setFatturaNomeFile(''); setFatturaTestoOriginale(''); setRigheFatturaDaAssegnare([]) }} style={buttonSecondary}>Annulla anteprima</button></section>}
     {fatturaNomeFile && (
       <div style={{ marginBottom: 16 }}>
         <strong>File:</strong> {fatturaNomeFile}<br />
@@ -303,7 +304,7 @@ const input = e.currentTarget
       onClick={salvaFatturaFornitore}
       style={buttonPrimary}
     >
-      💾 Salva fattura
+      <IconaApp nome="Save" /> Salva fattura
     </button>
 
 <button
@@ -321,7 +322,7 @@ const input = e.currentTarget
   }}
   style={buttonSecondary}
 >
-  🧹 Pulisci anteprima
+  <IconaApp nome="BrushCleaning" /> Pulisci anteprima
 </button>
 
   </div>
@@ -398,7 +399,7 @@ const input = e.currentTarget
 
 
 
-<h3>📚 Fatture salvate</h3>
+<h3><IconaApp nome="Library" /> Fatture salvate</h3>
 
 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
   <button data-visual-action="destructive"
@@ -426,11 +427,11 @@ const input = e.currentTarget
     }}
     style={{
       ...buttonSecondary,
-      backgroundColor: '#dc2626',
-      color: '#fff',
+      backgroundColor: 'var(--ao-negative-bg)',
+      color: 'var(--ao-negative)',
     }}
   >
-    🗑 Elimina metaDato
+    <IconaApp nome="Trash2" /> Elimina metaDato
   </button>
 
   <button data-visual-action="destructive"
@@ -459,11 +460,11 @@ const input = e.currentTarget
     }}
     style={{
       ...buttonSecondary,
-      backgroundColor: '#f59e0b',
-      color: '#fff',
+      backgroundColor: 'var(--ao-warning-bg)',
+      color: 'var(--ao-warning)',
     }}
   >
-    🧹 Elimina fatture senza righe
+    <IconaApp nome="BrushCleaning" /> Elimina fatture senza righe
   </button>
 </div>
 
@@ -473,13 +474,13 @@ const input = e.currentTarget
     width: '100%',
     resize: 'both',
     overflow: 'auto',
-    minWidth: 600,
+    minWidth: 0,
     minHeight: 300,
-    maxWidth: '95vw',
+    maxWidth: '100%',
     maxHeight: '80vh',
-    border: '1px solid #cbd5e1',
-    borderRadius: 10,
-    background: '#fff',
+    border: '1px solid var(--ao-border)',
+    borderRadius: 'var(--ao-radius)',
+    background: 'var(--ao-surface)',
     boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
   }}
 >
@@ -495,22 +496,22 @@ const input = e.currentTarget
       <tr>
         <th onClick={() => ordinaFatture('data_fattura')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
           Data 
-        <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+        <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
         <th onClick={() => ordinaFatture('numero_fattura')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
           Numero 
-        <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+        <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
         <th onClick={() => ordinaFatture('fornitore')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
           Fornitore 
-        <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+        <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
         <th onClick={() => ordinaFatture('importo_totale')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
           Totale 
-        <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+        <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
         <th onClick={() => ordinaFatture('stato')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
           Stato 
-        <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+        <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
         <th onClick={() => ordinaFatture('nome_file')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
           File 
-        <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+        <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
         <th style={{ ...excelTh, padding: '6px 8px', whiteSpace: 'normal' }}>
           Azioni
         </th>
@@ -559,20 +560,20 @@ const input = e.currentTarget
 
             <td style={{ ...excelTd, padding: '5px 8px', whiteSpace: 'normal', verticalAlign: 'top' }}>
               <button data-visual-action="secondary" onClick={() => apriFatturaFornitore(String(f.id))} style={buttonSecondary}>
-                👁 Apri
+                <IconaApp nome="Eye" /> Apri
               </button>
 
               <button data-visual-action="destructive"
                 onClick={() => eliminaFatturaFornitore(f)}
                 style={{
                   ...buttonSecondary,
-                  backgroundColor: '#dc2626',
-                  color: '#fff',
+                  backgroundColor: 'var(--ao-negative-bg)',
+                  color: 'var(--ao-negative)',
                   marginLeft: 6,
                   marginTop: 4,
                 }}
               >
-                🗑 Elimina
+                <IconaApp nome="Trash2" /> Elimina
               </button>
             </td>
           </tr>
@@ -596,8 +597,8 @@ const input = e.currentTarget
   >
     <div
       style={{
-        background: '#fff',
-        borderRadius: 12,
+        background: 'var(--ao-surface)',
+        borderRadius: 'var(--ao-radius)',
         padding: 20,
         width: '95%',
         maxWidth: 1250,
@@ -606,7 +607,7 @@ const input = e.currentTarget
         boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
       }}
     >    
-  <h3>👁 Righe fattura aperta</h3>
+  <h3><IconaApp nome="Eye" /> Righe fattura aperta</h3>
 {testataAperta && !notaAperta && <details><summary>Debito fornitore</summary><PagamentiFornitoriPanel key={fatturaApertaId} cardStyle={{}} fatturaId={fatturaApertaId} /></details>}
 <InviaMaterialiFatturaEconomia key={fatturaApertaId} fatturaId={fatturaApertaId} cantieri={cantieri} onAggiornamentoFattura={async () => { await caricaFattureFornitori(); await aggiornaEconomia?.() }}
   documento={{ righe: righeFatturaAperta,
@@ -616,7 +617,7 @@ const input = e.currentTarget
   }} />
 {!notaAperta && <>
 <AddebitoClienteFattura key={`addebito-${fatturaApertaId}`} fatturaId={fatturaApertaId} />
-<p role="note" style={{ fontSize: 12, color: '#64748b' }}>Salva classificazione registra i campi documentali e gli eventuali costi Spesa generale. Assegna selezionate registra quantità tramite i writer esistenti. Gli storici incompatibili richiedono riconciliazione.</p>
+<p role="note" style={{ fontSize: 12, color: 'var(--ao-muted)' }}>Salva classificazione registra i campi documentali e gli eventuali costi Spesa generale. Assegna selezionate registra quantità tramite i writer esistenti. Gli storici incompatibili richiedono riconciliazione.</p>
 <div
   style={{
     marginTop: 12,
@@ -627,23 +628,23 @@ const input = e.currentTarget
 >
   {[
     {
-      titolo: '📦 Materiali cantiere',
+      titolo: <><IconaApp nome="Package" /> Materiali cantiere</>,
       categoria: 'materiale_cantiere',
     },
     {
-      titolo: '🛠 Attrezzi ditta',
+      titolo: <><IconaApp nome="Wrench" /> Attrezzi ditta</>,
       categoria: 'attrezzo_ditta',
     },
     {
-      titolo: '🏬 Magazzino',
+      titolo: <><IconaApp nome="Warehouse" /> Magazzino</>,
       categoria: 'magazzino',
     },
     {
-      titolo: '📑 Spese generali',
+      titolo: <><IconaApp nome="Files" /> Spese generali</>,
       categoria: 'spesa_generale',
     },
 {
-  titolo: '🚫 Storni esclusi',
+  titolo: <><IconaApp nome="Ban" /> Storni esclusi</>,
   categoria: 'storno_escluso',
 },
 
@@ -660,10 +661,10 @@ const input = e.currentTarget
       <div
         key={box.categoria}
         style={{
-          border: '1px solid #cbd5e1',
+          border: '1px solid var(--ao-border)',
           borderRadius: 10,
           padding: 10,
-          background: '#f8fafc',
+          background: 'var(--ao-soft)',
         }}
       >
         <strong>{box.titolo}</strong>

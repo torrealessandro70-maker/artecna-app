@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 type Props = {
   timbratureFiltrateRegistro: any[]
   calcolaOre: (t: any) => number
@@ -26,12 +27,12 @@ export default function RegistroTimbratureRiepilogo({
       style={{
         marginTop: 15,
         padding: 12,
-        border: '1px solid #d1d5db',
-        borderRadius: 10,
-        background: '#fff',
+        border: '1px solid var(--ao-border)',
+        borderRadius: 'var(--ao-radius)',
+        background: 'var(--ao-surface)',
       }}
     >
-      <strong>📊 Riepilogo filtro</strong>
+      <strong><IconaApp nome="ChartColumn" /> Riepilogo filtro</strong>
 
       <div style={{ marginTop: 8 }}>
         Timbrature: {timbratureFiltrateRegistro.length}
@@ -67,12 +68,12 @@ export default function RegistroTimbratureRiepilogo({
               key={nome}
               style={{
                 padding: 10,
-                border: '1px solid #e5e7eb',
+                border: '1px solid var(--ao-divider)',
                 borderRadius: 8,
-                background: '#f8fafc',
+                background: 'var(--ao-soft)',
               }}
             >
-              <strong>👷 {nome}</strong>
+              <strong><IconaApp nome="Users" /> {nome}</strong>
               <br />
               Ore: {oreTotaliOperaio.toFixed(2)} h
               <br />

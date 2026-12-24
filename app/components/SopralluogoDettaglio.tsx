@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import '../field-workspace/field.css'
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
@@ -158,8 +159,8 @@ useEffect(() => {
           maxWidth: 1040,
           maxHeight: '92vh',
           overflow: 'auto',
-          borderRadius: 16,
-          background: '#fff',
+          borderRadius: 'var(--ao-radius)',
+          background: 'var(--ao-surface)',
           boxShadow: '0 24px 70px rgba(15, 23, 42, 0.28)',
         }}
       >
@@ -183,13 +184,13 @@ useEffect(() => {
             }}
           >
             <div style={{ minWidth: 0 }}>
-              <div style={{ color: '#64748b', fontSize: 12, fontWeight: 700 }}>
+              <div style={{ color: 'var(--ao-muted)', fontSize: 12, fontWeight: 700 }}>
                 FASCICOLO SOPRALLUOGO
               </div>
               <h2 style={{ margin: '3px 0 0', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {sopralluogoAperto.cliente || 'Sopralluogo'}
               </h2>
-              {props.tornaAlCantiere && <button type="button" onClick={props.tornaAlCantiere} style={buttonSecondary}>← Torna al cantiere</button>}
+              {props.tornaAlCantiere && <button type="button" onClick={props.tornaAlCantiere} style={buttonSecondary}><IconaApp nome="ArrowLeft" /> Torna al cantiere</button>}
             </div>
             <button
               type="button"
@@ -207,7 +208,7 @@ useEffect(() => {
                 fontSize: 22,
               }}
             >
-              ×
+              <IconaApp nome="X" />
             </button>
           </div>
 
@@ -267,7 +268,7 @@ useEffect(() => {
                 buttonSecondary={buttonSecondary}
                 integrato
               />
-              <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1px solid #e2e8f0' }}>
+              <div style={{ marginTop: 22, paddingTop: 18, borderTop: '1px solid var(--ao-divider)' }}>
                 <SopralluogoFirmaCliente
                   sopralluogoAperto={sopralluogoAperto}
                   firmaRef={props.firmaRef}
@@ -289,7 +290,7 @@ useEffect(() => {
             aria-label="Quaderno del sopralluogo"
             style={{ display: sezioneAttiva === 'quaderno' ? 'block' : 'none' }}
           >
-              <button type="button" onClick={() => setQuadernoAperto(true)} style={buttonPrimary}>Apri Quaderno</button>
+              <button data-visual-action="primary" type="button" onClick={() => setQuadernoAperto(true)} style={buttonPrimary}>Apri Quaderno</button>
               <QuadernoCollegatoFocus aperto={quadernoAperto} contesto={sopralluogoAperto.cliente || 'Sopralluogo'}
                 etichettaRitorno={props.tornaAlCantiere ? '← Torna al cantiere' : '← Torna al sopralluogo'}
                 onChiudi={() => { void dopoSalvataggioQuaderno(props.tornaAlCantiere || (() => setQuadernoAperto(false))) }}>
@@ -317,7 +318,7 @@ onChiudiFascicolo={() =>
 >
   {props.documentIntelligence ? (
     <>
-      <button type="button" ref={aperturaAnalisiRef} onClick={() => setAnalisiDocumentoAperta(true)} style={buttonPrimary}>Analizza documento</button>
+      <button data-visual-action="primary" type="button" ref={aperturaAnalisiRef} onClick={() => setAnalisiDocumentoAperta(true)} style={buttonPrimary}>Analizza documento</button>
       <AnalisiDocumentoFocus aperta={analisiDocumentoAperta} onChiudi={() => setAnalisiDocumentoAperta(false)}
         occupata={generazioneDocumento || props.documentIntelligence?.progressoAnalisiDocumento?.stato === 'in_corso'}
         contesto={sopralluogoAperto.cliente || 'Sopralluogo'} ritornoFocusRef={aperturaAnalisiRef}
@@ -333,33 +334,33 @@ onChiudiFascicolo={() =>
           style={{
             marginTop: 16,
             padding: 16,
-            border: '1px solid #bbf7d0',
+            border: '1px solid var(--ao-positive)',
             borderRadius: 12,
-            background: '#f0fdf4',
+            background: 'var(--ao-positive-bg)',
           }}
         >
           <strong>Documento pronto per il preventivo</strong>
 
-          <p style={{ marginTop: 6, color: '#166534' }}>
+          <p style={{ marginTop: 6, color: 'var(--ao-positive)' }}>
             Sono state rilevate {props.documentIntelligence.vociAnalizzate.length} voci.
             Puoi usare queste informazioni per generare il preventivo.
           </p>
 
-          <button
+          <button data-visual-action="primary"
             type="button"
             onClick={generaDocumento}
             disabled={generazioneDocumento || props.documentIntelligence?.progressoAnalisiDocumento?.stato === 'in_corso' || !props.generaPreventivoDaDocumentoAnalizzato}
             aria-busy={generazioneDocumento}
             style={buttonPrimary}
           >
-            {generazioneDocumento ? 'Generazione in corso…' : '💰 Genera preventivo da documento'}
+            {generazioneDocumento ? 'Generazione in corso…' : <><IconaApp nome="Wallet" /> Genera preventivo da documento</>}
           </button>
         </div>
       )}
       </AnalisiDocumentoFocus>
     </>
   ) : (
-    <div style={{ padding: 16, border: '1px solid #e2e8f0', borderRadius: 12 }}>
+    <div style={{ padding: 16, border: '1px solid var(--ao-divider)', borderRadius: 12 }}>
       Document Intelligence non disponibile.
     </div>
   )}
@@ -381,17 +382,17 @@ onChiudiFascicolo={() =>
               >
                 <div>
                   <h3 style={{ margin: 0 }}>Galleria fotografica</h3>
-                  <div style={{ marginTop: 4, color: '#64748b', fontSize: 13 }}>
+                  <div style={{ marginTop: 4, color: 'var(--ao-muted)', fontSize: 13 }}>
                     {fotoDelSopralluogo.length} foto, {fotoCollegate.length} collegate al Quaderno
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button
+                  <button data-visual-action="primary"
                     type="button"
                     onClick={() => props.setPopupFotoSopralluogo(true)}
                     style={buttonPrimary}
                   >
-                    + Aggiungi foto
+                    <IconaApp nome="Plus" /> Aggiungi foto
                   </button>
                   <button
                     type="button"
@@ -429,13 +430,13 @@ onChiudiFascicolo={() =>
               <div style={{ display: 'grid', gap: 12, gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))' }}>
                 <article style={{ padding: 16, border: '1px solid #ddd6fe', borderRadius: 12, background: '#faf5ff' }}>
                   <strong>AI Osservatore</strong>
-                  <p style={{ marginBottom: 0, color: '#475569' }}>
+                  <p style={{ marginBottom: 0, color: 'var(--ao-muted)' }}>
                     Analizza testo, checklist, disegno e le foto collegate dalla Galleria. Si usa nel Quaderno.
                   </p>
                 </article>
-                <article style={{ padding: 16, border: '1px solid #dbeafe', borderRadius: 12, background: '#eff6ff' }}>
+                <article style={{ padding: 16, border: '1px solid var(--ao-divider)', borderRadius: 12, background: 'var(--ao-soft)' }}>
                   <strong>Preventivo AI</strong>
-                  <p style={{ marginBottom: 0, color: '#475569' }}>
+                  <p style={{ marginBottom: 0, color: 'var(--ao-muted)' }}>
                     {props.preventivoAiGenerato
                       ? 'È disponibile un preventivo AI generato per questo fascicolo.'
                       : 'La generazione del preventivo AI è disponibile nel menu Azioni.'}
@@ -449,7 +450,7 @@ onChiudiFascicolo={() =>
             style={{ display: sezioneAttiva === 'azioni' ? 'block' : 'none' }}
           >
               <h3 style={{ marginTop: 0 }}>Azioni</h3>
-              <p style={{ color: '#64748b' }}>
+              <p style={{ color: 'var(--ao-muted)' }}>
                 Esporta, condividi o trasforma il fascicolo quando è pronto.
               </p>
               <SopralluogoAzioniPreventivo

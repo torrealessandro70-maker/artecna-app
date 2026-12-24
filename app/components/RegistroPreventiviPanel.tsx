@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import { FileText, FileSpreadsheet, Pencil, Trash2, Check, Save, X } from 'lucide-react'
 
 import QuoteWorkspace from '../quotes/QuoteWorkspace'
@@ -161,14 +162,14 @@ export default function RegistroPreventiviPanel({
             padding: 14,
             border: '1px solid #fbbf24',
             borderRadius: 12,
-            background: '#fffbeb',
+            background: 'var(--ao-warning-bg)',
           }}
         >
-          <strong style={{ color: '#92400e', fontSize: 17 }}>
+          <strong style={{ color: 'var(--ao-warning)', fontSize: 17 }}>
             Stai revisionando:{' '}
             {preventivoInFocus?.nome_file || preventivoInFocus?.cantiere || 'Preventivo AI'}
           </strong>
-          <button
+          <button data-visual-action="primary"
             type="button"
             onClick={() => setMostraRevisionePreventivoAi(false)}
             style={{
@@ -196,7 +197,7 @@ export default function RegistroPreventiviPanel({
         >
           {mostraRegistroPreventiviCaricati
             ? 'Nascondi registro preventivi caricati'
-            : '📂 Mostra registro preventivi caricati'}
+            : <><IconaApp nome="FolderOpen" /> Mostra registro preventivi caricati</>}
         </button>
       )}
 
@@ -216,7 +217,7 @@ export default function RegistroPreventiviPanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Cantiere 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -230,7 +231,7 @@ export default function RegistroPreventiviPanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Nome file 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -244,7 +245,7 @@ export default function RegistroPreventiviPanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Importo 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -258,7 +259,7 @@ export default function RegistroPreventiviPanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Note 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th style={excelTh}>Azioni</th>
             </tr>
@@ -271,8 +272,8 @@ export default function RegistroPreventiviPanel({
                 style={{
                   backgroundColor:
                     preventivoRegistroEdit === String(p.id)
-                      ? '#eff6ff'
-                      : '#fff',
+                      ? 'var(--ao-soft)'
+                      : 'var(--ao-surface)',
                 }}
               >
                 <td style={excelTd}>
@@ -342,11 +343,11 @@ export default function RegistroPreventiviPanel({
                       {!p.origine_ai && Array.isArray(p.json_voci_ai) && p.json_voci_ai.some((v: { origine_documento?: string }) => v.origine_documento === 'manuale') && <button type="button" onClick={() => apriManuale(p)} style={buttonSecondary}>Revisione manuale</button>}
                       {p.origine_ai && (
                         <>
-                          <button
+                          <button data-visual-action="primary"
                             onClick={() => generaExcelDaPreventivoAi(p)}
                             style={{
                               ...buttonPrimary,
-                              backgroundColor: '#9333ea',
+                              backgroundColor: 'var(--ao-emphasis)',
                             }}
                           >
                             <FileSpreadsheet size={16} aria-hidden="true" /> Genera Excel AI
@@ -368,21 +369,21 @@ export default function RegistroPreventiviPanel({
                             }}
                             style={{
                               ...buttonSecondary,
-                              backgroundColor: '#f59e0b',
-                              color: '#fff',
+                              backgroundColor: 'var(--ao-warning-bg)',
+                              color: 'var(--ao-warning)',
                             }}
                           >
-                            🤖 Revisione AI
+                            <IconaApp nome="Bot" /> Revisione AI
                           </button>
                         </>
                       )}
 
                       {p.origine_ai && !p.approvato && (
-                        <button
+                        <button data-visual-action="primary"
                           onClick={() => approvaPreventivoAiECreaCantiere(p)}
                           style={{
                             ...buttonPrimary,
-                            backgroundColor: '#16a34a',
+                            backgroundColor: 'var(--ao-emphasis)',
                           }}
                         >
                           <Check size={16} aria-hidden="true" /> Approva e crea cantiere
@@ -430,8 +431,8 @@ export default function RegistroPreventiviPanel({
                         onClick={() => eliminaPreventivoCantiere(p.id)}
                         style={{
                           ...buttonSecondary,
-                          backgroundColor: '#dc2626',
-                          color: '#fff',
+                          backgroundColor: 'var(--ao-negative-bg)',
+                          color: 'var(--ao-negative)',
                         }}
                       >
                         <Trash2 size={16} aria-hidden="true" />

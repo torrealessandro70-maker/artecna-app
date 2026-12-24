@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties, Dispatch, SetStateAction } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { FotoCantiere } from '../types'
@@ -117,16 +118,16 @@ export default function FotoCantiereGallery({
             marginTop: 15,
             marginBottom: 10,
             padding: 10,
-            border: '1px solid #cbd5e1',
+            border: '1px solid var(--ao-border)',
             borderRadius: 8,
-            background: '#f8fafc',
+            background: 'var(--ao-soft)',
             display: 'flex',
             gap: 10,
             alignItems: 'center',
             flexWrap: 'wrap',
           }}
         >
-          <strong>☑ {numeroFotoSelezionate} foto selezionate</strong>
+          <strong><IconaApp nome="SquareCheck" descrizione="Completato" /> {numeroFotoSelezionate} foto selezionate</strong>
 
           <button
             onClick={eliminaFotoSelezionate}
@@ -134,11 +135,11 @@ export default function FotoCantiereGallery({
             title="Le foto Rapportino V1 sono gestite dal protocollo Allegati; le selezioni miste non possono essere eliminate."
             style={{
               ...buttonSecondary,
-              backgroundColor: '#dc2626',
-              color: '#fff',
+              backgroundColor: 'var(--ao-negative-bg)',
+              color: 'var(--ao-negative)',
             }}
           >
-            🗑 Elimina selezionate
+            <IconaApp nome="Trash2" /> Elimina selezionate
           </button>
         </div>
       )}
@@ -181,10 +182,10 @@ export default function FotoCantiereGallery({
           <div
             key={foto.id || i}
             style={{
-              border: '1px solid #d1d5db',
-              borderRadius: 10,
+              border: '1px solid var(--ao-border)',
+              borderRadius: 'var(--ao-radius)',
               overflow: 'hidden',
-              background: '#fff',
+              background: 'var(--ao-surface)',
               ...(contestuale ? { minWidth: 0 } : {}),
             }}
           >
@@ -196,11 +197,11 @@ export default function FotoCantiereGallery({
                 padding: 8,
                 background:
                   foto.id && fotoCantiereSelezionate.includes(foto.id)
-                    ? '#dbeafe'
-                    : '#f8fafc',
+                    ? 'var(--ao-soft)'
+                    : 'var(--ao-soft)',
                 fontSize: 13,
                 fontWeight: 600,
-                borderBottom: '1px solid #e5e7eb',
+                borderBottom: '1px solid var(--ao-divider)',
               }}
             >
               <input
@@ -241,7 +242,7 @@ export default function FotoCantiereGallery({
             ) : null}
 
             <div style={{ padding: 10, ...(contestuale ? { overflowWrap: 'anywhere' as const } : {}) }}>
-              <div style={{ fontSize: 12, color: '#64748b' }}>
+              <div style={{ fontSize: 12, color: 'var(--ao-muted)' }}>
                 {foto.data_foto || '-'}
               </div>
 
@@ -314,17 +315,17 @@ export default function FotoCantiereGallery({
                     padding: 8,
                     ...(contestuale ? { minHeight: 44, boxSizing: 'border-box' as const } : {}),
                     borderRadius: 8,
-                    border: '1px solid #cbd5e1',
+                    border: '1px solid var(--ao-border)',
                     marginTop: 4,
                   }}
                 >
-                  <option value="prima">📷 Prima</option>
-                  <option value="durante">🔨 Durante</option>
-                  <option value="dopo">✅ Dopo</option>
-                  <option value="problema">⚠️ Problema</option>
-                  <option value="rapportino">📝 Rapportino</option>
-                  <option value="sal">📊 SAL</option>
-                  <option value="extra">📁 Extra</option>
+                  <option value="prima">Prima</option>
+                  <option value="durante">Durante</option>
+                  <option value="dopo">Dopo</option>
+                  <option value="problema">Problema</option>
+                  <option value="rapportino">Rapportino</option>
+                  <option value="sal">SAL</option>
+                  <option value="extra">Extra</option>
                 </select>
               </div>
 
@@ -333,14 +334,14 @@ export default function FotoCantiereGallery({
                 onClick={() => eliminaFotoCantiere(foto.id)}
                 style={{
                   ...buttonSecondary,
-                  backgroundColor: '#dc2626',
-                  color: '#fff',
+                  backgroundColor: 'var(--ao-negative-bg)',
+                  color: 'var(--ao-negative)',
                   marginTop: 10,
                   width: '100%',
                   ...(contestuale ? { minHeight: 44 } : {}),
                 }}
               >
-                {foto.allegato_v1_id != null ? 'Gestita dal protocollo Allegati' : '🗑 Elimina'}
+                {foto.allegato_v1_id != null ? 'Gestita dal protocollo Allegati' : <><IconaApp nome="Trash2" /> Elimina</>}
               </button>
               </>}
               {foto.allegato_v1_id != null && <p>Foto Rapportino V1 — categoria non modificabile.</p>}

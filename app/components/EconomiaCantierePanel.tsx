@@ -151,16 +151,16 @@ export default function EconomiaCantierePanel({ cantiere, panelProps: p }: Props
     ['Attrezzature', p.riepilogo.totaleAttrezziEconomia],
   ]
   return (
-    <section aria-label="Economia del cantiere" className="economia-dashboard" style={{ padding: 16, border: '1px solid #e2e8f0', borderRadius: 12, background: '#fff', minWidth: 0, overflowWrap: 'anywhere' }}>
+    <section aria-label="Economia del cantiere" className="economia-dashboard" style={{ padding: 16, border: '1px solid var(--ao-divider)', borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)', minWidth: 0, overflowWrap: 'anywhere' }}>
       <h3 style={{ margin: '0 0 16px', fontSize: 22 }}>Economia</h3>
       <div aria-label="Indicatori Economia" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12, marginBottom: 16 }}>
         <CostiFornitoriVista dati={rettifiche.dati} errore={rettifiche.errore} compatta soloKpi />
-        <article style={{ minWidth: 0, padding: 12, border: '1px solid #cbd5e1', borderRadius: 8 }}>
-          <h4 style={{ margin: '0 0 8px', fontSize: 14, color: '#475569' }}>Acconti registrati</h4>
+        <article style={{ minWidth: 0, padding: 12, border: '1px solid var(--ao-border)', borderRadius: 8 }}>
+          <h4 style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--ao-muted)' }}>Acconti registrati</h4>
           {accontiCumulativi === null ? <span role={p.acconti.statoAcconti === 'errore' ? 'alert' : 'status'}>{messaggioAcconti(p.acconti.statoAcconti)}</span> : <strong style={{ fontSize: 22 }}>{p.riepilogo.formatMoney(accontiCumulativi)}</strong>}
         </article>
-        {scomposizione && <article style={{ minWidth: 0, padding: 12, border: '1px solid #cbd5e1', borderRadius: 8 }}>
-          <h4 style={{ margin: '0 0 8px', fontSize: 14, color: '#475569' }}>Lavori in economia approvati</h4>
+        {scomposizione && <article style={{ minWidth: 0, padding: 12, border: '1px solid var(--ao-border)', borderRadius: 8 }}>
+          <h4 style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--ao-muted)' }}>Lavori in economia approvati</h4>
           <p style={{ margin: '4px 0', fontSize: 14 }}>Manodopera: <strong>{p.riepilogo.formatMoney(scomposizione.manodopera)}</strong></p>
           <p style={{ margin: '4px 0', fontSize: 14 }}>Materiali: <strong>{p.riepilogo.formatMoney(scomposizione.materiali)}</strong></p>
           {scomposizione.generiche > 0 && <p style={{ margin: '4px 0', fontSize: 14 }}>Voci generiche: <strong>{p.riepilogo.formatMoney(scomposizione.generiche)}</strong></p>}
@@ -188,8 +188,8 @@ export default function EconomiaCantierePanel({ cantiere, panelProps: p }: Props
           sal={salMaturato} varianti={deltaVariantiApprovate} formatMoney={p.riepilogo.formatMoney} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 10, marginBottom: 16 }}>
           <h4 style={{ gridColumn: '1 / -1', margin: '0' }}>Contratto</h4>
-          {kpiContrattuali.map(([label, value]) => <article key={label} style={{ padding: 14, border: '1px solid #e2e8f0', borderRadius: 10 }}>
-            <div style={{ fontSize: 13, color: '#64748b' }}>{label}</div>
+          {kpiContrattuali.map(([label, value]) => <article key={label} style={{ padding: 14, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
+            <div style={{ fontSize: 13, color: 'var(--ao-muted)' }}>{label}</div>
             {value === null
               ? ['Acconti registrati', 'Da richiedere'].includes(label)
                 ? <span role={p.acconti.statoAcconti === 'errore' ? 'alert' : 'status'}>{messaggioAcconti(p.acconti.statoAcconti)}</span>
@@ -197,19 +197,19 @@ export default function EconomiaCantierePanel({ cantiere, panelProps: p }: Props
               : <strong style={{ fontSize: 20 }}>{label === 'Varianti approvate' && value > 0 ? '+' : ''}{p.riepilogo.formatMoney(value)}</strong>}
           </article>)}
           <h4 style={{ gridColumn: '1 / -1', margin: '0' }}>Costi aziendali</h4>
-          {kpi.map(([label, value]) => <article key={label} style={{ padding: 14, border: '1px solid #e2e8f0', borderRadius: 10 }}>
-            <div style={{ fontSize: 13, color: '#64748b' }}>{label}</div>
+          {kpi.map(([label, value]) => <article key={label} style={{ padding: 14, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
+            <div style={{ fontSize: 13, color: 'var(--ao-muted)' }}>{label}</div>
             {value === null ? <span role="status">Costi fattura non disponibili</span> : <strong style={{ fontSize: 20 }}>{p.riepilogo.formatMoney(value)}</strong>}
           </article>)}
           <h4 style={{ gridColumn: '1 / -1', margin: '0' }}>Redditività</h4>
-          <article style={{ padding: 14, border: '1px solid #e2e8f0', borderRadius: 10 }}>
-            <div style={{ fontSize: 13, color: '#64748b' }}>Utile gestionale</div>
+          <article style={{ padding: 14, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
+            <div style={{ fontSize: 13, color: 'var(--ao-muted)' }}>Utile gestionale</div>
             {utileAggiornato === null
               ? <span role={erroreContratto ? 'alert' : 'status'}>{costiTotali === null ? 'Costi fattura non disponibili' : statoContratto}</span>
               : <strong style={{ fontSize: 20 }}>{p.riepilogo.formatMoney(utileAggiornato)}</strong>}
           </article>
-          <article style={{ padding: 14, border: '1px solid #e2e8f0', borderRadius: 10 }}>
-            <div style={{ fontSize: 13, color: '#64748b' }}>Margine gestionale</div>
+          <article style={{ padding: 14, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
+            <div style={{ fontSize: 13, color: 'var(--ao-muted)' }}>Margine gestionale</div>
             {margineAggiornato === null
               ? <span role={erroreContratto ? 'alert' : 'status'}>{costiTotali === null ? 'Costi fattura non disponibili' : statoContratto}</span>
               : <strong style={{ fontSize: 20 }}>{margineAggiornato.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</strong>}

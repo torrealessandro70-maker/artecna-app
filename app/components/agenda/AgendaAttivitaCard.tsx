@@ -107,9 +107,9 @@ export default function AgendaAttivitaCard({
       style={{
         minWidth:0,overflowWrap:'anywhere',
         padding: 16,
-        border: completata ? '1px solid #bbf7d0' : '1px solid #dbeafe',
+        border: completata ? '1px solid var(--ao-positive)' : '1px solid var(--ao-divider)',
         borderRadius: 14,
-        background: completata ? '#f0fdf4' : '#fff',
+        background: completata ? 'var(--ao-positive-bg)' : 'var(--ao-surface)',
         boxShadow: '0 5px 16px rgba(15,23,42,0.06)',
       }}
     >
@@ -132,7 +132,7 @@ export default function AgendaAttivitaCard({
           >
             {attivita.titolo}
           </h3>
-          <div style={{ marginTop: 5, color: '#475569', fontWeight: 700 }}>
+          <div style={{ marginTop: 5, color: 'var(--ao-muted)', fontWeight: 700 }}>
             {italianDate(attivita.data)} · {intervalloOrario}
             {attivita.responsabile&&' · '+(!assenza&&attivita.collaboratori?.length?'Responsabile ':'')+attivita.responsabile}
             {!!attivita.piano?.priorita&&' · '+priorities[attivita.piano.priorita]}
@@ -145,8 +145,8 @@ export default function AgendaAttivitaCard({
           style={{
             padding: '6px 9px',
             borderRadius: 999,
-            background: completata ? '#dcfce7' : '#dbeafe',
-            color: completata ? '#166534' : '#1e40af',
+            background: completata ? 'var(--ao-positive-bg)' : 'var(--ao-soft)',
+            color: completata ? 'var(--ao-positive)' : 'var(--ao-action)',
             fontSize: 12,
             fontWeight: 800,
             whiteSpace: 'nowrap',
@@ -162,8 +162,8 @@ export default function AgendaAttivitaCard({
           style={{
             padding: '5px 9px',
             borderRadius: 999,
-            background: '#f1f5f9',
-            color: '#334155',
+            background: 'var(--ao-soft)',
+            color: 'var(--ao-text)',
             fontSize: 12,
             fontWeight: 700,
           }}
@@ -175,8 +175,8 @@ export default function AgendaAttivitaCard({
             style={{
               padding: '5px 9px',
               borderRadius: 999,
-              background: '#fef3c7',
-              color: '#92400e',
+              background: 'var(--ao-warning-bg)',
+              color: 'var(--ao-warning)',
               fontSize: 12,
               fontWeight: 700,
             }}
@@ -192,8 +192,8 @@ export default function AgendaAttivitaCard({
             marginTop: 12,
             padding: '11px 12px',
             borderRadius: 9,
-            background: '#f8fafc',
-            color: '#475569',
+            background: 'var(--ao-soft)',
+            color: 'var(--ao-muted)',
           }}
         >
           <div
@@ -213,8 +213,8 @@ export default function AgendaAttivitaCard({
                 style={{
                   padding: '4px 8px',
                   borderRadius: 999,
-                  background: '#dcfce7',
-                  color: '#166534',
+                  background: 'var(--ao-positive-bg)',
+                  color: 'var(--ao-positive)',
                   fontSize: 12,
                 }}
               >
@@ -244,7 +244,7 @@ export default function AgendaAttivitaCard({
                     fontSize: 14,
                     lineHeight: 1.3,
                     textDecoration: voce.completata ? 'line-through' : 'none',
-                    color: voce.completata ? '#64748b' : '#334155',
+                    color: voce.completata ? 'var(--ao-muted)' : 'var(--ao-text)',
                   }}
                 >
                   {voce.testo}
@@ -254,7 +254,7 @@ export default function AgendaAttivitaCard({
           </div>
 
           {altreVociChecklist > 0 && (
-            <div style={{ marginTop: 8, color: '#64748b', fontSize: 13, fontWeight: 700 }}>
+            <div style={{ marginTop: 8, color: 'var(--ao-muted)', fontSize: 13, fontWeight: 700 }}>
               + {altreVociChecklist} altre voci
             </div>
           )}
@@ -262,7 +262,7 @@ export default function AgendaAttivitaCard({
       )}
 
       {attivita.descrizione && (
-        <p style={{ margin: '12px 0 0', color: '#475569', whiteSpace: 'pre-wrap' }}>
+        <p style={{ margin: '12px 0 0', color: 'var(--ao-muted)', whiteSpace: 'pre-wrap' }}>
           {attivita.descrizione}
         </p>
       )}
@@ -310,9 +310,9 @@ export default function AgendaAttivitaCard({
                 bottom: 'calc(100% + 7px)',
                 width: 245,
                 padding: 6,
-                border: '1px solid #cbd5e1',
+                border: '1px solid var(--ao-border)',
                 borderRadius: 11,
-                background: '#fff',
+                background: 'var(--ao-surface)',
                 boxShadow: '0 12px 28px rgba(15,23,42,0.18)',
               }}
             >
@@ -353,8 +353,8 @@ export default function AgendaAttivitaCard({
             ...buttonSecondary,
             minHeight: 44,
             padding: '9px 12px',
-            color: '#991b1b',
-            borderColor: '#fecaca',
+            color: 'var(--ao-negative)',
+            borderColor: 'var(--ao-negative)',
           }}
         >
           Elimina

@@ -83,11 +83,11 @@ export default function ImportaPreventivoExcelListinoPanel({ supabase, disabled,
       {errore && <p role="alert">{errore}</p>}{messaggio && <p role="status">{messaggio}</p>}
       {daRileggere && <button type="button" style={bottoneStyle} disabled={occupata} onClick={rileggi}>Rileggi Listino e confronta di nuovo</button>}
       {righe.length > 0 && <>
-        <div role="region" aria-label="Azioni importazione Excel" style={{ position: 'sticky', top: 64, zIndex: 20, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBlock: 16, padding: 12, border: '1px solid #cbd5e1', borderRadius: 12, background: '#fff', boxShadow: '0 2px 8px #0f172a18' }}>
+        <div role="region" aria-label="Azioni importazione Excel" style={{ position: 'sticky', top: 64, zIndex: 20, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 10, marginBlock: 16, padding: 12, border: '1px solid var(--ao-border)', borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)', boxShadow: '0 2px 8px #0f172a18' }}>
           <button type="button" style={bottoneStyle} disabled={occupata} onClick={resetFile}>Reset file</button>
           <button type="button" style={bottoneStyle} disabled={occupata || daRileggere} onClick={() => setSelezionate(proposte.filter(importabile).map(p => p.riga.id))}>Seleziona tutto</button>
           <button type="button" style={bottoneStyle} disabled={occupata} onClick={() => setSelezionate([])}>Deseleziona tutto</button>
-          <button type="button" style={{ ...bottoneStyle, background: '#1d4ed8', color: '#fff', border: 0 }} disabled={occupata || daRileggere || !scelte.length} onClick={() => {
+          <button type="button" style={{ ...bottoneStyle, background: 'var(--ao-action)', color: 'var(--ao-on-action)', border: 0 }} disabled={occupata || daRileggere || !scelte.length} onClick={() => {
             if (!lock.current && scelte.length && !daRileggere) setConfermaAperta(true)
           }}>Importa {scelte.length} voci selezionate</button>
         </div>
@@ -111,7 +111,7 @@ export default function ImportaPreventivoExcelListinoPanel({ supabase, disabled,
             const r = p.riga, id = r.id, conflitto = haConflittoPreventivo(p)
             const perCodici = [...scelte.filter(q => q.riga.id !== id).map(q => q.riga), r]
             const codice = codiceNuovaVocePreventivo(r, listino, perCodici)
-            return <article key={id} aria-label={`${r.foglio} riga ${r.riga}`} style={{ minWidth: 0, padding: 16, border: '1px solid #cbd5e1', borderRadius: 12, overflowWrap: 'anywhere' }}>
+            return <article key={id} aria-label={`${r.foglio} riga ${r.riga}`} style={{ minWidth: 0, padding: 16, border: '1px solid var(--ao-border)', borderRadius: 12, overflowWrap: 'anywhere' }}>
               <header style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10 }}>
                 <label style={{ display: 'flex', alignItems: 'center', gap: 10, minHeight: 44 }}>
                   <input type="checkbox" aria-label={`Importa ${r.foglio} riga ${r.riga}`} checked={selezionate.includes(id) && importabile(p)} disabled={occupata || !importabile(p)}

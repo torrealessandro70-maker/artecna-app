@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import '../field-workspace/field.css'
 
 import { useState, type Dispatch, type SetStateAction } from 'react'
@@ -31,14 +32,14 @@ type Props = {
 
 const TAG_QUADERNO = 'smart-note'
 const TAG_TECNICI = [
-  { valore: 'tecnico:bagno', etichetta: '🏠 Bagno' },
-  { valore: 'tecnico:cucina', etichetta: '🍳 Cucina' },
-  { valore: 'tecnico:impianto-elettrico', etichetta: '⚡ Impianto elettrico' },
-  { valore: 'tecnico:impianto-idrico', etichetta: '🚰 Impianto idrico' },
-  { valore: 'tecnico:umidita', etichetta: '💧 Umidità' },
-  { valore: 'tecnico:muratura', etichetta: '🧱 Muratura' },
-  { valore: 'tecnico:finiture', etichetta: '🎨 Finiture' },
-  { valore: 'tecnico:struttura', etichetta: '🏗️ Struttura' },
+  { valore: 'tecnico:bagno', etichetta: <><IconaApp nome="Bath" /> Bagno</> },
+  { valore: 'tecnico:cucina', etichetta: <><IconaApp nome="CookingPot" /> Cucina</> },
+  { valore: 'tecnico:impianto-elettrico', etichetta: <><IconaApp nome="Zap" /> Impianto elettrico</> },
+  { valore: 'tecnico:impianto-idrico', etichetta: <><IconaApp nome="Droplets" /> Impianto idrico</> },
+  { valore: 'tecnico:umidita', etichetta: <><IconaApp nome="Droplet" /> Umidità</> },
+  { valore: 'tecnico:muratura', etichetta: <><IconaApp nome="BrickWall" /> Muratura</> },
+  { valore: 'tecnico:finiture', etichetta: <><IconaApp nome="PaintRoller" /> Finiture</> },
+  { valore: 'tecnico:struttura', etichetta: <><IconaApp nome="Building2" /> Struttura</> },
 ] as const
 
 function leggiTag(tag: string | undefined) {
@@ -124,7 +125,7 @@ export default function SopralluogoFotoGallery({
 
   if (fotoDelSopralluogo.length === 0) {
     return (
-      <div style={{ padding: '24px 0', color: '#64748b', textAlign: 'center' }}>
+      <div style={{ padding: '24px 0', color: 'var(--ao-muted)', textAlign: 'center' }}>
         Nessuna foto nel fascicolo.
       </div>
     )
@@ -160,10 +161,10 @@ export default function SopralluogoFotoGallery({
                 minHeight: 44,
                 padding: '9px 13px',
                 flex: '0 0 auto',
-                border: attivo ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                border: attivo ? '2px solid var(--ao-action)' : '1px solid var(--ao-border)',
                 borderRadius: 999,
-                background: attivo ? '#dbeafe' : '#fff',
-                color: attivo ? '#1e3a8a' : '#334155',
+                background: attivo ? 'var(--ao-soft)' : 'var(--ao-surface)',
+                color: attivo ? 'var(--ao-action)' : 'var(--ao-text)',
                 fontWeight: attivo ? 800 : 600,
                 cursor: 'pointer',
               }}
@@ -183,8 +184,8 @@ export default function SopralluogoFotoGallery({
             padding: '10px 14px',
             border: 0,
             borderRadius: 9,
-            background: '#dc2626',
-            color: '#fff',
+            background: 'var(--ao-negative-bg)',
+            color: 'var(--ao-negative)',
             fontWeight: 700,
             cursor: 'pointer',
           }}
@@ -194,7 +195,7 @@ export default function SopralluogoFotoGallery({
       )}
 
       {fotoFiltrate.length === 0 ? (
-        <div style={{ padding: '24px 0', color: '#64748b', textAlign: 'center' }}>
+        <div style={{ padding: '24px 0', color: 'var(--ao-muted)', textAlign: 'center' }}>
           Nessuna foto corrisponde ai tag selezionati.
         </div>
       ) : (
@@ -219,9 +220,9 @@ export default function SopralluogoFotoGallery({
               style={{
                 position: 'relative',
                 overflow: 'hidden',
-                border: selezionata ? '2px solid #2563eb' : '1px solid #e2e8f0',
-                borderRadius: 12,
-                background: '#fff',
+                border: selezionata ? '2px solid var(--ao-action)' : '1px solid var(--ao-divider)',
+                borderRadius: 'var(--ao-radius)',
+                background: 'var(--ao-surface)',
               }}
             >
               {modalitaGestione && foto.id && (
@@ -316,7 +317,7 @@ export default function SopralluogoFotoGallery({
                       minHeight: 44,
                       display: 'flex',
                       alignItems: 'center',
-                      color: '#334155',
+                      color: 'var(--ao-text)',
                       fontWeight: 800,
                       cursor: 'pointer',
                     }}
@@ -339,10 +340,10 @@ export default function SopralluogoFotoGallery({
                           style={{
                             minHeight: 44,
                             padding: '9px 11px',
-                            border: attivo ? '2px solid #2563eb' : '1px solid #cbd5e1',
+                            border: attivo ? '2px solid var(--ao-action)' : '1px solid var(--ao-border)',
                             borderRadius: 999,
-                            background: attivo ? '#dbeafe' : '#fff',
-                            color: attivo ? '#1e3a8a' : '#334155',
+                            background: attivo ? 'var(--ao-soft)' : 'var(--ao-surface)',
+                            color: attivo ? 'var(--ao-action)' : 'var(--ao-text)',
                             fontWeight: attivo ? 800 : 600,
                             cursor: 'pointer',
                           }}

@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import StaffView from './StaffView'
 import { useState, type CSSProperties } from 'react'
 import type { Operaio } from '../types'
@@ -56,7 +57,7 @@ export default function OperaiTable({
                 onClick={() => setDirezioneNome((valore) => valore === 'asc' ? 'desc' : 'asc')}
                 style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer' }}
               >
-                Nome {direzioneNome === 'asc' ? '↑' : '↓'}
+                Nome {direzioneNome === 'asc' ? <IconaApp nome="ArrowUp" /> : <IconaApp nome="ArrowDown" />}
               </button>
             </th>
             {['Qualifica', 'Telefono', 'PIN', 'Accesso portale', 'Costo orario', 'Nota', 'Stato', 'Azioni'].map((titolo) => (
@@ -66,7 +67,7 @@ export default function OperaiTable({
         </thead>
         <tbody>
           {operaiOrdinati.map((o, i) => (
-            <tr key={o.id || i} style={{ background: '#fff' }}>
+            <tr key={o.id || i} style={{ background: 'var(--ao-surface)' }}>
               <td style={excelTd}>{o.nome}</td>
               <td style={cellaTesto}>{o.qualifica || '-'}</td>
               <td style={cellaCompatta}>{o.telefono || '-'}</td>
@@ -86,14 +87,14 @@ export default function OperaiTable({
                     {o.accesso_portale ? 'Disabilita portale' : 'Abilita portale'}
                   </button>
                   {o.stato === 'sospeso' ? (
-                    <button type="button" onClick={() => cambiaStatoOperaio(o, 'attivo')} style={buttonPrimary}>Riattiva</button>
+                    <button data-visual-action="primary" type="button" onClick={() => cambiaStatoOperaio(o, 'attivo')} style={buttonPrimary}>Riattiva</button>
                   ) : (
                     <button type="button" onClick={() => cambiaStatoOperaio(o, 'sospeso')} style={buttonSecondary}>Sospendi</button>
                   )}
                   <button data-visual-action="destructive"
                     type="button"
                     onClick={() => eliminaOperaio(o.id)}
-                    style={{ padding: '10px 14px', backgroundColor: '#d9534f', color: 'white', border: 'none', borderRadius: 8, cursor: 'pointer', fontWeight: 600 }}
+                    style={{ padding: '10px 14px', backgroundColor: 'var(--ao-negative-bg)', color: 'var(--ao-negative)', border: 'none', borderRadius: 8, cursor: 'pointer', fontWeight: 600 }}
                   >
                     Elimina
                   </button>

@@ -20,7 +20,7 @@ export function RuntimeFeedPanel({ items }: RuntimeFeedPanelProps) {
       }}
     >
       <div>
-        <div style={{ fontSize: 13, color: '#64748b', fontWeight: 700 }}>
+        <div style={{ fontSize: 13, color: 'var(--ao-muted)', fontWeight: 700 }}>
           Runtime Feed
         </div>
         <h3 style={{ margin: '4px 0 0', fontSize: 20 }}>
@@ -33,10 +33,10 @@ export function RuntimeFeedPanel({ items }: RuntimeFeedPanelProps) {
           <article
             key={item.id}
             style={{
-              border: '1px solid #e2e8f0',
-              borderRadius: 16,
+              border: '1px solid var(--ao-divider)',
+              borderRadius: 'var(--ao-radius)',
               padding: 14,
-              background: '#ffffff',
+              background: 'var(--ao-surface)',
               display: 'grid',
               gap: 6,
             }}
@@ -53,7 +53,7 @@ export function RuntimeFeedPanel({ items }: RuntimeFeedPanelProps) {
               <span
                 style={{
                   fontSize: 12,
-                  color: '#64748b',
+                  color: 'var(--ao-muted)',
                   fontWeight: 800,
                   whiteSpace: 'nowrap',
                 }}
@@ -63,7 +63,7 @@ export function RuntimeFeedPanel({ items }: RuntimeFeedPanelProps) {
             </div>
 
             {item.description && (
-              <p style={{ margin: 0, color: '#475569', fontSize: 13 }}>
+              <p style={{ margin: 0, color: 'var(--ao-muted)', fontSize: 13 }}>
                 {item.description}
               </p>
             )}
@@ -74,7 +74,7 @@ export function RuntimeFeedPanel({ items }: RuntimeFeedPanelProps) {
                 gap: 8,
                 flexWrap: 'wrap',
                 fontSize: 11,
-                color: '#64748b',
+                color: 'var(--ao-muted)',
                 fontWeight: 700,
               }}
             >

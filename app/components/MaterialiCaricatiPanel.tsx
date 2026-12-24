@@ -45,7 +45,7 @@ export default function MaterialiCaricatiPanel({
   })
 
   return (
-    <div style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8 }}>
+    <div style={{ padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 8 }}>
       <strong>Materiali caricati:</strong>
 
       <button
@@ -65,9 +65,9 @@ export default function MaterialiCaricatiPanel({
                 key={m.id || i}
                 style={{
                   padding: 12,
-                  border: '1px solid #ddd',
+                  border: '1px solid var(--ao-divider)',
                   borderRadius: 8,
-                  background: '#fff',
+                  background: 'var(--ao-surface)',
                 }}
               >
                 <strong>{m.nome_file || m.descrizione || `Materiale ${i + 1}`}</strong>
@@ -92,7 +92,7 @@ export default function MaterialiCaricatiPanel({
                       maxWidth: '100%',
                       resize: 'both',
                       overflow: 'auto',
-                      border: '1px solid #ddd',
+                      border: '1px solid var(--ao-divider)',
                       borderRadius: 8,
                       marginTop: 10,
                     }}
@@ -112,17 +112,17 @@ export default function MaterialiCaricatiPanel({
                   <div
                     style={{
                       marginTop: 12,
-                      border: '1px solid #cbd5e1',
-                      borderRadius: 10,
-                      background: '#ffffff',
+                      border: '1px solid var(--ao-border)',
+                      borderRadius: 'var(--ao-radius)',
+                      background: 'var(--ao-surface)',
                       overflow: 'visible',
                     }}
                   >
                     <div
                       style={{
                         padding: '10px 12px',
-                        background: '#f1f5f9',
-                        borderBottom: '1px solid #cbd5e1',
+                        background: 'var(--ao-soft)',
+                        borderBottom: '1px solid var(--ao-border)',
                         fontWeight: 700,
                       }}
                     >
@@ -160,7 +160,7 @@ export default function MaterialiCaricatiPanel({
                                       <td
                                         key={cellIndex}
                                         style={{
-                                          border: '1px solid #e2e8f0',
+                                          border: '1px solid var(--ao-divider)',
                                           padding: '8px 10px',
                                           whiteSpace: 'normal',
                                           wordBreak: 'break-word',
@@ -168,7 +168,7 @@ export default function MaterialiCaricatiPanel({
                                           verticalAlign: 'top',
                                           fontWeight: rigaIndex === 0 ? 700 : 400,
                                           background:
-                                            rigaIndex === 0 ? '#f8fafc' : '#ffffff',
+                                            rigaIndex === 0 ? 'var(--ao-soft)' : 'var(--ao-surface)',
                                           maxWidth: 220,
                                         }}
                                       >
@@ -204,7 +204,7 @@ export default function MaterialiCaricatiPanel({
                       maxWidth: '100%',
                       resize: 'both',
                       overflow: 'auto',
-                      border: '1px solid #ddd',
+                      border: '1px solid var(--ao-divider)',
                       borderRadius: 8,
                       marginTop: 10,
                     }}
@@ -246,8 +246,8 @@ export default function MaterialiCaricatiPanel({
                       await caricaEconomia()
                     }}
                     style={{
-                      backgroundColor: '#d9534f',
-                      color: '#fff',
+                      backgroundColor: 'var(--ao-negative-bg)',
+                      color: 'var(--ao-negative)',
                       border: 'none',
                       borderRadius: 6,
                       padding: '6px 10px',

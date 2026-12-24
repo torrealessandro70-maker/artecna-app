@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import IncassiLordiPanel from './IncassiLordiPanel'
 import ContrattoFiscalePanel from './ContrattoFiscalePanel'
 import type { CSSProperties } from 'react'
@@ -80,23 +81,23 @@ export default function AccontiTable({
               <td style={excelTd}>
                 {a.id && <ContrattoFiscalePanel key={`${a.id}:${(a as AccontoPersistito).compilazione_unica?.richiesta ?? ''}`} id={a.id} acconto dataIncasso={a.data_incasso} descrizione={a.descrizione} proposta={propostaAcconto(a as AccontoPersistito)} />}
                 {a.id && a.cantiere_id && <IncassiLordiPanel key={`${a.id}:${(a as AccontoPersistito).compilazione_unica?.richiesta ?? ''}`} id={a.id} contesto="acconto" netto={a.importo} accontoPersistito={a as AccontoPersistito} />}
-                <button
+                <button aria-label="Modifica acconto" title="Modifica acconto" data-visual-action="secondary" data-ao-compact=""
                   onClick={() => onModifica(a)}
                   style={buttonSecondary}
                 >
-                  ✏️
+                  <IconaApp nome="Pencil" />
                 </button>
 
-                <button
+                <button aria-label="Elimina acconto" title="Elimina acconto" data-visual-action="destructive" data-ao-compact=""
                   onClick={() => onElimina(a)}
                   style={{
                     ...buttonSecondary,
-                    backgroundColor: '#dc2626',
-                    color: '#fff',
+                    backgroundColor: 'var(--ao-negative-bg)',
+                    color: 'var(--ao-negative)',
                     marginLeft: 6,
                   }}
                 >
-                  🗑️
+                  <IconaApp nome="Trash2" />
                 </button>
               </td>
             </tr>

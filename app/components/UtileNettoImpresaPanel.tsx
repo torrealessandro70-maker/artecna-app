@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 type Props = {
   totaleIncassato: number
   totaleCostiCantieri: number
@@ -27,11 +28,11 @@ export default function UtileNettoImpresaPanel({
             : '2px solid #dc2626',
         background:
           utileNettoImpresa >= 0
-            ? '#f0fdf4'
-            : '#fef2f2',
+            ? 'var(--ao-positive-bg)'
+            : 'var(--ao-negative-bg)',
       }}
     >
-      <h3>💶 Utile netto impresa</h3>
+      <h3><IconaApp nome="Wallet" /> Utile netto impresa</h3>
 
       <div
         style={{
@@ -42,7 +43,7 @@ export default function UtileNettoImpresaPanel({
         }}
       >
         <div>
-          <strong>💰 Totale incassato</strong>
+          <strong><IconaApp nome="Wallet" /> Totale incassato</strong>
           <div
             style={{
               fontSize: 22,
@@ -54,12 +55,12 @@ export default function UtileNettoImpresaPanel({
         </div>
 
         <div>
-          <strong>🏗️ Costi cantieri</strong>
+          <strong><IconaApp nome="Building2" /> Costi cantieri</strong>
           <div
             style={{
               fontSize: 22,
               fontWeight: 700,
-              color: '#dc2626',
+              color: 'var(--ao-negative)',
             }}
           >
             {formatMoney(totaleCostiCantieri)}
@@ -67,12 +68,12 @@ export default function UtileNettoImpresaPanel({
         </div>
 
         <div>
-          <strong>🏢 Costi generali impresa</strong>
+          <strong><IconaApp nome="Building2" /> Costi generali impresa</strong>
           <div
             style={{
               fontSize: 22,
               fontWeight: 700,
-              color: '#dc2626',
+              color: 'var(--ao-negative)',
             }}
           >
             {formatMoney(totaleCostiGenerali)}
@@ -80,7 +81,7 @@ export default function UtileNettoImpresaPanel({
         </div>
 
         <div>
-          <strong>📈 Utile netto</strong>
+          <strong><IconaApp nome="TrendingUp" /> Utile netto</strong>
 
           <div
             style={{
@@ -88,8 +89,8 @@ export default function UtileNettoImpresaPanel({
               fontWeight: 800,
               color:
                 utileNettoImpresa >= 0
-                  ? '#16a34a'
-                  : '#dc2626',
+                  ? 'var(--ao-positive)'
+                  : 'var(--ao-negative)',
             }}
           >
             {formatMoney(utileNettoImpresa)}

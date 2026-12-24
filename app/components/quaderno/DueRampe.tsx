@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../../design/IconaApp'
 import {assiScala,misuraScala,ripartisci} from './scalaTrePunti'
 import {riferimento} from './snapStanza'
 import {useState,type PointerEvent} from 'react'
@@ -144,10 +145,10 @@ export default function DueRampe({snap,width,height,modello,pareti,scalaM,esci,a
       <section><button type="button" aria-pressed={!u} onClick={()=>{forma(false);accetta(false)}}>Scala a L</button>
         <button type="button" aria-pressed={u} onClick={()=>{forma(true);accetta(false)}}>Scala a U</button>
         <button type="button" aria-pressed={tre} onClick={()=>{modo(!tre);cambia([]);sposta(false)}}>{tre?'Manuale':'3 punti'}</button>
-        {tre?<button type="button" aria-label="Sposta pannello" onClick={()=>sposta(!alto)}>↕</button>:<>
-        <button type="button" onClick={()=>inverti(-giro)}>Svolta {giro>0?'←':'→'}</button>
+        {tre?<button type="button" aria-label="Sposta pannello" onClick={()=>sposta(!alto)}><IconaApp nome="MoveVertical" /></button>:<>
+        <button type="button" aria-label={giro>0?'Svolta a sinistra':'Svolta a destra'} onClick={()=>inverti(-giro)}>Svolta <IconaApp nome={giro>0?'ArrowLeft':'ArrowRight'} /></button>
         <button type="button" onClick={()=>direzione(-verso)}>Inverti</button></>}
-        <button type="button" aria-label="Indietro" onClick={esci}>×</button></section>
+        <button type="button" aria-label="Indietro" onClick={esci}><IconaApp nome="X" /></button></section>
       <section className="qp-quota">
         <label>Dislivello <input inputMode="decimal" value={quota} onChange={e=>{altera(e.target.value);accetta(false)}}/> m</label>
         {tre?<><button type="button" disabled={!A} onClick={()=>cambia(punti.slice(0,-1))}>{C?'Cambia C':'Indietro'}</button>
@@ -168,7 +169,7 @@ export default function DueRampe({snap,width,height,modello,pareti,scalaM,esci,a
       </output>
       <section className="qp-quota"><select aria-label="Uso scala doppia" value={comune?'comune':'privata'} onChange={e=>{uso(e.target.value==='comune');accetta(false)}}>
         <option value="privata">Privata interna</option><option value="comune">Comune / pubblica</option></select>
-        {tre?(daApprovare&&!errore&&<button type="button" aria-pressed={accetto} onClick={()=>accetta(!accetto)}>{accetto?'✓ Accettati':'Accetta scarti'}</button>):<button type="button" disabled={n1===n2} onClick={()=>scambia(!scambio)}>Scambia</button>}
+        {tre?(daApprovare&&!errore&&<button type="button" aria-pressed={accetto} onClick={()=>accetta(!accetto)}>{accetto?<><IconaApp nome="Check" /> Accettati</>:'Accetta scarti'}</button>):<button type="button" disabled={n1===n2} onClick={()=>scambia(!scambio)}>Scambia</button>}
         <button type="button" disabled={!r||!!errore||(daApprovare&&!accetto)} onClick={conferma}>Applica</button></section>
     </div>,document.body)}
   </>

@@ -70,11 +70,11 @@ export default function PopupModificaOperaio({
         style={{
           width: '100%',
           maxWidth: 720,
-          background: '#ffffff',
-          borderRadius: 14,
+          background: 'var(--ao-surface)',
+          borderRadius: 'var(--ao-radius)',
           padding: 20,
           boxShadow: '0 20px 50px rgba(0,0,0,0.25)',
-          border: '1px solid #e5e7eb',
+          border: '1px solid var(--ao-divider)',
         }}
       >
         <h3 style={{ marginTop: 0 }}>Modifica operaio</h3>
@@ -135,7 +135,7 @@ export default function PopupModificaOperaio({
             width: '100%',
             padding: 10,
             borderRadius: 10,
-            border: '1px solid #cbd5e1',
+            border: '1px solid var(--ao-border)',
           }}
         />
 
@@ -151,7 +151,7 @@ export default function PopupModificaOperaio({
             Annulla
           </button>
 
-          <button onClick={salvaModificaOperaio} style={buttonPrimary}>
+          <button data-visual-action="primary" onClick={salvaModificaOperaio} style={buttonPrimary}>
             Salva modifica
           </button>
         </div>

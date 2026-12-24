@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties, Dispatch, SetStateAction } from 'react'
 
 type Props = {
@@ -40,14 +41,14 @@ export default function PopupIncassoNonFatturato({
     >
       <div
         style={{
-          background: '#fff',
-          borderRadius: 12,
+          background: 'var(--ao-surface)',
+          borderRadius: 'var(--ao-radius)',
           padding: 20,
           width: '100%',
           maxWidth: 700,
         }}
       >
-        <h3>➕ Incasso non fatturato</h3>
+        <h3><IconaApp nome="Plus" /> Incasso non fatturato</h3>
 
         <div
           style={{
@@ -144,8 +145,8 @@ export default function PopupIncassoNonFatturato({
         />
 
         <div style={{ display: 'flex', gap: 10, marginTop: 16 }}>
-          <button onClick={salvaIncassoNonFatturato} style={buttonPrimary}>
-            💾 Salva incasso
+          <button data-visual-action="primary" onClick={salvaIncassoNonFatturato} style={buttonPrimary}>
+            <IconaApp nome="Save" /> Salva incasso
           </button>
 
           <button

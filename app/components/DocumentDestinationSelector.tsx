@@ -22,9 +22,9 @@ export default function DocumentDestinationSelector({ insights }: Props) {
       aria-labelledby="document-intelligence-destinazioni"
       style={{
         padding: 16,
-        border: '1px solid #e2e8f0',
+        border: '1px solid var(--ao-divider)',
         borderRadius: 10,
-        background: '#f8fafc',
+        background: 'var(--ao-soft)',
       }}
     >
       <h3 id="document-intelligence-destinazioni" style={{ marginTop: 0 }}>
@@ -32,7 +32,7 @@ export default function DocumentDestinationSelector({ insights }: Props) {
       </h3>
 
       {!destination && (
-        <p style={{ color: '#64748b', marginBottom: 0 }}>
+        <p style={{ color: 'var(--ao-muted)', marginBottom: 0 }}>
           Carica un documento per ricevere una destinazione suggerita.
         </p>
       )}

@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp, type NomeIcona } from '../design/IconaApp'
 import {
   useEffect,
   useRef,
@@ -62,10 +63,10 @@ const nuovaAttivita = (): RapportinoActivity => ({
   dataCreazione: new Date().toISOString(),
 })
 
-const iconaOrigine: Record<ActivityOrigin, string> = {
-  manuale: '✍',
-  ai: '🤖',
-  fascicolo: '📂',
+const iconaOrigine: Record<ActivityOrigin, NomeIcona> = {
+  manuale: 'Signature',
+  ai: 'Bot',
+  fascicolo: 'FolderOpen',
 }
 
 export default function RapportinoActivities({
@@ -265,12 +266,12 @@ export default function RapportinoActivities({
         display: 'grid',
         gap: 10,
         padding: 14,
-        border: '1px solid #e2e8f0',
-        borderRadius: 10,
-        background: '#fff',
+        border: '1px solid var(--ao-divider)',
+        borderRadius: 'var(--ao-radius)',
+        background: 'var(--ao-surface)',
       }}
     >
-      <h3 style={{ margin: 0, fontSize: 16 }}>☑ Cosa si deve fare</h3>
+      <h3 style={{ margin: 0, fontSize: 16 }}><IconaApp nome="SquareCheck" /> Cosa si deve fare</h3>
 
       {attivita.length > 0 && (
         <div style={{ display: 'grid', gap: 6 }}>
@@ -283,9 +284,9 @@ export default function RapportinoActivities({
                 alignItems: 'center',
                 minHeight: 40,
                 padding: '0 6px',
-                border: '1px solid #e2e8f0',
+                border: '1px solid var(--ao-divider)',
                 borderRadius: 8,
-                background: '#f8fafc',
+                background: 'var(--ao-soft)',
               }}
             >
               <input
@@ -304,7 +305,7 @@ export default function RapportinoActivities({
                 aria-label={`Origine ${voce.origine}`}
                 style={{ fontSize: 15, textAlign: 'center' }}
               >
-                {iconaOrigine[voce.origine]}
+                <IconaApp nome={iconaOrigine[voce.origine]} />
               </span>
 
               <div style={{ display: 'grid', minWidth: 0 }}>
@@ -328,7 +329,7 @@ export default function RapportinoActivities({
                 />
                 {(voce.dataSuggerita || voce.oraSuggerita) && (
                   <small
-                    style={{ padding: '0 4px 6px', color: '#64748b' }}
+                    style={{ padding: '0 4px 6px', color: 'var(--ao-muted)' }}
                   >
                     {[voce.dataSuggerita, voce.oraSuggerita]
                       .filter(Boolean)
@@ -337,7 +338,7 @@ export default function RapportinoActivities({
                 )}
               </div>
 
-              <button
+              <button data-visual-action="destructive" data-ao-compact=""
                 type="button"
                 onClick={() => eliminaAttivita(voce.id)}
                 aria-label={`Elimina attività ${indice + 1}`}
@@ -348,7 +349,7 @@ export default function RapportinoActivities({
                   fontSize: 16,
                 }}
               >
-                🗑
+                <IconaApp nome="Trash2" />
               </button>
             </div>
           ))}
@@ -360,7 +361,7 @@ export default function RapportinoActivities({
         onClick={() => aggiungiAttivita()}
         style={{ ...buttonSecondary, justifySelf: 'start' }}
       >
-        ➕ Aggiungi attività
+        <IconaApp nome="Plus" /> Aggiungi attività
       </button>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
         <button
@@ -369,7 +370,7 @@ export default function RapportinoActivities({
           disabled={ascoltoAttivo}
           style={buttonSecondary}
         >
-          🎤 Detta attività
+          <IconaApp nome="Mic" /> Detta attività
         </button>
         <button
           type="button"
@@ -381,7 +382,7 @@ export default function RapportinoActivities({
             color: ascoltoAttivo ? '#fff' : undefined,
           }}
         >
-          ⏹ Ferma
+          <IconaApp nome="Square" /> Ferma
         </button>
       </div>
     </section>

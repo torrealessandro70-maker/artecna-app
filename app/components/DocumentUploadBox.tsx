@@ -29,10 +29,10 @@ export default function DocumentUploadBox({
   return (
     <div
       style={{
-        border: '2px dashed #cbd5e1',
+        border: '2px dashed var(--ao-border)',
         borderRadius: 12,
         padding: 20,
-        background: '#f8fafc',
+        background: 'var(--ao-soft)',
         marginBottom: 20,
       }}
     >
@@ -60,7 +60,7 @@ export default function DocumentUploadBox({
 
       {ricevuto && <p style={{ overflowWrap: 'anywhere' }}>Documento ricevuto: {ricevuto}</p>}
       <ProgressoOperazione progresso={errore ? { stato: 'errore', testo: errore } : progresso ?? (inCorso ? { stato: 'in_corso', testo: 'Documento ricevuto — lettura del documento...' } : null)} />
-      <p style={{ marginTop: 10, color: '#64748b' }}>
+      <p style={{ marginTop: 10, color: 'var(--ao-muted)' }}>
         Estrae testo, importi e voci da PDF o immagini{accettaExcel ? ', XLS o XLSX' : ''}. L&apos;analisi non
         modifica automaticamente preventivi, SAL o costi.
       </p>

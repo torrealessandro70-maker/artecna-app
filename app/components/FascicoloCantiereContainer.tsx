@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp, type NomeIcona } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel';
 import RuntimeInspector from './RuntimeInspector'
 import { ArrowLeft, ChartColumn, ChevronDown, ClipboardList, History, Wrench, type LucideIcon } from 'lucide-react'
@@ -129,7 +130,8 @@ function GruppoFascicolo({ titolo, icona: Icona, avvisi = 0, children }: {
   )
 }
 
-export function IntestazioneSezioneFascicolo({ titolo, cantiere, torna }: {
+export function IntestazioneSezioneFascicolo({ titolo, cantiere, torna, icona }: {
+  icona?: NomeIcona
   titolo?: string
   cantiere: string
   torna: () => void
@@ -154,7 +156,7 @@ export function IntestazioneSezioneFascicolo({ titolo, cantiere, torna }: {
         <ArrowLeft size={18} aria-hidden="true" /> Torna al fascicolo
       </button>
       <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-        <h2 tabIndex={-1} style={{ margin: 0, fontSize: 22 }}>{titolo ?? cantiere}</h2>
+        <h2 tabIndex={-1} style={{ margin: 0, fontSize: 22 }}>{icona && <><IconaApp nome={icona} /> </>}{titolo ?? cantiere}</h2>
         {titolo && <div style={{ color: 'var(--ao-muted)', fontSize: 14, marginTop: 3 }}>{cantiere}</div>}
       </div>
     </header>
@@ -260,56 +262,56 @@ export default function FascicoloCantiereContainer({
     onTabChange?.(tab)
   }
   const cards: Array<{
-    icon: string
+    icon: NomeIcona
     titolo: string
     numero: string
     descrizione: string
     tab: FascicoloCantiereTab
   }> = [
     {
-      icon: '📸',
+      icon: 'Camera',
       titolo: 'Foto',
       numero: formatDashboardValue(numeroFoto),
       descrizione: 'Memoria fotografica del cantiere.',
       tab: 'foto',
     },
     {
-      icon: '📄',
+      icon: 'Files',
       titolo: 'Documenti',
       numero: formatDashboardValue(numeroDocumenti),
       descrizione: 'File, preventivi e allegati collegati.',
       tab: 'documenti',
     },
     {
-      icon: '📝',
+      icon: 'ClipboardList',
       titolo: 'Rapportini',
       numero: formatDashboardValue(numeroRapportini),
       descrizione: 'Giornate e lavorazioni registrate.',
       tab: 'rapportini',
     },
     {
-      icon: '📊',
+      icon: 'ChartColumn',
       titolo: 'SAL',
       numero: formatDashboardValue(numeroSal),
       descrizione: 'Stato avanzamento lavori.',
       tab: 'sal',
     },
     {
-      icon: '💰',
+      icon: 'ChartNoAxesCombined',
       titolo: 'Economia',
       numero: riepilogoEconomia || '-',
       descrizione: 'Sintesi economica del cantiere.',
       tab: 'economia',
     },
     {
-      icon: '👷',
+      icon: 'Users',
       titolo: 'Operai',
       numero: formatDashboardValue(numeroOperai),
       descrizione: 'Presenze e persone associate.',
       tab: 'operai',
     },
     {
-      icon: '📋',
+      icon: 'ListTodo',
       titolo: 'Attività',
       numero: formatDashboardValue(numeroAttivita),
       descrizione: 'Azioni e promemoria operativi.',
@@ -390,7 +392,7 @@ const assistantObservations = buildAssistantObservations(context)
           <div>
             <div
               style={{
-                color: '#64748b',
+                color: 'var(--ao-muted)',
                 fontSize: 13,
                 fontWeight: 700,
                 marginBottom: 4,
@@ -399,7 +401,7 @@ const assistantObservations = buildAssistantObservations(context)
               Fascicolo Cantiere
             </div>
 
-            <h2 style={{ margin: 0 }}>{nomeCantiereVisualizzato || 'Cantiere'}</h2>
+            <h2 style={{ margin: 0 }}><IconaApp nome="Folders" /> {nomeCantiereVisualizzato || 'Cantiere'}</h2>
 
             <div
               style={{
@@ -407,7 +409,7 @@ const assistantObservations = buildAssistantObservations(context)
                 gap: 12,
                 flexWrap: 'wrap',
                 marginTop: 10,
-                color: '#475569',
+                color: 'var(--ao-muted)',
                 fontSize: 14,
               }}
             >
@@ -421,10 +423,10 @@ const assistantObservations = buildAssistantObservations(context)
             style={{
               minWidth: 220,
               padding: 12,
-              border: '1px solid #e2e8f0',
+              border: '1px solid var(--ao-divider)',
               borderRadius: 8,
-              background: '#f8fafc',
-              color: '#475569',
+              background: 'var(--ao-soft)',
+              color: 'var(--ao-muted)',
             }}
           >
             <button type="button" data-sezione="ai" data-visual-action="secondary"
@@ -446,7 +448,7 @@ const assistantObservations = buildAssistantObservations(context)
         <div>
          <h3 style={{ margin: 0 }}>Panoramica del Cantiere</h3>
 
-<div style={{ marginTop: 4, color: '#64748b', fontSize: 13 }}>
+<div style={{ marginTop: 4, color: 'var(--ao-muted)', fontSize: 13 }}>
   Stato sintetico del Fascicolo e dei suoi contenuti principali.
 </div>
 
@@ -506,8 +508,8 @@ const assistantObservations = buildAssistantObservations(context)
                   gap: 10,
                 }}
               >
-                <span style={{ fontSize: 24 }}>{card.icon}</span>
-                <strong style={{ fontSize: 22 }}>{card.numero}</strong>
+                <span className="ao-icona-area"><IconaApp nome={card.icon} /></span>
+                <strong style={{ fontSize: 22, fontVariantNumeric: 'tabular-nums' }}>{card.numero}</strong>
               </div>
 
               <div style={{ marginTop: 12, fontWeight: 800, color: 'var(--ao-text)' }}>
@@ -536,9 +538,9 @@ const assistantObservations = buildAssistantObservations(context)
               background: '#faf5ff',
             }}
           >
-            <h4 style={{ margin: 0 }}>🤖 Assistente ARTECNA</h4>
+            <h4 style={{ margin: 0 }}><IconaApp nome="Bot" /> Assistente ARTECNA</h4>
 
-<ul style={{ margin: '8px 0 0', paddingLeft: 18, color: '#64748b' }}>
+<ul style={{ margin: '8px 0 0', paddingLeft: 18, color: 'var(--ao-muted)' }}>
   {assistantObservations.map((observation) => (
     <li key={observation} style={{ marginBottom: 4 }}>
       {observation}
@@ -551,24 +553,24 @@ const assistantObservations = buildAssistantObservations(context)
             aria-label="Ultime attività"
             style={{
               padding: 14,
-              border: '1px solid #e2e8f0',
+              border: '1px solid var(--ao-divider)',
               borderRadius: 8,
-              background: '#ffffff',
+              background: 'var(--ao-surface)',
             }}
           >
             <h4 style={{ margin: 0 }}>Ultime attività</h4>
           <div style={{ marginTop: 8, display: 'grid', gap: 6 }}>
   {context.timeline.slice(0, 5).length > 0 ? (
     context.timeline.slice(0, 5).map((evento) => (
-      <div key={evento.id} style={{ color: '#475569', fontSize: 14 }}>
+      <div key={evento.id} style={{ color: 'var(--ao-muted)', fontSize: 14 }}>
         <strong>{evento.title}</strong>
-        <div style={{ fontSize: 12, color: '#94a3b8' }}>
+        <div style={{ fontSize: 12, color: 'var(--ao-muted)' }}>
           {formatContextDate(new Date(evento.date))}
         </div>
       </div>
     ))
   ) : (
-    <div style={{ color: '#64748b' }}>Nessuna attività recente.</div>
+    <div style={{ color: 'var(--ao-muted)' }}>Nessuna attività recente.</div>
   )}
 </div>
           </section>
@@ -603,15 +605,15 @@ const assistantObservations = buildAssistantObservations(context)
               key={card.label}
               style={{
                 padding: 12,
-                border: '1px solid #e2e8f0',
+                border: '1px solid var(--ao-divider)',
                 borderRadius: 8,
-                background: '#f8fafc',
+                background: 'var(--ao-soft)',
                 minHeight: 74,
               }}
             >
               <div
                 style={{
-                  color: '#64748b',
+                  color: 'var(--ao-muted)',
                   fontSize: 12,
                   fontWeight: 800,
                   textTransform: 'uppercase',
@@ -619,7 +621,7 @@ const assistantObservations = buildAssistantObservations(context)
               >
                 {card.label}
               </div>
-              <div style={{ marginTop: 6, color: '#0f172a', fontWeight: 800 }}>
+              <div style={{ marginTop: 6, color: 'var(--ao-text)', fontWeight: 800 }}>
                 {card.value}
               </div>
             </article>
@@ -628,15 +630,15 @@ const assistantObservations = buildAssistantObservations(context)
           <article
             style={{
               padding: 12,
-              border: '1px solid #e2e8f0',
+              border: '1px solid var(--ao-divider)',
               borderRadius: 8,
-              background: '#f8fafc',
+              background: 'var(--ao-soft)',
               minHeight: 74,
             }}
           >
             <div
               style={{
-                color: '#64748b',
+                color: 'var(--ao-muted)',
                 fontSize: 12,
                 fontWeight: 800,
                 textTransform: 'uppercase',
@@ -646,7 +648,7 @@ const assistantObservations = buildAssistantObservations(context)
             </div>
             <div
               suppressHydrationWarning
-              style={{ marginTop: 6, color: '#0f172a', fontWeight: 800 }}
+              style={{ marginTop: 6, color: 'var(--ao-text)', fontWeight: 800 }}
             >
               {contextLastUpdated}
             </div>
@@ -658,9 +660,9 @@ const assistantObservations = buildAssistantObservations(context)
           style={{
             marginTop: 12,
             padding: 12,
-            border: '1px solid #e2e8f0',
+            border: '1px solid var(--ao-divider)',
             borderRadius: 8,
-            background: '#f8fafc',
+            background: 'var(--ao-soft)',
           }}
         >
           <h4 style={{ margin: 0 }}>Avvisi</h4>
@@ -674,21 +676,21 @@ const assistantObservations = buildAssistantObservations(context)
                     gridTemplateColumns: '28px 1fr',
                     gap: 8,
                     padding: 10,
-                    border: '1px solid #e2e8f0',
+                    border: '1px solid var(--ao-divider)',
                     borderRadius: 8,
-                    background: '#ffffff',
+                    background: 'var(--ao-surface)',
                   }}
                 >
                   <div style={{ fontSize: 18, lineHeight: '22px' }}>
                     {alertSeverityIcon(alert.severity)}
                   </div>
                   <div>
-                    <div style={{ fontWeight: 800, color: '#0f172a' }}>
+                    <div style={{ fontWeight: 800, color: 'var(--ao-text)' }}>
                       {alert.title}
                     </div>
                     {alert.description && (
                       <div
-                        style={{ color: '#64748b', fontSize: 13, marginTop: 3 }}
+                        style={{ color: 'var(--ao-muted)', fontSize: 13, marginTop: 3 }}
                       >
                         {alert.description}
                       </div>
@@ -698,7 +700,7 @@ const assistantObservations = buildAssistantObservations(context)
               ))}
             </div>
           ) : (
-            <p style={{ margin: '8px 0 0', color: '#64748b' }}>
+            <p style={{ margin: '8px 0 0', color: 'var(--ao-muted)' }}>
               Nessun avviso.
             </p>
           )}
@@ -709,9 +711,9 @@ const assistantObservations = buildAssistantObservations(context)
           style={{
             marginTop: 12,
             padding: 12,
-            border: '1px solid #e2e8f0',
+            border: '1px solid var(--ao-divider)',
             borderRadius: 8,
-            background: '#f8fafc',
+            background: 'var(--ao-soft)',
           }}
         >
           <h4 style={{ margin: 0 }}>Suggerimenti</h4>
@@ -725,19 +727,19 @@ const assistantObservations = buildAssistantObservations(context)
                     gridTemplateColumns: '28px 1fr',
                     gap: 8,
                     padding: 10,
-                    border: '1px solid #e2e8f0',
+                    border: '1px solid var(--ao-divider)',
                     borderRadius: 8,
-                    background: '#ffffff',
+                    background: 'var(--ao-surface)',
                   }}
                 >
-                  <div style={{ fontSize: 18, lineHeight: '22px' }}>💡</div>
+                  <div style={{ fontSize: 18, lineHeight: '22px' }}><IconaApp nome="Lightbulb" /></div>
                   <div>
-                    <div style={{ fontWeight: 800, color: '#0f172a' }}>
+                    <div style={{ fontWeight: 800, color: 'var(--ao-text)' }}>
                       {suggestion.title}
                     </div>
                     {suggestion.description && (
                       <div
-                        style={{ color: '#64748b', fontSize: 13, marginTop: 3 }}
+                        style={{ color: 'var(--ao-muted)', fontSize: 13, marginTop: 3 }}
                       >
                         {suggestion.description}
                       </div>
@@ -747,7 +749,7 @@ const assistantObservations = buildAssistantObservations(context)
               ))}
             </div>
           ) : (
-            <p style={{ margin: '8px 0 0', color: '#64748b' }}>
+            <p style={{ margin: '8px 0 0', color: 'var(--ao-muted)' }}>
               Nessun suggerimento.
             </p>
           )}
@@ -758,9 +760,9 @@ const assistantObservations = buildAssistantObservations(context)
           style={{
             marginTop: 12,
             padding: 12,
-            border: '1px solid #e2e8f0',
+            border: '1px solid var(--ao-divider)',
             borderRadius: 8,
-            background: '#f8fafc',
+            background: 'var(--ao-soft)',
           }}
         >
           <h4 style={{ margin: 0 }}>Azioni suggerite</h4>
@@ -771,24 +773,24 @@ const assistantObservations = buildAssistantObservations(context)
                   key={proposal.id}
                   style={{
                     padding: 10,
-                    border: '1px solid #e2e8f0',
+                    border: '1px solid var(--ao-divider)',
                     borderRadius: 8,
-                    background: '#ffffff',
+                    background: 'var(--ao-surface)',
                   }}
                 >
-                  <div style={{ fontWeight: 800, color: '#0f172a' }}>
+                  <div style={{ fontWeight: 800, color: 'var(--ao-text)' }}>
                     {proposal.title}
                   </div>
                   {proposal.description && (
                     <div
-                      style={{ color: '#64748b', fontSize: 13, marginTop: 3 }}
+                      style={{ color: 'var(--ao-muted)', fontSize: 13, marginTop: 3 }}
                     >
                       {proposal.description}
                     </div>
                   )}
                   <div
                     style={{
-                      color: '#64748b',
+                      color: 'var(--ao-muted)',
                       fontSize: 12,
                       fontWeight: 800,
                       marginTop: 6,
@@ -799,7 +801,7 @@ const assistantObservations = buildAssistantObservations(context)
                   </div>
                   {proposal.action?.label && (
                     <div
-                      style={{ color: '#64748b', fontSize: 13, marginTop: 4 }}
+                      style={{ color: 'var(--ao-muted)', fontSize: 13, marginTop: 4 }}
                     >
                       Azione futura: {proposal.action.label}
                     </div>
@@ -808,7 +810,7 @@ const assistantObservations = buildAssistantObservations(context)
               ))}
             </div>
           ) : (
-            <p style={{ margin: '8px 0 0', color: '#64748b' }}>
+            <p style={{ margin: '8px 0 0', color: 'var(--ao-muted)' }}>
               Nessuna azione suggerita.
             </p>
           )}
@@ -820,9 +822,9 @@ const assistantObservations = buildAssistantObservations(context)
             style={{
               marginTop: 12,
               padding: 12,
-              border: '1px dashed #cbd5e1',
+              border: '1px dashed var(--ao-border)',
               borderRadius: 8,
-              background: '#ffffff',
+              background: 'var(--ao-surface)',
             }}
           >
             <div
@@ -840,10 +842,10 @@ const assistantObservations = buildAssistantObservations(context)
                 }}
                 style={{
                   padding: '8px 10px',
-                  border: '1px solid #cbd5e1',
+                  border: '1px solid var(--ao-border)',
                   borderRadius: 8,
-                  background: '#f8fafc',
-                  color: '#0f172a',
+                  background: 'var(--ao-soft)',
+                  color: 'var(--ao-text)',
                   cursor: 'pointer',
                   fontWeight: 800,
                 }}
@@ -859,10 +861,10 @@ const assistantObservations = buildAssistantObservations(context)
                 }}
                 style={{
                   padding: '8px 10px',
-                  border: '1px solid #cbd5e1',
+                  border: '1px solid var(--ao-border)',
                   borderRadius: 8,
-                  background: '#f8fafc',
-                  color: '#0f172a',
+                  background: 'var(--ao-soft)',
+                  color: 'var(--ao-text)',
                   cursor: 'pointer',
                   fontWeight: 800,
                 }}
@@ -876,10 +878,10 @@ const assistantObservations = buildAssistantObservations(context)
                 style={{
                   marginTop: 10,
                   padding: 10,
-                  border: '1px solid #e2e8f0',
+                  border: '1px solid var(--ao-divider)',
                   borderRadius: 8,
-                  background: '#f8fafc',
-                  color: '#334155',
+                  background: 'var(--ao-soft)',
+                  color: 'var(--ao-text)',
                   fontSize: 13,
                 }}
               >
@@ -889,7 +891,7 @@ const assistantObservations = buildAssistantObservations(context)
 <div
   style={{
     marginTop: 6,
-    color: '#64748b',
+    color: 'var(--ao-muted)',
     fontSize: 13,
     fontWeight: 700,
   }}
@@ -904,19 +906,19 @@ const assistantObservations = buildAssistantObservations(context)
                   }}
                 >
                   <div>
-                    <dt style={{ color: '#64748b' }}>Cantiere</dt>
+                    <dt style={{ color: 'var(--ao-muted)' }}>Cantiere</dt>
                     <dd style={{ margin: 0, fontWeight: 700 }}>
                       {cantiere?.nome || nomeCantiere || '-'}
                     </dd>
                   </div>
                   <div>
-                    <dt style={{ color: '#64748b' }}>Foto nel contesto</dt>
+                    <dt style={{ color: 'var(--ao-muted)' }}>Foto nel contesto</dt>
                     <dd style={{ margin: 0, fontWeight: 700 }}>
                       {context.statistics.photos}
                     </dd>
                   </div>
                   <div>
-                    <dt style={{ color: '#64748b' }}>Ultima attività</dt>
+                    <dt style={{ color: 'var(--ao-muted)' }}>Ultima attività</dt>
                     <dd style={{ margin: 0, fontWeight: 700 }}>
                       {context.lastActivity?.title || '-'}
                     </dd>
@@ -934,7 +936,7 @@ const assistantObservations = buildAssistantObservations(context)
     <li key={step.id}>
       <div style={{ fontWeight: 700 }}>{step.title}</div>
       {step.description && (
-        <div style={{ color: '#64748b', marginTop: 2 }}>
+        <div style={{ color: 'var(--ao-muted)', marginTop: 2 }}>
           {step.description}
         </div>
       )}
@@ -946,9 +948,9 @@ const assistantObservations = buildAssistantObservations(context)
   style={{
     marginTop: 14,
     padding: 10,
-    border: '1px solid #e2e8f0',
+    border: '1px solid var(--ao-divider)',
     borderRadius: 8,
-    background: '#ffffff',
+    background: 'var(--ao-surface)',
   }}
 >
   <div style={{ fontWeight: 800, marginBottom: 8 }}>Pipeline</div>
@@ -956,24 +958,24 @@ const assistantObservations = buildAssistantObservations(context)
   {photoWorkflowPreview.pipeline ? (
     <div style={{ display: 'grid', gap: 6 }}>
       <div>
-        🟡 Event Engine:{' '}
+        <IconaApp nome="Clock3" /> Event Engine:{' '}
         {photoWorkflowPreview.pipeline.event?.status ?? 'non disponibile'}
       </div>
       <div>
-        🟡 Context Engine:{' '}
+        <IconaApp nome="Clock3" /> Context Engine:{' '}
         {photoWorkflowPreview.pipeline.context?.status ?? 'non disponibile'}
       </div>
       <div>
-        🟡 Decision Engine:{' '}
+        <IconaApp nome="Clock3" /> Decision Engine:{' '}
         {photoWorkflowPreview.pipeline.decision?.status ?? 'non disponibile'}
       </div>
       <div>
-        🟡 Action Engine:{' '}
+        <IconaApp nome="Clock3" /> Action Engine:{' '}
         {photoWorkflowPreview.pipeline.action?.status ?? 'non disponibile'}
       </div>
     </div>
   ) : (
-    <div style={{ color: '#64748b' }}>Pipeline non disponibile</div>
+    <div style={{ color: 'var(--ao-muted)' }}>Pipeline non disponibile</div>
   )}
 </div>
 
@@ -981,9 +983,9 @@ const assistantObservations = buildAssistantObservations(context)
   style={{
     marginTop: 14,
     padding: 10,
-    border: '1px solid #e2e8f0',
+    border: '1px solid var(--ao-divider)',
     borderRadius: 8,
-    background: '#ffffff',
+    background: 'var(--ao-surface)',
   }}
 >
   <div
@@ -1003,27 +1005,27 @@ const assistantObservations = buildAssistantObservations(context)
       }}
     >
       <div>
-        🟡 Event Engine:{' '}
+        <IconaApp nome="Clock3" /> Event Engine:{' '}
         {photoWorkflowPreview.pipeline.event?.status ?? 'non disponibile'}
       </div>
 
       <div>
-        🟡 Context Engine:{' '}
+        <IconaApp nome="Clock3" /> Context Engine:{' '}
         {photoWorkflowPreview.pipeline.context?.status ?? 'non disponibile'}
       </div>
 
       <div>
-        🟡 Decision Engine:{' '}
+        <IconaApp nome="Clock3" /> Decision Engine:{' '}
         {photoWorkflowPreview.pipeline.decision?.status ?? 'non disponibile'}
       </div>
 
       <div>
-        🟡 Action Engine:{' '}
+        <IconaApp nome="Clock3" /> Action Engine:{' '}
         {photoWorkflowPreview.pipeline.action?.status ?? 'non disponibile'}
       </div>
     </div>
   ) : (
-    <div style={{ color: '#64748b' }}>
+    <div style={{ color: 'var(--ao-muted)' }}>
       Pipeline non disponibile
     </div>
   )}
@@ -1036,10 +1038,10 @@ const assistantObservations = buildAssistantObservations(context)
                 style={{
                   marginTop: 10,
                   padding: 10,
-                  border: '1px solid #e2e8f0',
+                  border: '1px solid var(--ao-divider)',
                   borderRadius: 8,
-                  background: '#f8fafc',
-                  color: '#334155',
+                  background: 'var(--ao-soft)',
+                  color: 'var(--ao-text)',
                   fontSize: 13,
                 }}
               >
@@ -1054,7 +1056,7 @@ const assistantObservations = buildAssistantObservations(context)
                         {check.name}: {check.passed ? 'passed' : 'failed'}
                       </div>
                       {check.reason && (
-                        <div style={{ color: '#64748b', marginTop: 2 }}>
+                        <div style={{ color: 'var(--ao-muted)', marginTop: 2 }}>
                           reason: {check.reason}
                         </div>
                       )}
@@ -1069,10 +1071,10 @@ const assistantObservations = buildAssistantObservations(context)
                 style={{
                   marginTop: 10,
                   padding: 10,
-                  border: '1px solid #e2e8f0',
+                  border: '1px solid var(--ao-divider)',
                   borderRadius: 8,
-                  background: '#f8fafc',
-                  color: '#334155',
+                  background: 'var(--ao-soft)',
+                  color: 'var(--ao-text)',
                   fontSize: 13,
                 }}
               >
@@ -1087,7 +1089,7 @@ const assistantObservations = buildAssistantObservations(context)
                         {check.name}: {check.passed ? 'passed' : 'failed'}
                       </div>
                       {check.reason && (
-                        <div style={{ color: '#64748b', marginTop: 2 }}>
+                        <div style={{ color: 'var(--ao-muted)', marginTop: 2 }}>
                           reason: {check.reason}
                         </div>
                       )}
@@ -1111,6 +1113,7 @@ const assistantObservations = buildAssistantObservations(context)
       </div>
       {!inPanoramica && (
         <IntestazioneSezioneFascicolo
+          icona={cards.find(card => card.tab === tabCorrente)?.icon ?? 'Bot'}
           titolo={cards.find(card => card.tab === tabCorrente)?.titolo ?? 'AI'}
           cantiere={nomeCantiereVisualizzato || nomeCantiere}
           torna={() => cambiaTab('panoramica')}
@@ -1140,7 +1143,7 @@ function TimelineGroup({
     <section>
       <div
         style={{
-          color: '#475569',
+          color: 'var(--ao-muted)',
           fontSize: 12,
           fontWeight: 800,
           marginBottom: 8,
@@ -1171,23 +1174,23 @@ function TimelineEvent({ evento }: { evento: TimelineEvent }) {
         gridTemplateColumns: '32px 1fr',
         gap: 10,
         padding: 10,
-        border: '1px solid #e2e8f0',
+        border: '1px solid var(--ao-divider)',
         borderRadius: 8,
-        background: '#f8fafc',
+        background: 'var(--ao-soft)',
       }}
     >
       <div style={{ fontSize: 20, lineHeight: '24px' }}>
-        {evento.icon}
+        <IconaApp nome={iconeEventi[evento.source] ?? 'Info'} />
       </div>
       <div>
-        <div style={{ fontWeight: 800, color: '#0f172a' }}>
+        <div style={{ fontWeight: 800, color: 'var(--ao-text)' }}>
           {evento.title}
         </div>
-        <div style={{ color: '#64748b', fontSize: 13, marginTop: 3 }}>
+        <div style={{ color: 'var(--ao-muted)', fontSize: 13, marginTop: 3 }}>
           {evento.description}
         </div>
         {evento.date && (
-          <div style={{ color: '#94a3b8', fontSize: 12, marginTop: 4 }}>
+          <div style={{ color: 'var(--ao-muted)', fontSize: 12, marginTop: 4 }}>
             <DateLabel value={evento.date}/>
           </div>
         )}
@@ -1201,13 +1204,13 @@ function TimelinePlaceholder() {
     <article
       style={{
         padding: 10,
-        border: '1px dashed #cbd5e1',
+        border: '1px dashed var(--ao-border)',
         borderRadius: 8,
-        background: '#f8fafc',
-        color: '#64748b',
+        background: 'var(--ao-soft)',
+        color: 'var(--ao-muted)',
       }}
     >
-      <strong style={{ display: 'block', color: '#475569' }}>
+      <strong style={{ display: 'block', color: 'var(--ao-muted)' }}>
         Nessun evento recente disponibile.
       </strong>
       <span style={{ display: 'block', marginTop: 4 }}>
@@ -1260,11 +1263,16 @@ function buildAssistantObservations(context: ReturnType<typeof buildConstruction
 
   return observations.slice(0, 4)
 }
-function alertSeverityIcon(severity: string) {
-  if (severity === 'warning') return '⚠️'
-  if (severity === 'error' || severity === 'critical') return '🔴'
+const iconeEventi: Record<TimelineEvent['source'], NomeIcona> = {
+  photo: 'Camera', daily_report: 'ClipboardList', document: 'Files', sal: 'ChartColumn',
+  economy: 'ChartNoAxesCombined', worker: 'Users', ai: 'Bot', system: 'Settings',
+}
 
-  return 'ℹ️'
+function alertSeverityIcon(severity: string) {
+  if (severity === 'warning') return <IconaApp nome="TriangleAlert" descrizione="Attenzione" />
+  if (severity === 'error' || severity === 'critical') return <IconaApp nome="CircleAlert" descrizione="Critico" />
+
+  return <IconaApp nome="Info" descrizione="Informazione" />
 }
 
 function decisionStatusLabel(status: string) {

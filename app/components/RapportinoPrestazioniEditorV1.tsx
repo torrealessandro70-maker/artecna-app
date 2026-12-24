@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 import RapportinoSquadraV1 from './RapportinoSquadraV1'
 import DettaturaNoteV1 from './DettaturaNoteV1'
@@ -42,11 +43,11 @@ export default function RapportinoPrestazioniEditorV1({ bozza, operai, onChange,
     if (!disabled) onChange({ ...bozza, documento: { ...bozza.documento, [campo]: value } })
   }
   return <section aria-label="Editor Rapportino V1" style={{ display: 'grid', gap: 14, padding: 16,
-    border: '1px solid #cbd5e1', borderRadius: 12, background: '#fff' }}>
+    border: '1px solid var(--ao-border)', borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)' }}>
     <h2 style={{ fontSize: 20, margin: 0 }}>Prestazioni</h2>
     <button type="button" disabled={disabled} style={button} onClick={() => {
       if (!disabled) onChange(aggiungiPrestazioneBozza(bozza, crypto.randomUUID()))
-    }}>+ Aggiungi prestazione</button>
+    }}><IconaApp nome="Plus" /> Aggiungi prestazione</button>
     <RapportinoSquadraV1 key={`${bozza.cantiere_id}/${bozza.data}/${bozza.rapportino_id}/${bozza.revisione_attesa}`}
       bozza={bozza} operai={operai} varianti={varianti} disabled={disabled} onChange={onChange}
       onRichiediVarianti={onRichiediVarianti} onRiprovaVarianti={onRiprovaVarianti} />
@@ -61,7 +62,7 @@ export default function RapportinoPrestazioniEditorV1({ bozza, operai, onChange,
       const errori = [...validaPrestazioneBozza(p, varianti.stato === 'pronte' && varianti.cantiere_id === bozza.cantiere_id ? varianti.varianti : [], originale),
         ...(sovrapposte.has(p.chiave_client) ? ['Fascia sovrapposta a un’altra prestazione dello stesso operaio'] : [])]
       return <fieldset key={p.chiave_client} disabled={disabled} style={{ minWidth: 0, display: 'grid', gap: 12,
-        padding: 12, border: '1px solid #e2e8f0', borderRadius: 10 }}>
+        padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
         <legend>Prestazione {index + 1}</legend>
         <label>Operaio<select style={input} value={p.operaio_id}
           onChange={e => modifica(p.chiave_client, { operaio_id: e.target.value })}>
@@ -112,7 +113,7 @@ export default function RapportinoPrestazioniEditorV1({ bozza, operai, onChange,
         </div>}
         <output aria-label={'Ore prestazione ' + (index + 1)}>Ore: {oreAnteprimaPrestazione(p).toLocaleString('it-IT', { maximumFractionDigits: 2 })}</output>
         <small>Anteprima delle ore; il server sarà autorevole al salvataggio.</small>
-        {errori.length > 0 && <ul aria-label={'Errori prestazione ' + (index + 1)} style={{ color: '#b91c1c', margin: 0 }}>
+        {errori.length > 0 && <ul aria-label={'Errori prestazione ' + (index + 1)} style={{ color: 'var(--ao-negative)', margin: 0 }}>
           {errori.map(errore => <li key={errore}>{errore}</li>)}
         </ul>}
         <button type="button" style={button} onClick={() => {
@@ -126,7 +127,7 @@ export default function RapportinoPrestazioniEditorV1({ bozza, operai, onChange,
           disabled={disabled || !operai.some(o => o.id === gruppo.operaio_id)} onClick={() => {
             if (!disabled && operai.some(o => o.id === gruppo.operaio_id))
               onChange(aggiungiPrestazioneOperaioBozza(bozza, gruppo.operaio_id, crypto.randomUUID()))
-          }}>+ Aggiungi prestazione</button>
+          }}><IconaApp nome="Plus" /> Aggiungi prestazione</button>
       </>}
       </section>
     })}

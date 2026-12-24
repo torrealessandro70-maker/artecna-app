@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import {
   useId,
   useState,
@@ -268,15 +269,15 @@ export default function RapportinoForm({
         gap: 12,
         marginTop: 16,
         padding: 16,
-        border: '1px solid #e2e8f0',
+        border: '1px solid var(--ao-divider)',
         borderRadius: 10,
-        background: '#f8fafc',
+        background: 'var(--ao-soft)',
       }}
     >
       <h3 style={{ margin: 0 }}>
         {rapportinoInModifica !== null
-          ? '✏ Modifica rapportino'
-          : '➕ Nuovo rapportino'}
+          ? <><IconaApp nome="Pencil" /> Modifica rapportino</>
+          : <><IconaApp nome="Plus" /> Nuovo rapportino</>}
       </h3>
 
 {!modalitaPortaleOperai && (
@@ -311,15 +312,15 @@ export default function RapportinoForm({
   <div
     style={{
       padding: 10,
-      border: '1px solid #e2e8f0',
+      border: '1px solid var(--ao-divider)',
       borderRadius: 8,
-      background: '#f8fafc',
+      background: 'var(--ao-soft)',
     }}
   >
     <div
       style={{
         fontSize: 13,
-        color: '#64748b',
+        color: 'var(--ao-muted)',
         marginBottom: 4,
       }}
     >
@@ -352,7 +353,7 @@ export default function RapportinoForm({
           style={{ display: 'grid', gap: 10, minWidth: 0 }}
         >
           <h3 style={{ margin: 0, fontSize: 16 }}>Riconoscimento operai</h3>
-          <p style={{ margin: 0, color: '#64748b', fontSize: 14 }}>
+          <p style={{ margin: 0, color: 'var(--ao-muted)', fontSize: 14 }}>
             {onApplicaOperaiRiconosciuti
               ? 'Il riconoscimento e la conferma non modificano la squadra. Usa “Applica operai riconosciuti” per applicare le proposte disponibili.'
               : 'Le identità riconosciute o confermate non sono ancora applicate agli operai del rapportino.'}
@@ -387,7 +388,7 @@ export default function RapportinoForm({
                     ? `Quale operaio intendi con "${risultato.menzione.testo}"?`
                     : `"${risultato.menzione.testo}" non è stato trovato nell'anagrafica.`}
               </p>
-              <p style={{ margin: 0, color: '#475569', fontSize: 14 }}>
+              <p style={{ margin: 0, color: 'var(--ao-muted)', fontSize: 14 }}>
                 {risultato.menzione.ora_inizio && risultato.menzione.ora_fine
                   ? `Orario rilevato: ${risultato.menzione.ora_inizio} - ${risultato.menzione.ora_fine}`
                   : 'Orario non rilevato'}
@@ -460,9 +461,9 @@ export default function RapportinoForm({
         <div
           style={{
             padding: 10,
-            border: '1px solid #bbf7d0',
+            border: '1px solid var(--ao-positive)',
             borderRadius: 8,
-            background: '#f0fdf4',
+            background: 'var(--ao-positive-bg)',
           }}
         >
           <strong>Operai precompilati:</strong>{' '}
@@ -481,16 +482,16 @@ export default function RapportinoForm({
           display: 'grid',
           gap: 10,
           padding: 14,
-          border: '1px solid #e2e8f0',
-          borderRadius: 10,
-          background: '#fff',
+          border: '1px solid var(--ao-divider)',
+          borderRadius: 'var(--ao-radius)',
+          background: 'var(--ao-surface)',
         }}
       >
         <div>
           <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>
-            🛠 Cosa abbiamo fatto oggi
+            <IconaApp nome="Wrench" /> Cosa abbiamo fatto oggi
           </h3>
-          <p style={{ margin: 0, color: '#64748b' }}>
+          <p style={{ margin: 0, color: 'var(--ao-muted)' }}>
             Scrivi o detta le lavorazioni eseguite oggi. Sotto puoi segnare le
             cose da fare nei prossimi giorni.
           </p>
@@ -511,7 +512,7 @@ export default function RapportinoForm({
             disabled={ascoltoRapportino}
             style={buttonSecondary}
           >
-            🎤 Avvia dettatura
+            <IconaApp nome="Mic" /> Avvia dettatura
           </button>
           <button
             type="button"
@@ -523,7 +524,7 @@ export default function RapportinoForm({
               color: ascoltoRapportino ? '#fff' : undefined,
             }}
           >
-            ⏹ Stop
+            <IconaApp nome="Square" /> Stop
           </button>
         </div>
 )}
@@ -541,7 +542,7 @@ export default function RapportinoForm({
         onClick={() => setPopupFotoRapportino(true)}
         style={{ ...buttonSecondary, justifySelf: 'start' }}
       >
-        📷 Aggiungi foto rapportino
+        <IconaApp nome="Camera" /> Aggiungi foto rapportino
       </button>
 
       <section
@@ -549,20 +550,20 @@ export default function RapportinoForm({
           display: 'grid',
           gap: 10,
           padding: 12,
-          border: '1px solid #e2e8f0',
+          border: '1px solid var(--ao-divider)',
           borderRadius: 10,
-          background: '#f8fafc',
+          background: 'var(--ao-soft)',
         }}
       >
         <div>
-          <strong>📷 Foto collegate</strong>
-          <span style={{ marginLeft: 8, color: '#64748b' }}>
+          <strong><IconaApp nome="Camera" /> Foto collegate</strong>
+          <span style={{ marginLeft: 8, color: 'var(--ao-muted)' }}>
             {fotoCollegate.length}
           </span>
         </div>
 
         {fotoCollegate.length === 0 ? (
-          <p style={{ margin: 0, color: '#64748b' }}>
+          <p style={{ margin: 0, color: 'var(--ao-muted)' }}>
             Nessuna foto collegata a questo rapportino.
           </p>
         ) : (
@@ -592,10 +593,10 @@ export default function RapportinoForm({
                   width: 72,
                   height: 72,
                   padding: 0,
-                  border: '1px solid #cbd5e1',
+                  border: '1px solid var(--ao-border)',
                   borderRadius: 8,
                   overflow: 'hidden',
-                  background: '#fff',
+                  background: 'var(--ao-surface)',
                   cursor: 'pointer',
                 }}
               >
@@ -650,7 +651,7 @@ export default function RapportinoForm({
       </label>
 
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-        <button
+        <button data-visual-action="primary"
           type="button"
           disabled={modalitaPortaleOperai && salvataggioPortaleDisabilitato}
          onClick={() => {

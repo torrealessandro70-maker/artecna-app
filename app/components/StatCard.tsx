@@ -16,14 +16,14 @@ export default function StatCard({
   return (
     <div
       style={{
-        padding: 14,
-        borderRadius: 10,
-        background: '#fff',
-        border: '1px solid #ddd',
+        padding: 'var(--ao-space)',
+        borderRadius: 'var(--ao-radius)',
+        background: 'var(--ao-surface)',
+        border: '1px solid var(--ao-divider)',
         ...style,
       }}
     >
-      <div style={{ color: '#666', marginBottom: 6 }}>
+      <div style={{ color: 'var(--ao-muted)', marginBottom: 6 }}>
         {title}
       </div>
 

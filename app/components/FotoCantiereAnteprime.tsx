@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { Dispatch, SetStateAction } from 'react'
 
 type Props = {
@@ -44,7 +45,7 @@ export default function FotoCantiereAnteprime({
   }}
 />
 
-         <button
+         <button aria-label="Rimuovi foto" title="Rimuovi foto"
   type="button"
   onClick={(e) => {
     e.stopPropagation()
@@ -57,8 +58,8 @@ export default function FotoCantiereAnteprime({
     position: 'absolute',
     top: 5,
     right: 5,
-    background: '#dc2626',
-    color: '#fff',
+    background: 'var(--ao-negative-bg)',
+    color: 'var(--ao-negative)',
     border: 'none',
     borderRadius: 6,
     padding: '3px 6px',
@@ -66,7 +67,7 @@ export default function FotoCantiereAnteprime({
     fontWeight: 700,
   }}
 >
-  ×
+  <IconaApp nome="X" />
 </button>
         </div>
       ))}

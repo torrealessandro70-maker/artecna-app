@@ -65,7 +65,7 @@ export default function AttrezzatureCantierePanel({ cantiere, panelProps: p, fat
         attrezziCantiere={attrezzatureFiltrate}
         totaleAttrezzature={attrezzatureDelCantiere.reduce((tot, a) => tot + Number(a.totale || 0), 0)}
       />
-      <p style={{ color: '#64748b', fontSize: 13 }}>Il totale attrezzature comprende tutte le attrezzature del cantiere, indipendentemente dai filtri.</p>
+      <p style={{ color: 'var(--ao-muted)', fontSize: 13 }}>Il totale attrezzature comprende tutte le attrezzature del cantiere, indipendentemente dai filtri.</p>
     </InventoryWorkspace>
   )
 }

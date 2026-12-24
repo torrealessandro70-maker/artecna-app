@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel'
 
 import { useMemo, useRef, useState, type ReactNode } from 'react'
@@ -108,7 +109,7 @@ export default function CantieriElencoPanel({
       }`}</style>
 
       {conferma && <p role="status" style={{ padding: 12, borderLeft: '4px solid #168361' }}>{conferma}</p>}
-      <button type="button" ref={aperturaRef} onClick={() => { setConferma(''); setMostraNuovo(true) }} style={buttonPrimary}>Nuovo cantiere</button>
+      <button data-visual-action="primary" type="button" ref={aperturaRef} onClick={() => { setConferma(''); setMostraNuovo(true) }} style={buttonPrimary}><IconaApp nome="Plus" /> Nuovo cantiere</button>
       <input aria-label="Cerca cantiere" placeholder="Cerca cantiere..." value={ricercaCantiere || ''}
         onChange={(e) => setRicercaCantiere(e.target.value)}
         style={{ display: 'block', padding: 8, margin: '12px 0', width: 220, maxWidth: '100%', boxSizing: 'border-box' }} />
@@ -131,7 +132,7 @@ export default function CantieriElencoPanel({
           style={{ padding: 8, width: 140, maxWidth: '100%', boxSizing: 'border-box' }}
         />
 
-        <button type="button" onClick={crea} disabled={invio || !nomeCantiere.trim()} style={buttonPrimary}>
+        <button data-visual-action="primary" type="button" onClick={crea} disabled={invio || !nomeCantiere.trim()} style={buttonPrimary}>
           {invio ? 'Creazione in corso…' : 'Aggiungi'}
         </button>
       </div>
@@ -160,14 +161,14 @@ export default function CantieriElencoPanel({
       ) : (
         <div
           style={{
-            border: '1px solid #cbd5e1',
+            border: '1px solid var(--ao-border)',
             borderRadius: 8,
             overflow: 'auto', containerType: 'inline-size', containerName: 'elenco-cantieri', minWidth: 0,
-            background: '#fff',
+            background: 'var(--ao-surface)',
           }}
         >
           <h3 style={{ padding: 12, margin: 0 }}>
-            🏗️ Registro cantieri
+            <IconaApp nome="Building2" /> Registro cantieri
           </h3>
 
           <table className="elenco-cantieri-tabella"
@@ -179,11 +180,11 @@ export default function CantieriElencoPanel({
           >
             <thead>
               <tr>
-                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'nome' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('nome')}>Nome ↕</button></th>
-                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'preventivo' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('preventivo')}>Preventivo ↕</button></th>
-                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'inizio' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('inizio')}>Inizio ↕</button></th>
-                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'fine' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('fine')}>Fine ↕</button></th>
-                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'concluso' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('concluso')}>Concluso ↕</button></th>
+                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'nome' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('nome')}>Nome <IconaApp nome="ArrowUpDown" /></button></th>
+                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'preventivo' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('preventivo')}>Preventivo <IconaApp nome="ArrowUpDown" /></button></th>
+                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'inizio' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('inizio')}>Inizio <IconaApp nome="ArrowUpDown" /></button></th>
+                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'fine' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('fine')}>Fine <IconaApp nome="ArrowUpDown" /></button></th>
+                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'concluso' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('concluso')}>Concluso <IconaApp nome="ArrowUpDown" /></button></th>
                 <th style={excelTh}>Azioni</th>
               </tr>
             </thead>
@@ -310,22 +311,22 @@ export default function CantieriElencoPanel({
         Apri scheda
 		       </button>
 
-                        <button
+                        <button data-visual-action="destructive" data-ao-compact=""
                           aria-label={'Elimina cantiere ' + String(c.nome || '')}
                           onClick={() => eliminaCantiere(
                             String(c.nome || ''),
                             String(c.id || '')
                           )}
                           style={{
-                            background: '#dc2626',
-                            color: '#fff',
+                            background: 'var(--ao-negative-bg)',
+                            color: 'var(--ao-negative)',
                             border: 'none',
                             borderRadius: 6,
                             padding: '8px 10px',
                             cursor: 'pointer',
                           }}
                         >
-                          🗑️
+                          <IconaApp nome="Trash2" />
                         </button>
                       </div>
                     </td>

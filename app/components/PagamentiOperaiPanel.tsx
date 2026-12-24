@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import DettaglioResiduiOperaio from './DettaglioResiduiOperaio'
 import DateLabel from '../design/final/DateLabel'
 
@@ -196,7 +197,7 @@ export default function PagamentiOperaiPanel({
         style={{ padding: 8, width: 220 }}
       />
 
-      <button type="submit" style={buttonPrimary}>
+      <button data-visual-action="primary" type="submit" style={buttonPrimary}>
         {salvataggioInCorso ? 'Salvataggio…' : 'Salva pagamento'}
       </button>
     </fieldset>
@@ -204,7 +205,7 @@ export default function PagamentiOperaiPanel({
   )
   return (
   <div className="staff-owner" style={cardStyle}>
-    <h2>Pagamenti operai</h2>
+    <h2><IconaApp nome="CreditCard" /> Pagamenti operai</h2>
     <p className="staff-note">Totali complessivi delle timbrature e dei pagamenti registrati. Il periodo delle schede operaio non restringe questi totali. La valorizzazione operativa resta distinta dal maturato strutturato a tariffa storica.</p>
 
     <div className="staff-payment-kpis"
@@ -215,26 +216,26 @@ export default function PagamentiOperaiPanel({
         marginBottom: 20,
       }}
     >
-      <div style={{ padding: 14, borderRadius: 10, background: '#fff', border: '1px solid #ddd' }}>
-        <div style={{ color: '#666', marginBottom: 6 }}>Totale maturato</div>
+      <div style={{ padding: 14, borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)', border: '1px solid var(--ao-divider)' }}>
+        <div style={{ color: 'var(--ao-muted)', marginBottom: 6 }}>Totale maturato</div>
         <strong style={{ fontSize: 20 }}>{formatMoney(totaleMaturatoOperai)}</strong>
       </div>
 
-      <div style={{ padding: 14, borderRadius: 10, background: '#fff', border: '1px solid #ddd' }}>
-        <div style={{ color: '#666', marginBottom: 6 }}>Totale pagato</div>
-        <strong style={{ fontSize: 20, color: 'green' }}>{formatMoney(totalePagatoOperai)}</strong>
+      <div style={{ padding: 14, borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)', border: '1px solid var(--ao-divider)' }}>
+        <div style={{ color: 'var(--ao-muted)', marginBottom: 6 }}>Totale pagato</div>
+        <strong style={{ fontSize: 20, color: 'var(--ao-positive)' }}>{formatMoney(totalePagatoOperai)}</strong>
       </div>
 
       <div
         style={{
           padding: 14,
           borderRadius: 10,
-          background: residuoPagamentiOperai > 0 ? '#fef2f2' : '#f0fdf4',
-          border: '1px solid #ddd',
+          background: residuoPagamentiOperai > 0 ? 'var(--ao-negative-bg)' : 'var(--ao-positive-bg)',
+          border: '1px solid var(--ao-divider)',
         }}
       >
-        <div style={{ color: '#666', marginBottom: 6 }}>Residuo da pagare</div>
-        <strong style={{ fontSize: 20, color: residuoPagamentiOperai > 0 ? 'red' : 'green' }}>
+        <div style={{ color: 'var(--ao-muted)', marginBottom: 6 }}>Residuo da pagare</div>
+        <strong style={{ fontSize: 20, color: residuoPagamentiOperai > 0 ? 'var(--ao-negative)' : 'var(--ao-positive)' }}>
           {formatMoney(residuoPagamentiOperai)}
         </strong>
       </div>
@@ -252,15 +253,15 @@ export default function PagamentiOperaiPanel({
           border: '1px solid #ddd',
         }}
       >
-        <div style={{ color: '#666', marginBottom: 6 }}>Prossima scadenza</div>
+        <div style={{ color: 'var(--ao-muted)', marginBottom: 6 }}>Prossima scadenza</div>
         <strong style={{ fontSize: 18 }}>{scadenzaPagamentiOperai || '-'}</strong>
 
         <div style={{ marginTop: 6 }}>
-          {statoScadenzaPagamenti === 'scaduto' && '🚨 Scaduta'}
+          {statoScadenzaPagamenti === 'scaduto' && <><IconaApp nome="CircleAlert" /> Scaduta</>}
           {statoScadenzaPagamenti === 'attenzione' &&
-            `⚠️ Mancano ${giorniAllaScadenzaPagamenti} giorni`}
+            <><IconaApp nome="TriangleAlert" /> Mancano {giorniAllaScadenzaPagamenti} giorni</>}
           {statoScadenzaPagamenti === 'ok' &&
-            `✅ Mancano ${giorniAllaScadenzaPagamenti} giorni`}
+            <><IconaApp nome="CircleCheck" /> Mancano {giorniAllaScadenzaPagamenti} giorni</>}
         </div>
       </div>
     </div>
@@ -277,16 +278,16 @@ export default function PagamentiOperaiPanel({
             key={cantiere}
             style={{
               padding: 14,
-              borderRadius: 10,
-              background: '#fff',
-              border: '1px solid #ddd',
+              borderRadius: 'var(--ao-radius)',
+              background: 'var(--ao-surface)',
+              border: '1px solid var(--ao-divider)',
             }}
           >
             <strong>{String(cantiere)}</strong>
 
             <div style={{ marginTop: 6 }}>Costo operai maturato:</div>
 
-            <strong style={{ fontSize: 20, color: '#dc2626' }}>
+            <strong style={{ fontSize: 20, color: 'var(--ao-negative)' }}>
               {formatMoney(Number(totale || 0))}
             </strong>
           </div>
@@ -319,7 +320,7 @@ export default function PagamentiOperaiPanel({
         onClick={() => setMostraCostiPresenze(!mostraCostiPresenze)}
         style={buttonSecondary}
       >
-        📊 Costi e presenze
+        <IconaApp nome="ChartColumn" /> Costi e presenze
       </button>
     </div>
 
@@ -328,9 +329,9 @@ export default function PagamentiOperaiPanel({
         style={{
           marginTop: 15,
           padding: 15,
-          border: '1px solid #cbd5e1',
+          border: '1px solid var(--ao-border)',
           borderRadius: 10,
-          background: '#f8fafc',
+          background: 'var(--ao-soft)',
         }}
       >
         <div
@@ -341,7 +342,7 @@ export default function PagamentiOperaiPanel({
             marginBottom: 15,
           }}
         >
-          <h3 style={{ margin: 0 }}>📊 Costi e presenze operai</h3>
+          <h3 style={{ margin: 0 }}><IconaApp nome="ChartColumn" /> Costi e presenze operai</h3>
         </div>
 
         <div
@@ -419,7 +420,7 @@ export default function PagamentiOperaiPanel({
                       style={{
                         ...excelTd,
                         fontWeight: 700,
-                        color: residuo > 0 ? '#dc2626' : '#16a34a',
+                        color: residuo > 0 ? 'var(--ao-negative)' : 'var(--ao-positive)',
                       }}
                     >
                       {formatMoney(residuo)}
@@ -483,16 +484,16 @@ export default function PagamentiOperaiPanel({
 
                 <div style={{ marginTop: 8 }}>
                   Saldo reale cantiere:{' '}
-                  <strong style={{ color: c.saldo < 0 ? 'red' : 'green' }}>
+                  <strong style={{ color: c.saldo < 0 ? 'var(--ao-negative)' : 'var(--ao-positive)' }}>
                     {formatMoney(c.saldo)}
                   </strong>
                 </div>
 
                 <div style={{ marginTop: 8, fontWeight: 700 }}>
                   {c.stato === 'critico' &&
-                    '🚨 Cantiere scoperto: attenzione ai pagamenti'}
-                  {c.stato === 'attenzione' && '⚠️ Margine di sicurezza basso'}
-                  {c.stato === 'ok' && '✅ Cantiere coperto'}
+                    <><IconaApp nome="CircleAlert" /> Cantiere scoperto: attenzione ai pagamenti</>}
+                  {c.stato === 'attenzione' && <><IconaApp nome="TriangleAlert" /> Margine di sicurezza basso</>}
+                  {c.stato === 'ok' && <><IconaApp nome="CircleCheck" /> Cantiere coperto</>}
                 </div>
 
                 <div
@@ -500,11 +501,11 @@ export default function PagamentiOperaiPanel({
                     marginTop: 12,
                     padding: 10,
                     borderRadius: 8,
-                    background: '#ffffff',
-                    border: '1px solid #e5e7eb',
+                    background: 'var(--ao-surface)',
+                    border: '1px solid var(--ao-divider)',
                   }}
                 >
-                  <strong>🧠 Stima costi mancanti</strong>
+                  <strong><IconaApp nome="Brain" /> Stima costi mancanti</strong>
 
                   <div style={{ marginTop: 6 }}>
                     Preventivo: <strong>{formatMoney(c.preventivo)}</strong>
@@ -529,7 +530,7 @@ export default function PagamentiOperaiPanel({
                     Costi ancora da prevedere:{' '}
                     <strong
                       style={{
-                        color: c.differenzaCosti > 0 ? '#dc2626' : 'green',
+                        color: c.differenzaCosti > 0 ? 'var(--ao-negative)' : 'var(--ao-positive)',
                       }}
                     >
                       {formatMoney(c.differenzaCosti)}
@@ -538,7 +539,7 @@ export default function PagamentiOperaiPanel({
 
                   <div style={{ marginTop: 6 }}>
                     Utile stimato:{' '}
-                    <strong style={{ color: c.utileStimato < 0 ? 'red' : 'green' }}>
+                    <strong style={{ color: c.utileStimato < 0 ? 'var(--ao-negative)' : 'var(--ao-positive)' }}>
                       {formatMoney(c.utileStimato)}
                     </strong>
                   </div>
@@ -639,9 +640,9 @@ export default function PagamentiOperaiPanel({
               key={o.id || i}
               style={{
                 padding: 12,
-                border: '1px solid #ddd',
+                border: '1px solid var(--ao-divider)',
                 borderRadius: 8,
-                background: '#fff',
+                background: 'var(--ao-surface)',
               }}
             >
               <strong>{o.nome}</strong>
@@ -652,7 +653,7 @@ export default function PagamentiOperaiPanel({
               <br />
               Pagato: {formatMoney(pagato)}
               <br />
-              <strong style={{ color: residuo > 0 ? 'red' : 'green' }}>
+              <strong style={{ color: residuo > 0 ? 'var(--ao-negative)' : 'var(--ao-positive)' }}>
                 Residuo: {formatMoney(residuo)}
               </strong>
 
@@ -664,7 +665,7 @@ export default function PagamentiOperaiPanel({
                   flexWrap: 'wrap',
                 }}
               >
-                <button
+                <button data-visual-action="primary"
                   onClick={() =>
                     apriPagamento(
                       o.nome,
@@ -679,7 +680,7 @@ export default function PagamentiOperaiPanel({
                     cursor: residuo <= 0 ? 'not-allowed' : 'pointer',
                   }}
                 >
-                  💳 Prepara saldo
+                  <IconaApp nome="CreditCard" /> Prepara saldo
                 </button>
 
                 <button
@@ -689,7 +690,7 @@ export default function PagamentiOperaiPanel({
                   disabled={salvataggioInCorso}
                   style={buttonSecondary}
                 >
-                  ➕ Prepara acconto
+                  <IconaApp nome="Plus" /> Prepara acconto
                 </button>
               </div>
 
@@ -725,9 +726,9 @@ export default function PagamentiOperaiPanel({
                       style={{
                         marginTop: 6,
                         padding: 8,
-                        border: '1px solid #e5e7eb',
+                        border: '1px solid var(--ao-divider)',
                         borderRadius: 8,
-                        background: '#f8fafc',
+                        background: 'var(--ao-soft)',
                       }}
                     >
                       <strong>{c.nome}</strong>
@@ -744,7 +745,7 @@ export default function PagamentiOperaiPanel({
                 <strong>Storico pagamenti:</strong>
 
                 {pagamentiOperaioPeriodo.length === 0 ? (
-                  <div style={{ color: '#666', marginTop: 4 }}>
+                  <div style={{ color: 'var(--ao-muted)', marginTop: 4 }}>
                     Nessun pagamento registrato
                   </div>
                 ) : (

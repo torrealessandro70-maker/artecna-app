@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from './design/IconaApp'
 import ApplicationNavigation, { NavigationNotifications } from './navigation/ApplicationNavigation'
 import { NavIcon, NavChevron } from './navigation/NavIcon'
 import { navigationLabel } from './navigation/catalog'
@@ -1811,7 +1812,7 @@ console.log('CLICK AI', index)
         : corrente)
     })
 
-    setMessaggioAi('✨ Voce aggiornata')
+    setMessaggioAi('Voce aggiornata')
 
     setTimeout(() => {
       setMessaggioAi('')
@@ -4336,7 +4337,7 @@ note: notaImportoDocumento,
     return
   }
 
-  alert('Preventivo caricato ✔')
+  alert('Preventivo caricato')
 }
 const previsioneCostiPro = () => {
   return cantieri.map((c) => {
@@ -4962,9 +4963,9 @@ const vaiASezione = (id: string) => {
 }
 
 const excelBox = {
-  background: '#ffffff',
-  border: '1px solid #cbd5e1',
-  borderRadius: 10,
+  background: 'var(--ao-surface)',
+  border: '1px solid var(--ao-border)',
+  borderRadius: 'var(--ao-radius)',
   overflow: 'hidden',
 }
 
@@ -4974,8 +4975,8 @@ const excelToolbar = {
   alignItems: 'center',
   gap: 10,
   padding: 10,
-  background: '#f8fafc',
-  borderBottom: '1px solid #cbd5e1',
+  background: 'var(--ao-soft)',
+  borderBottom: '1px solid var(--ao-border)',
 }
 
 const excelTable: CSSProperties = {
@@ -4986,7 +4987,7 @@ const excelTable: CSSProperties = {
 }
 
 const cellaTabellaResponsive: CSSProperties = {
-  border: '1px solid #d1d5db',
+  border: '1px solid var(--ao-divider)',
   padding: '6px 8px',
   whiteSpace: 'normal',
   wordBreak: 'break-word',
@@ -5000,7 +5001,7 @@ const thOrdinabile = (campo: string, label: string) => (
     style={{
       ...cellaTabellaResponsive,
       cursor: 'pointer',
-      background: '#f3f4f6',
+      background: 'var(--ao-soft)',
       userSelect: 'none',
       position: 'sticky',
       top: 0,
@@ -5012,8 +5013,8 @@ const thOrdinabile = (campo: string, label: string) => (
 )
 
 const excelTh = {
-  background: '#e5e7eb',
-  border: '1px solid #cbd5e1',
+  background: 'var(--ao-soft)',
+  border: '1px solid var(--ao-border)',
   padding: '8px 10px',
   textAlign: 'left' as const,
   fontWeight: 700,
@@ -5025,7 +5026,7 @@ const excelTh = {
 }
 
 const excelTd = {
-  border: '1px solid #cbd5e1',
+  border: '1px solid var(--ao-border)',
   padding: '7px 10px',
   verticalAlign: 'middle' as const,
   whiteSpace: 'normal' as const,
@@ -5035,29 +5036,29 @@ const excelTd = {
 
 const excelInput = {
   width: '100%',
-  border: '1px solid #cbd5e1',
+  border: '1px solid var(--ao-border)',
   borderRadius: 4,
   padding: '6px 8px',
-  background: '#fff',
+  background: 'var(--ao-surface)',
 
   outline: 'none',
   minWidth: 120,
 }
 
 const cardStyle = {
-  background: '#ffffff',
-  borderRadius: 12,
-  padding: 16,
-  boxShadow: '0 4px 12px rgba(0,0,0,0.08)',
-  border: '1px solid #e2e8f0',
+  background: 'var(--ao-surface)',
+  borderRadius: 'var(--ao-radius)',
+  padding: 'var(--ao-space)',
+  boxShadow: 'var(--ao-shadow)',
+  border: '1px solid var(--ao-divider)',
 }
 const inputStyle: CSSProperties = {
   width: '100%',
   padding: '10px',
   marginBottom: 10,
-  background: '#ffffff',
-  color: '#0f172a',
-  border: '1px solid #cbd5e1',
+  background: 'var(--ao-surface)',
+  color: 'var(--ao-text)',
+  border: '1px solid var(--ao-border)',
   borderRadius: 8,
   fontSize: 14,
 }
@@ -10437,22 +10438,22 @@ const storicoUtileCantieri = cantieri.map((c) => {
  
   const buttonPrimary: CSSProperties = {
     padding: '10px 14px',
-    backgroundColor: '#0f172a',
-    color: 'white',
-    border: 'none',
-    borderRadius: 8,
+    backgroundColor: 'var(--ao-emphasis)',
+    color: 'var(--ao-on-emphasis)',
+    border: '1px solid var(--ao-emphasis-border)',
+    borderRadius: 'var(--ao-radius-small)',
     cursor: 'pointer',
-    fontWeight: 600,
+    fontWeight: 650,
   }
 
   const buttonSecondary: CSSProperties = {
     padding: '10px 14px',
-    backgroundColor: '#f3f4f6',
-    color: '#111827',
-    border: '1px solid #d1d5db',
-    borderRadius: 8,
+    backgroundColor: 'var(--ao-surface)',
+    color: 'var(--ao-text)',
+    border: '1px solid var(--ao-border)',
+    borderRadius: 'var(--ao-radius-small)',
     cursor: 'pointer',
-    fontWeight: 600,
+    fontWeight: 650,
   }
 
   const badgeStyle = (stato?: string): CSSProperties => ({
@@ -10462,9 +10463,9 @@ const storicoUtileCantieri = cantieri.map((c) => {
     fontSize: 12,
     fontWeight: 700,
     marginLeft: 8,
-    backgroundColor: stato === 'sospeso' ? '#fee2e2' : '#dcfce7',
-    color: stato === 'sospeso' ? '#991b1b' : '#166534',
-    border: stato === 'sospeso' ? '1px solid #fecaca' : '1px solid #bbf7d0',
+    backgroundColor: stato === 'sospeso' ? 'var(--ao-negative-bg)' : 'var(--ao-positive-bg)',
+    color: stato === 'sospeso' ? 'var(--ao-negative)' : 'var(--ao-positive)',
+    border: stato === 'sospeso' ? '1px solid var(--ao-negative)' : '1px solid var(--ao-positive)',
   })
 const togglePaginaAperta = (pagina: string) => {
   setPagineAperte((prev) =>
@@ -11820,8 +11821,8 @@ textarea:not(.impostazioni-input) {
       type="button" data-nav-item="pagamenti" title="Pagamenti" data-nav-group="pagamenti" aria-expanded={menuAperto === 'pagamenti'} aria-controls="ao-group-pagamenti" data-active={sezioneAttiva === 'pagamenti'}>
   
  <NavIcon name="pagamenti"/><span className="ao-nav-text">Pagamenti</span> {' '}<BadgeNotifiche count={badgeFornitori} />
-  {statoScadenzaPagamenti === 'attenzione' && '⚠️'}
-  {statoScadenzaPagamenti === 'scaduto' && '🚨'}
+  {statoScadenzaPagamenti === 'attenzione' && <IconaApp nome="TriangleAlert" />}
+  {statoScadenzaPagamenti === 'scaduto' && <IconaApp nome="CircleAlert" />}
   <NavChevron/>
 </button>
 
@@ -11934,21 +11935,21 @@ textarea:not(.impostazioni-input) {
 
  {apriChecklist && (
   <div className="ao-nav-preferences" id="ao-multiple">
-    {[
-      ['home', '🏠 Home'],
-      ['cantieri-elenco', '📋 Elenco cantieri'],
-      ['cantieri-scheda', '🏗️ Scheda cantiere'],
-      ['cantieri-analisi', '📄 Analisi documento'],
-      ['cantieri-economia', '📁 Fascicolo cantiere'],
-      ['operai-anagrafica', '👷 Anagrafica operai'],
-      ['operai-timbrature', '🕒 Timbrature'],
-      ['operai-presenze', '📋 Presenze / costi'],
-      ['pagamenti-operai', '👷 Pagamenti operai'],
-      ['pagamenti-fornitori', '🧾 Pagamenti fornitori'],
-      ['economia', '💶 Economia generale'],
-['prezzari', '💰 Prezzari'],
-      ['attivita', '📅 Attività'],
-    ].map(([key, testo]) => (
+    {([
+      ['home', 'Home', 'home'],
+      ['cantieri-elenco', 'Elenco cantieri', 'elenco'],
+      ['cantieri-scheda', 'Scheda cantiere', 'scheda'],
+      ['cantieri-analisi', 'Analisi documento', 'analisi'],
+      ['cantieri-economia', 'Fascicolo cantiere', 'fascicolo'],
+      ['operai-anagrafica', 'Anagrafica operai', 'anagrafica'],
+      ['operai-timbrature', 'Timbrature', 'timbrature'],
+      ['operai-presenze', 'Presenze / costi', 'presenze'],
+      ['pagamenti-operai', 'Pagamenti operai', 'pagamentiOperai'],
+      ['pagamenti-fornitori', 'Pagamenti fornitori', 'fornitori'],
+      ['economia', 'Economia generale', 'economia'],
+['prezzari', 'Prezzari', 'prezzari'],
+      ['attivita', 'Attività', 'attivita'],
+    ] as const).map(([key, testo, icona]) => (
       <label
         key={key}
         style={{
@@ -11964,7 +11965,7 @@ textarea:not(.impostazioni-input) {
           backgroundColor: pagineAperte.includes(key) ? '#1e3a8a' : 'transparent',
         }}
       >
-        <span>{testo}</span>
+        <span><NavIcon name={icona} /> {testo}</span>
 
         <input
           type="checkbox"
@@ -12203,7 +12204,7 @@ WebkitOverflowScrolling: 'touch',
   >
     {pagineAperte.includes('home') && (
       <div style={{ ...cardStyle, minWidth: 360, maxWidth: 420 }}>
-        <h3>🏠 Home</h3>
+        <h3><IconaApp nome="House" /> Home</h3>
         <p>Cantieri: {totaleCantieri}</p>
         <p>Operai: {totaleOperai}</p>
         <p>Rapportini: {totaleRapportini}</p>
@@ -12212,7 +12213,7 @@ WebkitOverflowScrolling: 'touch',
 
     {pagineAperte.includes('cantieri-economia') && (
       <div style={{ ...cardStyle, minWidth: 420, maxWidth: 480 }}>
-        <h3>📁 Fascicolo cantiere</h3>
+        <h3><IconaApp nome="FolderOpen" /> Fascicolo cantiere</h3>
         <p>Cantiere: {cantiereSchedaDerivato || 'nessuno'}</p>
         <p>Contratto aggiornato: {contrattoEconomia.aggiornato === null ? contrattoEconomia.messaggio : formatMoney(contrattoEconomia.aggiornato)}</p>
         <p>Manodopera: {formatMoney(totaleManodoperaCantiere)}</p>
@@ -12243,7 +12244,7 @@ WebkitOverflowScrolling: 'touch',
 )}
     {pagineAperte.includes('pagamenti-fornitori') && (
       <div style={{ ...cardStyle, minWidth: 380, maxWidth: 440 }}>
-        <h3>🧾 Pagamenti fornitori</h3>
+        <h3><IconaApp nome="ReceiptText" /> Pagamenti fornitori</h3>
         <p>Fornitori registrati: {pagamentiFornitori.length}</p>
         <p>
           Totale:{' '}
@@ -12263,7 +12264,7 @@ WebkitOverflowScrolling: 'touch',
 
     {pagineAperte.includes('attivita') && (
       <div style={{ ...cardStyle, minWidth: 360, maxWidth: 420 }}>
-        <h3>📅 Attività</h3>
+        <h3><IconaApp nome="CalendarDays" /> Attività</h3>
         <p>Agenda, scadenze, appuntamenti e promemoria.</p>
       </div>
     )}
@@ -12298,7 +12299,7 @@ WebkitOverflowScrolling: 'touch',
 
     {pagineAperte.includes('attivita') && (
       <div style={cardStyle}>
-        <h3>📅 Attività</h3>
+        <h3><IconaApp nome="CalendarDays" /> Attività</h3>
         <p>Agenda, scadenze, appuntamenti e promemoria.</p>
       </div>
     )}
@@ -12351,7 +12352,7 @@ WebkitOverflowScrolling: 'touch',
     if(modalitaMulti)setPagineAperte(prev=>prev.includes('attivita')?prev:[...prev,'attivita'])
     setSezioneAttiva('attivita')
   }}>Attività del cantiere</button>
-  <button type="button" onClick={() => setMostraManualeCantiere(v => !v)}>+ Nuovo preventivo manuale per questo Cantiere</button>
+  <button type="button" onClick={() => setMostraManualeCantiere(v => !v)}><IconaApp nome="Plus" /> Nuovo preventivo manuale per questo Cantiere</button>
   {mostraManualeCantiere && <PreventivoManualeFocus contesto={cantiereSelezionatoDaId.nome} onChiudi={() => setMostraManualeCantiere(false)}><PreventivoManualePanel key={cantiereSelezionatoDaId.id} db={supabase} cantieri={cantieri} cantiereId={cantiereSelezionatoDaId.id} chiudi={() => setMostraManualeCantiere(false)} salvato={caricaEconomia} excel={generaExcelDaPreventivoAi} /></PreventivoManualeFocus>}
 </section>}
 {/* ================= CANTIERI - ELENCO ================= */}
@@ -12752,7 +12753,7 @@ strutturaPreventivoEsistente,
   salvaFotoCantiere={salvaFotoCantiere}
 />
 <details style={{ ...cardStyle, marginTop: 16, border: '1px solid #e2e8f0', borderRadius: 12 }}>
-  <summary style={{ cursor: 'pointer', color: '#475569', fontWeight: 600 }}>Azioni amministrative</summary>
+  <summary style={{ cursor: 'pointer', color: 'var(--ao-text)', fontWeight: 600 }}>Azioni amministrative</summary>
   <button type="button" style={{ ...buttonSecondary, color: '#b91c1c', border: '1px solid #fecaca', marginTop: 12 }}
     disabled={eliminazioneCantiereInCorso || !cantiereSelezionatoDaId?.id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cantiereSelezionatoDaId.id)}
     onClick={() => { if (cantiereSelezionatoDaId?.id) eliminaCantiere(cantiereSelezionatoDaId.nome, cantiereSelezionatoDaId.id) }}>

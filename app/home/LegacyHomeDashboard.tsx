@@ -1,3 +1,4 @@
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties, ReactNode } from 'react'
 import type { ContrattoAggiornato } from '../engines/economia/contrattiAggiornati'
 
@@ -47,24 +48,24 @@ export default function LegacyHomeDashboard({
 
       <div style={{ marginTop: 15, marginBottom: 20 }}>
         {!assistenteAttivo ? (
-          <button
+          <button data-visual-action="primary"
             onClick={avviaAssistenteVocale}
             style={{
               ...buttonPrimary,
-              backgroundColor: '#2563eb',
+              backgroundColor: 'var(--ao-emphasis)',
             }}
           >
-            🎧 Avvia assistente vocale Artecna
+            <IconaApp nome="Headphones" /> Avvia assistente vocale Artecna
           </button>
         ) : (
           <button
             onClick={fermaAssistenteVocale}
             style={{
               ...buttonPrimary,
-              backgroundColor: '#dc2626',
+              backgroundColor: 'var(--ao-negative-bg)', color: 'var(--ao-negative)',
             }}
           >
-            ⛔ Ferma assistente vocale
+            <IconaApp nome="CircleStop" /> Ferma assistente vocale
           </button>
         )}
 
@@ -74,11 +75,11 @@ export default function LegacyHomeDashboard({
               marginTop: 10,
               padding: 10,
               borderRadius: 10,
-              background: '#eff6ff',
+              background: 'var(--ao-soft)',
               border: '1px solid #bfdbfe',
             }}
           >
-            🎧 Assistente Artecna attivo
+            <IconaApp nome="Headphones" /> Assistente Artecna attivo
             <br />
             Comandi disponibili:
             <ul style={{ marginTop: 8 }}>
@@ -118,9 +119,9 @@ export default function LegacyHomeDashboard({
               key={c.id || i}
               style={{
                 padding: 12,
-                border: '1px solid #ddd',
+                border: '1px solid var(--ao-divider)',
                 borderRadius: 8,
-                background: '#fff',
+                background: 'var(--ao-surface)',
               }}
             >
               <strong>
@@ -130,7 +131,7 @@ export default function LegacyHomeDashboard({
               Contratto aggiornato: {c.contratto.aggiornato === null ? c.contratto.messaggio : formatMoney(c.contratto.aggiornato)}
               <br />
               Utile gestionale:{' '}
-              <strong style={{ color: c.utile === null ? undefined : c.utile >= 0 ? 'green' : 'red' }}>
+              <strong style={{ color: c.utile === null ? undefined : c.utile >= 0 ? 'var(--ao-positive)' : 'var(--ao-negative)' }}>
                 {c.utile === null ? 'Non disponibile' : formatMoney(c.utile)}
               </strong>
               <br />
@@ -164,9 +165,9 @@ export default function LegacyHomeDashboard({
                       key={c.id || i}
                       style={{
                         padding: 12,
-                        border: '1px solid #ddd',
+                        border: '1px solid var(--ao-divider)',
                         borderRadius: 8,
-                        background: '#f1f5f9',
+                        background: 'var(--ao-soft)',
                         opacity: 0.9,
                       }}
                     >
@@ -177,7 +178,7 @@ export default function LegacyHomeDashboard({
                       Contratto aggiornato: {c.contratto.aggiornato === null ? c.contratto.messaggio : formatMoney(c.contratto.aggiornato)}
                       <br />
                       Utile gestionale:{' '}
-                      <strong style={{ color: c.utile === null ? undefined : c.utile >= 0 ? 'green' : 'red' }}>
+                      <strong style={{ color: c.utile === null ? undefined : c.utile >= 0 ? 'var(--ao-positive)' : 'var(--ao-negative)' }}>
                         {c.utile === null ? 'Non disponibile' : formatMoney(c.utile)}
                       </strong>
                       <br />

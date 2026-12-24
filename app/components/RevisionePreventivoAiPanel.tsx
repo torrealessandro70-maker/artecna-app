@@ -1,6 +1,7 @@
 ﻿'use client'
 
 
+import { IconaApp } from '../design/IconaApp'
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import RiferimentiLocaliPrezzo from './RiferimentiLocaliPrezzo'
 import { creaIndiceRiferimentiLocali, riferimentiLocaliDaVerificare } from '../engines/price-resolution/riferimenti-locali'
@@ -325,9 +326,9 @@ useEffect(() => {
       style={{
         marginTop: 20,
         padding: 16,
-        border: '1px solid #cbd5e1',
-        borderRadius: 12,
-        background: '#fff',
+        border: '1px solid var(--ao-border)',
+        borderRadius: 'var(--ao-radius)',
+        background: 'var(--ao-surface)',
       }}
     >
       <style>{`
@@ -361,8 +362,8 @@ useEffect(() => {
             padding: 12,
             border: '1px solid #bfdbfe',
             borderRadius: 10,
-            background: '#eff6ff',
-            color: '#1e3a8a',
+            background: 'var(--ao-soft)',
+            color: 'var(--ao-action)',
             fontWeight: 700,
           }}
         >
@@ -418,7 +419,7 @@ useEffect(() => {
         <span
           style={{
             fontSize: 14,
-            color: '#64748b',
+            color: 'var(--ao-muted)',
           }}
         >
           Scorciatoie: Ctrl+Z / Ctrl+Y
@@ -525,7 +526,7 @@ aggiornaVociConCronologia(nuove)
     }}
   />
 
-  {!voce.priceResolution && <p role="status" style={{ color: '#92400e', fontWeight: 600 }}>
+  {!voce.priceResolution && <p role="status" style={{ color: 'var(--ao-warning)', fontWeight: 600 }}>
     {voce.fonte_prezzo === 'Prezzo manuale' ? 'Prezzo manuale — da rivalutare' : voce.priceResolutionInvalidated ? 'Prezzo da rivalutare — voce modificata dopo la risoluzione' : 'Diagnostica non disponibile — prezzo da verificare'}
   </p>}
 
@@ -581,7 +582,7 @@ aggiornaVociConCronologia(nuove)
                         height: 44,
                         border: '1px solid #94a3b8',
                         borderRadius: 8,
-                        background: '#f8fafc',
+                        background: 'var(--ao-soft)',
                         fontSize: 20,
                         cursor: 'pointer',
                       }}
@@ -612,8 +613,8 @@ aggiornaVociConCronologia(nuove)
 
                 <td style={excelTd}>{formatMoney(totale)}</td>
                 {bozzaDocumento && <td style={{ ...excelTd, minWidth: 220, verticalAlign: 'top' }}>
-                  <strong style={{ color: statoPrezzoDocumento(voce) === 'prezzo_affidabile' ? '#166534' : ['prezzo_non_determinabile', 'stima_ai_sospesa', 'stima_ai_scartata', 'astensione_ai', 'batch_identity_invalid'].includes(statoPrezzoDocumento(voce)) ? '#b91c1c' : statoPrezzoDocumento(voce) === 'stima_ai_da_controllare' ? '#c2410c' : '#92400e' }}>
-                    {{ prezzo_affidabile: 'Prezzo affidabile', proposta_locale: 'Proposta locale — controllare', stima_ai_supportata: 'Stima AI supportata — proposta', stima_ai_da_controllare: '🟠 Stima AI — controllare', astensione_ai: 'Astensione AI', batch_identity_invalid: 'Identità batch non valida', stima_ai_sospesa: 'Stima ARTECNA — sospesa da verificare', stima_ai_scartata: 'Stima ARTECNA — scartata', prezzo_non_determinabile: 'Prezzo non determinabile', modificato_utente: 'Modificato dall’utente' }[statoPrezzoDocumento(voce)]}
+                  <strong style={{ color: statoPrezzoDocumento(voce) === 'prezzo_affidabile' ? 'var(--ao-positive)' : ['prezzo_non_determinabile', 'stima_ai_sospesa', 'stima_ai_scartata', 'astensione_ai', 'batch_identity_invalid'].includes(statoPrezzoDocumento(voce)) ? 'var(--ao-negative)' : statoPrezzoDocumento(voce) === 'stima_ai_da_controllare' ? 'var(--ao-warning)' : 'var(--ao-warning)' }}>
+                    {{ prezzo_affidabile: 'Prezzo affidabile', proposta_locale: 'Proposta locale — controllare', stima_ai_supportata: 'Stima AI supportata — proposta', stima_ai_da_controllare: 'Stima AI — controllare', astensione_ai: 'Astensione AI', batch_identity_invalid: 'Identità batch non valida', stima_ai_sospesa: 'Stima ARTECNA — sospesa da verificare', stima_ai_scartata: 'Stima ARTECNA — scartata', prezzo_non_determinabile: 'Prezzo non determinabile', modificato_utente: 'Modificato dall’utente' }[statoPrezzoDocumento(voce)]}
                   </strong>
                   {voce.erroreStimaDocumento && <p role="status">{voce.erroreStimaDocumento}</p>}
                   {voce.stimaPrezzoArtecna && <div style={{ fontSize: 13, overflowWrap: 'anywhere' }}>
@@ -671,13 +672,13 @@ aggiornaVociConCronologia(nuove)
                         height: 44,
                         border: '1px solid #94a3b8',
                         borderRadius: 6,
-                        background: '#fff',
+                        background: 'var(--ao-surface)',
                         fontSize: 20,
                         cursor: index === 0 ? 'default' : 'pointer',
                         opacity: index === 0 ? 0.4 : 1,
                       }}
                     >
-                      ↑
+                      <IconaApp nome="ArrowUp" />
                     </button>
 
                     <button
@@ -690,7 +691,7 @@ aggiornaVociConCronologia(nuove)
                         height: 44,
                         border: '1px solid #94a3b8',
                         borderRadius: 6,
-                        background: '#fff',
+                        background: 'var(--ao-surface)',
                         fontSize: 20,
                         cursor:
                           index === vociPreventivoAi.length - 1
@@ -699,7 +700,7 @@ aggiornaVociConCronologia(nuove)
                         opacity: index === vociPreventivoAi.length - 1 ? 0.4 : 1,
                       }}
                     >
-                      ↓
+                      <IconaApp nome="ArrowDown" />
                     </button>
 
                     <button
@@ -707,8 +708,8 @@ aggiornaVociConCronologia(nuove)
                       disabled={manuale}
                       onClick={() => { if (!manuale) void miglioraVocePreventivoAi(index) }}
                       style={{
-                        background: '#f59e0b',
-                        color: '#fff',
+                        background: 'var(--ao-warning-bg)',
+                        color: 'var(--ao-warning)',
                         border: 'none',
                         borderRadius: 6,
                         padding: '6px 10px',
@@ -726,8 +727,8 @@ aggiornaVociConCronologia(nuove)
   )
 }
                       style={{
-                        background: '#dc2626',
-                        color: '#fff',
+                        background: 'var(--ao-negative-bg)',
+                        color: 'var(--ao-negative)',
                         border: 'none',
                         borderRadius: 6,
                         padding: '6px 10px',
@@ -742,8 +743,8 @@ aggiornaVociConCronologia(nuove)
               <tr>
                 <td colSpan={bozzaDocumento ? 7 : 6} style={excelTd}>
   <details className="analisi-prezzo-voce" style={{ marginTop: 8 }}>
-    <summary style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', listStyle: 'none', padding: '6px 10px', border: '1px solid #cbd5e1', borderRadius: 6, background: '#f8fafc', color: '#334155', fontSize: 14, fontWeight: 600 }}>
-      <span>🔍 Analisi prezzo</span>
+    <summary style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', listStyle: 'none', padding: '6px 10px', border: '1px solid var(--ao-border)', borderRadius: 6, background: 'var(--ao-soft)', color: 'var(--ao-text)', fontSize: 14, fontWeight: 600 }}>
+      <span><IconaApp nome="Search" /> Analisi prezzo</span>
       <span className="analisi-prezzo-chevron" aria-hidden="true">›</span>
     </summary>
     <div style={{ marginTop: 10 }}>
@@ -751,7 +752,7 @@ aggiornaVociConCronologia(nuove)
           Memoria prezzi ARTECNA
         </strong>
 
-        <div style={{ marginTop: 10, fontSize: 15, color: '#475569' }}>
+        <div style={{ marginTop: 10, fontSize: 15, color: 'var(--ao-muted)' }}>
           La memoria prezzi confronta le lavorazioni del preventivo con i prezzi
           reali già usati da ARTECNA a Catania.
         </div>
@@ -774,12 +775,12 @@ aggiornaVociConCronologia(nuove)
                     style={{
                       marginTop: 6,
                       fontWeight: 700,
-                      color: avviso.includes('âš ï¸')
-                        ? '#b45309'
-                        : '#166534',
+                      color: avviso.startsWith('⚠')
+                        ? 'var(--ao-warning)'
+                        : 'var(--ao-positive)',
                     }}
                   >
-                    {avviso || 'Nessun confronto disponibile'}
+                    {/^(?:⚠|✅)/.test(avviso) ? <><IconaApp nome={avviso.startsWith('⚠') ? 'TriangleAlert' : 'CircleCheck'} /> {avviso.replace(/^(?:⚠️?|✅)\s*/, '')}</> : avviso || 'Nessun confronto disponibile'}
                   </div>
 
                   {voce.priceResolution?.manodoperaSic24 && <p style={{ fontSize: 12 }}>
@@ -817,8 +818,8 @@ aggiornaVociConCronologia(nuove)
     style={{
       ...buttonSecondary,
       marginTop: 8,
-      backgroundColor: '#0f766e',
-      color: '#fff',
+      backgroundColor: 'var(--ao-action)',
+      color: 'var(--ao-on-action)',
     }}
   >
     Usa media memoria prezzi
@@ -833,12 +834,12 @@ aggiornaVociConCronologia(nuove)
         borderRadius: 8,
         background:
           voce.priceResolution.matched
-            ? '#f0fdf4'
-            : '#fef2f2',
+            ? 'var(--ao-positive-bg)'
+            : 'var(--ao-negative-bg)',
         border:
           voce.priceResolution.matched
-            ? '1px solid #86efac'
-            : '1px solid #fca5a5',
+            ? '1px solid var(--ao-positive)'
+            : '1px solid var(--ao-negative)',
         fontSize: 14,
         lineHeight: 1.5,
       }}
@@ -857,7 +858,7 @@ aggiornaVociConCronologia(nuove)
           fontWeight: 800,
         }}
       >
-        <span>{confidenceBadge.icon}</span>
+        <IconaApp nome={confidenceBadge.reviewNeeded ? 'TriangleAlert' : 'CircleCheck'} />
         <span>{confidenceBadge.label}</span>
         <span>
           {formatConfidence(confidencePercent)}
@@ -905,7 +906,7 @@ aggiornaVociConCronologia(nuove)
           style={{
             marginTop: 6,
             fontWeight: 700,
-            color: '#b91c1c',
+            color: 'var(--ao-negative)',
           }}
         >
           Nessuna corrispondenza trovata
@@ -929,9 +930,9 @@ aggiornaVociConCronologia(nuove)
         style={{
           marginTop: 12,
           padding: 12,
-          border: '1px solid #cbd5e1',
+          border: '1px solid var(--ao-border)',
           borderRadius: 8,
-          background: '#f8fafc',
+          background: 'var(--ao-soft)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
@@ -961,7 +962,7 @@ aggiornaVociConCronologia(nuove)
           }
           style={buttonSecondary}
         >
-          {manuale ? '+ Voce libera' : '+ Aggiungi voce'}
+          {manuale ? <><IconaApp nome="Plus" /> Voce libera</> : <><IconaApp nome="Plus" /> Aggiungi voce</>}
         </button>
 
         <button
@@ -974,27 +975,27 @@ aggiornaVociConCronologia(nuove)
           }}
           style={{
             ...buttonSecondary,
-            backgroundColor: '#64748b',
-            color: '#fff',
+            backgroundColor: 'var(--ao-action)',
+            color: 'var(--ao-on-action)',
           }}
         >
           Ripristina originale
         </button>
 
-       <button
+       <button data-visual-action="primary"
   disabled={confermaInCorso}
   onClick={async () => {
     await salvaRevisionePreventivoAi()
   }}
   style={{
     ...buttonPrimary,
-    backgroundColor: '#16a34a',
+    backgroundColor: 'var(--ao-emphasis)',
   }}
 >
   {integrativo ? 'Conferma Preventivo Integrativo e lavorazioni nella bozza' : 'Salva revisione'}
 </button>
 
-{!integrativo && <button
+{!integrativo && <button data-visual-action="primary"
   onClick={async () => {
     for (const voce of manuale ? [] : vociPreventivoAi) {
       if ((voce.propostaPrezzoDocumento || voce.stimaPrezzoArtecna) && !voce.priceResolutionInvalidated) continue
@@ -1019,7 +1020,7 @@ aggiornaVociConCronologia(nuove)
   }}
   style={{
     ...buttonPrimary,
-    backgroundColor: '#2563eb',
+    backgroundColor: 'var(--ao-emphasis)',
   }}
 >
   Genera Excel definitivo
@@ -1054,15 +1055,15 @@ aggiornaVociConCronologia(nuove)
             style={{
               width: 'min(100%, 420px)',
               padding: 20,
-              borderRadius: 16,
-              background: '#fff',
+              borderRadius: 'var(--ao-radius)',
+              background: 'var(--ao-surface)',
               boxShadow: '0 20px 60px rgba(15,23,42,0.3)',
             }}
           >
             <h4 id="titolo-calcolatrice-quantita" style={{ margin: 0, fontSize: 22 }}>
               Calcola quantità
             </h4>
-            <div style={{ marginTop: 8, color: '#64748b' }}>
+            <div style={{ marginTop: 8, color: 'var(--ao-muted)' }}>
               Valore attuale:{' '}
               <strong>{vociPreventivoAi[calcolatrice.indice]?.quantita ?? 0}</strong>
             </div>
@@ -1107,8 +1108,8 @@ aggiornaVociConCronologia(nuove)
                 marginTop: 14,
                 padding: 12,
                 borderRadius: 10,
-                background: esitoCalcolo?.errore ? '#fef2f2' : '#f0fdf4',
-                color: esitoCalcolo?.errore ? '#991b1b' : '#166534',
+                background: esitoCalcolo?.errore ? 'var(--ao-negative-bg)' : 'var(--ao-positive-bg)',
+                color: esitoCalcolo?.errore ? 'var(--ao-negative)' : 'var(--ao-positive)',
               }}
             >
               {esitoCalcolo?.errore ? (
@@ -1136,7 +1137,7 @@ aggiornaVociConCronologia(nuove)
               >
                 Annulla
               </button>
-              <button
+              <button data-visual-action="primary"
                 type="button"
                 onClick={applicaCalcolo}
                 disabled={esitoCalcolo?.valore === undefined}

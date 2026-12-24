@@ -65,7 +65,7 @@ export default function MaterialiCantierePanel({ cantiere, panelProps: p, fattur
         economiaDataDa="" economiaDataA="" cercaMaterialeManuale=""
         totaleMaterialiEconomia={materialiDelCantiere.reduce((tot, m) => tot + Number(m.totale || 0), 0)}
       />
-      <p style={{ color: '#64748b', fontSize: 13 }}>Il totale materiali comprende tutti i materiali del cantiere, indipendentemente dai filtri.</p>
+      <p style={{ color: 'var(--ao-muted)', fontSize: 13 }}>Il totale materiali comprende tutti i materiali del cantiere, indipendentemente dai filtri.</p>
     </InventoryWorkspace>
   )
 }

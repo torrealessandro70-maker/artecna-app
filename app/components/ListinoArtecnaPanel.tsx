@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { leggiListinoManuale, salvaVoceListino, eliminaVoceListinoArtecna, type FormListino, type VoceListino } from '../engines/price-import/listino-manuale'
@@ -46,13 +47,13 @@ export default function ListinoArtecnaPanel({ supabase, onSaved }: { supabase: S
   useEffect(() => {
     if (activeId) portaRigaInVista(contenitoreRighe.current, currentRow.current)
   }, [activeId, search])
-  return <section style={{ padding: 18, background: '#fff', border: '1px solid #dbe3ee', borderRadius: 18, marginTop: 18 }}>
-    <h2>LISTINO ARTECNA</h2>
+  return <section style={{ padding: 18, background: 'var(--ao-surface)', border: '1px solid var(--ao-divider)', borderRadius: 'var(--ao-radius)', marginTop: 18 }}>
+    <h2><IconaApp nome="Tags" /> Listino ARTECNA</h2>
     <input aria-label="Ricerca listino ARTECNA" placeholder="Cerca descrizione o codice" value={search} onChange={e => { setSearch(e.target.value); setCurrentId(null) }} />{' '}
     <span role="status" aria-label="Risultati ricerca Listino ARTECNA" aria-live="polite">{search ? `${activeIndex + 1} / ${filtered.length}` : '—'}</span>{' '}
-    <button type="button" aria-label="Risultato precedente" disabled={activeIndex < 0} onClick={() => naviga(-1)}>↑</button>{' '}
-    <button type="button" aria-label="Risultato successivo" disabled={activeIndex < 0} onClick={() => naviga(1)}>↓</button>{' '}
-    <button disabled={busy || loading} onClick={() => { setEditing(undefined); setForm(nuovoForm()); setError(''); setMessage('') }}>Nuova voce</button>
+    <button type="button" aria-label="Risultato precedente" disabled={activeIndex < 0} onClick={() => naviga(-1)}><IconaApp nome="ArrowUp" /></button>{' '}
+    <button type="button" aria-label="Risultato successivo" disabled={activeIndex < 0} onClick={() => naviga(1)}><IconaApp nome="ArrowDown" /></button>{' '}
+    <button data-visual-action="primary" disabled={busy || loading} onClick={() => { setEditing(undefined); setForm(nuovoForm()); setError(''); setMessage('') }}><IconaApp nome="Plus" /> Nuova voce</button>
     {' '}<button disabled={busy || loading || !!form} onClick={async () => {
       if (operazioneStorico.current) return
       operazioneStorico.current = true; setBusy(true); setError(''); setMessage(''); setProposte(null); setSelezionate([])
@@ -72,10 +73,10 @@ export default function ListinoArtecnaPanel({ supabase, onSaved }: { supabase: S
     {loading ? <p>Caricamento listino...</p> : <div ref={contenitoreRighe} role="region" aria-label="Righe Listino ARTECNA" tabIndex={0} style={stileRighePrezzari}>
       <div style={{ padding: 2 }}>
       {filtered.map(row => <article key={row.id} aria-label={`Voce ARTECNA ${row.codice || '—'}`} ref={row.id === activeId ? currentRow : undefined}
-        style={{ marginBottom: 14, padding: 16, border: '1px solid #cbd5e1', borderRadius: 10,
-          background: row.id === activeId ? '#eff6ff' : '#fff', boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
+        style={{ marginBottom: 14, padding: 16, border: '1px solid var(--ao-border)', borderRadius: 10,
+          background: row.id === activeId ? 'var(--ao-soft)' : 'var(--ao-surface)', boxShadow: '0 1px 3px rgba(15,23,42,0.05)' }}>
         <header style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
-          <strong style={{ fontFamily: 'monospace', fontSize: 17, color: '#0f172a', overflowWrap: 'anywhere' }}>
+          <strong style={{ fontFamily: 'monospace', fontSize: 17, color: 'var(--ao-text)', overflowWrap: 'anywhere' }}>
             {evidenziaRicerca(row.codice, search)}
           </strong>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
@@ -97,16 +98,16 @@ export default function ListinoArtecnaPanel({ supabase, onSaved }: { supabase: S
           </div>
         </header>
         <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(130px, 100%), 1fr))', gap: '12px 18px', margin: '14px 0 0', fontSize: 14, overflowWrap: 'anywhere' }}>
-          <div><dt style={{ color: '#64748b' }}>U.M.</dt><dd style={{ margin: '4px 0 0', fontWeight: 600 }}>{row.unita_misura}</dd></div>
-          <div style={{ textAlign: 'right' }}><dt style={{ color: '#64748b' }}>Prezzo unitario</dt><dd style={{ margin: '4px 0 0', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{Number(row.prezzo_unitario).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}</dd></div>
-          <div style={{ textAlign: 'right' }}><dt style={{ color: '#64748b' }}>% Manodopera</dt><dd style={{ margin: '4px 0 0', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formattaManodopera(row.incidenza_manodopera)}</dd></div>
-          <div style={{ textAlign: 'right' }}><dt style={{ color: '#64748b' }}>Manodopera €/U.M.</dt><dd style={{ margin: '4px 0 0', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formattaManodopera(row.prezzo_manodopera)}</dd></div>
-          <div><dt style={{ color: '#64748b' }}>Categoria</dt><dd style={{ margin: '4px 0 0' }}>{row.categoria}</dd></div>
-          <div><dt style={{ color: '#64748b' }}>Zona</dt><dd style={{ margin: '4px 0 0' }}>{row.zona}</dd></div>
-          <div><dt style={{ color: '#64748b' }}>Regione</dt><dd style={{ margin: '4px 0 0' }}>{row.regione}</dd></div>
-          <div><dt style={{ color: '#64748b' }}>Aggiornato il</dt><dd style={{ margin: '4px 0 0' }}>{row.updated_at ? new Date(row.updated_at).toLocaleString('it-IT') : '—'}</dd></div>
+          <div><dt style={{ color: 'var(--ao-muted)' }}>U.M.</dt><dd style={{ margin: '4px 0 0', fontWeight: 600 }}>{row.unita_misura}</dd></div>
+          <div style={{ textAlign: 'right' }}><dt style={{ color: 'var(--ao-muted)' }}>Prezzo unitario</dt><dd style={{ margin: '4px 0 0', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{Number(row.prezzo_unitario).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}</dd></div>
+          <div style={{ textAlign: 'right' }}><dt style={{ color: 'var(--ao-muted)' }}>% Manodopera</dt><dd style={{ margin: '4px 0 0', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formattaManodopera(row.incidenza_manodopera)}</dd></div>
+          <div style={{ textAlign: 'right' }}><dt style={{ color: 'var(--ao-muted)' }}>Manodopera €/U.M.</dt><dd style={{ margin: '4px 0 0', fontWeight: 600, fontVariantNumeric: 'tabular-nums' }}>{formattaManodopera(row.prezzo_manodopera)}</dd></div>
+          <div><dt style={{ color: 'var(--ao-muted)' }}>Categoria</dt><dd style={{ margin: '4px 0 0' }}>{row.categoria}</dd></div>
+          <div><dt style={{ color: 'var(--ao-muted)' }}>Zona</dt><dd style={{ margin: '4px 0 0' }}>{row.zona}</dd></div>
+          <div><dt style={{ color: 'var(--ao-muted)' }}>Regione</dt><dd style={{ margin: '4px 0 0' }}>{row.regione}</dd></div>
+          <div><dt style={{ color: 'var(--ao-muted)' }}>Aggiornato il</dt><dd style={{ margin: '4px 0 0' }}>{row.updated_at ? new Date(row.updated_at).toLocaleString('it-IT') : '—'}</dd></div>
         </dl>
-        <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid #e2e8f0', lineHeight: 1.65, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+        <div style={{ marginTop: 14, paddingTop: 14, borderTop: '1px solid var(--ao-divider)', lineHeight: 1.65, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
           {evidenziaRicerca(row.descrizione, search)}
         </div>
       </article>)}
@@ -122,7 +123,7 @@ export default function ListinoArtecnaPanel({ supabase, onSaved }: { supabase: S
           <td><input type="checkbox" aria-label={`Seleziona ${p.descrizione}`} disabled={busy || !!form || !!p.blocco || p.stato === 'INVARIATA'} checked={selezionate.includes(p.id)} onChange={e => setSelezionate(e.target.checked ? [...selezionate, p.id] : selezionate.filter(id => id !== p.id))} /></td>
           <td>{p.stato}{p.blocco && <p>{p.blocco}</p>}</td><td>{p.descrizione}</td><td>{p.unita}</td>
           <td>{p.attuale ? euro(Number(p.attuale.prezzo_unitario)) : 'Nessun prezzo attuale'} → {euro(p.mediana)}</td>
-          <td>{p.rilevazioni.length}{p.rilevazioni.length === 1 && <span style={{ marginLeft: 6, padding: '2px 6px', borderRadius: 6, background: '#f1f5f9', color: '#475569', fontSize: 12 }}>1 solo riferimento</span>}</td><td>{euro(p.minimo)}</td><td>{euro(p.massimo)}</td><td>{euro(p.media)}</td><td>{euro(p.mediana)}</td>
+          <td>{p.rilevazioni.length}{p.rilevazioni.length === 1 && <span style={{ marginLeft: 6, padding: '2px 6px', borderRadius: 6, background: 'var(--ao-soft)', color: 'var(--ao-muted)', fontSize: 12 }}>1 solo riferimento</span>}</td><td>{euro(p.minimo)}</td><td>{euro(p.massimo)}</td><td>{euro(p.media)}</td><td>{euro(p.mediana)}</td>
           <td>{p.rilevazioni.map(r => <div key={r.id}>Preventivo {r.preventivoId} · riga {r.id}{r.cantiere ? ` · ${r.cantiere}` : ''}{r.data ? ` · ${r.data}` : ''} · {r.fonte}</div>)}</td>
         </tr>)}</tbody>
       </table></div>

@@ -95,8 +95,8 @@ export default function RapportiniTable({
                   <div style={{ display: 'flex', gap: 6 }}>
                     <button type="button" style={azione} onClick={() => onModifica(r)}>Modifica</button>
                     <button type="button" style={azione} onClick={() => apriFotoRapportino(fotoCollegate, setFotoRapportinoAperte)}>Apri foto</button>
-                    <button type="button" style={{ ...azione, color: '#b91c1c', borderColor: '#fecaca', background: '#fef2f2' }} onClick={() => eliminaRapportino(r.id)}>Elimina</button>
-                    <button type="button" style={{ ...azione, color: '#1d4ed8' }} onClick={() => generaPdfRapportinoFotografico(r)}>PDF foto</button>
+                    <button type="button" style={{ ...azione, color: 'var(--ao-negative)', borderColor: 'var(--ao-negative)', background: 'var(--ao-negative-bg)' }} onClick={() => eliminaRapportino(r.id)}>Elimina</button>
+                    <button type="button" style={{ ...azione, color: 'var(--ao-action)' }} onClick={() => generaPdfRapportinoFotografico(r)}>PDF foto</button>
                   </div>
                 </td>
               </tr>

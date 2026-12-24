@@ -66,7 +66,7 @@ export default function PreventivoLavorazioniForm({
         style={{ padding: 8, width: 140 }}
       />
 
-      <button
+      <button data-visual-action="primary"
         onClick={onSalva}
         style={buttonPrimary}
       >

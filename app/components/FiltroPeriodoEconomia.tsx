@@ -28,9 +28,9 @@ export default function FiltroPeriodoEconomia({
         alignItems: 'center',
         marginBottom: 16,
         padding: 12,
-        border: '1px solid #ddd',
+        border: '1px solid var(--ao-divider)',
         borderRadius: 8,
-        background: '#fff',
+        background: 'var(--ao-surface)',
       }}
     >
       <strong>Filtro periodo:</strong>

@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 
 type Props = {
@@ -96,7 +97,7 @@ export default function SopralluogoForm({
       textDecoration: 'none',
     }}
   >
-    📞 Chiama
+    <IconaApp nome="Phone" /> Chiama
   </a>
 
   <a
@@ -121,7 +122,7 @@ export default function SopralluogoForm({
       textDecoration: 'none',
     }}
   >
-    💬 WhatsApp
+    <IconaApp nome="MessageCircle" /> WhatsApp
   </a>
 </div>
 
@@ -157,7 +158,7 @@ export default function SopralluogoForm({
       textDecoration: 'none',
     }}
   >
-    🗺 Apri mappa
+    <IconaApp nome="Map" /> Apri mappa
   </a>
 </div>
 
@@ -171,13 +172,13 @@ export default function SopralluogoForm({
       marginBottom: 6,
       padding: '8px 12px',
       borderRadius: 10,
-      background: '#eff6ff',
-      color: '#1d4ed8',
+      background: 'var(--ao-soft)',
+      color: 'var(--ao-action)',
       fontSize: 14,
       fontWeight: 600,
     }}
   >
-    📍 {indirizzoSopralluogo}
+    <IconaApp nome="MapPin" /> {indirizzoSopralluogo}
   </div>
 )}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -195,7 +196,7 @@ export default function SopralluogoForm({
           onClick={rilevaGeolocalizzazioneSopralluogo}
           style={buttonSecondary}
         >
-          📍 Usa posizione attuale
+          <IconaApp nome="MapPin" /> Usa posizione attuale
         </button>
       </div>
 
@@ -245,11 +246,11 @@ export default function SopralluogoForm({
         style={{ minHeight: 100 }}
       />
 
-      <button
+      <button data-visual-action="primary"
         onClick={salvaSopralluogo}
         style={buttonPrimary}
       >
-        💾 Salva sopralluogo
+        <IconaApp nome="Save" /> Salva sopralluogo
       </button>
     </div>
   )

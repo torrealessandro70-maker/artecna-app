@@ -24,9 +24,9 @@ export default function CostoPerCantiereOggiPanel({
               key={cantiere}
               style={{
                 padding: 12,
-                border: '1px solid #ddd',
+                border: '1px solid var(--ao-divider)',
                 borderRadius: 8,
-                background: '#fff',
+                background: 'var(--ao-surface)',
               }}
             >
               <strong>{cantiere}</strong>

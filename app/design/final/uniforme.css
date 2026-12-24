@@ -1,0 +1,80 @@
+/* Le icone seguono la dimensione del testo e il colore del controllo. */
+svg.ao-icona {
+  display: inline-block;
+  vertical-align: -.16em;
+  flex: none;
+  pointer-events: none;
+}
+@media screen {
+  .ao-app-shell main :is(h1, h2, h3, h4) > svg.ao-icona {
+    color: var(--ao-action);
+    margin-inline-end: .12em;
+  }
+  .ao-app-shell main :is(h1,h2) > svg.ao-icona:first-child,
+  .ao-app-shell main .ao-icona-area {
+    display: inline-flex;
+    width: 1.66em;
+    height: 1.66em;
+    padding: .31em;
+    vertical-align: -.42em;
+    color: var(--ao-action);
+    background-color: var(--ao-soft);
+    border-radius: var(--ao-radius-small);
+  }
+  .ao-app-shell main .ao-icona-area {
+    font-size: 1.5rem;
+    align-items: center;
+    justify-content: center;
+  }
+  .ao-app-shell main button[data-sezione]:is(:hover,:focus-visible) .ao-icona-area {
+    background: var(--ao-action);
+    color: var(--ao-on-action);
+  }
+  .ao-app-shell main button[data-ao-compact] {
+    min-width: 40px;
+    min-height: 40px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .ao-app-shell main button[data-ao-compact] > svg.ao-icona {
+    width: 1.15rem;
+    height: 1.15rem;
+  }
+  :where(.ao-app-shell main) button:not(:where([class], [style], [data-visual-action], [data-cad-control], .qp-stage *, .field-drawing *, [data-quaderno-page-id] *)) {
+    background: var(--ao-surface);
+    color: var(--ao-text);
+    border: 1px solid var(--ao-border);
+    font-weight: 600;
+    padding: .48em .76em;
+    min-height: 40px;
+  }
+  :where(.ao-app-shell main) button:not(:where([class], [style], [data-visual-action], [data-cad-control], .qp-stage *, .field-drawing *, [data-quaderno-page-id] *)):is(:enabled:hover, [aria-pressed=true]) {
+    background: var(--ao-soft);
+    border-color: var(--ao-action);
+  }
+  .ao-app-shell main button :where(span, p):not([style], [class]) { color: inherit; }
+  .ao-app-shell main :where(section,article,div) > :is(h1,h2):first-child:has(> svg.ao-icona) {
+    margin-block-start: 0;
+  }
+  .ao-app-shell main button:enabled:has(> svg.ao-icona):hover {
+    box-shadow: inset 0 0 0 1px currentColor;
+  }
+  /* Le vecchie regole di Listino e Preventivi si applicano anche ai pulsanti principali. */
+  .ao-app-shell #area-lavoro-principale button[data-visual-action="primary"]:enabled {
+    background: var(--ao-emphasis) !important;
+    color: var(--ao-on-emphasis) !important;
+    border-color: var(--ao-emphasis-border) !important;
+  }
+  .ao-app-shell #area-lavoro-principale button[data-visual-action="primary"]:enabled:hover {
+    background: var(--ao-emphasis-hover) !important;
+    color: var(--ao-on-emphasis-hover) !important;
+  }
+  .ao-app-shell #area-lavoro-principale button[data-visual-action="primary"]:enabled:active {
+    background: var(--ao-emphasis-active) !important;
+    color: var(--ao-on-emphasis-active) !important;
+  }
+  @media (max-width: 600px) {
+    .ao-app-shell main button[data-ao-compact] { min-width: 44px; min-height: 44px; }
+  }
+}

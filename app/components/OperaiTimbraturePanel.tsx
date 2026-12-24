@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 import PopupModificaTimbratura from './PopupModificaTimbratura'
 
@@ -43,7 +44,7 @@ type Props = {
 export default function OperaiTimbraturePanel(p: Props) {
   return (
     <div className="staff-owner" style={p.cardStyle}>
-      <h2>Timbrature operai</h2>
+      <h2><IconaApp nome="Clock3" /> Timbrature operai</h2>
 
       {p.timbraturaInModifica && (
         <PopupModificaTimbratura
@@ -96,7 +97,7 @@ export default function OperaiTimbraturePanel(p: Props) {
           style={{ padding: 8, width: 140 }}
         />
 
-        <button onClick={p.timbraEntrataConPin} style={p.buttonPrimary}>
+        <button data-visual-action="primary" onClick={p.timbraEntrataConPin} style={p.buttonPrimary}>
           Entrata
         </button>
 
@@ -116,9 +117,9 @@ export default function OperaiTimbraturePanel(p: Props) {
               key={t.id || i}
               style={{
                 padding: 12,
-                border: '1px solid #ddd',
+                border: '1px solid var(--ao-divider)',
                 borderRadius: 8,
-                background: '#fff',
+                background: 'var(--ao-surface)',
               }}
             >
               <strong>{t.operaio_nome}</strong> — {t.cantiere}
@@ -147,8 +148,8 @@ export default function OperaiTimbraturePanel(p: Props) {
                   onClick={() => p.eliminaTimbratura(t.id)}
                   style={{
                     ...p.buttonSecondary,
-                    backgroundColor: '#d9534f',
-                    color: 'white',
+                    backgroundColor: 'var(--ao-negative-bg)',
+                    color: 'var(--ao-negative)',
                   }}
                 >
                   Elimina

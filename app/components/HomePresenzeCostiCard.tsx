@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 
 type Props = {
@@ -17,7 +18,7 @@ export default function HomePresenzeCostiCard({
 }: Props) {
   return (
     <div style={cardStyle}>
-      <h3>📋 Presenze / costi</h3>
+      <h3><IconaApp nome="ClipboardList" /> Presenze / costi</h3>
       <p>Manodopera oggi: {formatMoney(costoTotaleTimbratureOggi)}</p>
       <p>Presenze oggi: {presenzeOggi}</p>
     </div>

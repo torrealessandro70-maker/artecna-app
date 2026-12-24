@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties, Dispatch, SetStateAction } from 'react'
 
 import {
@@ -50,23 +51,23 @@ export default function GraficiEconomiaPanel({
         }}
       >
         {graficoCantieriAperto
-          ? '🔽 Nascondi grafico cantieri'
-          : '📈 Mostra grafico cantieri'}
+          ? <><IconaApp nome="ChevronUp" /> Nascondi grafico cantieri</>
+          : <><IconaApp nome="TrendingUp" /> Mostra grafico cantieri</>}
       </button>
 
       {graficoCantieriAperto && (
         <>
-          <h3 style={{ marginTop: 10 }}>📈 Bilancio grafico per cantiere</h3>
+          <h3 style={{ marginTop: 10 }}><IconaApp nome="TrendingUp" /> Bilancio grafico per cantiere</h3>
 
           <div
             style={{
               width: '100%',
               height: 420,
               minHeight: 420,
-              border: '1px solid #cbd5e1',
-              borderRadius: 12,
+              border: '1px solid var(--ao-border)',
+              borderRadius: 'var(--ao-radius)',
               padding: 12,
-              background: '#fff',
+              background: 'var(--ao-surface)',
               boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
             }}
           >
@@ -124,23 +125,23 @@ export default function GraficiEconomiaPanel({
         }}
       >
         {graficoTotaliAperto
-          ? '🔽 Nascondi Grafico Totali economia generale'
-          : '📈 Grafico Totali economia generale'}
+          ? <><IconaApp nome="ChevronUp" /> Nascondi Grafico Totali economia generale</>
+          : <><IconaApp nome="TrendingUp" /> Grafico Totali economia generale</>}
       </button>
 
       {graficoTotaliAperto && (
         <>
-          <h3 style={{ marginTop: 10 }}>💶 Totali economia generale</h3>
+          <h3 style={{ marginTop: 10 }}><IconaApp nome="Wallet" /> Totali economia generale</h3>
 
           <div
             style={{
               width: '100%',
               height: 420,
               minHeight: 420,
-              border: '1px solid #cbd5e1',
-              borderRadius: 12,
+              border: '1px solid var(--ao-border)',
+              borderRadius: 'var(--ao-radius)',
               padding: 12,
-              background: '#fff',
+              background: 'var(--ao-surface)',
               boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
             }}
           >

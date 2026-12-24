@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import StatCard from './StatCard'
 
 type Props = {
@@ -61,9 +62,9 @@ export default function SalSummaryCards({
         title="Stato SAL"
         value={
           <>
-            {statoSal === 'urgente' && '🚨 SAL urgente'}
-            {statoSal === 'da_richiedere' && '⚠️ SAL da richiedere'}
-            {statoSal === 'coperto' && '✅ SAL coperto'}
+            {statoSal === 'urgente' && <><IconaApp nome="CircleAlert" /> SAL urgente</>}
+            {statoSal === 'da_richiedere' && <><IconaApp nome="TriangleAlert" /> SAL da richiedere</>}
+            {statoSal === 'coperto' && <><IconaApp nome="CircleCheck" /> SAL coperto</>}
           </>
         }
         style={{
@@ -79,13 +80,13 @@ export default function SalSummaryCards({
       <div
         style={{
           padding: 14,
-          borderRadius: 10,
-          background: '#fff',
-          border: '1px solid #ddd',
+          borderRadius: 'var(--ao-radius)',
+          background: 'var(--ao-surface)',
+          border: '1px solid var(--ao-divider)',
         }}
       >
-        <div style={{ color: '#666', marginBottom: 6 }}>
-          📈 Avanzamento globale
+        <div style={{ color: 'var(--ao-muted)', marginBottom: 6 }}>
+          <IconaApp nome="TrendingUp" /> Avanzamento globale
         </div>
 
         <strong style={{ fontSize: 22 }}>
@@ -96,7 +97,7 @@ export default function SalSummaryCards({
           style={{
             marginTop: 10,
             height: 12,
-            background: '#e5e7eb',
+            background: 'var(--ao-soft)',
             borderRadius: 999,
             overflow: 'hidden',
           }}

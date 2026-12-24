@@ -107,7 +107,7 @@ function FotoRapportinoQueueSessione({ identita, contesto, disabled, trasporto, 
       if (gen === generation.current) { busyRef.current = false; setBusy(false); onBusyChange?.(false) }
     }
   }
-  return <section aria-label="Foto del Rapportino strutturato" style={{ padding: 14, border: '1px solid #ddd', borderRadius: 10 }}>
+  return <section aria-label="Foto del Rapportino strutturato" style={{ padding: 14, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
     <h3>Foto del lavoro</h3>
     <p>Le foto restano su questo browser. Salva il Rapportino, poi premi Invia foto. L’invio non ripete il salvataggio del Rapportino.</p>
     <p>Le immagini oltre 4 MB o 24 megapixel vengono ridotte in JPEG prima di essere conservate e inviate.</p>

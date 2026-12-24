@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties, RefObject } from 'react'
 import SignatureCanvas from 'react-signature-canvas'
 
@@ -34,15 +35,15 @@ export default function SopralluogoFirmaCliente({
 }: Props) {
   return (
     <div style={{ marginTop: 20 }}>
-      <button
+      <button data-visual-action="primary"
         type="button"
         onClick={() => setMostraFirmaCliente(!mostraFirmaCliente)}
         style={{
           ...buttonPrimary,
-          backgroundColor: '#0f172a',
+          backgroundColor: 'var(--ao-emphasis)',
         }}
       >
-        {mostraFirmaCliente ? 'Nascondi firma cliente' : '✍️ Firma cliente'}
+        {mostraFirmaCliente ? 'Nascondi firma cliente' : <><IconaApp nome="Signature" /> Firma cliente</>}
       </button>
 
       {mostraFirmaCliente && (
@@ -50,9 +51,9 @@ export default function SopralluogoFirmaCliente({
           style={{
             marginTop: 12,
             padding: 14,
-            border: '1px solid #cbd5e1',
+            border: '1px solid var(--ao-border)',
             borderRadius: 12,
-            background: '#f8fafc',
+            background: 'var(--ao-soft)',
           }}
         >
           <h4 style={{ marginTop: 0 }}>Firma cliente</h4>
@@ -65,9 +66,9 @@ export default function SopralluogoFirmaCliente({
               minHeight: 220,
               width: 700,
               height: altezzaFirma,
-              border: '1px solid #cbd5e1',
+              border: '1px solid var(--ao-border)',
               borderRadius: 8,
-              background: '#fff',
+              background: 'var(--ao-surface)',
             }}
           >
             <SignatureCanvas
@@ -97,7 +98,7 @@ export default function SopralluogoFirmaCliente({
               alignItems: 'center',
             }}
           >
-            <button
+            <button data-visual-action="primary"
               type="button"
               onClick={async () => {
                 const firma =
@@ -121,7 +122,7 @@ export default function SopralluogoFirmaCliente({
               }}
               style={buttonPrimary}
             >
-              💾 Salva firma
+              <IconaApp nome="Save" /> Salva firma
             </button>
 
             <button
@@ -136,7 +137,7 @@ export default function SopralluogoFirmaCliente({
               }}
               style={buttonSecondary}
             >
-              ↩️ Annulla ultimo tratto
+              <IconaApp nome="Undo2" /> Annulla ultimo tratto
             </button>
 
             <button
@@ -147,7 +148,7 @@ export default function SopralluogoFirmaCliente({
               }}
               style={buttonSecondary}
             >
-              🗑 Cancella firma
+              <IconaApp nome="Trash2" /> Cancella firma
             </button>
 
             <button
@@ -155,7 +156,7 @@ export default function SopralluogoFirmaCliente({
               onClick={() => setAltezzaFirma((h) => Math.max(180, h - 40))}
               style={buttonSecondary}
             >
-              ➖ Riduci firma
+              <IconaApp nome="Minus" /> Riduci firma
             </button>
 
             <button
@@ -163,7 +164,7 @@ export default function SopralluogoFirmaCliente({
               onClick={() => setAltezzaFirma((h) => h + 40)}
               style={buttonSecondary}
             >
-              ➕ Allarga firma
+              <IconaApp nome="Plus" /> Allarga firma
             </button>
           </div>
         </div>

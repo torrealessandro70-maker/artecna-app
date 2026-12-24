@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { useState, type CSSProperties, type ReactNode } from 'react'
 import VistaOperativa from './VistaOperativa'
 
@@ -118,17 +119,17 @@ export default function RegistroCantieriPanel({
                       .registro-cantieri-tabella td:nth-child(5)::before { content: 'Concluso'; }
                     }`}</style>)
   const righeRegistro = cantieriFiltrati.map((c, i) => {
-              const azioneModifica = (                      <button
+              const azioneModifica = (                      <button aria-label="Modifica cantiere" title="Modifica cantiere" data-visual-action="secondary" data-ao-compact=""
                         onClick={() => { preparaModificaRegistroCantiere(c); setMostraModifica(true) }}
                         style={buttonSecondary}
                       >
-                        ✏️
+                        <IconaApp nome="Pencil" />
                       </button>)
               const riga = <tr
                 key={c.id || i}
                 style={{
                   backgroundColor:
-                    mostraModifica && cantiereRegistroEdit === c.id ? '#eff6ff' : '#fff',
+                    mostraModifica && cantiereRegistroEdit === c.id ? 'var(--ao-soft)' : 'var(--ao-surface)',
                 }}
               >
                 <td style={excelTd}>
@@ -208,36 +209,36 @@ export default function RegistroCantieriPanel({
                 <td style={excelTd}>
                   {mostraModifica && cantiereRegistroEdit === c.id ? (
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <button
+                      <button aria-label="Salva modifiche" title="Salva modifiche" data-visual-action="primary" data-ao-compact=""
                         onClick={() => salvaModificaRegistroCantiere(c.id)}
                         style={buttonPrimary}
                       >
-                        💾
+                        <IconaApp nome="Save" />
                       </button>
 
-                      <button
+                      <button aria-label="Annulla modifiche" title="Annulla modifiche" data-visual-action="secondary" data-ao-compact=""
                         onClick={annullaModificaRegistroCantiere}
                         style={buttonSecondary}
                       >
-                        ❌
+                        <IconaApp nome="X" />
                       </button>
                     </div>
                   ) : (
                     <div style={{ display: 'flex', gap: 6 }}>
                       {azioneModifica}
 
-                      <button
+                      <button aria-label="Elimina cantiere" title="Elimina cantiere" data-visual-action="destructive" data-ao-compact=""
                         onClick={() => eliminaCantiere(
                           String(c.nome || ''),
                           String(c.id || '')
                         )}
                         style={{
                           ...buttonSecondary,
-                          backgroundColor: '#dc2626',
-                          color: '#fff',
+                          backgroundColor: 'var(--ao-negative-bg)',
+                          color: 'var(--ao-negative)',
                         }}
                       >
-                        🗑️
+                        <IconaApp nome="Trash2" />
                       </button>
                     </div>
                   )}
@@ -262,7 +263,7 @@ export default function RegistroCantieriPanel({
     <div style={excelBox}>
                   {stileRegistro}
       <div style={excelToolbar}>
-        <strong>🏗️ Registro cantieri</strong>
+        <strong><IconaApp nome="Building2" /> Registro cantieri</strong>
       </div>
 
       <div style={{ containerType: 'inline-size', containerName: 'registro-cantieri', minWidth: 0 }}>
@@ -281,7 +282,7 @@ export default function RegistroCantieriPanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Nome 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -295,7 +296,7 @@ export default function RegistroCantieriPanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Preventivo 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -309,7 +310,7 @@ export default function RegistroCantieriPanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Inizio 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -323,7 +324,7 @@ export default function RegistroCantieriPanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Fine 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -337,7 +338,7 @@ export default function RegistroCantieriPanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Concluso 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th style={excelTh}>Azioni</th>
             </tr>

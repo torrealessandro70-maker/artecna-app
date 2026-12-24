@@ -34,7 +34,7 @@ export default function PresenzaManualePanel({
   buttonPrimary,
 }: Props) {
   return (
-    <div className="staff-owner staff-manual-presence" style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8, background: '#fff', marginBottom: 20 }}>
+    <div className="staff-owner staff-manual-presence" style={{ padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 8, background: 'var(--ao-surface)', marginBottom: 20 }}>
       <h3>Inserisci presenza manuale</h3>
 
       <label className="staff-form-field"><span>Data presenza</span><input
@@ -79,7 +79,7 @@ export default function PresenzaManualePanel({
         onChange={(e) => setOraUscitaManuale(e.target.value)}
       /></label>
 
-      <button onClick={aggiungiPresenzaManuale} style={buttonPrimary}>
+      <button data-visual-action="primary" onClick={aggiungiPresenzaManuale} style={buttonPrimary}>
         Aggiungi presenza
       </button>
     </div>

@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import { useMemo, useState } from 'react'
 import type { PriceKnowledgeItem } from '../engines/price-resolution/types'
 import { cercaRiferimenti, voceDaRiferimento } from '../engines/preventivo-generation/manuale'
@@ -13,7 +14,7 @@ export default function RicercaPrezziPreventivo({ prezzi, memoria, storico, aggi
     {query && <p>{risultati.length} risultati; mostrati i primi 50. Il prezzo inserito segue le priorità del Price Engine esistente.</p>}
     <ul>{risultati.slice(0, 50).map((r, i) => <li key={`${r.id || r.codice || ''}:${i}`}>
       {r.codice} — {r.descrizione} — {r.unita_misura} — {Number(r.prezzo_unitario).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })} — {r.fonte || r.tipo_prezzo || 'Prezzario'}
-      <button type="button" onClick={() => aggiungi(voceDaRiferimento(r, prezzi, memoria, storico))}>+ Aggiungi</button>
+      <button type="button" onClick={() => aggiungi(voceDaRiferimento(r, prezzi, memoria, storico))}><IconaApp nome="Plus" /> Aggiungi</button>
     </li>)}</ul>
   </section>
 }

@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 
 type Props = {
@@ -75,8 +76,8 @@ export default function OperaioForm({
         style={{ padding: 8, width: 140 }}
       />
 
-      <button onClick={aggiungiOperaio} style={buttonPrimary}>
-        Aggiungi operaio
+      <button data-visual-action="primary" onClick={aggiungiOperaio} style={buttonPrimary}>
+        <IconaApp nome="Plus" /> Aggiungi operaio
       </button>
     </div>
   )

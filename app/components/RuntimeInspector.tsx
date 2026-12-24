@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { getRuntimeState } from '../engines/runtime'
 
 export default function RuntimeInspector() {
@@ -10,14 +11,14 @@ export default function RuntimeInspector() {
       style={{
         marginTop: 12,
         padding: 12,
-        border: '1px solid #e2e8f0',
+        border: '1px solid var(--ao-divider)',
         borderRadius: 10,
-        background: '#f8fafc',
+        background: 'var(--ao-soft)',
         fontSize: 13,
       }}
     >
       <div style={{ fontWeight: 800, marginBottom: 8 }}>
-        ⚙️ Runtime Inspector
+        <IconaApp nome="Settings" /> Runtime Inspector
       </div>
 
       <div>

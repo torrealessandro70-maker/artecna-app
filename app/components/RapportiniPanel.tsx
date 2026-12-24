@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import {
   useEffect,
   useState,
@@ -160,18 +161,18 @@ export default function RapportiniPanel({
 
   return (
     <section className="staff-owner" style={cardStyle}>
-      <h2>📅 Diario di Cantiere</h2>
-      <p style={{ color: '#64748b' }}>
+      <h2><IconaApp nome="ClipboardList" /> Diario di Cantiere</h2>
+      <p style={{ color: 'var(--ao-muted)' }}>
         Riepilogo operativo dei rapportini salvati per cantiere.
       </p>
       <LinkRapportiniMobile client={supabase} buttonPrimary={buttonPrimary} buttonSecondary={buttonSecondary} inputStyle={inputStyle} />
 
-      <button
+      <button data-visual-action="primary"
         type="button"
         onClick={() => onNuovoStrutturato ? onNuovoStrutturato() : setMostraInserimento(true)}
         style={buttonPrimary}
       >
-        ➕ Aggiungi rapportino
+        <IconaApp nome="Plus" /> Aggiungi rapportino
       </button>
 
       {mostraInserimento && (
@@ -224,12 +225,12 @@ export default function RapportiniPanel({
         <div
           style={{
             padding: 14,
-            border: '1px solid #e2e8f0',
+            border: '1px solid var(--ao-divider)',
             borderRadius: 10,
-            background: '#f8fafc',
+            background: 'var(--ao-soft)',
           }}
         >
-          <div style={{ color: '#64748b', fontSize: 13 }}>
+          <div style={{ color: 'var(--ao-muted)', fontSize: 13 }}>
             Numero rapportini
           </div>
           <strong style={{ display: 'block', marginTop: 4, fontSize: 22 }}>
@@ -240,12 +241,12 @@ export default function RapportiniPanel({
         <div
           style={{
             padding: 14,
-            border: '1px solid #e2e8f0',
+            border: '1px solid var(--ao-divider)',
             borderRadius: 10,
-            background: '#f8fafc',
+            background: 'var(--ao-soft)',
           }}
         >
-          <div style={{ color: '#64748b', fontSize: 13 }}>
+          <div style={{ color: 'var(--ao-muted)', fontSize: 13 }}>
             Cantieri coinvolti
           </div>
           <strong style={{ display: 'block', marginTop: 4, fontSize: 22 }}>
@@ -256,12 +257,12 @@ export default function RapportiniPanel({
         <div
           style={{
             padding: 14,
-            border: '1px solid #e2e8f0',
+            border: '1px solid var(--ao-divider)',
             borderRadius: 10,
-            background: '#f8fafc',
+            background: 'var(--ao-soft)',
           }}
         >
-          <div style={{ color: '#64748b', fontSize: 13 }}>
+          <div style={{ color: 'var(--ao-muted)', fontSize: 13 }}>
             Totale ore rapportini
           </div>
           <strong style={{ display: 'block', marginTop: 4, fontSize: 22 }}>
@@ -307,7 +308,7 @@ export default function RapportiniPanel({
             Reset filtri
           </button>
         </div>
-        <div style={{ color: '#64748b', fontSize: 13 }}>
+        <div style={{ color: 'var(--ao-muted)', fontSize: 13 }}>
           Rapportini visualizzati: {rapportiniVisualizzati.length}
         </div>
       </div>

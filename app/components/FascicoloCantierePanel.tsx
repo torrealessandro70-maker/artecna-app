@@ -48,19 +48,19 @@ export default function FascicoloCantierePanel({ cantiere, panelProps: p, onApri
     <section aria-label="Fascicolo del cantiere" style={{ display: 'grid', gap: 16, minWidth: 0 }}>
       <header>
         <h3 style={{ margin: '0 0 8px', fontSize: 22 }}>Fascicolo del cantiere</h3>
-        <p style={{ margin: 0, color: '#64748b' }}>Quadro gestionale e consistenza dei contenuti collegati.</p>
+        <p style={{ margin: 0, color: 'var(--ao-muted)' }}>Quadro gestionale e consistenza dei contenuti collegati.</p>
       </header>
       <FascicoloCockpit sintetico cantiereName={cantiere.nome} nomeCantiereVisualizzato={cantiere.nome}
         subtitle="Sintesi dei contenuti registrati nel cantiere" focus={stato} feed={feed} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12 }}>
-        {contenuti.map((item) => <article key={item.label} style={{ padding: 16, background: '#fff', border: '1px solid #e2e8f0', borderRadius: 10 }}>
-          <div style={{ color: '#64748b', fontSize: 13 }}>{item.label}</div>
+        {contenuti.map((item) => <article key={item.label} style={{ padding: 16, background: 'var(--ao-surface)', border: '1px solid var(--ao-divider)', borderRadius: 'var(--ao-radius)' }}>
+          <div style={{ color: 'var(--ao-muted)', fontSize: 13 }}>{item.label}</div>
           <strong style={{ fontSize: 24 }}>{item.count}</strong>
         </article>)}
       </div>
       <nav aria-label="Aree del cantiere" style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
         {(['lavori', 'documenti', 'economia'] as const).map((area) => <button key={area} type="button" onClick={() => onApriArea(area)}
-          style={{ minHeight: 44, padding: '10px 16px', background: '#fff', border: '1px solid #cbd5e1', borderRadius: 8, cursor: 'pointer', color: '#334155' }}>
+          style={{ minHeight: 44, padding: '10px 16px', background: 'var(--ao-surface)', border: '1px solid var(--ao-border)', borderRadius: 8, cursor: 'pointer', color: 'var(--ao-text)' }}>
           {area === 'lavori' ? 'Apri Lavori' : area === 'documenti' ? 'Apri Documenti' : 'Apri Economia'}
         </button>)}
       </nav>

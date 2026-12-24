@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 
 type Props = {
@@ -29,13 +30,13 @@ export default function FiltroPresenzeCostiPanel({
         marginTop: 20,
         marginBottom: 15,
         padding: 14,
-        border: '1px solid #cbd5e1',
+        border: '1px solid var(--ao-border)',
         borderRadius: 10,
-        background: '#f8fafc',
+        background: 'var(--ao-soft)',
       }}
     >
       <h3 style={{ marginTop: 0, marginBottom: 12 }}>
-        🔎 Filtra presenze e costi
+        <IconaApp nome="Search" /> Filtra presenze e costi
       </h3>
 
       <div

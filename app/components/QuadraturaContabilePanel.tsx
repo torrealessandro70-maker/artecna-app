@@ -17,7 +17,7 @@ export default function QuadraturaContabilePanel({ fonti, periodo, incassi, clie
   if (!d) return <p role="alert">{risultato.errore}</p>
   const righe = d.righe.filter(r => `${r.numero} ${r.cliente}`.toLocaleLowerCase('it').includes(cerca.toLocaleLowerCase('it')))
   const pagine = Math.max(1, Math.ceil(righe.length / 20)), corrente = Math.min(pagina, pagine - 1)
-  return <section aria-label="Quadratura contabile" style={{ border: '1px solid #cbd5e1', borderRadius: 8, padding: 12, marginBlock: 12 }}>
+  return <section aria-label="Quadratura contabile" style={{ border: '1px solid var(--ao-border)', borderRadius: 8, padding: 12, marginBlock: 12 }}>
     <h3>Fatture e incassi — situazione del periodo</h3>
     <p>{periodo.da} → {periodo.a}. Documenti e pagamenti hanno date e significati distinti.</p>
     <dl style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 12 }}>
@@ -40,7 +40,7 @@ export default function QuadraturaContabilePanel({ fonti, periodo, incassi, clie
       <p>Pagina {corrente + 1} di {pagine}</p>
       <button type="button" disabled={!corrente} onClick={() => setPagina(corrente - 1)}>Precedente</button>{' '}
       <button type="button" disabled={corrente + 1 >= pagine} onClick={() => setPagina(corrente + 1)}>Successiva</button>
-      {righe.slice(corrente * 20, corrente * 20 + 20).map((r, n) => <article key={`${r.id}:${n}`} style={{ borderTop: '1px solid #cbd5e1', paddingBlock: 12, overflowWrap: 'anywhere' }}>
+      {righe.slice(corrente * 20, corrente * 20 + 20).map((r, n) => <article key={`${r.id}:${n}`} style={{ borderTop: '1px solid var(--ao-border)', paddingBlock: 12, overflowWrap: 'anywhere' }}>
         <strong>{r.numero} · <DateLabel value={r.data}/> · {r.cliente}</strong>
         <p>Lordo {euro(r.totale)} · Storico dichiarato {euro(r.dichiarato)} · Dichiarato dal titolare {euro(r.dichiaratoTitolare)} · Dichiarato non sovrapposto {euro(r.dichiaratoNonSovrapposto)} · Residuo secondo dichiarazione {euro(r.residuoDichiarato)} · Quote finanziarie {euro(r.utilizzato)} · Residuo verificabile {euro(r.residuo)}</p>
         {r.problemi.map(p => <p key={p}>{p}</p>)}

@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 import StaffTimeline from './StaffTimeline'
 import OperaiList from './OperaiList'
@@ -84,9 +85,9 @@ export default function PresenzePeriodoSummaryPanel({
       <div
         style={{
           padding: 12,
-          border: '1px solid #ddd',
+          border: '1px solid var(--ao-divider)',
           borderRadius: 8,
-          background: '#fff',
+          background: 'var(--ao-surface)',
         }}
       >
         <strong>Periodo selezionato</strong>
@@ -105,12 +106,12 @@ export default function PresenzePeriodoSummaryPanel({
       <div
         style={{
           padding: 12,
-          border: '1px solid #cbd5e1',
-          borderRadius: 10,
-          background: '#ffffff',
+          border: '1px solid var(--ao-border)',
+          borderRadius: 'var(--ao-radius)',
+          background: 'var(--ao-surface)',
         }}
       >
-        <strong>👷 Operai inclusi nel filtro</strong>
+        <strong><IconaApp nome="Users" /> Operai inclusi nel filtro</strong>
 
         <OperaiList
           operaiFiltrati={operaiFiltrati}

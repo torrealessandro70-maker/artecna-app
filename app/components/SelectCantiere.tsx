@@ -74,7 +74,7 @@ export default function SelectCantiere({
 
         {cantieriFiltrati.map((c) => (
           <option key={c.id || c.nome} value={c.nome} data-cantiere-id={String(c.id ?? '')}>
-            {c.lavori_conclusi ? '✅ ' : '🏗️ '}
+            {c.lavori_conclusi ? 'Concluso · ' : 'In corso · '}
             {c.nome}
           </option>
         ))}

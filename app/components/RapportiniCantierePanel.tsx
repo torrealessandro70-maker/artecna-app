@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import type { Cantiere, Rapportino } from '../types'
 import RapportinoForm from './RapportinoForm'
@@ -38,16 +39,16 @@ export default function RapportiniCantierePanel({
   }, [mostraForm])
 
   return (
-    <section aria-label="Rapportini del cantiere" style={{ border: '1px solid #e2e8f0', borderRadius: 12, background: '#fff', overflow: 'hidden' }}>
+    <section aria-label="Rapportini del cantiere" style={{ border: '1px solid var(--ao-divider)', borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)', overflow: 'hidden' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 18 }}>
-        <h4 style={{ margin: 0, fontSize: 18, color: '#0f172a' }}>Rapportini del cantiere</h4>
-        <button type="button" style={{ ...formProps.buttonPrimary, minHeight: 44 }} onClick={() => {
+        <h4 style={{ margin: 0, fontSize: 18, color: 'var(--ao-text)' }}>Rapportini del cantiere</h4>
+        <button data-visual-action="primary" type="button" style={{ ...formProps.buttonPrimary, minHeight: 44 }} onClick={() => {
           if (formProps.onNuovoStrutturato) { formProps.onNuovoStrutturato(cantiere.id); return }
           resetFormRapportino()
           formProps.setCantiereRapporto(cantiere.nome)
           setMostraForm(true)
         }}>
-          + Aggiungi rapportino
+          <IconaApp nome="Plus" /> Aggiungi rapportino
         </button>
       </div>
       {mostraForm && (
@@ -62,7 +63,7 @@ export default function RapportiniCantierePanel({
         </div>
       )}
       {rapportiniCantiere.length === 0 ? (
-        <p style={{ padding: '0 18px 18px', color: '#64748b' }}>Nessun rapportino registrato per questo cantiere.</p>
+        <p style={{ padding: '0 18px 18px', color: 'var(--ao-muted)' }}>Nessun rapportino registrato per questo cantiere.</p>
       ) : (
         <RapportiniTable
           rapportini={rapportiniCantiere}

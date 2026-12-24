@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import { Save, Trash2 } from 'lucide-react'
 import DateLabel from '../design/final/DateLabel'
 
@@ -135,10 +136,10 @@ export default function MaterialiEconomiaPanel({
           <div
             style={{
               padding: 15,
-              border: '1px solid #cbd5e1',
+              border: '1px solid var(--ao-border)',
               borderRadius: 12,
               marginBottom: 20,
-              background: '#f8fafc',
+              background: 'var(--ao-soft)',
             }}
           >
             <div
@@ -150,7 +151,7 @@ export default function MaterialiEconomiaPanel({
                 flexWrap: 'wrap',
               }}
             >
-              <h3>➕ Inserimento materiale manuale</h3>
+              <h3><IconaApp nome="Plus" /> Inserimento materiale manuale</h3>
 
 
             </div>
@@ -241,7 +242,7 @@ export default function MaterialiEconomiaPanel({
   )
 
   return (
-    <div style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8 }}>
+    <div style={{ padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 8 }}>
       <strong data-visual-money>Totale generale materiali cantiere:</strong> {formatMoney(totaleMaterialiEconomia)}
 
       {!contestuale && <button
@@ -264,9 +265,9 @@ export default function MaterialiEconomiaPanel({
           style={{
             marginTop: 12,
             overflow: 'auto',
-            border: '1px solid #cbd5e1',
-            borderRadius: 10,
-            background: '#fff',
+            border: '1px solid var(--ao-border)',
+            borderRadius: 'var(--ao-radius)',
+            background: 'var(--ao-surface)',
             boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
             maxHeight: contestuale ? undefined : '65vh',
           }}
@@ -308,7 +309,7 @@ export default function MaterialiEconomiaPanel({
                     }}
                   ><button type="button" className="e9-sort-control">
                     Data 
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                  <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
                   <th
                     onClick={() => ordinaMateriali('descrizione')}
@@ -319,7 +320,7 @@ export default function MaterialiEconomiaPanel({
                     }}
                   ><button type="button" className="e9-sort-control">
                     Descrizione 
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                  <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
                   <th
                     onClick={() => ordinaMateriali('fornitore')}
@@ -330,7 +331,7 @@ export default function MaterialiEconomiaPanel({
                     }}
                   ><button type="button" className="e9-sort-control">
                     Fornitore 
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                  <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
                   <th
                     onClick={() => ordinaMateriali('quantita')}
@@ -341,7 +342,7 @@ export default function MaterialiEconomiaPanel({
                     }}
                   ><button type="button" className="e9-sort-control">
                     Q.tà 
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                  <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
                   <th
                     onClick={() => ordinaMateriali('prezzo_unitario')}
@@ -352,7 +353,7 @@ export default function MaterialiEconomiaPanel({
                     }}
                   ><button type="button" className="e9-sort-control">
                     Prezzo unit. 
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                  <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
                   <th
                     onClick={() => ordinaMateriali('totale')}
@@ -363,7 +364,7 @@ export default function MaterialiEconomiaPanel({
                     }}
                   ><button type="button" className="e9-sort-control">
                     Totale 
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                  <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
                   <th
                     onClick={() => ordinaMateriali('nome_file')}
@@ -374,7 +375,7 @@ export default function MaterialiEconomiaPanel({
                     }}
                   ><button type="button" className="e9-sort-control">
                     File 
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                  <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
                   <th style={{ ...excelTh, whiteSpace: 'normal' }}>
                     Azioni
@@ -512,8 +513,8 @@ export default function MaterialiEconomiaPanel({
                         onClick={() => eliminaMaterialeCantiere(String(m.id))}
                         style={{
                           ...buttonSecondary,
-                          backgroundColor: '#dc2626',
-                          color: '#fff',
+                          backgroundColor: 'var(--ao-negative-bg)',
+                          color: 'var(--ao-negative)',
                         }}
                       >
                         <Trash2 size={16} aria-hidden="true" /> Elimina

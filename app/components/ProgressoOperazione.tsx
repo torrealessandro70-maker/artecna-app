@@ -34,11 +34,11 @@ export default function ProgressoOperazione({ progresso }: { progresso: StatoPro
     <p role={progresso.stato === 'errore' ? 'alert' : 'status'} aria-live="polite" style={{ margin: '0 0 8px', color: colore, fontWeight: 700 }}>{progresso.testo}</p>
     <div className={inCorso ? 'artecna-progresso-attivo' : undefined} role="progressbar" aria-label={progresso.testo} aria-valuemin={0} aria-valuemax={100}
       aria-valuenow={percentuale} aria-busy={inCorso}
-      style={{ width: '100%', height: 8, overflow: 'hidden', borderRadius: 8, background: '#e2e8f0' }}>
+      style={{ width: '100%', height: 8, overflow: 'hidden', borderRadius: 8, background: 'var(--ao-soft)' }}>
       <div className={inCorso && percentuale === undefined ? 'artecna-progresso-indeterminato' : undefined}
         style={{ height: '100%', background: colore, borderRadius: 8, width: percentuale === undefined ? inCorso ? '35%' : '100%' : percentuale + '%', transition: 'width 180ms ease' }} />
     </div>
-    {inCorso && <p style={{ margin: '8px 0 0', color: '#64748b', fontSize: 13 }}>Elaborazione in corso — potrebbe richiedere qualche minuto</p>}
+    {inCorso && <p style={{ margin: '8px 0 0', color: 'var(--ao-muted)', fontSize: 13 }}>Elaborazione in corso — potrebbe richiedere qualche minuto</p>}
     <style>{`@keyframes artecna-progresso { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
       @keyframes artecna-progresso-attivo { from { background-color: #e2e8f0; } to { background-color: #bfdbfe; } }
       .artecna-progresso-attivo { animation: artecna-progresso-attivo 1.6s ease-in-out infinite alternate; }

@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { useState, type CSSProperties } from 'react'
 import type { BozzaRapportinoV1 } from '../engines/rapportini/bozzaRapportinoV1'
 import { aggiungiMaterialeBozza, modificaMaterialeBozza, rimuoviMaterialeBozza, adottaMaterialiStrutturati,
@@ -20,7 +21,7 @@ function Riga({ riga, numero, disabled, modifica, rimuovi }: {
   const errori = erroriMaterialeBozza(riga)
   let totale: string | null | undefined
   try { totale = totaleRigaMateriale(riga.quantita, riga.costo_unitario) } catch { totale = undefined }
-  return <fieldset disabled={disabled} style={{ minWidth: 0, display: 'grid', gap: 12, padding: 12, border: '1px solid #e2e8f0', borderRadius: 10 }}>
+  return <fieldset disabled={disabled} style={{ minWidth: 0, display: 'grid', gap: 12, padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
     <legend>Materiale {numero}</legend>
     <label>Descrizione<input style={input} value={riga.descrizione} maxLength={2000}
       onChange={e => modifica({ descrizione: e.target.value })} /></label>
@@ -40,7 +41,7 @@ function Riga({ riga, numero, disabled, modifica, rimuovi }: {
       'Verifica quantità e costo per il totale.' : 'Totale: € ' + euro(totale)}</output>
     <label>Nota materiale (facoltativa)<textarea style={input} rows={2} maxLength={20000} value={riga.note}
       onChange={e => modifica({ note: e.target.value })} /></label>
-    {errori.length > 0 && <ul aria-label={'Errori materiale ' + numero} style={{ color: '#b91c1c', margin: 0 }}>
+    {errori.length > 0 && <ul aria-label={'Errori materiale ' + numero} style={{ color: 'var(--ao-negative)', margin: 0 }}>
       {errori.map(e => <li key={e}>{e}</li>)}</ul>}
     <button type="button" style={button} onClick={rimuovi}>Rimuovi materiale</button>
   </fieldset>
@@ -72,7 +73,7 @@ export default function RapportinoMaterialiEditorV1({ bozza, onChange, disabled 
     </div> : <>
       <button type="button" style={button} disabled={disabled} onClick={() => {
         if (!disabled) onChange(aggiungiMaterialeBozza(bozza, () => crypto.randomUUID()))
-      }}>+ Aggiungi materiale</button>
+      }}><IconaApp nome="Plus" /> Aggiungi materiale</button>
       {s.righe.length === 0 && <p>Nessun materiale inserito.</p>}
       {s.righe.map((r, i) => <Riga key={r.chiave_client} riga={r} numero={i + 1} disabled={disabled}
         modifica={value => { if (!disabled) onChange(modificaMaterialeBozza(bozza, r.chiave_client, value)) }}

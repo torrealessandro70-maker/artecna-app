@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { useRef, useState, type CSSProperties } from 'react'
 import type { BozzaRapportinoV1 } from '../engines/rapportini/bozzaRapportinoV1'
 import { aggiungiSquadraBozzaV1, creaSquadraBozzaV1, validaSquadraBozzaV1, type SquadraBozzaV1 } from '../engines/rapportini/squadraBozzaV1'
@@ -24,9 +25,9 @@ export default function RapportinoSquadraV1({ bozza, operai, varianti, onChange,
   return <>
     <button type="button" style={button} disabled={disabled} onClick={() => {
       if (!disabled) { confermata.current = false; setSquadra(creaSquadraBozzaV1()); setErrore(''); setAperto(true) }
-    }}>+ Aggiungi squadra</button>
+    }}><IconaApp nome="Plus" /> Aggiungi squadra</button>
     {aperto && <fieldset disabled={disabled} aria-label="Squadra" style={{ minWidth: 0, display: 'grid', gap: 12,
-      padding: 12, border: '1px solid #cbd5e1', borderRadius: 10 }}>
+      padding: 12, border: '1px solid var(--ao-border)', borderRadius: 10 }}>
       <legend>Squadra</legend>
       <strong>Operai</strong>
       <button type="button" style={button} onClick={() => cambia({ operai: operai.map(o => o.id) })}>Seleziona tutti</button>

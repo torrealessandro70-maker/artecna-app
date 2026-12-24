@@ -90,7 +90,7 @@ export default function FotoCantiereFiltri({
           marginBottom: 15,
           padding: 10,
           borderRadius: 10,
-          background: '#f1f5f9',
+          background: 'var(--ao-soft)',
         }}
       >
         <strong>
@@ -105,19 +105,19 @@ export default function FotoCantiereFiltri({
           style={{
             padding: 8,
             borderRadius: 8,
-            border: '1px solid #cbd5e1',
+            border: '1px solid var(--ao-border)',
           }}
         >
-          <option value="prima">📷 Prima</option>
-          <option value="durante">🔨 Durante</option>
-          <option value="dopo">✅ Dopo</option>
-          <option value="problema">⚠️ Problema</option>
-          <option value="rapportino">📝 Rapportino</option>
-          <option value="sal">📊 SAL</option>
-          <option value="extra">📁 Extra</option>
+          <option value="prima">Prima</option>
+          <option value="durante">Durante</option>
+          <option value="dopo">Dopo</option>
+          <option value="problema">Problema</option>
+          <option value="rapportino">Rapportino</option>
+          <option value="sal">SAL</option>
+          <option value="extra">Extra</option>
         </select>
 
-        <button
+        <button data-visual-action="primary"
           disabled={fotoCantiereSelezionate.some(id => fotoCantiere.find(f => f.id === id)?.allegato_v1_id !== null)}
           title="La categoria delle foto Rapportino V1 non è modificabile; una selezione mista non viene applicata."
           onClick={aggiornaCategoriaFotoSelezionate}

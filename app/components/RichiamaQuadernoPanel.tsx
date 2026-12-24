@@ -26,7 +26,7 @@ export default function RichiamaQuadernoPanel({ supabase, busy, onConferma, onAn
     })()
     return () => { active = false }
   }, [supabase])
-  return <section aria-label="Richiama dall’archivio" style={{ border: '2px solid #334155', padding: 16, background: '#fff' }}>
+  return <section aria-label="Richiama dall’archivio" style={{ border: '2px solid #334155', padding: 16, background: 'var(--ao-surface)' }}>
     <h3>Richiama dall’archivio</h3>
     <p>Copia lo stato salvato: le pagine e gli allegati verranno aggiunti senza sostituire il lavoro aperto. Le modifiche pendenti saranno salvate insieme alla copia.</p>
     {loading && <p role="status">Caricamento progetti…</p>}

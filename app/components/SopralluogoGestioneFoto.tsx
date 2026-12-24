@@ -2,6 +2,7 @@
 
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { Dispatch, SetStateAction } from 'react'
 import type { FotoCantiere } from '../types'
 
@@ -73,15 +74,15 @@ export default function SopralluogoGestioneFoto({
           }}
           style={{
             marginBottom: 12,
-            background: '#dc2626',
-            color: '#fff',
+            background: 'var(--ao-negative-bg)',
+            color: 'var(--ao-negative)',
             border: 'none',
             borderRadius: 8,
             padding: '8px 12px',
             cursor: 'pointer',
           }}
         >
-          🗑 Elimina foto selezionate
+          <IconaApp nome="Trash2" /> Elimina foto selezionate
         </button>
       )}
 
@@ -96,10 +97,10 @@ export default function SopralluogoGestioneFoto({
           <div
             key={foto.id || i}
             style={{
-              border: '1px solid #e5e7eb',
-              borderRadius: 10,
+              border: '1px solid var(--ao-divider)',
+              borderRadius: 'var(--ao-radius)',
               padding: 8,
-              background: '#fff',
+              background: 'var(--ao-surface)',
             }}
           >
             <input
@@ -172,8 +173,8 @@ export default function SopralluogoGestioneFoto({
               style={{
                 marginTop: 8,
                 width: '100%',
-                background: '#dc2626',
-                color: '#fff',
+                background: 'var(--ao-negative-bg)',
+                color: 'var(--ao-negative)',
                 border: 'none',
                 borderRadius: 6,
                 padding: '6px 8px',
@@ -181,7 +182,7 @@ export default function SopralluogoGestioneFoto({
                 fontSize: 12,
               }}
             >
-              🗑 Elimina
+              <IconaApp nome="Trash2" /> Elimina
             </button>
 
             {foto.nota && (
@@ -189,7 +190,7 @@ export default function SopralluogoGestioneFoto({
                 style={{
                   marginTop: 6,
                   fontSize: 12,
-                  color: '#374151',
+                  color: 'var(--ao-muted)',
                 }}
               >
                 {foto.nota}

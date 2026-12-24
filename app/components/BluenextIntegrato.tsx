@@ -182,7 +182,7 @@ export default function BluenextIntegrato({ client, cantieri, onAggiorna, button
         <p>{analisi.documenti.length} documenti XML distinti · {analisi.reportOrfani.length} righe Excel senza abbinamento. I duplicati identici non creano nuove fatture.</p>
         {!!analisi.anomalie.length && <details open><summary>Anomalie dei file</summary>{analisi.anomalie.map((s, i) => <p key={i}>{s}</p>)}</details>}
         <details><summary>Dettagli avanzati dei documenti, fonti e ripartizioni</summary>
-        {analisi.documenti.map(d => <section key={d.xml_sha} aria-label={`Documento ${d.documento.numero}`} style={{ padding: 12, marginTop: 12, border: '1px solid #cbd5e1', borderRadius: 8, overflowWrap: 'anywhere' }}>
+        {analisi.documenti.map(d => <section key={d.xml_sha} aria-label={`Documento ${d.documento.numero}`} style={{ padding: 12, marginTop: 12, border: '1px solid var(--ao-border)', borderRadius: 8, overflowWrap: 'anywhere' }}>
           <strong>{d.documento.numero} · <DateLabel value={d.documento.data}/> · {d.documento.cliente} · {euro(d.documento.totale)}</strong>
           <p>Imponibile {euro(d.documento.imponibile)} · IVA {euro(d.documento.iva)} · Fonte: {d.nome}</p>
           <details><summary>Dettagli avanzati: identità e fonti originali</summary><p>Emittente fiscale XML: {d.documento.cedente} · Identificativi cliente: {d.identificativi.join(' · ') || 'Da verificare'}</p>

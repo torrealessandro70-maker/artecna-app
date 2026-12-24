@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 
@@ -39,25 +40,18 @@ export default function PriceImportPanel({
         display: 'grid',
         gap: 16,
         padding: 18,
-        border: '1px solid #dbe3ee',
-        borderRadius: 18,
-        background: '#ffffff',
+        border: '1px solid var(--ao-divider)',
+        borderRadius: 'var(--ao-radius)',
+        background: 'var(--ao-surface)',
       }}
     >
       <div>
-        <div
-          style={{
-            fontSize: 20,
-            fontWeight: 900,
-          }}
-        >
-          ⚙️ Importa Prezzario
-        </div>
+        <h2><IconaApp nome="Import" /> Importa prezzario</h2>
 
         <div
           style={{
             marginTop: 4,
-            color: '#64748b',
+            color: 'var(--ao-muted)',
             lineHeight: 1.5,
           }}
         >
@@ -74,14 +68,14 @@ export default function PriceImportPanel({
           gap: 8,
           padding: '11px 16px',
           borderRadius: 12,
-          background: '#0f172a',
-          color: '#ffffff',
+          background: 'var(--ao-action)',
+          color: 'var(--ao-on-action)',
           fontWeight: 800,
           cursor: isReading ? 'wait' : 'pointer',
           opacity: isReading ? 0.65 : 1,
         }}
       >
-        📥 {isReading ? 'Analisi in corso...' : 'Carica prezzario'}
+        <IconaApp nome="Import" /> {isReading ? 'Analisi in corso...' : 'Carica prezzario'}
 
         <input
           type="file"
@@ -99,8 +93,8 @@ export default function PriceImportPanel({
           style={{
             padding: 12,
             borderRadius: 12,
-            background: '#fef2f2',
-            color: '#b91c1c',
+            background: 'var(--ao-negative-bg)',
+            color: 'var(--ao-negative)',
             fontWeight: 700,
           }}
         >
@@ -119,7 +113,7 @@ export default function PriceImportPanel({
             style={{
               padding: 14,
               borderRadius: 14,
-              background: '#f8fafc',
+              background: 'var(--ao-soft)',
             }}
           >
             <div
@@ -133,7 +127,7 @@ export default function PriceImportPanel({
             <div
               style={{
                 marginTop: 5,
-                color: '#475569',
+                color: 'var(--ao-muted)',
               }}
             >
               File: {preview.fileName}
@@ -202,8 +196,8 @@ export default function PriceImportPanel({
   }}
 >
   {isImporting
-    ? '⏳ Importazione in corso...'
-    : `📚 Importa selezionate nella Knowledge Base (${selectedCount})`}
+    ? <><IconaApp nome="Hourglass" /> Importazione in corso...</>
+    : <><IconaApp nome="Library" /> Importa selezionate nella Knowledge Base ({selectedCount})</>}
 </button>
 
 
@@ -215,17 +209,17 @@ export default function PriceImportPanel({
       padding: 14,
       borderRadius: 14,
       background: result.success
-        ? '#dcfce7'
-        : '#fef3c7',
+        ? 'var(--ao-positive-bg)'
+        : 'var(--ao-warning-bg)',
       color: result.success
-        ? '#166534'
-        : '#92400e',
+        ? 'var(--ao-positive)'
+        : 'var(--ao-warning)',
     }}
   >
     <div style={{ fontWeight: 900 }}>
       {result.success
-        ? '✅ Importazione completata'
-        : '⚠️ Importazione completata con errori'}
+        ? <><IconaApp nome="CircleCheck" /> Importazione completata</>
+        : <><IconaApp nome="TriangleAlert" /> Importazione completata con errori</>}
     </div>
 
     <div>
@@ -252,7 +246,7 @@ export default function PriceImportPanel({
           .slice(0, 5)
           .map((item, index) => (
             <div key={index}>
-              ❌ {item.message}
+              <IconaApp nome="CircleX" descrizione="Errore" /> {item.message}
             </div>
           ))}
       </div>
@@ -288,8 +282,8 @@ export default function PriceImportPanel({
                 style={{
                   padding: 14,
                   borderRadius: 12,
-                  background: '#fff7ed',
-                  color: '#9a3412',
+                  background: 'var(--ao-warning-bg)',
+                  color: 'var(--ao-warning)',
                 }}
               >
                 Nessuna voce di prezzario riconosciuta.
@@ -303,9 +297,9 @@ export default function PriceImportPanel({
                   display: 'grid',
                   gap: 7,
                   padding: 14,
-                  border: '1px solid #e2e8f0',
-                  borderRadius: 14,
-                  background: '#ffffff',
+                  border: '1px solid var(--ao-divider)',
+                  borderRadius: 'var(--ao-radius)',
+                  background: 'var(--ao-surface)',
                 }}
               >
                 <div
@@ -320,7 +314,7 @@ export default function PriceImportPanel({
                   <div
                     style={{
                       fontWeight: 900,
-                      color: '#0f172a',
+                      color: 'var(--ao-text)',
                     }}
                   >
                     <label><input type="checkbox" aria-label={`Seleziona riga ${index+1}`} checked={!!row.selezionata} disabled={isImporting||!applicablePriceRow(row)} onChange={e=>selectRows(e.target.checked,index)} />{' '}{row.classificazione}</label>
@@ -332,7 +326,7 @@ export default function PriceImportPanel({
 
                 <div
                   style={{
-                    color: '#334155',
+                    color: 'var(--ao-text)',
                     lineHeight: 1.45,
                   }}
                 >
@@ -344,7 +338,7 @@ export default function PriceImportPanel({
                     display: 'flex',
                     gap: 14,
                     flexWrap: 'wrap',
-                    color: '#475569',
+                    color: 'var(--ao-muted)',
                     fontSize: 14,
                   }}
                 >
@@ -369,22 +363,22 @@ export default function PriceImportPanel({
                 {row.warnings.length > 0 && (
                   <div
                     style={{
-                      color: '#a16207',
+                      color: 'var(--ao-warning)',
                       fontSize: 13,
                     }}
                   >
-                    ⚠️ {row.warnings.join(' · ')}
+                    <IconaApp nome="TriangleAlert" descrizione="Attenzione" /> {row.warnings.join(' · ')}
                   </div>
                 )}
 
                 {row.errors.length > 0 && (
                   <div
                     style={{
-                      color: '#b91c1c',
+                      color: 'var(--ao-negative)',
                       fontSize: 13,
                     }}
                   >
-                    ❌ {row.errors.join(' · ')}
+                    <IconaApp nome="CircleX" descrizione="Errore" /> {row.errors.join(' · ')}
                   </div>
                 )}
               </div>
@@ -394,7 +388,7 @@ export default function PriceImportPanel({
               <div
                 style={{
                   textAlign: 'center',
-                  color: '#64748b',
+                  color: 'var(--ao-muted)',
                   fontSize: 13,
                 }}
               >
@@ -422,12 +416,12 @@ function SummaryCard({
       style={{
         padding: 13,
         borderRadius: 13,
-        background: '#f1f5f9',
+        background: 'var(--ao-soft)',
       }}
     >
       <div
         style={{
-          color: '#64748b',
+          color: 'var(--ao-muted)',
           fontSize: 13,
           fontWeight: 700,
         }}
@@ -440,7 +434,7 @@ function SummaryCard({
           marginTop: 4,
           fontSize: 22,
           fontWeight: 900,
-          color: '#0f172a',
+          color: 'var(--ao-text)',
         }}
       >
         {value.toLocaleString('it-IT')}
@@ -456,17 +450,17 @@ function StatusBadge({
 }) {
   const configurazione = {
     valid: {
-      label: '✓ Valida',
+      label: <><IconaApp nome="Check" /> Valida</>,
       background: '#dcfce7',
       color: '#166534',
     },
     warning: {
-      label: '⚠ Warning',
+      label: <><IconaApp nome="TriangleAlert" /> Da verificare</>,
       background: '#fef9c3',
       color: '#854d0e',
     },
     error: {
-      label: '✕ Errore',
+      label: <><IconaApp nome="X" /> Errore</>,
       background: '#fee2e2',
       color: '#991b1b',
     },

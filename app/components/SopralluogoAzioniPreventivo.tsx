@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { useState, type CSSProperties } from 'react'
 
 type Props = {
@@ -109,7 +110,7 @@ export default function SopralluogoAzioniPreventivo({
 
   return (
     <div style={{ position: 'relative' }}>
-      <button
+      <button data-visual-action="primary"
         type="button"
         onClick={() => setMenuAperto((aperto) => !aperto)}
         aria-expanded={menuAperto}
@@ -118,11 +119,11 @@ export default function SopralluogoAzioniPreventivo({
           ...buttonPrimary,
           minWidth: 180,
           minHeight: 52,
-          backgroundColor: '#0f172a',
+          backgroundColor: 'var(--ao-emphasis)',
           fontSize: 16,
         }}
       >
-        ⚙ Azioni
+        <IconaApp nome="Settings" /> Azioni
       </button>
 
       {menuAperto && (
@@ -132,9 +133,9 @@ export default function SopralluogoAzioniPreventivo({
             width: 'min(100%, 360px)',
             marginTop: 10,
             padding: 8,
-            border: '1px solid #e2e8f0',
-            borderRadius: 12,
-            background: '#fff',
+            border: '1px solid var(--ao-divider)',
+            borderRadius: 'var(--ao-radius)',
+            background: 'var(--ao-surface)',
             boxShadow: '0 16px 35px rgba(15, 23, 42, 0.14)',
           }}
         >
@@ -195,7 +196,7 @@ export default function SopralluogoAzioniPreventivo({
             role="menuitem"
             disabled
             title="Funzione predisposta per un prossimo sprint"
-            style={{ ...stileAzione, color: '#64748b', cursor: 'not-allowed' }}
+            style={{ ...stileAzione, color: 'var(--ao-muted)', cursor: 'not-allowed' }}
           >
             Esporta Fascicolo (prossimamente)
           </button>
@@ -255,9 +256,9 @@ export default function SopralluogoAzioniPreventivo({
               {fasiAi.slice(0, faseAi + 1).map((fase, index) => (
                 <span
                   key={fase.testo}
-                  style={{ color: index < faseAi ? '#166534' : '#581c87' }}
+                  style={{ color: index < faseAi ? 'var(--ao-positive)' : '#581c87' }}
                 >
-                  {index < faseAi || faseAi === fasiAi.length - 1 ? '✓' : '•'}{' '}
+                  {index < faseAi || faseAi === fasiAi.length - 1 ? <IconaApp nome="Check" descrizione="Completato" /> : '•'}{' '}
                   {fase.testo}
                 </span>
               ))}

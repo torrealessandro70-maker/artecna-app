@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import NotebookArchive from '../field-workspace/NotebookArchive'
 import '../field-workspace/field.css'
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
@@ -122,7 +123,7 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
 
   if (selezione) return <section aria-label="Archivio Quaderno">
     <h4>Archivio Quaderno</h4>
-    <button type="button" disabled={caricamento || selezione.disabled} onClick={() => void carica()}>Aggiorna archivio</button>
+    <button type="button" disabled={caricamento || selezione.disabled} onClick={() => void carica()}><IconaApp nome="RefreshCw" /> Aggiorna archivio</button>
     {errore && <p role="alert">{errore}</p>}
     {caricamento && <p role="status">Caricamento archivio…</p>}
     {!caricamento && !errore && progetti.length === 0 && <p>Nessun progetto salvato.</p>}
@@ -134,15 +135,15 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
   </section>
 
   return <section className="field-owner field-notebooks-panel" aria-label="Quaderno autonomo" style={{ padding: 16 }}>
-    <h2>Strumenti · Quaderno</h2>
+    <h2><IconaApp nome="NotebookPen" /> Strumenti · Quaderno</h2>
     {onChiudi && !progettoInizialeId && <button type="button" onClick={() => { if (puoCambiare()) onChiudi() }}>Chiudi Quaderno e rileggi fonti</button>}
     <p>Progetti indipendenti dai sopralluoghi. Salva le modifiche con il pulsante Salva dell’editor.</p>
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
       <input aria-label="Titolo nuovo progetto" placeholder="Titolo nuovo progetto" value={titolo}
         onChange={event => setTitolo(event.target.value)} />
-      <button style={buttonPrimary} disabled={gestioneBusy || caricamento || !titolo.trim()} onClick={() => void nuovo()}>Nuovo progetto</button>
-      <label role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}>Apri da file<input aria-label="Apri Quaderno da file" type="file" accept=".artecna" disabled={caricamento} style={{ display: 'none' }} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; void apriFile(file) }} /></label>
-      <button style={buttonSecondary} disabled={caricamento} onClick={() => void carica()}>Aggiorna archivio</button>
+      <button data-visual-action="primary" style={buttonPrimary} disabled={gestioneBusy || caricamento || !titolo.trim()} onClick={() => void nuovo()}><IconaApp nome="Plus" /> Nuovo progetto</button>
+      <label role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}><IconaApp nome="FolderOpen" /> Apri da file<input aria-label="Apri Quaderno da file" type="file" accept=".artecna" disabled={caricamento} style={{ display: 'none' }} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; void apriFile(file) }} /></label>
+      <button style={buttonSecondary} disabled={caricamento} onClick={() => void carica()}><IconaApp nome="RefreshCw" /> Aggiorna archivio</button>
       <span role="status">{caricamento ? 'Caricamento…' : pendenti ? 'Modifiche pendenti' : ''}</span>
     </div>
     {errore && <p role="alert">{errore}</p>}

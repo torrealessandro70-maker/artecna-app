@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel'
 
 import type { CSSProperties } from 'react'
@@ -63,7 +64,7 @@ export default function SopralluogoDettaglioHeader({
           marginBottom: 20,
         }}
       >
-        {!integrato && <h2>📍 {sopralluogoAperto.cliente}</h2>}
+        {!integrato && <h2><IconaApp nome="MapPin" /> {sopralluogoAperto.cliente}</h2>}
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {!integrato && (
@@ -76,7 +77,7 @@ export default function SopralluogoDettaglioHeader({
             </button>
           )}
 
-          <button
+          <button data-visual-action="primary"
             type="button"
             onClick={() => {
               setSopralluogoModificaId(sopralluogoAperto.id || null)
@@ -98,10 +99,10 @@ export default function SopralluogoDettaglioHeader({
             }}
             style={{
               ...buttonPrimary,
-              backgroundColor: '#f59e0b',
+              backgroundColor: 'var(--ao-warning-bg)', color: 'var(--ao-warning)',
             }}
           >
-            ✏️ Modifica sopralluogo
+            <IconaApp nome="Pencil" /> Modifica sopralluogo
           </button>
         </div>
       </div>
@@ -160,8 +161,8 @@ export default function SopralluogoDettaglioHeader({
             style={{
               marginTop: 6,
               padding: 10,
-              background: '#f8fafc',
-              border: '1px solid #e5e7eb',
+              background: 'var(--ao-soft)',
+              border: '1px solid var(--ao-divider)',
               borderRadius: 8,
               whiteSpace: 'pre-wrap',
             }}

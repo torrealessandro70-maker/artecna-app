@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel'
 
 import FieldWorkspace from '../field-workspace/FieldWorkspace'
@@ -133,7 +134,7 @@ const [sopralluoghiInLavorazione, setSopralluoghiInLavorazione] = useState<strin
     return (
       <th key={titolo} scope="col" style={excelTh} aria-sort={selezionato ? (direzioneOrdinamento === 'asc' ? 'ascending' : 'descending') : 'none'}>
         <button type="button" onClick={() => cambiaOrdinamento(campo)} style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer' }}>
-          {titolo}{selezionato ? (direzioneOrdinamento === 'asc' ? ' ↑' : ' ↓') : ''}
+          {titolo}{selezionato ? (direzioneOrdinamento === 'asc' ? <IconaApp nome="ArrowUp" /> : <IconaApp nome="ArrowDown" />) : ''}
         </button>
       </th>
     )
@@ -285,7 +286,7 @@ const toggleInLavorazione = (id: string) => {
           setDataASopralluogo('')
         }}>Reset filtri</button>
       </div>
-      <p style={{ color: '#64748b', fontSize: 13 }}>
+      <p style={{ color: 'var(--ao-muted)', fontSize: 13 }}>
         Attivi visualizzati: {attiviFiltrati.length} · Archivio trovato: {archivioFiltrato.length}
       </p>
       <div
@@ -313,8 +314,8 @@ const toggleInLavorazione = (id: string) => {
   }}
 >
   {mostraElencoSopralluoghi
-    ? '📚 Archivio sopralluoghi ▲'
-    : '📚 Archivio sopralluoghi ▼'}
+    ? <><IconaApp nome="Library" /> Archivio sopralluoghi <IconaApp nome="ChevronUp" /></>
+    : <><IconaApp nome="Library" /> Archivio sopralluoghi <IconaApp nome="ChevronDown" /></>}
 </button>
         </div>
       </div>
@@ -326,16 +327,16 @@ const toggleInLavorazione = (id: string) => {
       gap: 10,
       marginBottom: 16,
       padding: 12,
-      border: '1px solid #bbf7d0',
+      border: '1px solid var(--ao-positive)',
       borderRadius: 12,
-      background: '#f0fdf4',
+      background: 'var(--ao-positive-bg)',
     }}
   >
    <div>
-  <div style={{ fontWeight: 900, color: '#166534', fontSize: 16 }}>
-    🎯 Sopralluoghi attivi
+  <div style={{ fontWeight: 900, color: 'var(--ao-positive)', fontSize: 16 }}>
+    <IconaApp nome="Target" /> Sopralluoghi attivi
   </div>
-  <div style={{ color: '#64748b', fontSize: 13, marginTop: 3 }}>
+  <div style={{ color: 'var(--ao-muted)', fontSize: 13, marginTop: 3 }}>
     Qui trovi subito i sopralluoghi su cui stai lavorando.
   </div>
 </div>
@@ -360,14 +361,14 @@ onKeyDown={(event) => {
       setSopralluogoAperto(s)
       setMostraElencoSopralluoghi(false)
     }
-  }} style={{ background: '#fff', cursor: 'pointer' }}>
+  }} style={{ background: 'var(--ao-surface)', cursor: 'pointer' }}>
 <td style={{ ...excelTd, whiteSpace: 'nowrap' }}><DateLabel value={s.data_sopralluogo}/></td>
         <td style={excelTd}>{evidenziaTesto(s.cliente || '-')}</td>
         <td style={excelTd}>{evidenziaTesto(s.indirizzo || '-')}</td>
         <td style={{ ...excelTd, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{evidenziaTesto([s.tipo_lavoro, s.note].filter(Boolean).join('\n') || '-')}</td>
         <td style={excelTd}><span className="sopralluoghi-attivi-stato">{s.stato === 'da_preventivare' ? 'Da preventivare' : s.stato === 'preventivo_creato' ? 'Preventivo creato' : s.stato === 'convertito_in_cantiere' ? 'Convertito in cantiere' : s.stato || '-'}</span></td>
 <td style={excelTd}>
-<div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button
+<div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button data-visual-action="primary"
     type="button"
     onClick={(event) => {
       event.stopPropagation()
@@ -382,7 +383,7 @@ onKeyDown={(event) => {
       fontWeight: 900,
     }}
   >
-    ✏️ Continua sopralluogo
+    <IconaApp nome="Pencil" /> Continua sopralluogo
   </button>
 <button type="button" onClick={(event) => {
     event.stopPropagation()
@@ -402,7 +403,7 @@ onKeyDown={(event) => {
         minWidth: 90,
       }}
     >
-      📂 Fascicolo
+      <IconaApp nome="FolderOpen" /> Fascicolo
     </button>
 <button
       type="button"
@@ -416,7 +417,7 @@ onKeyDown={(event) => {
         minWidth: 70,
       }}
     >
-      📄 PDF
+      <IconaApp nome="FileText" /> PDF
     </button>
 <button
       type="button"
@@ -430,7 +431,7 @@ onKeyDown={(event) => {
         minWidth: 110,
       }}
     >
-      🤖 Preventivo
+      <IconaApp nome="Bot" /> Preventivo
     </button></div>
 </td></tr>
     ))}</tbody></table></div>
@@ -445,7 +446,7 @@ onKeyDown={(event) => {
   <div role="region" aria-label="Tabella archivio sopralluoghi" tabIndex={0} style={{ overflowX: 'auto', containerType: 'inline-size', containerName: 'sopralluoghi-lista', minWidth: 0 }}><table className="sopralluoghi-tabella" style={excelTable}><thead><tr>{['Data', 'Cliente', 'Indirizzo', 'Intervento / Note', 'Stato', 'Azioni'].map(intestazioneOrdinabile)}</tr></thead><tbody>{archivioFiltrato
     .slice(0, filtriAttivi || mostraElencoSopralluoghi ? undefined : 1)
     .map((s, i) => (
-              <tr key={s.id || i} style={{ background: '#fff' }}>
+              <tr key={s.id || i} style={{ background: 'var(--ao-surface)' }}>
 <td style={{ ...excelTd, whiteSpace: 'nowrap' }}><DateLabel value={s.data_sopralluogo}/></td>
         <td style={excelTd}>{evidenziaTesto(s.cliente || '-')}</td>
         <td style={excelTd}>{evidenziaTesto(s.indirizzo || '-')}</td>
@@ -473,17 +474,17 @@ onKeyDown={(event) => {
     minWidth: 0,
     padding: '8px 12px',
     backgroundColor: sopralluoghiInLavorazione.includes(String(s.id))
-      ? '#dcfce7'
-      : '#ffffff',
+      ? 'var(--ao-positive-bg)'
+      : 'var(--ao-surface)',
     color: sopralluoghiInLavorazione.includes(String(s.id))
-      ? '#166534'
-      : '#475569',
+      ? 'var(--ao-positive)'
+      : 'var(--ao-muted)',
     fontWeight: 700,
   }}
 >
   {sopralluoghiInLavorazione.includes(String(s.id))
-    ? '🟢 In lavorazione'
-    : '➕ Metti in lavorazione'}
+    ? <><IconaApp nome="CircleCheck" /> In lavorazione</>
+    : <><IconaApp nome="Plus" /> Metti in lavorazione</>}
 </button>
 
 
@@ -493,7 +494,7 @@ onKeyDown={(event) => {
   )}
 
 
-                  <button
+                  <button data-visual-action="primary"
                     type="button"
                     onClick={async () => {
                       setUltimoSopralluogo(s)
@@ -525,7 +526,7 @@ onKeyDown={(event) => {
                       whiteSpace: 'nowrap',
                     }}
                   >
-                    🔍 Apri sopralluogo
+                    <IconaApp nome="Search" /> Apri sopralluogo
                   </button>
 
                   <button
@@ -537,10 +538,10 @@ onKeyDown={(event) => {
                       minWidth: 0,
                       padding: '8px 12px',
                       whiteSpace: 'nowrap',
-                      backgroundColor: '#dc2626',
+                      backgroundColor: 'var(--ao-negative-bg)', color: 'var(--ao-negative)',
                     }}
                   >
-                    🗑 Elimina
+                    <IconaApp nome="Trash2" /> Elimina
                   </button>
                 </div>
 </td></tr>

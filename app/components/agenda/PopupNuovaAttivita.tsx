@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../../design/IconaApp'
 import { useState, type CSSProperties, type FormEvent } from 'react'
 import {
   TIPI_ATTIVITA,
@@ -168,8 +169,8 @@ export default function PopupNuovaAttivita({
           maxHeight: '92vh',
           overflowY: 'auto',
           padding: 22,
-          borderRadius: 18,
-          background: '#fff',
+          borderRadius: 'var(--ao-radius)',
+          background: 'var(--ao-surface)',
           boxShadow: '0 24px 70px rgba(15,23,42,0.3)',
         }}
       >
@@ -193,9 +194,9 @@ export default function PopupNuovaAttivita({
             aria-labelledby="titolo-checklist-attivita"
             style={{
               padding: 14,
-              border: '1px solid #e2e8f0',
+              border: '1px solid var(--ao-divider)',
               borderRadius: 12,
-              background: '#f8fafc',
+              background: 'var(--ao-soft)',
             }}
           >
             <div
@@ -208,7 +209,7 @@ export default function PopupNuovaAttivita({
               }}
             >
               <strong id="titolo-checklist-attivita" style={{ fontSize: 17 }}>
-                ✓ Checklist
+                <IconaApp nome="Check" /> Checklist
               </strong>
               <button
                 type="button"
@@ -225,12 +226,12 @@ export default function PopupNuovaAttivita({
                   fontWeight: 800,
                 }}
               >
-                + Nuova voce
+                <IconaApp nome="Plus" /> Nuova voce
               </button>
             </div>
 
             {checklist.length === 0 ? (
-              <div style={{ marginTop: 10, color: '#64748b', fontSize: 14 }}>
+              <div style={{ marginTop: 10, color: 'var(--ao-muted)', fontSize: 14 }}>
                 Nessuna voce. Aggiungi i passaggi operativi dell’attività.
               </div>
             ) : (
@@ -282,15 +283,15 @@ export default function PopupNuovaAttivita({
                         width: 46,
                         height: 46,
                         flex: '0 0 46px',
-                        border: '1px solid #fecaca',
+                        border: '1px solid var(--ao-negative)',
                         borderRadius: 9,
-                        background: '#fff',
-                        color: '#991b1b',
+                        background: 'var(--ao-surface)',
+                        color: 'var(--ao-negative)',
                         fontSize: 22,
                         cursor: 'pointer',
                       }}
                     >
-                      ×
+                      <IconaApp nome="X" />
                     </button>
                   </div>
                 ))}
@@ -307,21 +308,21 @@ export default function PopupNuovaAttivita({
                   flexWrap: 'wrap',
                   marginTop: 12,
                   padding: 11,
-                  border: '1px solid #86efac',
+                  border: '1px solid var(--ao-positive)',
                   borderRadius: 10,
-                  background: '#f0fdf4',
-                  color: '#166534',
+                  background: 'var(--ao-positive-bg)',
+                  color: 'var(--ao-positive)',
                 }}
               >
                 <span>Tutte le voci sono completate.</span>
-                <button
+                <button data-visual-action="primary"
                   type="button"
                   onClick={() => setLivello(3)}
                   style={{
                     ...buttonPrimary,
                     minHeight: 44,
                     padding: '9px 13px',
-                    background: '#16a34a',
+                    background: 'var(--ao-emphasis)',
                   }}
                 >
                   Completa attività
@@ -391,7 +392,7 @@ export default function PopupNuovaAttivita({
           </div>
 
           {erroreOrario && (
-            <div role="alert" style={{ color: '#b91c1c', fontWeight: 700 }}>
+            <div role="alert" style={{ color: 'var(--ao-negative)', fontWeight: 700 }}>
               {erroreOrario}
             </div>
           )}
@@ -439,7 +440,7 @@ export default function PopupNuovaAttivita({
             style={{
               margin: 0,
               padding: 14,
-              border: '1px solid #e2e8f0',
+              border: '1px solid var(--ao-divider)',
               borderRadius: 12,
             }}
           >
@@ -508,7 +509,7 @@ export default function PopupNuovaAttivita({
           >
             Annulla
           </button>
-          <button
+          <button data-visual-action="primary"
             type="submit" disabled={busy}
             style={{ ...buttonPrimary, minHeight: 50, padding: '11px 20px' }}
           >

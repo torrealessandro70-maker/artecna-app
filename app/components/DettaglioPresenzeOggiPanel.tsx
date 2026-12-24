@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 
 type Props = {
@@ -42,9 +43,9 @@ export default function DettaglioPresenzeOggiPanel({
               key={t.id || i}
               style={{
                 padding: 12,
-                border: '1px solid #ddd',
+                border: '1px solid var(--ao-divider)',
                 borderRadius: 8,
-                background: '#fff',
+                background: 'var(--ao-surface)',
               }}
             >
               <strong>{t.operaio_nome}</strong>
@@ -64,12 +65,12 @@ export default function DettaglioPresenzeOggiPanel({
                     marginTop: 8,
                     padding: 8,
                     borderRadius: 8,
-                    background: '#fee2e2',
-                    color: '#991b1b',
+                    background: 'var(--ao-negative-bg)',
+                    color: 'var(--ao-negative)',
                     fontWeight: 700,
                   }}
                 >
-                  {erroreTimbratura(t)}
+                  <IconaApp nome="TriangleAlert" /> {erroreTimbratura(t)?.replace(/^(?:⚠️?|🚨)\s*/, '')}
                 </div>
               )}
 
@@ -84,7 +85,7 @@ export default function DettaglioPresenzeOggiPanel({
                   }}
                   style={buttonSecondary}
                 >
-                  ✏️ Modifica
+                  <IconaApp nome="Pencil" /> Modifica
                 </button>
 
                 <button
@@ -92,8 +93,8 @@ export default function DettaglioPresenzeOggiPanel({
                   style={{
                     ...buttonSecondary,
                     marginLeft: 8,
-                    backgroundColor: '#d9534f',
-                    color: 'white',
+                    backgroundColor: 'var(--ao-negative-bg)',
+                    color: 'var(--ao-negative)',
                   }}
                 >
                   Elimina

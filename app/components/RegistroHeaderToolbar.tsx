@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import { FileText, Building2, ClipboardList, Users, Clock3, CreditCard, ReceiptText } from 'lucide-react'
 
 import type { CSSProperties } from 'react'
@@ -36,7 +37,7 @@ export default function RegistroHeaderToolbar({
 }: Props) {
   return (
     <>
-      <h2>Registro dati</h2>
+      <h2><IconaApp nome="BookOpen" /> Registro dati</h2>
 
       <div className="e9-registry-tools"
         style={{
@@ -90,7 +91,7 @@ export default function RegistroHeaderToolbar({
           style={{
             padding: 10,
             borderRadius: 8,
-            border: '1px solid #cbd5e1',
+            border: '1px solid var(--ao-border)',
             minWidth: 220,
           }}
         />
@@ -123,7 +124,7 @@ export default function RegistroHeaderToolbar({
             style={{
               padding: 10,
               borderRadius: 8,
-              border: '1px solid #cbd5e1',
+              border: '1px solid var(--ao-border)',
             }}
           />
         </div>
@@ -138,7 +139,7 @@ export default function RegistroHeaderToolbar({
             style={{
               padding: 10,
               borderRadius: 8,
-              border: '1px solid #cbd5e1',
+              border: '1px solid var(--ao-border)',
             }}
           />
         </div>
@@ -149,7 +150,7 @@ export default function RegistroHeaderToolbar({
             <select
               value={registroFiltroCantiere}
               onChange={(e) => setRegistroFiltroCantiere(e.target.value)}
-              style={{ padding: 10, borderRadius: 8, border: '1px solid #cbd5e1' }}
+              style={{ padding: 10, borderRadius: 8, border: '1px solid var(--ao-border)' }}
             >
               <option value="">Tutti i cantieri</option>
               {cantieriRegistroDisponibili.map((cantiere) => (

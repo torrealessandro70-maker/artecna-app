@@ -31,7 +31,7 @@ export function DocumentUnderstandingCard({
         padding: 16,
         border: '1px solid #c7d2fe',
         borderRadius: 14,
-        background: '#eef2ff',
+        background: 'var(--ao-soft)',
         display: 'grid',
         gap: 12,
       }}

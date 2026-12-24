@@ -1,5 +1,7 @@
 'use client'
 
+import BrandLogo from '../branding/BrandLogo'
+import { IconaApp } from '../design/IconaApp'
 import { useState, type CSSProperties, type FormEvent } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 
@@ -82,70 +84,29 @@ export default function LoginForm({
   const stileCampo: CSSProperties = {
     ...inputStyle,
     width: '100%',
-    minHeight: 56,
+    minHeight: 50,
     margin: 0,
-    padding: '14px 16px',
-    border: '1px solid #cbd5e1',
-    borderRadius: 12,
-    background: '#fff',
-    color: '#0f172a',
-    fontSize: 17,
+    padding: '12px 14px',
+    border: '1px solid var(--ao-border)',
+    borderRadius: 'var(--ao-radius-small)',
+    background: 'var(--ao-surface)',
+    color: 'var(--ao-text)',
+    fontSize: 'max(16px, 1rem)',
   }
 
   return (
-    <main
-      style={{
-        minHeight: '100vh',
-        display: 'grid',
-        placeItems: 'center',
-        padding: 20,
-        background:
-          'linear-gradient(145deg, #e2e8f0 0%, #f8fafc 48%, #dbeafe 100%)',
-      }}
-    >
-      <section
-        aria-labelledby="titolo-login"
-        style={{
-          width: '100%',
-          maxWidth: 460,
-          padding: '34px 28px',
-          border: '1px solid rgba(148,163,184,0.35)',
-          borderRadius: 22,
-          background: 'rgba(255,255,255,0.96)',
-          boxShadow: '0 24px 65px rgba(15,23,42,0.16)',
-        }}
-      >
-        <header style={{ marginBottom: 28, textAlign: 'center' }}>
-          <div
-            style={{
-              display: 'inline-grid',
-              placeItems: 'center',
-              width: 58,
-              height: 58,
-              marginBottom: 14,
-              borderRadius: 16,
-              background: '#0f172a',
-              color: '#fff',
-              fontSize: 22,
-              fontWeight: 900,
-              letterSpacing: 1,
-            }}
-            aria-hidden="true"
-          >
-            AO
-          </div>
-          <h1 id="titolo-login" style={{ margin: 0, color: '#0f172a', fontSize: 31 }}>
-            ARTECNA OS
-          </h1>
-          <p style={{ margin: '7px 0 0', color: '#64748b', fontSize: 15 }}>
-            Sistema operativo per imprese edili
-          </p>
+    <main className="ao-portale">
+      <section className="ao-portale-scheda" aria-labelledby="titolo-login">
+        <header className="ao-portale-testata">
+          <BrandLogo />
+          <h1 id="titolo-login"><IconaApp nome="Lock" /> ARTECNA OS</h1>
+          <p>Sistema operativo per imprese edili</p>
         </header>
 
         {recuperoPassword ? (
           <form onSubmit={(event) => void inviaRecuperoPassword(event)}>
-            <h2 style={{ margin: '0 0 8px', fontSize: 22 }}>Recupera password</h2>
-            <p style={{ margin: '0 0 18px', color: '#64748b', lineHeight: 1.5 }}>
+            <h2 className="ao-portale-recupero"><IconaApp nome="Lock" /> Recupera password</h2>
+            <p style={{ margin: '0 0 18px', color: 'var(--ao-muted)', lineHeight: 1.5 }}>
               Inserisci l’email associata al tuo account.
             </p>
 
@@ -168,10 +129,10 @@ export default function LoginForm({
                 style={{
                   marginTop: 16,
                   padding: 12,
-                  border: '1px solid #86efac',
+                  border: '1px solid var(--ao-positive)',
                   borderRadius: 10,
-                  background: '#f0fdf4',
-                  color: '#166534',
+                  background: 'var(--ao-positive-bg)',
+                  color: 'var(--ao-positive)',
                   lineHeight: 1.45,
                 }}
               >
@@ -185,10 +146,10 @@ export default function LoginForm({
                 style={{
                   marginTop: 16,
                   padding: 12,
-                  border: '1px solid #fecaca',
+                  border: '1px solid var(--ao-negative)',
                   borderRadius: 10,
-                  background: '#fef2f2',
-                  color: '#991b1b',
+                  background: 'var(--ao-negative-bg)',
+                  color: 'var(--ao-negative)',
                 }}
               >
                 {erroreRecupero}
@@ -198,17 +159,8 @@ export default function LoginForm({
             <button
               type="submit"
               disabled={invioRecupero}
-              style={{
-                ...buttonPrimary,
-                width: '100%',
-                minHeight: 56,
-                marginTop: 18,
-                padding: '13px 18px',
-                borderRadius: 12,
-                fontSize: 17,
-                fontWeight: 800,
-                opacity: invioRecupero ? 0.65 : 1,
-              }}
+              className="ao-portale-primario"
+              style={{ ...buttonPrimary, marginTop: 18 }}
             >
               {invioRecupero ? 'Invio in corso...' : 'Invia link di recupero'}
             </button>
@@ -216,15 +168,8 @@ export default function LoginForm({
             <button
               type="button"
               onClick={tornaAlLogin}
-              style={{
-                ...buttonSecondary,
-                width: '100%',
-                minHeight: 52,
-                marginTop: 10,
-                borderRadius: 12,
-                fontSize: 16,
-                fontWeight: 700,
-              }}
+              className="ao-portale-secondario"
+              style={{ ...buttonSecondary, marginTop: 10 }}
             >
               Torna al login
             </button>
@@ -263,6 +208,7 @@ export default function LoginForm({
                   <button
                     type="button"
                     onClick={() => setMostraPassword(!mostraPassword)}
+                    className="ao-portale-occhio"
                     aria-label={mostraPassword ? 'Nascondi password' : 'Mostra password'}
                     style={{
                       position: 'absolute',
@@ -274,12 +220,12 @@ export default function LoginForm({
                       border: 0,
                       borderRadius: 10,
                       background: 'transparent',
-                      color: '#475569',
+                      color: 'var(--ao-muted)',
                       fontSize: 20,
                       cursor: 'pointer',
                     }}
                   >
-                    {mostraPassword ? '🙈' : '👁️'}
+                    {mostraPassword ? <IconaApp nome="EyeOff" /> : <IconaApp nome="Eye" />}
                   </button>
                 </div>
               </label>
@@ -287,6 +233,7 @@ export default function LoginForm({
 
             <button
               type="button"
+              className="ao-portale-link"
               onClick={apriRecuperoPassword}
               style={{
                 display: 'block',
@@ -294,7 +241,6 @@ export default function LoginForm({
                 padding: '8px 2px',
                 border: 0,
                 background: 'transparent',
-                color: '#2563eb',
                 fontSize: 15,
                 fontWeight: 700,
                 cursor: 'pointer',
@@ -305,16 +251,8 @@ export default function LoginForm({
 
             <button
               type="submit"
-              style={{
-                ...buttonPrimary,
-                width: '100%',
-                minHeight: 56,
-                marginTop: 12,
-                padding: '13px 18px',
-                borderRadius: 12,
-                fontSize: 17,
-                fontWeight: 800,
-              }}
+              className="ao-portale-primario"
+              style={{ ...buttonPrimary, marginTop: 12 }}
             >
               Accedi
             </button>
@@ -324,27 +262,21 @@ export default function LoginForm({
                 display: 'flex',
                 alignItems: 'center',
                 gap: 10,
-                margin: '18px 0',
-                color: '#94a3b8',
+                margin: '14px 0',
+                color: 'var(--ao-muted)',
                 fontSize: 13,
               }}
             >
-              <span style={{ height: 1, flex: 1, background: '#e2e8f0' }} />
+              <span style={{ height: 1, flex: 1, background: 'var(--ao-divider)' }} />
               oppure
-              <span style={{ height: 1, flex: 1, background: '#e2e8f0' }} />
+              <span style={{ height: 1, flex: 1, background: 'var(--ao-divider)' }} />
             </div>
 
             <button
               type="button"
               onClick={registrati}
-              style={{
-                ...buttonSecondary,
-                width: '100%',
-                minHeight: 54,
-                borderRadius: 12,
-                fontSize: 16,
-                fontWeight: 700,
-              }}
+              className="ao-portale-secondario"
+              style={{ ...buttonSecondary }}
             >
               Registrati
             </button>

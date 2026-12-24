@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 type Props = {
   cliente?: string
   telefono?: string
@@ -46,12 +47,13 @@ export default function SopralluogoQuickActionBar({
     gap: 12,
     minHeight: 72,
     padding: '14px 16px',
-    border: '1px solid #e2e8f0',
-    borderRadius: 14,
-    background: '#ffffff',
+    border: '1px solid var(--ao-border)',
+    borderRadius: 'var(--ao-radius)',
+    minWidth: 0,
+    background: 'var(--ao-surface)',
     textDecoration: 'none',
-    color: '#0f172a',
-    boxShadow: '0 8px 24px rgba(15, 23, 42, 0.04)',
+    color: 'var(--ao-text)',
+    boxShadow: 'var(--ao-shadow)',
   }
 
   const iconStyle: React.CSSProperties = {
@@ -62,7 +64,9 @@ export default function SopralluogoQuickActionBar({
     alignItems: 'center',
     justifyContent: 'center',
     fontSize: 20,
-    background: '#eff6ff',
+    flexShrink: 0,
+    color: 'var(--ao-action)',
+    background: 'var(--ao-soft)',
   }
 
   const titleStyle: React.CSSProperties = {
@@ -71,7 +75,7 @@ export default function SopralluogoQuickActionBar({
   }
 
   const subtitleStyle: React.CSSProperties = {
-    color: '#475569',
+    color: 'var(--ao-muted)',
     fontSize: 13,
     marginTop: 3,
     whiteSpace: 'nowrap',
@@ -84,7 +88,7 @@ export default function SopralluogoQuickActionBar({
     <div
       style={{
         display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+        gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 190px), 1fr))',
         gap: 12,
         marginBottom: 20,
       }}
@@ -99,8 +103,8 @@ export default function SopralluogoQuickActionBar({
         }}
         style={actionStyle}
       >
-        <div style={{ ...iconStyle, background: '#dcfce7' }}>📞</div>
-        <div>
+        <div style={iconStyle}><IconaApp nome="Phone" /></div>
+        <div style={{ minWidth: 0 }}>
           <div style={titleStyle}>Chiama</div>
           <div style={subtitleStyle}>{telefonoPulito || 'Telefono mancante'}</div>
         </div>
@@ -118,8 +122,8 @@ export default function SopralluogoQuickActionBar({
         }}
         style={actionStyle}
       >
-        <div style={{ ...iconStyle, background: '#dcfce7' }}>💬</div>
-        <div>
+        <div style={iconStyle}><IconaApp nome="MessageCircle" /></div>
+        <div style={{ minWidth: 0 }}>
           <div style={titleStyle}>WhatsApp</div>
           <div style={subtitleStyle}>Messaggio</div>
         </div>
@@ -143,8 +147,8 @@ export default function SopralluogoQuickActionBar({
         }}
         style={actionStyle}
       >
-        <div style={iconStyle}>🗺️</div>
-        <div>
+        <div style={iconStyle}><IconaApp nome="Map" /></div>
+        <div style={{ minWidth: 0 }}>
           <div style={titleStyle}>Apri mappa</div>
           <div style={subtitleStyle}>{indirizzoPulito || 'Indirizzo mancante'}</div>
         </div>
@@ -162,8 +166,8 @@ export default function SopralluogoQuickActionBar({
         }}
         style={actionStyle}
       >
-        <div style={{ ...iconStyle, background: '#f3e8ff' }}>📅</div>
-        <div>
+        <div style={iconStyle}><IconaApp nome="CalendarDays" /></div>
+        <div style={{ minWidth: 0 }}>
           <div style={titleStyle}>Crea evento</div>
           <div style={subtitleStyle}>Aggiungi al calendario</div>
         </div>
@@ -179,8 +183,8 @@ export default function SopralluogoQuickActionBar({
           fontFamily: 'inherit',
         }}
       >
-        <div style={{ ...iconStyle, background: '#ffedd5' }}>🔔</div>
-        <div>
+        <div style={iconStyle}><IconaApp nome="Bell" /></div>
+        <div style={{ minWidth: 0 }}>
           <div style={titleStyle}>Promemoria</div>
           <div style={subtitleStyle}>Imposta promemoria</div>
         </div>
@@ -204,8 +208,8 @@ export default function SopralluogoQuickActionBar({
         }}
         style={actionStyle}
       >
-        <div style={iconStyle}>🧭</div>
-        <div>
+        <div style={iconStyle}><IconaApp nome="Compass" /></div>
+        <div style={{ minWidth: 0 }}>
           <div style={titleStyle}>Naviga</div>
           <div style={subtitleStyle}>Indicazioni stradali</div>
         </div>

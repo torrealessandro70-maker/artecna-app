@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 type Props = {
   mostraFotoPreventivoSopralluogo: boolean
   sopralluogoAperto: any
@@ -21,7 +22,7 @@ export default function SopralluogoFotoPreventivo({
 
   return (
     <div style={{ marginTop: 20 }}>
-      <h4>🖼 Foto da usare nel preventivo</h4>
+      <h4><IconaApp nome="Images" /> Foto da usare nel preventivo</h4>
 
       {fotoPreventivo.length === 0 ? (
         <p>Nessuna foto selezionata per il preventivo</p>
@@ -35,10 +36,10 @@ export default function SopralluogoFotoPreventivo({
                 width: 180,
                 marginRight: 12,
                 marginBottom: 12,
-                border: '1px solid #ddd',
-                borderRadius: 12,
+                border: '1px solid var(--ao-divider)',
+                borderRadius: 'var(--ao-radius)',
                 overflow: 'hidden',
-                background: '#fff',
+                background: 'var(--ao-surface)',
                 verticalAlign: 'top',
               }}
             >

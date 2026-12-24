@@ -64,9 +64,9 @@ onDocumentAction,
         <div
           style={{
             padding: 12,
-            border: '1px solid #d1d5db',
-            borderRadius: 10,
-            background: '#fff',
+            border: '1px solid var(--ao-border)',
+            borderRadius: 'var(--ao-radius)',
+            background: 'var(--ao-surface)',
             marginBottom: 20,
           }}
         >

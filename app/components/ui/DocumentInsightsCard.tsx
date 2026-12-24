@@ -11,16 +11,16 @@ export function DocumentInsightsCard({ insights }: Props) {
   return (
     <section
       style={{
-        border: '1px solid #e2e8f0',
-        borderRadius: 16,
+        border: '1px solid var(--ao-divider)',
+        borderRadius: 'var(--ao-radius)',
         padding: 16,
-        background: '#ffffff',
+        background: 'var(--ao-surface)',
         display: 'grid',
         gap: 12,
       }}
     >
       <div>
-        <div style={{ fontSize: 13, color: '#64748b', fontWeight: 700 }}>
+        <div style={{ fontSize: 13, color: 'var(--ao-muted)', fontWeight: 700 }}>
           Document Intelligence
         </div>
         <h3 style={{ margin: 0, fontSize: 18 }}>

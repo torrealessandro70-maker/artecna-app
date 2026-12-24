@@ -18,7 +18,7 @@ export default function PreventivoHeaderPanel({
   buttonSecondary,
 }: Props) {
   return (
-    <div style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8 }}>
+    <div style={{ padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 8 }}>
       <strong>Preventivo totale:</strong>{' '}
       {formatMoney(preventivoCantiere)}
 

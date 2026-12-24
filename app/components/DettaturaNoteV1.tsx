@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { useEffect, useRef, useState } from 'react'
 
 type Risultato = { isFinal: boolean; 0: { transcript: string } }
@@ -81,10 +82,10 @@ export default function DettaturaNoteV1({ testo, onTesto, contesto, disabled }: 
     try { riconoscimento.current.stop() } catch { interrompi(); setStato('errore') }
   }
   return <div>
-    <button type="button" style={{ minHeight: 44, padding: '10px 14px', border: '1px solid #cbd5e1', borderRadius: 8 }}
+    <button type="button" style={{ minHeight: 44, padding: '10px 14px', border: '1px solid var(--ao-border)', borderRadius: 8 }}
       disabled={disabled || stato === 'non_supportato' || stato === 'fine'}
       aria-label={stato === 'ascolto' ? 'Ferma dettatura note' : 'Detta lavori eseguiti e note'}
-      onClick={stato === 'ascolto' ? ferma : avvia}>{stato === 'ascolto' ? 'Ferma' : '🎤 Detta'}</button>
+      onClick={stato === 'ascolto' ? ferma : avvia}>{stato === 'ascolto' ? 'Ferma' : <><IconaApp nome="Mic" /> Detta</>}</button>
     <p role={stato === 'errore' ? 'alert' : 'status'} aria-live="polite" style={{ margin: '6px 0', fontSize: 14 }}>
       {stato === 'ascolto' ? 'Sto ascoltando...' : stato === 'fine' ? 'Completamento dettatura...'
         : stato === 'errore' ? 'Dettatura non riuscita. Puoi riprovare o scrivere il testo.'

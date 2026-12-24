@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { useState, type CSSProperties } from 'react'
 import PopupModificaOperaio from './PopupModificaOperaio'
 import OperaioForm from './OperaioForm'
@@ -67,7 +68,7 @@ export default function OperaiAnagraficaPanel(p: Props) {
 
   return (
     <div className="staff-owner" style={p.cardStyle}>
-      <h2>Anagrafica operai</h2>
+      <h2><IconaApp nome="Users" /> Anagrafica operai</h2>
 
       {p.operaioInModifica && (
         <PopupModificaOperaio
@@ -112,7 +113,7 @@ export default function OperaiAnagraficaPanel(p: Props) {
         <button type="button" style={p.buttonSecondary} onClick={() => setMostraSospesi((valore) => !valore)}>
           {mostraSospesi ? 'Nascondi sospesi' : 'Mostra sospesi'}
         </button>
-        <span style={{ color: '#64748b', fontSize: 13 }}>Operai visualizzati: {operaiVisualizzati.length}</span>
+        <span style={{ color: 'var(--ao-muted)', fontSize: 13 }}>Operai visualizzati: {operaiVisualizzati.length}</span>
       </div>
 
       {p.operaiFiltrati.length > 0 && operaiVisualizzati.length === 0 ? (

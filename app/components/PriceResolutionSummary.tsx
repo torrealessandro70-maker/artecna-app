@@ -24,7 +24,7 @@ export default function PriceResolutionSummary({ statistics, bozza }: Props) {
     ['Non risolte', statistics.unresolved],
     ['Modificate dopo la risoluzione', statistics.modified],
   ] as const
-  return <section aria-label="Esiti risoluzione prezzi" style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 16, background: '#fff' }}>
+  return <section aria-label="Esiti risoluzione prezzi" style={{ border: '1px solid var(--ao-divider)', borderRadius: 'var(--ao-radius)', padding: 16, background: 'var(--ao-surface)' }}>
     <h3 style={{ marginTop: 0 }}>{bozza ? 'Stato prezzi della bozza' : 'Esiti risoluzione prezzi'}</h3>
     <p>{bozza ? 'Le stime tecnicamente valide concorrono al subtotale: quelle autonome sono indicate come Stima AI — controllare, con supporto economico non documentato. Le proposte locali restano provvisorie; le stime sospese o scartate restano consultabili senza applicare il prezzo. Controlla prima di salvare o generare il definitivo.' : 'Esiti associati alle voci, non una traccia delle fonti consultate.'}</p>
     <dl style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: 8 }}>

@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel';
 import type { CSSProperties, Dispatch, SetStateAction } from 'react'
 import FotoPrivataDesktopV1 from './FotoPrivataDesktopV1'
@@ -32,8 +33,8 @@ export default function PopupFotoRapportinoAperte({
     >
       <div
         style={{
-          background: '#fff',
-          borderRadius: 12,
+          background: 'var(--ao-surface)',
+          borderRadius: 'var(--ao-radius)',
           padding: 20,
           width: '95%',
           maxWidth: 1200,
@@ -49,7 +50,7 @@ export default function PopupFotoRapportinoAperte({
             marginBottom: 20,
           }}
         >
-          <h3>📸 Foto rapportino</h3>
+          <h3><IconaApp nome="Camera" /> Foto rapportino</h3>
 
           <button
             onClick={() => setFotoRapportinoAperte([])}
@@ -70,7 +71,7 @@ export default function PopupFotoRapportinoAperte({
             <div
               key={foto.id || i}
               style={{
-                border: '1px solid #cbd5e1',
+                border: '1px solid var(--ao-border)',
                 borderRadius: 10,
                 overflow: 'hidden',
               }}
@@ -92,7 +93,7 @@ export default function PopupFotoRapportinoAperte({
                 <div
                   style={{
                     fontSize: 12,
-                    color: '#64748b',
+                    color: 'var(--ao-muted)',
                   }}
                 >
                   <DateLabel value={foto.data_foto}/>
@@ -107,12 +108,12 @@ export default function PopupFotoRapportinoAperte({
                   style={{
                     ...buttonSecondary,
                     marginTop: 10,
-                    backgroundColor: '#dc2626',
-                    color: '#fff',
+                    backgroundColor: 'var(--ao-negative-bg)',
+                    color: 'var(--ao-negative)',
                     width: '100%',
                   }}
                 >
-                  {foto.allegato_v1_id != null ? 'Gestita dal protocollo Allegati' : '🗑 Elimina foto'}
+                  {foto.allegato_v1_id != null ? 'Gestita dal protocollo Allegati' : <><IconaApp nome="Trash2" /> Elimina foto</>}
                 </button>
               </div>
             </div>

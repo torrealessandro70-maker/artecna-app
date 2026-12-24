@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 type Props = {
   fattureEmesse: any[]
   fattureFornitori: any[]
@@ -34,7 +35,7 @@ export default function EconomiaGeneraleKpiPanel({
     <div
       style={{
         padding: 12,
-        border: '1px solid #ddd',
+        border: '1px solid var(--ao-divider)',
         borderRadius: 8,
       }}
     >
@@ -49,12 +50,12 @@ export default function EconomiaGeneraleKpiPanel({
         <div
           style={{
             padding: 12,
-            border: '1px solid #ddd',
+            border: '1px solid var(--ao-divider)',
             borderRadius: 8,
-            background: '#eff6ff',
+            background: 'var(--ao-soft)',
           }}
         >
-          <strong>🧾 Totale fatture emesse</strong>
+          <strong><IconaApp nome="ReceiptText" /> Totale fatture emesse</strong>
           <div style={{ marginTop: 6, fontSize: 20, fontWeight: 700 }}>
             {formatMoney(totaleFattureEmesse)}
           </div>
@@ -63,18 +64,18 @@ export default function EconomiaGeneraleKpiPanel({
         <div
           style={{
             padding: 12,
-            border: '1px solid #ddd',
+            border: '1px solid var(--ao-divider)',
             borderRadius: 8,
-            background: '#f0fdf4',
+            background: 'var(--ao-positive-bg)',
           }}
         >
-          <strong>💰 Incassato storico dichiarato</strong>
+          <strong><IconaApp nome="Wallet" /> Incassato storico dichiarato</strong>
           <div
             style={{
               marginTop: 6,
               fontSize: 20,
               fontWeight: 700,
-              color: 'green',
+              color: 'var(--ao-positive)',
             }}
           >
             {formatMoney(totaleIncassato)}
@@ -84,18 +85,18 @@ export default function EconomiaGeneraleKpiPanel({
         <div
           style={{
             padding: 12,
-            border: '1px solid #ddd',
+            border: '1px solid var(--ao-divider)',
             borderRadius: 8,
-            background: '#fef2f2',
+            background: 'var(--ao-negative-bg)',
           }}
         >
-          <strong>📄 Totale fatture fornitori</strong>
+          <strong><IconaApp nome="FileText" /> Totale fatture fornitori</strong>
           <div
             style={{
               marginTop: 6,
               fontSize: 20,
               fontWeight: 700,
-              color: '#dc2626',
+              color: 'var(--ao-negative)',
             }}
           >
             {formatMoney(totaleFattureFornitori)}
@@ -110,13 +111,13 @@ export default function EconomiaGeneraleKpiPanel({
             background: '#faf5ff',
           }}
         >
-          <strong>📈 Saldo su incassi storici e fatture fornitori</strong>
+          <strong><IconaApp nome="TrendingUp" /> Saldo su incassi storici e fatture fornitori</strong>
           <div
             style={{
               marginTop: 6,
               fontSize: 20,
               fontWeight: 700,
-              color: cashFlowReale >= 0 ? 'green' : 'red',
+              color: cashFlowReale >= 0 ? 'var(--ao-positive)' : 'var(--ao-negative)',
             }}
           >
             {formatMoney(cashFlowReale)}

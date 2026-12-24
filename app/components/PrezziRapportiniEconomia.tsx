@@ -71,9 +71,9 @@ export default function PrezziRapportiniEconomia({ raccolta, righe, onRileggi, o
     {sorgenti.map((r, i) => {
       const identita = identitaPrezziRapportino(r)
       const stessoOperaio = idOperaioPrezzi(r)
-      return <article key={r.id} aria-label={'Tariffa registrazione ' + r.id} style={{ marginTop: 10, padding: 12, border: '1px solid #cbd5e1', borderRadius: 8, minWidth: 0, overflowWrap: 'anywhere' }}>
+      return <article key={r.id} aria-label={'Tariffa registrazione ' + r.id} style={{ marginTop: 10, padding: 12, border: '1px solid var(--ao-border)', borderRadius: 8, minWidth: 0, overflowWrap: 'anywhere' }}>
       <strong><DateLabel value={identita.data}/> · {identita.operaio}</strong>
-      {identita.qualifica && <div style={{ fontSize: 13, color: '#475569' }}>{identita.qualifica}</div>}
+      {identita.qualifica && <div style={{ fontSize: 13, color: 'var(--ao-muted)' }}>{identita.qualifica}</div>}
       <p style={{ margin: '6px 0' }}>{r.descrizione}</p>
       <label style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>{r.quantita.toLocaleString('it-IT')} ore · Prezzo €/h
         <input style={{ minHeight: 44, width: 140, maxWidth: '100%', boxSizing: 'border-box', fontSize: 16 }} aria-label={'Prezzo fatturabile ' + r.id} inputMode="decimal" disabled={invio || bloccata} value={testoPrezzo(r)}

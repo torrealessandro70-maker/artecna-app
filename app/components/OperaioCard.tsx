@@ -32,9 +32,9 @@ export default function OperaioCard({
       key={o.id || index}
       style={{
         padding: 12,
-        border: '1px solid #ddd',
+        border: '1px solid var(--ao-divider)',
         borderRadius: 8,
-        background: '#fff',
+        background: 'var(--ao-surface)',
       }}
     >
       <strong>{o.nome}</strong>
@@ -85,7 +85,7 @@ export default function OperaioCard({
         )}
 
         {o.stato === 'sospeso' ? (
-          <button
+          <button data-visual-action="primary"
             onClick={() => cambiaStatoOperaio(o, 'attivo')}
             style={buttonPrimary}
           >
@@ -104,8 +104,8 @@ export default function OperaioCard({
           onClick={() => eliminaOperaio(o.id)}
           style={{
             padding: '10px 14px',
-            backgroundColor: '#d9534f',
-            color: 'white',
+            backgroundColor: 'var(--ao-negative-bg)',
+            color: 'var(--ao-negative)',
             border: 'none',
             borderRadius: 8,
             cursor: 'pointer',

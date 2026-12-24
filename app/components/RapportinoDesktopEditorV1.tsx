@@ -77,7 +77,7 @@ export default function RapportinoDesktopEditorV1({ cantiereId, data, rapportino
     onCambiaContesto?.()
   }
   return <section className={daAttivita?'staff-owner a42-rapporto':'staff-owner'} aria-label="Editor Rapportino Desktop" role="dialog" aria-modal="true"
-    style={{ position: 'fixed', inset: 20, zIndex: 2000, overflow: 'auto', background: '#fff', padding: 24, border: '2px solid #2563eb', borderRadius: 12 }}>
+    style={{ position: 'fixed', inset: 20, zIndex: 2000, overflow: 'auto', background: 'var(--ao-surface)', padding: 24, border: '2px solid var(--ao-action)', borderRadius: 'var(--ao-radius)' }}>
     <h2>Rapportino — {daAttivita?data.split('-').reverse().join('/'):data}</h2>
     {daAttivita&&<div className="a42-riepilogo">
       <strong>{nomeCantiere} · {daAttivita.titolo||'Attività'}</strong>

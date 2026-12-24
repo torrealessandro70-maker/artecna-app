@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 
 type Props = {
@@ -34,15 +35,15 @@ export default function BilancioCantieriTable({
 }: Props) {
   return (
     <>
-      <h3 style={{ marginTop: 30 }}>📊 Bilancio per cantiere</h3>
+      <h3 style={{ marginTop: 30 }}><IconaApp nome="ChartColumn" /> Bilancio per cantiere</h3>
 
       <div
         style={{
           height: 420,
           overflow: 'auto',
-          border: '1px solid #cbd5e1',
-          borderRadius: 10,
-          background: '#fff',
+          border: '1px solid var(--ao-border)',
+          borderRadius: 'var(--ao-radius)',
+          background: 'var(--ao-surface)',
           boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
         }}
       >
@@ -74,7 +75,7 @@ export default function BilancioCantieriTable({
                   onClick={() => ordinaBilancioCantiere(campo)}
                 ><button type="button" className="e9-sort-control">
                   {label}
-                <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
               ))}
             </tr>
           </thead>
@@ -141,7 +142,7 @@ export default function BilancioCantieriTable({
                   <td
                     style={{
                       ...excelTd,
-                      color: c.daFatturare > 0 ? '#dc2626' : 'green',
+                      color: c.daFatturare > 0 ? 'var(--ao-negative)' : 'var(--ao-positive)',
                       fontWeight: 700,
                     }}
                   >
@@ -154,7 +155,7 @@ export default function BilancioCantieriTable({
                   <td
                     style={{
                       ...excelTd,
-                      color: c.utile >= 0 ? 'green' : 'red',
+                      color: c.utile >= 0 ? 'var(--ao-positive)' : 'var(--ao-negative)',
                       fontWeight: 700,
                     }}
                   >
@@ -169,17 +170,17 @@ export default function BilancioCantieriTable({
                       fontWeight: 700,
                       color:
                         c.stato === 'perdita'
-                          ? 'red'
+                          ? 'var(--ao-negative)'
                           : c.stato === 'attenzione'
                           ? '#f59e0b'
-                          : 'green',
+                          : 'var(--ao-positive)',
                     }}
                   >
                     {c.stato === 'perdita'
-                      ? '🚨 Perdita'
+                      ? <><IconaApp nome="CircleAlert" /> Perdita</>
                       : c.stato === 'attenzione'
-                      ? '⚠️ Basso margine'
-                      : '✅ Utile'}
+                      ? <><IconaApp nome="TriangleAlert" /> Basso margine</>
+                      : <><IconaApp nome="CircleCheck" /> Utile</>}
                   </td>
                 </tr>
               ))}

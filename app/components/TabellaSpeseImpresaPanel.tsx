@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel'
 
 import type { CSSProperties, Dispatch, SetStateAction } from 'react'
@@ -43,7 +44,7 @@ export default function TabellaSpeseImpresaPanel({
   return (
     <>
       {mostraRiepilogo && <>
-      <h3 style={{ marginTop: 30 }}>🏢 Costi generali impresa</h3>
+      <h3 style={{ marginTop: 30 }}><IconaApp nome="Building2" /> Costi generali impresa</h3>
 
       <div
         style={{
@@ -53,8 +54,8 @@ export default function TabellaSpeseImpresaPanel({
           marginBottom: 16,
         }}
       >
-        <div style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8 }}>
-          <strong>🛠 Attrezzi / beni ditta</strong>
+        <div style={{ padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 8 }}>
+          <strong><IconaApp nome="Wrench" /> Attrezzi / beni ditta</strong>
           <div style={{ marginTop: 6, fontSize: 20, fontWeight: 700 }}>
             {formatMoney(
               speseImpresa
@@ -64,8 +65,8 @@ export default function TabellaSpeseImpresaPanel({
           </div>
         </div>
 
-        <div style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8 }}>
-          <strong>🏬 Magazzino</strong>
+        <div style={{ padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 8 }}>
+          <strong><IconaApp nome="Warehouse" /> Magazzino</strong>
           <div style={{ marginTop: 6, fontSize: 20, fontWeight: 700 }}>
             {formatMoney(
               speseImpresa
@@ -75,8 +76,8 @@ export default function TabellaSpeseImpresaPanel({
           </div>
         </div>
 
-        <div style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8 }}>
-          <strong>📑 Spese generali</strong>
+        <div style={{ padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 8 }}>
+          <strong><IconaApp nome="Files" /> Spese generali</strong>
           <div style={{ marginTop: 6, fontSize: 20, fontWeight: 700 }}>
             {formatMoney(
               speseImpresa
@@ -91,16 +92,16 @@ export default function TabellaSpeseImpresaPanel({
             padding: 12,
             border: '2px solid #dc2626',
             borderRadius: 8,
-            background: '#fef2f2',
+            background: 'var(--ao-negative-bg)',
           }}
         >
-          <strong>📉 Totale costi generali</strong>
+          <strong><IconaApp nome="TrendingDown" /> Totale costi generali</strong>
           <div
             style={{
               marginTop: 6,
               fontSize: 20,
               fontWeight: 700,
-              color: '#dc2626',
+              color: 'var(--ao-negative)',
             }}
           >
             {formatMoney(
@@ -119,8 +120,8 @@ export default function TabellaSpeseImpresaPanel({
         style={{ ...buttonSecondary, marginBottom: 10 }}
       >
         {tabellaSpeseImpresaAperta
-          ? '🔽 Nascondi dettaglio spese'
-          : '📋 Mostra dettaglio spese'}
+          ? <><IconaApp nome="ChevronUp" /> Nascondi dettaglio spese</>
+          : <><IconaApp nome="ClipboardList" /> Mostra dettaglio spese</>}
       </button>
 
       {tabellaSpeseImpresaAperta && (
@@ -142,7 +143,7 @@ export default function TabellaSpeseImpresaPanel({
               <option value="attrezzo_ditta">Attrezzi / beni ditta</option>
               <option value="magazzino">Magazzino</option>
               <option value="spesa_generale">Spese generali</option>
-              <option value="storno_escluso">🚫 Storni esclusi</option>
+              <option value="storno_escluso">Storni esclusi</option>
             </select>
 
             <button
@@ -157,9 +158,9 @@ export default function TabellaSpeseImpresaPanel({
             style={{
               maxHeight: 360,
               overflow: 'auto',
-              border: '1px solid #cbd5e1',
-              borderRadius: 10,
-              background: '#fff',
+              border: '1px solid var(--ao-border)',
+              borderRadius: 'var(--ao-radius)',
+              background: 'var(--ao-surface)',
               marginBottom: 20,
             }}
           >
@@ -178,35 +179,35 @@ export default function TabellaSpeseImpresaPanel({
                     onClick={() => ordinaSpeseImpresa('categoria')}
                   ><button type="button" className="e9-sort-control">
                     Categoria
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                  <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
                     onClick={() => ordinaSpeseImpresa('descrizione')}
                   ><button type="button" className="e9-sort-control">
                     Descrizione
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                  <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
                     onClick={() => ordinaSpeseImpresa('fornitore')}
                   ><button type="button" className="e9-sort-control">
                     Fornitore
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                  <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
                     onClick={() => ordinaSpeseImpresa('data_documento')}
                   ><button type="button" className="e9-sort-control">
                     Data
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                  <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
                   <th
                     style={{ ...excelTh, cursor: 'pointer' }}
                     onClick={() => ordinaSpeseImpresa('importo')}
                   ><button type="button" className="e9-sort-control">
                     Importo
-                  <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+                  <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
                   <th style={excelTh}>File</th>
                 </tr>

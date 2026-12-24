@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel';
 import type { CSSProperties } from 'react'
 import type { FotoCantiere, Rapportino } from '../types'
@@ -75,23 +76,23 @@ export default function RapportinoCard({
       key={r.id || index}
       style={{
         padding: 12,
-        border: '1px solid #ddd',
+        border: '1px solid var(--ao-divider)',
         borderRadius: 8,
-        background: '#fff',
+        background: 'var(--ao-surface)',
       }}
     >
       <strong>{r.cantiere}</strong> — <DateLabel value={r.data}/> — {r.ore} ore
       <br />
 {r.compilato_da_nome && (
   <>
-    <span style={{ color: '#475569' }}>
+    <span style={{ color: 'var(--ao-muted)' }}>
       Compilato da: <strong>{r.compilato_da_nome}</strong>
     </span>
     <br />
   </>
 )}
       {r.note}
-      <div style={{ marginTop: 6, color: '#475569' }}>
+      <div style={{ marginTop: 6, color: 'var(--ao-muted)' }}>
         Foto collegate: {fotoCollegate.length}
       </div>
       {r.versione_prestazioni === 1 && <p>
@@ -114,11 +115,11 @@ export default function RapportinoCard({
           style={{
             ...buttonSecondary,
             marginLeft: 6,
-            backgroundColor: '#0f172a',
-            color: '#fff',
+            backgroundColor: 'var(--ao-action)',
+            color: 'var(--ao-on-action)',
           }}
         >
-          📸 Apri foto
+          <IconaApp nome="Camera" /> Apri foto
         </button>
 
         <button
@@ -127,8 +128,8 @@ export default function RapportinoCard({
           style={{
             marginLeft: 8,
             padding: '10px 14px',
-            backgroundColor: '#d9534f',
-            color: 'white',
+            backgroundColor: 'var(--ao-negative-bg)',
+            color: 'var(--ao-negative)',
             border: 'none',
             borderRadius: 8,
             cursor: 'pointer',
@@ -143,11 +144,11 @@ export default function RapportinoCard({
           style={{
             ...buttonSecondary,
             marginLeft: 6,
-            backgroundColor: '#2563eb',
-            color: '#fff',
+            backgroundColor: 'var(--ao-action)',
+            color: 'var(--ao-on-action)',
           }}
         >
-          📄 PDF foto
+          <IconaApp nome="FileText" /> PDF foto
         </button>
       </div>
     </div>

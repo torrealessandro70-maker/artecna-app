@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel'
 
 import type { CSSProperties } from 'react'
@@ -143,7 +144,7 @@ export default function RegistroTimbraturePanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Data 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -157,7 +158,7 @@ export default function RegistroTimbraturePanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Operaio 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -171,7 +172,7 @@ export default function RegistroTimbraturePanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Cantiere 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -185,7 +186,7 @@ export default function RegistroTimbraturePanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Entrata 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th
                 style={{ ...excelTh, cursor: 'pointer' }}
@@ -199,7 +200,7 @@ export default function RegistroTimbraturePanel({
                 }
               ><button type="button" className="e9-sort-control">
                 Uscita 
-              <span aria-hidden="true" className="e9-sort-indicator">↕</span></button></th>
+              <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
               <th style={excelTh}>Pausa</th>
               <th style={excelTh}>Fascia oraria</th>
@@ -215,8 +216,8 @@ export default function RegistroTimbraturePanel({
                 style={{
                   backgroundColor:
                     timbraturaRegistroEdit === String(t.id)
-                      ? '#eff6ff'
-                      : '#fff',
+                      ? 'var(--ao-soft)'
+                      : 'var(--ao-surface)',
                 }}
               >
                 <td style={excelTd}>
@@ -357,38 +358,38 @@ export default function RegistroTimbraturePanel({
                 <td style={excelTd}>
                   {timbraturaRegistroEdit === String(t.id) ? (
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <button
+                      <button aria-label="Salva modifiche" title="Salva modifiche" data-visual-action="primary" data-ao-compact=""
                         onClick={() => salvaModificaRegistroTimbratura(t.id)}
                         style={buttonPrimary}
                       >
-                        💾
+                        <IconaApp nome="Save" />
                       </button>
 
-                      <button
+                      <button aria-label="Annulla modifiche" title="Annulla modifiche" data-visual-action="secondary" data-ao-compact=""
                         onClick={annullaModificaRegistroTimbratura}
                         style={buttonSecondary}
                       >
-                        ❌
+                        <IconaApp nome="X" />
                       </button>
                     </div>
                   ) : (
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <button
+                      <button aria-label="Modifica timbratura" title="Modifica timbratura" data-visual-action="secondary" data-ao-compact=""
                         onClick={() => preparaModificaRegistroTimbratura(t)}
                         style={buttonSecondary}
                       >
-                        ✏️
+                        <IconaApp nome="Pencil" />
                       </button>
 
-                      <button
+                      <button aria-label="Elimina timbratura" title="Elimina timbratura" data-visual-action="destructive" data-ao-compact=""
                         onClick={() => eliminaTimbratura(t.id)}
                         style={{
                           ...buttonSecondary,
-                          backgroundColor: '#dc2626',
-                          color: '#fff',
+                          backgroundColor: 'var(--ao-negative-bg)',
+                          color: 'var(--ao-negative)',
                         }}
                       >
-                        🗑️
+                        <IconaApp nome="Trash2" />
                       </button>
                     </div>
                   )}

@@ -19,7 +19,7 @@ export default function IncassiSempliciTable({ righe, filtriAttivi, disabled, on
       <thead><tr>{['Includi', 'Fattura / cliente', 'Totale', 'Situazione incasso'].map(h => <th key={h} scope="col" style={{ textAlign: 'left', padding: 8 }}>{h}</th>)}</tr></thead>
       <tbody>{righe.map(r => {
         const f = r.fattura, residuo = residuoImpresa(f), s = situazioneDichiarata(f), completa = residuo === 0 || (filtriAttivi && statoFattura(f) === 'Incassate')
-        return <tr key={r.key} style={{ borderTop: '1px solid #cbd5e1' }}>
+        return <tr key={r.key} style={{ borderTop: '1px solid var(--ao-border)' }}>
           <td><input type="checkbox" aria-label={`Includi ${f.numero} del ${f.data}`} disabled={disabled || !!r.problema || (filtriAttivi && !f.data) || completa || residuo === null} checked={r.selezionata} onChange={e => onSelect(r.key, e.target.checked)} /></td>
           <th scope="row" style={{ padding: 8, textAlign: 'left', overflowWrap: 'anywhere' }}>{f.numero} · <DateLabel value={f.data}/><br />{f.cliente}<br /><small>Storico dichiarato: {euro(s.dichiarato)} · Quote: {euro(s.quote)}</small></th>
           <td style={{ padding: 8 }}>{euro(f.totale === null ? null : Math.round(f.totale * 100))}</td>

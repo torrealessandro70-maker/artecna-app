@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import {
   useRef,
   type ChangeEvent,
@@ -83,8 +84,8 @@ export default function PopupFotoRapportino({
     >
       <div
         style={{
-          background: '#fff',
-          borderRadius: 12,
+          background: 'var(--ao-surface)',
+          borderRadius: 'var(--ao-radius)',
           padding: 20,
           width: '95%',
           maxWidth: 900,
@@ -92,7 +93,7 @@ export default function PopupFotoRapportino({
           overflow: 'auto',
         }}
       >
-        <h3 style={{ marginTop: 0 }}>📸 Foto lavoro rapportino</h3>
+        <h3 style={{ marginTop: 0 }}><IconaApp nome="Camera" /> Foto lavoro rapportino</h3>
 
         <div
           style={{
@@ -111,16 +112,16 @@ export default function PopupFotoRapportino({
             style={{ display: 'none' }}
           />
 
-          <button
+          <button data-visual-action="primary"
             type="button"
             onClick={() => fotocameraNativaRef.current?.click()}
             style={buttonPrimary}
           >
-            📷 Fotocamera dispositivo
+            <IconaApp nome="Camera" /> Fotocamera dispositivo
           </button>
 
           <label style={{ ...buttonSecondary, cursor: 'pointer' }}>
-            🖼️ Scegli dalla galleria
+            <IconaApp nome="Images" /> Scegli dalla galleria
             <input
               ref={galleriaRef}
               type="file"
@@ -146,15 +147,15 @@ export default function PopupFotoRapportino({
             onClick={rilevaPosizioneFoto}
             style={buttonSecondary}
           >
-            📍 Geolocalizza
+            <IconaApp nome="MapPin" /> Geolocalizza
           </button>
 
-          <button
+          <button data-visual-action="primary"
             type="button"
             onClick={salvaFotoRapportino}
             style={buttonPrimary}
           >
-            💾 Salva foto
+            <IconaApp nome="Save" /> Salva foto
           </button>
 
           <button
@@ -187,7 +188,7 @@ export default function PopupFotoRapportino({
             }}
             style={buttonSecondary}
           >
-            📄 Esporta PDF foto
+            <IconaApp nome="FileText" /> Esporta PDF foto
           </button>
         </div>
 
@@ -196,10 +197,10 @@ export default function PopupFotoRapportino({
             style={{
               marginTop: 10,
               marginBottom: 12,
-              border: '1px solid #cbd5e1',
-              borderRadius: 12,
+              border: '1px solid var(--ao-border)',
+              borderRadius: 'var(--ao-radius)',
               overflow: 'hidden',
-              background: '#fff',
+              background: 'var(--ao-surface)',
             }}
           >
             <div
@@ -241,8 +242,8 @@ export default function PopupFotoRapportino({
                   padding: 4,
                   borderRadius: '50%',
                   border: '3px solid #fff',
-                  background: '#2563eb',
-                  color: '#fff',
+                  background: 'var(--ao-action)',
+                  color: 'var(--ao-on-action)',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
@@ -255,7 +256,7 @@ export default function PopupFotoRapportino({
                 }}
               >
                 <span aria-hidden="true" style={{ fontSize: 20 }}>
-                  📷
+                  <IconaApp nome="Camera" />
                 </span>
                 Scatta
               </button>
@@ -267,7 +268,7 @@ export default function PopupFotoRapportino({
                 gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
                 gap: 8,
                 padding: 10,
-                background: '#f8fafc',
+                background: 'var(--ao-soft)',
               }}
             >
               <button
@@ -275,14 +276,14 @@ export default function PopupFotoRapportino({
                 onClick={() => setCameraRapportinoAttiva(false)}
                 style={{ ...buttonSecondary, minWidth: 0, minHeight: 44 }}
               >
-                ✕ Chiudi
+                <IconaApp nome="X" /> Chiudi
               </button>
               <button
                 type="button"
                 onClick={() => galleriaRef.current?.click()}
                 style={{ ...buttonSecondary, minWidth: 0, minHeight: 44 }}
               >
-                🖼 Galleria
+                <IconaApp nome="Images" /> Galleria
               </button>
               <button
                 type="button"
@@ -291,7 +292,7 @@ export default function PopupFotoRapportino({
                 }
                 style={{ ...buttonSecondary, minWidth: 0, minHeight: 44 }}
               >
-                ⛶ Full Screen
+                <IconaApp nome="Maximize" /> Full Screen
               </button>
             </div>
           </div>
@@ -306,7 +307,7 @@ export default function PopupFotoRapportino({
             minHeight: 70,
             padding: 10,
             borderRadius: 8,
-            border: '1px solid #cbd5e1',
+            border: '1px solid var(--ao-border)',
             marginBottom: 10,
           }}
         />
@@ -318,7 +319,7 @@ export default function PopupFotoRapportino({
               onClick={avviaDettaturaNoteFoto}
               style={buttonSecondary}
             >
-              🎤 Avvia dettatura foto
+              <IconaApp nome="Mic" /> Avvia dettatura foto
             </button>
           ) : (
             <button
@@ -326,11 +327,11 @@ export default function PopupFotoRapportino({
               onClick={fermaDettaturaNoteFoto}
               style={{
                 ...buttonSecondary,
-                backgroundColor: '#dc2626',
-                color: '#fff',
+                backgroundColor: 'var(--ao-negative-bg)',
+                color: 'var(--ao-negative)',
               }}
             >
-              ⏹ Stop dettatura
+              <IconaApp nome="Square" /> Stop dettatura
             </button>
           )}
         </div>
@@ -340,10 +341,10 @@ export default function PopupFotoRapportino({
             style={{
               marginBottom: 10,
               fontSize: 13,
-              color: '#475569',
+              color: 'var(--ao-muted)',
             }}
           >
-            📍 {geolocalizzazioneFoto}
+            <IconaApp nome="MapPin" /> {geolocalizzazioneFoto}
           </div>
         )}
 
@@ -370,7 +371,7 @@ export default function PopupFotoRapportino({
                   }}
                 />
 
-                <button
+                <button aria-label="Chiudi" title="Chiudi"
                   type="button"
                   onClick={() =>
                     setFotoRapportinoTemp((lista) =>
@@ -381,8 +382,8 @@ export default function PopupFotoRapportino({
                     position: 'absolute',
                     top: 5,
                     right: 5,
-                    background: '#dc2626',
-                    color: '#fff',
+                    background: 'var(--ao-negative-bg)',
+                    color: 'var(--ao-negative)',
                     border: 'none',
                     borderRadius: 6,
                     padding: '3px 6px',
@@ -390,7 +391,7 @@ export default function PopupFotoRapportino({
                     fontWeight: 700,
                   }}
                 >
-                  ×
+                  <IconaApp nome="X" />
                 </button>
               </div>
             ))}
@@ -416,7 +417,7 @@ export default function PopupFotoRapportino({
             Chiudi
           </button>
 
-          <button
+          <button data-visual-action="primary"
             type="button"
             onClick={() => {
               salvaFotoRapportino()

@@ -15,7 +15,7 @@ export default function FileDropZone({ onFiles, accept, disabled = false, title,
     onDragLeave={e => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDrag(false) }}
     onDrop={e => { e.preventDefault(); e.stopPropagation(); setDrag(false); receive(Array.from(e.dataTransfer.files)) }}
     onPaste={e => { if (e.clipboardData.files.length) { e.preventDefault(); receive(Array.from(e.clipboardData.files)) } }}
-    style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', overflowWrap: 'anywhere', padding: 16, border: `2px dashed ${drag ? '#2563eb' : '#cbd5e1'}`, borderRadius: 12, background: drag ? '#eff6ff' : '#fff' }}>
+    style={{ width: '100%', minWidth: 0, boxSizing: 'border-box', overflowWrap: 'anywhere', padding: 16, border: `2px dashed ${drag ? '#2563eb' : '#cbd5e1'}`, borderRadius: 12, background: drag ? 'var(--ao-soft)' : 'var(--ao-surface)' }}>
     <h3 style={{ marginTop: 0 }}>{title}</h3>
     <p>Trascina qui uno o più file oppure usa Seleziona file. Puoi aggiungerne altri successivamente.</p>
     <button type="button" disabled={disabled} style={{ ...buttonStyle, minHeight: 44 }} onClick={() => input.current?.click()}>Seleziona file</button>

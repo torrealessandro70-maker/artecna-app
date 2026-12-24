@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import {
   parseReportNarration,
@@ -228,12 +229,12 @@ export default function SmartReportAssistant({
         padding: 16,
         border: '1px solid #c7d2fe',
         borderRadius: 10,
-        background: '#eef2ff',
+        background: 'var(--ao-soft)',
       }}
     >
       <div>
-        <h3 style={{ margin: '0 0 6px' }}>🎙️ Racconta la giornata</h3>
-        <p style={{ margin: 0, color: '#475569' }}>
+        <h3 style={{ margin: '0 0 6px' }}><IconaApp nome="Mic" /> Racconta la giornata</h3>
+        <p style={{ margin: 0, color: 'var(--ao-muted)' }}>
           Detta o scrivi quello che è successo oggi in cantiere. ARTECNA userà
           questo racconto per aiutarti a compilare il rapportino.
         </p>
@@ -257,7 +258,7 @@ export default function SmartReportAssistant({
             ...(ascoltoAttivo ? disabledButtonStyle : {}),
           }}
         >
-          🎤 Avvia dettatura
+          <IconaApp nome="Mic" /> Avvia dettatura
         </button>
         <button
           type="button"
@@ -270,14 +271,14 @@ export default function SmartReportAssistant({
             color: ascoltoAttivo ? '#fff' : undefined,
           }}
         >
-          ⏹ Ferma
+          <IconaApp nome="Square" /> Ferma
         </button>
-        <button
+        <button data-visual-action="primary"
           type="button"
           onClick={preparaRapportino}
           style={buttonPrimary}
         >
-          🤖 Prepara rapportino
+          <IconaApp nome="Bot" /> Prepara rapportino
         </button>
       </div>
 
@@ -289,7 +290,7 @@ export default function SmartReportAssistant({
             padding: 14,
             border: '1px solid #a5b4fc',
             borderRadius: 8,
-            background: '#fff',
+            background: 'var(--ao-surface)',
           }}
         >
           <h4 style={{ margin: 0 }}>Anteprima rapportino AI</h4>
@@ -299,14 +300,14 @@ export default function SmartReportAssistant({
               width: 'fit-content',
               padding: '6px 10px',
               borderRadius: 999,
-              background: anteprima.confidence >= 0.7 ? '#dcfce7' : '#fef3c7',
-              color: anteprima.confidence >= 0.7 ? '#166534' : '#92400e',
+              background: anteprima.confidence >= 0.7 ? 'var(--ao-positive-bg)' : 'var(--ao-warning-bg)',
+              color: anteprima.confidence >= 0.7 ? 'var(--ao-positive)' : 'var(--ao-warning)',
               fontWeight: 700,
             }}
           >
             {anteprima.confidence >= 0.7
-              ? '✓ Campi compilati automaticamente'
-              : '⚠ Verificare i dati estratti'}
+              ? <><IconaApp nome="Check" /> Campi compilati automaticamente</>
+              : <><IconaApp nome="TriangleAlert" /> Verificare i dati estratti</>}
           </div>
 
           <div>
@@ -345,7 +346,7 @@ export default function SmartReportAssistant({
               : 'Nessuna'}
           </div>
           <div>
-            <strong>☑ Cosa si deve fare:</strong>
+            <strong><IconaApp nome="SquareCheck" /> Cosa si deve fare:</strong>
             {anteprima.attivitaDaFare.length > 0 ? (
               <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>
                 {anteprima.attivitaDaFare.map((attivita) => (
@@ -362,10 +363,10 @@ export default function SmartReportAssistant({
                 padding: 12,
                 border: '1px solid #bfdbfe',
                 borderRadius: 8,
-                background: '#eff6ff',
+                background: 'var(--ao-soft)',
               }}
             >
-              <strong>📅 Promemoria suggeriti</strong>
+              <strong><IconaApp nome="CalendarDays" /> Promemoria suggeriti</strong>
               <p style={{ margin: '6px 0' }}>
                 Vuoi creare un promemoria/evento?
               </p>
@@ -385,12 +386,12 @@ export default function SmartReportAssistant({
                     {promemoria.dataSuggerita
                       ? ` (${promemoria.dataSuggerita})`
                       : ''}
-                    <button
+                    <button data-visual-action="primary"
                       type="button"
                       onClick={() => creaAttivitaDaPromemoria(promemoria)}
                       style={{ ...buttonPrimary, marginLeft: 8 }}
                     >
-                      ➕ Crea attività
+                      <IconaApp nome="Plus" /> Crea attività
                     </button>
                   </li>
                 ))}
@@ -398,7 +399,7 @@ export default function SmartReportAssistant({
               {messaggioAttivitaCreata && (
                 <p
                   role="status"
-                  style={{ margin: '10px 0 0', color: '#166534' }}
+                  style={{ margin: '10px 0 0', color: 'var(--ao-positive)' }}
                 >
                   {messaggioAttivitaCreata}
                 </p>
@@ -431,9 +432,9 @@ export default function SmartReportAssistant({
       <aside
         style={{
           padding: 12,
-          border: '1px solid #dbeafe',
+          border: '1px solid var(--ao-divider)',
           borderRadius: 8,
-          background: '#fff',
+          background: 'var(--ao-surface)',
         }}
       >
         <strong>Prossima evoluzione</strong>

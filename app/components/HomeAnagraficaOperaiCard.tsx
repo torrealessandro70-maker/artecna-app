@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 
 type Props = {
@@ -15,7 +16,7 @@ export default function HomeAnagraficaOperaiCard({
 }: Props) {
   return (
     <div style={cardStyle}>
-      <h3>👷 Anagrafica operai</h3>
+      <h3><IconaApp nome="Users" /> Anagrafica operai</h3>
       <p>Operai registrati: {operaiAnagrafica.length}</p>
 
       {operaiAnagrafica.slice(0, 5).map((o, i) => (

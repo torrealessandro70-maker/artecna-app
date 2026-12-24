@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { Dispatch, MutableRefObject, SetStateAction } from 'react'
 import Webcam from 'react-webcam'
 
@@ -49,7 +50,7 @@ export default function FotoCantiereCamera({
           cursor: 'pointer',
         }}
       >
-        {cameraFotoCantiereFullscreen ? '↙️' : '↗️'}
+        {cameraFotoCantiereFullscreen ? <IconaApp nome="Minimize" descrizione="Riduci fotocamera" /> : <IconaApp nome="Maximize" descrizione="Ingrandisci fotocamera" />}
       </button>
 
       <Webcam
@@ -68,7 +69,7 @@ export default function FotoCantiereCamera({
         }}
       />
 
-      <button
+      <button aria-label="Scatta foto" title="Scatta foto"
         type="button"
         onClick={scattaFotoCantiere}
         style={{
@@ -80,14 +81,14 @@ export default function FotoCantiereCamera({
           height: 80,
           borderRadius: '50%',
           border: '4px solid white',
-          background: '#2563eb',
-          color: '#fff',
+          background: 'var(--ao-action)',
+          color: 'var(--ao-on-action)',
           fontSize: 28,
           cursor: 'pointer',
           zIndex: 30,
         }}
       >
-        📸
+        <IconaApp nome="Camera" />
       </button>
     </div>
   )

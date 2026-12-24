@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel'
 
 import { formatInventoryQuantity } from '../inventory/preferences'
@@ -75,20 +76,20 @@ export default function AttrezzatureCaricatePanel({
     const campoStyle: CSSProperties = { ...inputStyle, width: '100%', minWidth: 0, boxSizing: 'border-box' }
     const cellaStyle: CSSProperties = { ...excelTd, padding: '5px 8px', whiteSpace: 'normal', overflowWrap: 'anywhere', verticalAlign: 'top' }
     return (
-      <div style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8, minWidth: 0 }}>
+      <div style={{ padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 8, minWidth: 0 }}>
         <strong data-visual-money>Totale generale attrezzature cantiere:</strong> {formatMoney(totaleAttrezzature ?? 0)}
-        <div style={{ marginTop: 12, overflow: 'auto', border: '1px solid #cbd5e1', borderRadius: 10, background: '#fff', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
+        <div style={{ marginTop: 12, overflow: 'auto', border: '1px solid var(--ao-border)', borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)', boxShadow: '0 2px 8px rgba(0,0,0,0.08)' }}>
           {formNuova && <button data-visual-action="primary" type="button" onClick={(e) => {
             ritornoFocusRef.current = e.currentTarget
             setModificaApertaId(null)
             setNuovaAperta(true)
-          }} style={{ ...buttonPrimary, minHeight: 44, margin: 12 }}>+ Nuova attrezzatura</button>}
+          }} style={{ ...buttonPrimary, minHeight: 44, margin: 12 }}><IconaApp nome="Plus" /> Nuova attrezzatura</button>}
           {form && (nuovaAperta || inModifica) && (
             <VistaOperativa titolo={inModifica ? 'Modifica attrezzatura' : 'Nuova attrezzatura'}
               contesto={cantiereScheda} etichettaRitorno="← Torna ad Attrezzature"
               ritornoFocusRef={ritornoFocusRef}
               onChiudi={() => { setNuovaAperta(false); setModificaApertaId(null); if (inModifica) modifica!.chiudi() }}>
-            <div className="ao-inventory-equipment-form" style={{ padding: 15, border: '1px solid #cbd5e1', borderRadius: 12, marginBottom: 20, background: '#f8fafc' }}>
+            <div className="ao-inventory-equipment-form" style={{ padding: 15, border: '1px solid var(--ao-border)', borderRadius: 12, marginBottom: 20, background: 'var(--ao-soft)' }}>
               <input aria-label="Descrizione attrezzatura" placeholder="Descrizione attrezzatura" list={descrizioniId}
                 value={form.descrizione} onChange={(e) => form.setDescrizione(e.target.value)}
                 style={{ ...campoStyle, marginBottom: 8 }} />
@@ -128,7 +129,7 @@ export default function AttrezzatureCaricatePanel({
                 ].map(([campo, titolo]) => (
                   <th key={campo} aria-sort={ordine.campo === campo ? (ordine.direzione === 'asc' ? 'ascending' : 'descending') : 'none'}
                     style={{ ...excelTh, whiteSpace: 'normal' }}>
-                    <button type="button" onClick={() => ordina(campo)} style={{ border: 0, background: 'transparent', color: 'inherit', font: 'inherit', cursor: 'pointer', padding: 0 }}>{titolo} ↕</button>
+                    <button type="button" onClick={() => ordina(campo)} style={{ border: 0, background: 'transparent', color: 'inherit', font: 'inherit', cursor: 'pointer', padding: 0 }}>{titolo} <IconaApp nome="ArrowUpDown" /></button>
                   </th>
                 ))}
                 <th style={{ ...excelTh, whiteSpace: 'normal' }}>Azioni</th>
@@ -151,7 +152,7 @@ export default function AttrezzatureCaricatePanel({
                       modifica.apri(a)
                     }} style={{ ...buttonSecondary, minHeight: 44 }}>Modifica</button>}
                     <button data-visual-action="destructive" type="button" onClick={() => onElimina(a)}
-                    style={{ ...buttonSecondary, backgroundColor: '#dc2626', color: '#fff' }}>Elimina</button></td>
+                    style={{ ...buttonSecondary, backgroundColor: 'var(--ao-negative-bg)', color: 'var(--ao-negative)' }}>Elimina</button></td>
                 </tr>
               ))}</tbody>
             </table>
@@ -161,7 +162,7 @@ export default function AttrezzatureCaricatePanel({
     )
   }
   return (
-    <div style={{ padding: 12, border: '1px solid #ddd', borderRadius: 8 }}>
+    <div style={{ padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 8 }}>
       <strong>Attrezzature / noli caricati:</strong>
 
       <button
@@ -188,9 +189,9 @@ export default function AttrezzatureCaricatePanel({
                   key={a.id || i}
                   style={{
                     padding: 12,
-                    border: '1px solid #ddd',
+                    border: '1px solid var(--ao-divider)',
                     borderRadius: 8,
-                    background: '#fff',
+                    background: 'var(--ao-surface)',
                   }}
                 >
                   <strong>
@@ -220,7 +221,7 @@ export default function AttrezzatureCaricatePanel({
                         minHeight: 250,
                         resize: 'both',
                         overflow: 'auto',
-                        border: '1px solid #ddd',
+                        border: '1px solid var(--ao-divider)',
                         borderRadius: 8,
                         marginTop: 10,
                       }}
@@ -245,7 +246,7 @@ export default function AttrezzatureCaricatePanel({
                         minHeight: 250,
                         resize: 'both',
                         overflow: 'auto',
-                        border: '1px solid #ddd',
+                        border: '1px solid var(--ao-divider)',
                         borderRadius: 8,
                         marginTop: 10,
                       }}
@@ -264,8 +265,8 @@ export default function AttrezzatureCaricatePanel({
                     <button data-visual-action="destructive"
                       onClick={() => onElimina(a)}
                       style={{
-                        backgroundColor: '#d9534f',
-                        color: '#fff',
+                        backgroundColor: 'var(--ao-negative-bg)',
+                        color: 'var(--ao-negative)',
                         border: 'none',
                         borderRadius: 6,
                         padding: '6px 10px',

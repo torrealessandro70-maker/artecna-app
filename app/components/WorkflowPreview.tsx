@@ -1,5 +1,6 @@
 'use client'
 
+import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 import type {
   DecisionPlan,
@@ -70,7 +71,7 @@ export default function WorkflowPreview({
               letterSpacing: 0.5,
             }}
           >
-            🤖 Workflow Preview
+            <IconaApp nome="Bot" /> Workflow Preview
           </div>
 
           <h2

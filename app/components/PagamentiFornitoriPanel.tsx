@@ -1,4 +1,5 @@
 'use client'
+import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel'
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
@@ -88,7 +89,7 @@ export default function PagamentiFornitoriPanel({ cardStyle, fatturaId, debitoId
   }
 
   return <section className="e9-financial" style={cardStyle} aria-label="Debiti fornitori">
-    <h2>Pagamenti fornitori</h2>
+    <h2><IconaApp nome="ReceiptText" /> Pagamenti fornitori</h2>
     <PagamentiFornitoriDichiarazioni fatturaId={fatturaId} />
     <details><summary>Registro storico e verifica gestionale avanzata</summary>
     <p>Scadenze e cumulativi del percorso precedente, conservati separatamente. La conferma gestionale non è una prova bancaria.</p>
