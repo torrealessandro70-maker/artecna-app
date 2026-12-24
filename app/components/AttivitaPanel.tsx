@@ -1,7 +1,10 @@
 'use client'
 
 import {useEffect,useMemo,useRef,useState, type DragEvent} from 'react'
-import {CalendarDays,Columns3,ListChecks,Plus,ChevronLeft,ChevronRight,Check,X,Trash2,Search,CalendarOff,Users,GripVertical,Clock3,TriangleAlert,UserRoundPlus} from 'lucide-react'
+import {durataDaFine,minuteTime,oraFineAttivita} from './orariAttivita'
+import {propostaDaAttivita,type PropostaAttivita} from '../engines/rapportini/daAttivita'
+import DettaturaNote from './DettaturaNote'
+import {ClipboardList,CalendarDays,Columns3,ListChecks,Plus,ChevronLeft,ChevronRight,Check,X,Trash2,Search,CalendarOff,Users,GripVertical,Clock3,TriangleAlert,UserRoundPlus} from 'lucide-react'
 import {localDay,move,members,priorities,read,shift,start,statuses,week,type Task} from './attivitaModel'
 import './attivita.css'
 import CrewFields,{workerLabel,collisionNotes,CollisionWarning} from './CrewFields'
@@ -16,12 +19,11 @@ import {duplicateNotice,duplicateTask} from './agenda/absence'
 
 type Entry={id?:string;nome:string;stato?:string}
 type Drag={kind:'worker';person:string}|{kind:'task';task:Task;row:string}
-type Props={actuals?:ActualHours[];focusId?:string;initialSite?:string;openSite?:(id:string)=>void;openAgenda?:(id:string)=>void;user:string|null;cantieri:Entry[];operai:Entry[]}
+type Props={
+ reportOpen?:boolean
+ openReport?:(task:Task,proposta:PropostaAttivita)=>boolean
+ actuals?:ActualHours[];focusId?:string;initialSite?:string;openSite?:(id:string)=>void;openAgenda?:(id:string)=>void;user:string|null;cantieri:Entry[];operai:Entry[]}
 const tabs=['Giornata','Bacheca','Squadre']
-// Native time controls may include zero seconds. Never round a non-minute input.
-function minuteTime(value:string){
- return /^(?:[01]\d|2[0-3]):[0-5]\d(?::00(?:\.0{1,3})?)?$/.test(value)?value.slice(0,5):''
-}
 const fmt=(day:string)=>new Date(day+'T12:00:00').toLocaleDateString('it-IT',{weekday:'short',day:'numeric',month:'short'})
 const initials=(s:string)=>s.split(/\s+/).slice(0,2).map(p=>p[0]).join('').toUpperCase()
 const options=(a:string[])=>a.map((s,i)=><option key={i} value={i}>{s}</option>)
@@ -46,7 +48,7 @@ function loadLocal(storageKey:string){
  }catch{return {tasks:[],warning:'Archivio A2 non leggibile. Originale conservato.'}}
 }
 
-function Workspace({storageKey,actuals,cantieri,operai,sync,focusId,initialSite,openSite,openAgenda}:Props & {storageKey:string;sync:ReturnType<typeof useAgendaSync>}){
+function Workspace({storageKey,actuals,openReport,reportOpen,cantieri,operai,sync,focusId,initialSite,openSite,openAgenda}:Props & {storageKey:string;sync:ReturnType<typeof useAgendaSync>}){
  const [local]=useState(()=>loadLocal(storageKey))
  const [initial]=useState(()=>focusId?sync.items.find(a=>a.id===focusId):undefined)
  const [view,setView]=useState(()=>initial?0:initialSite?1:window.innerWidth<768?0:2)
@@ -60,6 +62,12 @@ function Workspace({storageKey,actuals,cantieri,operai,sync,focusId,initialSite,
  const [notice,setNotice]=useState(focusId&&!initial?'Attività non disponibile.':local.warning)
  const [draft,setDraft]=useState<Task|null>(()=>initial?asTask(initial):null)
  const [previous,setPrevious]=useState<Task|null>(null)
+ const [dictating,setDictating]=useState(false)
+ const [endInput,setEndInput]=useState<string|null>(null)
+ const [reportIssue,setReportIssue]=useState('')
+ const endTime=draft?oraFineAttivita(draft.time,draft.minutes):''
+ const validTime=!!draft&&!!endTime&&endInput===null&&(draft.minutes>0||
+   (!!draft.source&&!draft.absence&&draft.minutes===0))
  const duplicate=draft?duplicateTask(draft,data):undefined
  const [site,setSite]=useState(initialSite||'*'), [who,setWho]=useState('*'), [q,setQ]=useState('')
  const [priority,setPriority]=useState(-1), [bucket,setBucket]=useState(0), [lane,setLane]=useState(0)
@@ -77,7 +85,41 @@ function Workspace({storageKey,actuals,cantieri,operai,sync,focusId,initialSite,
   const timer=setInterval(()=>setToday(localDay()),60000)
   return ()=>clearInterval(timer)
  },[])
- useEffect(()=>{if(draft&&!dialog.current?.open)dialog.current?.showModal()},[draft])
+ useEffect(()=>{
+  if(!draft||reportOpen){dialog.current?.close();return}
+  if(!dialog.current?.open)dialog.current?.showModal()
+ },[draft,reportOpen])
+ function changeStart(t:Task,value:string){
+  const time=minuteTime(value)
+  setReportIssue('')
+  if(endInput===null){setDraft({...t,time});return}
+  const minutes=durataDaFine(time,endInput)
+  if(minutes)setEndInput(null)
+  setDraft({...t,time,minutes})
+ }
+ function changeEnd(t:Task,value:string){
+  const end=minuteTime(value)
+  const minutes=durataDaFine(t.time,end)
+  setEndInput(minutes?null:end)
+  setReportIssue('')
+  setDraft({...t,minutes})
+ }
+ function changeDuration(t:Task,minutes:number){
+  setEndInput(null)
+  setReportIssue('')
+  setDraft({...t,minutes})
+ }
+ function createReport(t:Task){
+  if(!openReport||reportOpen||t.absence||disabled||dictating)return
+  if(!validTime||!t.day||t.minutes<=0){setReportIssue('Controlla il giorno e gli orari.');return}
+  if(!navigator.onLine){setReportIssue('Riconnettiti per controllare i rapportini già presenti. La scheda rimane aperta.');return}
+  try{
+   const proposta=propostaDaAttivita(t,operai)
+   if(!openReport(t,proposta)){setReportIssue('Completa o chiudi il rapportino già aperto prima di proseguire.');return}
+   setReportIssue('')
+   dialog.current?.close()
+  }catch(e){setReportIssue(e instanceof Error?e.message:'Impossibile preparare la bozza.')}
+ }
  async function write(t:Task){
   return sync.commit(asItem(t,cantieri))
  }
@@ -94,8 +136,8 @@ function Workspace({storageKey,actuals,cantieri,operai,sync,focusId,initialSite,
    time:absence?'00:00':'08:00',minutes:absence?1440:60,site:absence||site==='*'?'':site,
    worker:workers.some(w=>w.id===worker)?worker:'',crew:[],absence,status,priority:absence?0:Math.max(priority,0),notes:'',steps:[]})
  }
- function edit(t:Task){sync.setIssue("");setNotice('');setDraft(t)}
- function close(){dialog.current?.close();setDraft(null);setPrevious(null);setNotice('');sync.setIssue('')}
+ function edit(t:Task){setEndInput(null);setReportIssue('');sync.setIssue("");setNotice('');setDraft(t)}
+ function close(){setEndInput(null);setReportIssue('');dialog.current?.close();setDraft(null);setPrevious(null);setNotice('');sync.setIssue('')}
  function showExisting(){
   if(!draft||!duplicate)return
   setPrevious(draft)
@@ -103,6 +145,7 @@ function Workspace({storageKey,actuals,cantieri,operai,sync,focusId,initialSite,
   dialog.current?.scrollTo?.(0,0)
  }
  async function submit(input:Task){
+  if(dictating||reportOpen||disabled||endInput!==null)return
   const time=minuteTime(input.time)
   if(!time){setNotice('Inserisci l’orario di inizio con ore e minuti.');return}
   const t={...input,time}
@@ -196,7 +239,7 @@ function Workspace({storageKey,actuals,cantieri,operai,sync,focusId,initialSite,
  }
  const msg=error||sync.issue||notice
  const existing=draft?.source
- return <section className="act2">
+ return <section className="act2" hidden={reportOpen}>
   <header className="act-row a4-heading"><div><h2>Attività</h2><small>Programmazione condivisa con Agenda</small></div>
    <div className="act-row"><button disabled={disabled||!workers.length} onClick={()=>create(0,who,day,true)}><CalendarOff/>Indisponibilità</button>
    <button className="act-primary" disabled={disabled} onClick={()=>create(view===1?lane:0)}><Plus/>Nuova attività</button></div></header>
@@ -279,11 +322,11 @@ function Workspace({storageKey,actuals,cantieri,operai,sync,focusId,initialSite,
     <div className="act-row"><h3>{draft.absence?'Indisponibilità':existing?'Modifica attività':'Nuova attività'}</h3><button type="button" aria-label="Chiudi" onClick={close}><X/></button></div>
     {notice&&<p role="status">{notice}</p>}
     {previous&&<div className="a41-return"><span>Stai consultando il permesso esistente.</span>
-     <button type="button" disabled={sync.busy} onClick={()=>{edit(previous);setPrevious(null)}}>Torna alla bozza</button>
+     <button type="button" disabled={sync.busy||dictating} onClick={()=>{edit(previous);setPrevious(null)}}>Torna alla bozza</button>
     </div>}
     {existing&&<div className="act-row">
-     {openAgenda&&<button type="button" onClick={()=>{close();openAgenda(existing.id)}}>Apri in Agenda</button>}
-     {openSite&&existing.collegamento?.tipo==='cantiere'&&cantieri.some(c=>c.id===existing.collegamento?.id)&&<button type="button" onClick={()=>{close();openSite(existing.collegamento!.id!)}}>Scheda cantiere</button>}
+     {openAgenda&&<button type="button" disabled={dictating} onClick={()=>{close();openAgenda(existing.id)}}>Apri in Agenda</button>}
+     {openSite&&existing.collegamento?.tipo==='cantiere'&&cantieri.some(c=>c.id===existing.collegamento?.id)&&<button type="button" disabled={dictating} onClick={()=>{close();openSite(existing.collegamento!.id!)}}>Scheda cantiere</button>}
     </div>}
     {existing?.collegamento&&existing.collegamento.tipo!=='cantiere'&&<small>Collegata a {existing.collegamento.etichetta}. Per cambiare collegamento usa Agenda.</small>}
     <label>Titolo<input required maxLength={150} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
@@ -296,20 +339,34 @@ function Workspace({storageKey,actuals,cantieri,operai,sync,focusId,initialSite,
     <CrewFields workers={operai} worker={draft.worker} crew={draft.crew||[]} single={draft.absence}
      onChange={(worker,crew)=>setDraft({...draft,worker,crew})}/>
     <label>Giorno<input required type="date" value={draft.day} onChange={e=>setDraft({...draft,day:e.target.value})}/></label>
-    {draft.absence&&<label className="a4-all"><input type="checkbox" checked={draft.time==='00:00'&&draft.minutes===1440} onChange={e=>setDraft({...draft,time:e.target.checked?'00:00':'08:00',minutes:e.target.checked?1440:240})}/>Tutto il giorno</label>}
+    {draft.absence&&<label className="a4-all"><input type="checkbox" checked={draft.time==='00:00'&&draft.minutes===1440} onChange={e=>changeDuration({...draft,time:e.target.checked?'00:00':'08:00'},e.target.checked?1440:240)}/>Tutto il giorno</label>}
     {!(draft.absence&&draft.minutes===1440&&draft.time==='00:00')&&<>
-     <div className="act-pair"><label>Inizio<input required type="time" value={draft.time} onChange={e=>setDraft({...draft,time:minuteTime(e.target.value)})}/></label>
-     <label>Durata (min)<input required type="number" min={existing&&!draft.absence?0:1} max={1440} value={draft.minutes===0&&existing&&!draft.absence?0:draft.minutes||''} onChange={e=>setDraft({...draft,minutes:+e.target.value})}/></label></div>
-     <div className="a4-durations">{[60,120,240,480].map(n=><button type="button" key={n} disabled={start(draft)+n>1440} aria-pressed={draft.minutes===n} onClick={()=>setDraft({...draft,minutes:n})}>{n/60} h</button>)}</div>
-     <small>{!draft.time?'Inserisci l’orario di inizio con ore e minuti.':start(draft)+draft.minutes>1440?'La scheda deve terminare entro mezzanotte.':interval(draft)+' · '+hoursText(draft.minutes)+(members(draft).length>1?' a persona · '+hoursText(personMinutes([draft]))+' in totale':'')}</small>
+     <div className="a42-orari">
+      <label>Inizio<input required type="time" value={draft.time} onChange={e=>changeStart(draft,e.target.value)}/></label>
+      <label>Fine<input required type="time" value={endInput??(endTime==='24:00'?'00:00':endTime)}
+       aria-invalid={endInput!==null} onChange={e=>changeEnd(draft,e.target.value)}/></label>
+      <label>Durata (min)<input required type="number" min={existing&&!draft.absence?0:1} max={1440}
+       value={endInput!==null?'':draft.minutes===0&&existing&&!draft.absence?0:draft.minutes||''}
+       onChange={e=>changeDuration(draft,Number(e.target.value))}/></label>
+     </div>
+     <div className="a4-durations">{[60,120,240,360,480].map(n=><button type="button" key={n}
+      disabled={!draft.time||start(draft)+n>1440} aria-pressed={draft.minutes===n} onClick={()=>changeDuration(draft,n)}>{n/60} h</button>)}</div>
+     <small aria-live="polite">{!draft.time?'Inserisci l’orario di inizio con ore e minuti.':
+      endInput!==null?'Fine deve essere successiva a Inizio. Per mezzanotte scegli 00:00.':
+      start(draft)+draft.minutes>1440?'La scheda deve terminare entro mezzanotte.':
+      !validTime?'Indica la durata in minuti interi o scegli l’ora di fine.':
+      interval(draft)+' · '+hoursText(draft.minutes)+(members(draft).length>1?' a persona · '+hoursText(personMinutes([draft]))+' in totale':'')}</small>
     </>}
     {duplicate?<aside className="a41-duplicate" role="alert">
      <strong>{duplicateNotice}</strong>
      <span>{workerName(duplicate.worker)} · {fmt(duplicate.day)} · {interval(duplicate)}</span>
      <span>Esiste già «{duplicate.title}». Per modificare il permesso apri la scheda salvata, oppure cambia giorno, operaio o orario.</span>
-     <button type="button" disabled={sync.busy} onClick={showExisting}>Apri esistente</button>
+     <button type="button" disabled={sync.busy||dictating} onClick={showExisting}>Apri esistente</button>
     </aside>:<CollisionWarning notes={notes}/>}
     <label>Note<textarea value={draft.notes} onChange={e=>setDraft({...draft,notes:e.target.value})}/></label>
+    <DettaturaNote key={draft.id} disabled={disabled||reportOpen} onActiveChange={setDictating}
+     onText={chunk=>setDraft(prev=>prev&&prev.id===draft.id?
+      {...prev,notes:prev.notes+(prev.notes&&!/\s$/.test(prev.notes)?' ':'')+chunk}:prev)}/>
     {!draft.absence&&<><b>Passaggi</b>
     {draft.steps.map((s,i)=><div className="act-row" key={i}>
      <input aria-label={'Completato '+(i+1)} type="checkbox" checked={s.done} onChange={e=>setDraft({...draft,status:draft.status===3&&!e.target.checked?1:draft.status,steps:draft.steps.map((a,j)=>j===i?{...s,done:e.target.checked}:a)})}/>
@@ -319,8 +376,15 @@ function Workspace({storageKey,actuals,cantieri,operai,sync,focusId,initialSite,
     <button type="button" onClick={()=>setDraft({...draft,steps:[...draft.steps,{title:'',done:false}]})}><Plus/>Passaggio</button>
     {draft.status===3&&<small>Al salvataggio tutti i passaggi saranno completati.</small>}</>}
     {msg&&msg!==notice&&!(duplicate&&msg.startsWith(duplicateNotice))&&<p role="alert">{msg}</p>}
-    <div className="act-row a4-footer">{existing&&<button type="button" disabled={disabled||!!duplicate} onClick={async()=>{if(window.confirm('Eliminare anche da Agenda e dagli altri dispositivi?')&&await sync.commit(existing,true))close()}}><Trash2/>Elimina</button>}
-     <button className="act-primary" type="submit" disabled={disabled||!!duplicate||!draft.time}>{duplicate?'Permesso già presente':notes.length?'Salva comunque':draft.absence?'Salva indisponibilità':'Salva attività'}</button></div>
+    {reportIssue&&<p role="alert">{reportIssue}</p>}
+    {!draft.absence&&openReport&&<small id="a42-info">Crea rapportino apre una bozza modificabile. L’attività si salva separatamente.</small>}
+    <div className="act-row a4-footer">{existing&&<button type="button" disabled={disabled||dictating||!!duplicate} onClick={async()=>{if(window.confirm('Eliminare anche da Agenda e dagli altri dispositivi?')&&await sync.commit(existing,true))close()}}><Trash2/>Elimina</button>}
+     <button className="act-primary" type="submit" disabled={disabled||dictating||!!duplicate||!validTime}>{duplicate?'Permesso già presente':notes.length?'Salva comunque':draft.absence?'Salva indisponibilità':'Salva attività'}</button>
+     {!draft.absence&&openReport&&<button type="button" className="a42-report" aria-describedby="a42-info"
+      disabled={disabled||dictating||!validTime||!draft.day||!draft.minutes} onClick={()=>createReport(draft)}>
+       <ClipboardList aria-hidden="true"/>Crea rapportino
+     </button>}
+    </div>
    </form>}
   </dialog>
  </section>

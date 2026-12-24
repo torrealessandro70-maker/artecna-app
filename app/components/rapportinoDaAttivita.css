@@ -1,0 +1,35 @@
+.a42-scegli,.a42-rapporto {
+  color:#162c45;
+  background:#fff;
+  overflow:auto;
+  overscroll-behavior:contain;
+  overflow-wrap:anywhere;
+  box-shadow:0 10px 60px #08295336;
+  color-scheme:light;
+}
+.a42-scegli {
+  margin:auto;
+  width:min(480px,calc(100vw - 32px));
+  height:fit-content;
+  max-height:90dvh;
+  display:grid;
+  gap:15px;
+}
+.a42-scegli label {display:grid;gap:6px;font-weight:600;min-width:0}
+.a42-scegli p,.a42-riepilogo p {font-size:14px;line-height:1.5;margin:6px 0}
+.a42-scegli :is(button,input,select),.a42-riepilogo button,.a42-rapporto>button {
+  background:white;color:#16345a;font:inherit;border:1px solid #aebed0;
+  border-radius:9px;min-height:44px;padding:8px 12px;min-width:0;max-width:100%;
+}
+.a42-scegli button:first-of-type {background:#0b396c;color:white;border:1px solid #0b396c}
+.a42-scegli button:disabled {opacity:.55}
+.a42-riepilogo {background:#edf5fc;border-left:4px solid #1372b9;padding:12px;margin:12px 0}
+.a42-riepilogo button {margin:6px 6px 0 0;font-size:14px}
+.a42-rapporto>button {margin-bottom:10px}
+.a42-rapporto :is(input,textarea,select,button) {color-scheme:light}
+@media (max-width:600px){
+  .a42-rapporto,.a42-scegli {inset:8px!important;padding:12px!important}
+  .a42-rapporto :is(section,fieldset,div){min-width:0}
+  .a42-rapporto input[type=time]{padding-inline:3px!important}
+  .a42-rapporto [aria-label="Editor Rapportino V1"]{padding:8px!important}
+}

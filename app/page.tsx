@@ -6,6 +6,7 @@ import { navigationLabel } from './navigation/catalog'
 import { AppearanceLauncher } from './design/theme/AppearanceSettings'
 import AccontoCompilazioneVista from './components/AccontoCompilazioneVista'
 import RapportinoDesktopDialogV1 from './components/RapportinoDesktopDialogV1'
+import type { PropostaAttivita } from './engines/rapportini/daAttivita'
 import PreflightEliminazioneDialog from './components/PreflightEliminazioneDialog'
 import { richiediPreflight, eliminazioneConsentita, type EsitoPreflight } from './utils/preflightEliminazione'
 
@@ -661,7 +662,10 @@ const [mostraRiepilogoOperai, setMostraRiepilogoOperai] = useState(true)
   const costiRegistratiDisponibili = fontiCosti.rapportini === true && fontiCosti.operai === true &&
     fontiCosti.timbrature === true && fontiCosti.economia === true
   const [statoCantieri, setStatoCantieri] = useState<StatoCantieri>('caricamento')
-  const [editorRapportinoDesktop, setEditorRapportinoDesktop] = useState<{ cantiereId?: string; data?: string; rapportinoId?: string } | null>(null)
+  const [editorRapportinoDesktop, setEditorRapportinoDesktop] = useState<{
+    cantiereId?: string; data?: string; rapportinoId?: string
+    daAttivita?: PropostaAttivita; utenteOrigine?: string
+  } | null>(null)
   const apriNuovoRapportinoStrutturato = (cantiereId?: string) => setEditorRapportinoDesktop({ cantiereId })
   const [rapportini, setRapportini] = useState<Rapportino[]>([])
 const [ordinaPreventiviCampo, setOrdinaPreventiviCampo] =
@@ -4792,6 +4796,8 @@ const [sezioneAttiva, setSezioneAttiva] = useState('home')
 const [notificheMenu, setNotificheMenu] = useState<{ utente: string; scadenziario: number; agenda: number; sopralluoghi: number; rapportini: number; pagamentiFornitori: number } | null>(null)
 const [notificaAperta, setNotificaAperta] = useState<{ utente: string; id: string } | null>(null)
 const [sopralluogoDaNotifica, setSopralluogoDaNotifica] = useState<{ utente: string; id: string } | null>(null)
+const editorDaAttivita = !!editorRapportinoDesktop?.daAttivita &&
+  editorRapportinoDesktop.utenteOrigine===idUtenteImpostazioni
 const [filtroAttivita,setFiltroAttivita]=useState<{user:string;site:string;focus?:string}|null>(null)
 const [agendaDaNotifica, setAgendaDaNotifica] = useState<{ utente: string; id: string } | null>(null)
 const [notificaNonDisponibile, setNotificaNonDisponibile] = useState<{ utente: string; numero: number } | null>(null)
@@ -5170,8 +5176,10 @@ useEffect(() => {
     (_event, session) => {
       setAuthAccontiPronta(true)
       if (session?.user) {
+        setEditorRapportinoDesktop(prev=>prev?.utenteOrigine&&prev.utenteOrigine!==session.user.id?null:prev)
         setUtente(session.user)
       } else {
+        setEditorRapportinoDesktop(null)
         setUtente(null)
       }
     }
@@ -12097,10 +12105,13 @@ textarea:not(.impostazioni-input) {
 
 
 {accontoOperazione && authAccontiDisponibile && accontoOperazione.utenteId === utente?.id && <AccontoCompilazioneVista key={accontoOperazione.id ?? accontoOperazione.cantiereId} {...accontoOperazione} onChiudi={() => setAccontoOperazione(null)} onPersistito={caricaAcconti} />}
-{editorRapportinoDesktop && <RapportinoDesktopDialogV1
+{editorRapportinoDesktop && (!editorRapportinoDesktop.daAttivita||editorDaAttivita) && <RapportinoDesktopDialogV1
   key={editorRapportinoDesktop.rapportinoId ?? 'nuovo'} {...editorRapportinoDesktop}
   cantieri={cantieri} operai={operaiAnagrafica.flatMap(o => o.id ? [{ id: o.id, nome: o.nome }] : [])}
-  onClose={() => setEditorRapportinoDesktop(null)}
+  onClose={() => {
+    setEditorRapportinoDesktop(null)
+    if(editorDaAttivita)setSezioneAttiva('attivita')
+  }}
   onSaved={() => { void caricaRapportini(); void caricaTimbrature() }}
   onLegacy={id => { const r = rapportini.find(r => r.id === id); if (r?.versione_prestazioni === 0) { setEditorRapportinoDesktop(null); setSezioneAttiva('rapportini'); preparaModificaRapportino(r) } }}
 />}
@@ -13681,7 +13692,7 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
 
 {/* ================= ATTIVITÀ ================= */}
 {(
-  pagineAperte.includes('attivita') ||
+  editorDaAttivita || pagineAperte.includes('attivita') ||
   (!modalitaMulti && sezioneAttiva === 'attivita')
 ) && <AttivitaPanel user={idUtenteImpostazioni} cantieri={cantieri} operai={operaiAnagrafica}
   actuals={fontiCosti.rapportini && fontiCosti.timbrature && fontiCosti.operai
@@ -13690,6 +13701,18 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
   key={(idUtenteImpostazioni||'')+':'+(filtroAttivita?.focus||filtroAttivita?.site||'')}
   focusId={filtroAttivita?.user===idUtenteImpostazioni?filtroAttivita?.focus:undefined}
   initialSite={filtroAttivita?.user===idUtenteImpostazioni?filtroAttivita?.site:undefined}
+  reportOpen={editorDaAttivita}
+  openReport={(task,daAttivita)=>{
+    if(!idUtenteImpostazioni||editorRapportinoDesktop||rapportinoInModifica||task.absence)return false
+    setRapportinoDaNotifica(null)
+    setMenuAperto(null)
+    setEditorRapportinoDesktop({
+      utenteOrigine:idUtenteImpostazioni,daAttivita,data:task.day,
+      cantiereId:task.site&&cantieri.some(c=>c.id===task.site)?task.site:undefined,
+    })
+    setSezioneAttiva('rapportini')
+    return true
+  }}
   openAgenda={apriAgendaDaNotifica}
   openSite={id=>{
     const c=cantieri.find(t=>t.id===id)

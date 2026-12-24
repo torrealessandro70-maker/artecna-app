@@ -1,5 +1,6 @@
 'use client'
 
+import { nuovaBozzaDaAttivita, type PropostaAttivita } from './daAttivita'
 import { useRef, useState, type ComponentProps, type Dispatch, type SetStateAction, type RefObject } from 'react'
 import type RapportinoPrestazioniEditorV1 from '../../components/RapportinoPrestazioniEditorV1'
 import { creaBozzaRapportinoV1, ricostruisciBozzaRapportinoV1, type BozzaRapportinoV1 } from './bozzaRapportinoV1'
@@ -19,6 +20,7 @@ export type StatoContestoRapportino = {
 }
 type Setter<T> = Dispatch<SetStateAction<T>>
 export type ContestoCoordinatoreRapportino = {
+  daAttivita?: PropostaAttivita
   autorizzato: boolean; cantiereId: string; cantiereSelezionatoId?: string; dataRapportino: string
   operaiDisponibili: readonly { id: string; nome: string }[]
   statoRapportino: StatoContestoRapportino | null
@@ -44,7 +46,10 @@ export function useCoordinatoreRapportinoV1(contesto: ContestoCoordinatoreRappor
   const dataLeggibile = (data: string) => data.split('-').reverse().join('/')
   const [bozzaV1, setBozzaV1] = useState<BozzaRapportinoV1 | null>(() => iniziale
     ? ricostruisciBozzaRapportinoV2(iniziale) : letturaIniziale?.presente === false
-      ? creaBozzaRapportinoV2(contesto.cantiereId, contesto.dataRapportino) : null)
+      ? contesto.daAttivita
+        ? nuovaBozzaDaAttivita(cantiereId, dataRapportino, contesto.daAttivita)
+        : creaBozzaRapportinoV2(cantiereId, dataRapportino)
+      : null)
   const tentativoV1 = useRef<TentativoSalvataggioV1 | null>(null)
   const [retryV1, setRetryV1] = useState(false)
   const [conflittoV1, setConflittoV1] = useState(false)

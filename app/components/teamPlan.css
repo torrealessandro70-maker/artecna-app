@@ -46,11 +46,11 @@
 .act2 .a4-over{outline:3px dashed var(--blue);outline-offset:-3px}
 .act2 dialog{width:min(580px,96vw);overscroll-behavior:contain}
 .act2 form label.a4-all{display:flex;align-items:center;gap:8px;cursor:pointer}
-.act2 .a4-durations{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.act2 .a4-durations{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
 .act2 .a4-durations button{padding:4px;min-height:36px}
 .act2 .a4-footer{position:sticky;bottom:-18px;background:var(--paper);padding:10px 0;border-top:1px solid var(--line)}
 .act2 .a4-footer .act-primary{margin-left:auto}
-.act2 .a4-footer button:not(.act-primary){color:var(--ao-negative,#a43417)}
+.act2 .a4-footer button:not(.act-primary):not(.a42-report){color:var(--ao-negative,#a43417)}
 @container activities (max-width:950px){
  .act2 .a4-rollup{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
  .act2 .a4-rollup>div:first-child{grid-column:1/-1}
@@ -83,3 +83,22 @@
 .act2 .a41-duplicate button{width:fit-content;padding:8px 14px;background:#753808;border:0;color:white}
 .act2 .a41-return{background:var(--soft);color:var(--ink)}
 .act2 .a41-return button{width:fit-content}
+
+.act2 .a42-orari{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.act2 .a42-orari input{padding-inline:7px;min-height:44px}
+.act2 .a4-durations button{min-height:42px}
+.act2 .a4-footer button.a42-report{border-color:var(--blue);color:var(--blue);background:var(--paper)}
+.act2 dialog{scroll-padding-bottom:84px}
+.act2 .a4-footer{z-index:1}
+.act2 form small[role=status]{background:transparent;border:0;padding:0}
+@media (max-width:510px){
+ .act2 .a42-orari{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+ .act2 .a42-orari label:last-child{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between}
+ .act2 .a42-orari input[type=number]{width:calc(50% - 4px)}
+ .act2 .a4-footer{gap:6px;justify-content:flex-end}
+ .act2 .a4-footer .act-primary,.act2 .a4-footer .a42-report{flex:1;min-height:46px}
+ .act2 .a4-footer button.a42-report svg,.act2 .a4-footer:has(.a42-report) button:not(.a42-report) svg{display:none}
+}
+@media (max-width:365px){
+ .act2 .a4-footer button{font-size:12px;padding:5px}
+}
