@@ -171,6 +171,7 @@ import SalDettagliatoPanel from './components/SalDettagliatoPanel'
 import AccontiEconomiaPanel from './components/AccontiEconomiaPanel'
 import RiepilogoCostiEconomiaPanel from './components/RiepilogoCostiEconomiaPanel'
 import CantieriEconomiaPanel from './components/CantieriEconomiaPanel'
+import { IntestazioneSezioneFascicolo } from './components/FascicoloCantiereContainer'
 import HomeDashboardPanel from './components/HomeDashboardPanel'
 
 
@@ -697,12 +698,6 @@ const [ordinaOperaiDirezione, setOrdinaOperaiDirezione] =
 
 
 
-
-const [ricercaCantiereEconomia, setRicercaCantiereEconomia] =
-  useState('')
-
-const [mostraConclusiEconomia, setMostraConclusiEconomia] =
-  useState(false)
 
 const [ricercaCantiere, setRicercaCantiere] =
   useState('')
@@ -4798,7 +4793,13 @@ const [notificaAperta, setNotificaAperta] = useState<{ utente: string; id: strin
 const [sopralluogoDaNotifica, setSopralluogoDaNotifica] = useState<{ utente: string; id: string } | null>(null)
 const editorDaAttivita = !!editorRapportinoDesktop?.daAttivita &&
   editorRapportinoDesktop.utenteOrigine===idUtenteImpostazioni
-const [filtroAttivita,setFiltroAttivita]=useState<{user:string;site:string;focus?:string}|null>(null)
+const [filtroAttivita,setFiltroAttivita]=useState<{user:string;site:string;focus?:string;posizioneFascicolo?:number}|null>(null)
+const ritornoAttivitaFascicolo = useRef<number | null>(null)
+const leggiRitornoFascicolo = useCallback(() => {
+  const posizione = ritornoAttivitaFascicolo.current
+  ritornoAttivitaFascicolo.current = null
+  return posizione
+}, [])
 const [agendaDaNotifica, setAgendaDaNotifica] = useState<{ utente: string; id: string } | null>(null)
 const [notificaNonDisponibile, setNotificaNonDisponibile] = useState<{ utente: string; numero: number } | null>(null)
 const badgeScadenziario = notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.scadenziario ?? 0 : 0
@@ -5934,7 +5935,6 @@ const avviaDettaturaRapportino = () => {
   }
 
   const recognition = new SpeechRecognition()
-  setRecognitionRapportino(recognition)
 
   recognition.lang = 'it-IT'
   recognition.continuous = true
@@ -5994,6 +5994,7 @@ const avviaDettaturaRapportino = () => {
     }
   }
 
+  setRecognitionRapportino(recognition)
   recognition.start()
 }
 const fermaDettaturaRapportino = () => {
@@ -11466,6 +11467,22 @@ const eliminaFatturaEmessa = async () => {
 
   alert('Fattura eliminata')
 }
+ const moduloRapportinoCantiere = {
+    onNuovoStrutturato: apriNuovoRapportinoStrutturato,
+    cantiereRapporto, setCantiereRapporto, data, setData, note, setNote,
+    materiali, setMateriali, quantitaMateriali, setQuantitaMateriali,
+    costoMateriali, setCostoMateriali, salvaRapportino, aggiornaRapportino,
+    rapportinoInModifica, cantieri, inputStyle, buttonPrimary, buttonSecondary,
+    ascoltoRapportino, avviaDettaturaRapportino, fermaDettaturaRapportino,
+    operaiAnagrafica, operaiRapportinoTemp, setOperaiRapportinoTemp,
+    operaiRapportino: squadraRapportino,
+    onChangeOperaiRapportino: cambiaSquadraRapportino,
+    onApplicaOperaiRiconosciuti: rapportinoInModifica === null ? applicaProposteOperaiRiconosciutiDesktop : undefined,
+    operaiRapportinoDisabilitati: rapportinoInModifica !== null,
+    setPopupFotoRapportino, fotoCantiere, setFotoRapportinoAperte,
+ }
+ const origineFascicolo = filtroAttivita?.user === idUtenteImpostazioni && filtroAttivita?.posizioneFascicolo != null
+   ? cantieri.find(c => c.id === filtroAttivita.site) : undefined
  const apriQuadernoCantiere = (id: string) => {
    const cantiere = cantieri.find(c => c.id === id)
    if (!cantiere?.id) return
@@ -12661,20 +12678,7 @@ strutturaPreventivoEsistente,
   preparaModificaRapportinoLocale={(r: Rapportino) => preparaModificaRapportino(r, false)}
   eliminaRapportino={eliminaRapportino}
   generaPdfRapportinoFotografico={generaPdfRapportinoFotografico}
-  rapportinoFormProps={{
-    onNuovoStrutturato: apriNuovoRapportinoStrutturato,
-    cantiereRapporto, setCantiereRapporto, data, setData, note, setNote,
-    materiali, setMateriali, quantitaMateriali, setQuantitaMateriali,
-    costoMateriali, setCostoMateriali, salvaRapportino, aggiornaRapportino,
-    rapportinoInModifica, cantieri, inputStyle, buttonPrimary, buttonSecondary,
-    ascoltoRapportino, avviaDettaturaRapportino, fermaDettaturaRapportino,
-    operaiAnagrafica, operaiRapportinoTemp, setOperaiRapportinoTemp,
-    operaiRapportino: squadraRapportino,
-    onChangeOperaiRapportino: cambiaSquadraRapportino,
-    onApplicaOperaiRiconosciuti: rapportinoInModifica === null ? applicaProposteOperaiRiconosciutiDesktop : undefined,
-    operaiRapportinoDisabilitati: rapportinoInModifica !== null,
-    setPopupFotoRapportino, fotoCantiere, setFotoRapportinoAperte,
-  }}
+  rapportinoFormProps={moduloRapportinoCantiere}
   setSezioneAttiva={setSezioneAttiva}
   setSottoSezioneCantieri={setSottoSezioneCantieri}
   togglePaginaAperta={togglePaginaAperta}
@@ -12700,10 +12704,6 @@ strutturaPreventivoEsistente,
   cantieri={cantieri}
   cantiereScheda={cantiereScheda}
   setCantiereScheda={setCantiereScheda}
-  ricercaCantiereEconomia={ricercaCantiereEconomia}
-  setRicercaCantiereEconomia={setRicercaCantiereEconomia}
-  mostraConclusiEconomia={mostraConclusiEconomia}
-  setMostraConclusiEconomia={setMostraConclusiEconomia}
   statoCantiere={statoCantiere}
   onCambioStatoVariante={invalidaContrattoEconomia}
   formatMoney={formatMoney}
@@ -12841,6 +12841,19 @@ onDocumentAction={gestisciAzioneDocumento}
  {/* ================= CANTIERI - ECONOMIA CANTIERE ================= */}
 {vistaCantieriAttiva === 'economia' && (
 <CantieriEconomiaPanel
+  cantiereSelezionatoDaId={cantiereSelezionatoDaId}
+  rapportini={rapportini}
+  rapportinoFormProps={moduloRapportinoCantiere}
+  resetFormRapportino={resetFormRapportino}
+  preparaModificaRapportinoLocale={(r: Rapportino) => preparaModificaRapportino(r, false)}
+  eliminaRapportino={eliminaRapportino}
+  generaPdfRapportinoFotografico={generaPdfRapportinoFotografico}
+  scomposizioneEconomiaApprovata={letturaContrattoEconomia?.stato === 'verificato' ? letturaContrattoEconomia.scomposizione : null}
+  ritornoAttivita={leggiRitornoFascicolo}
+  apriAttivita={idUtenteImpostazioni && cantiereSelezionatoDaId?.id ? (posizioneFascicolo: number) => {
+    setFiltroAttivita({ user: idUtenteImpostazioni, site: cantiereIdSelezionato, posizioneFascicolo })
+    setSezioneAttiva('attivita')
+  } : undefined}
   contrattoAggiornato={contrattoEconomia}
   costiAttribuibili={costiEconomiaAttribuibili}
   utileGestionale={gestioneSchedaEconomia.utile}
@@ -12866,10 +12879,6 @@ onDocumentAction={gestisciAzioneDocumento}
   setMostraDettaglioAttrezzi={setMostraDettaglioAttrezzi}
   cantieri={cantieri}
   setCantiereScheda={setCantiereScheda}
-  ricercaCantiereEconomia={ricercaCantiereEconomia}
-  setRicercaCantiereEconomia={setRicercaCantiereEconomia}
-  mostraConclusiEconomia={mostraConclusiEconomia}
-  setMostraConclusiEconomia={setMostraConclusiEconomia}
   dragAttivo={dragAttivo}
   setDragAttivo={setDragAttivo}
   caricaFilePreventivo={caricaFilePreventivo}
@@ -13691,9 +13700,19 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
 )}
 
 {/* ================= ATTIVITÀ ================= */}
+{sezioneAttiva === 'attivita' && origineFascicolo?.id && (
+  <IntestazioneSezioneFascicolo cantiere={origineFascicolo.nome} torna={() => {
+    ritornoAttivitaFascicolo.current = filtroAttivita?.posizioneFascicolo ?? null
+    setCantiereIdScheda(origineFascicolo.id ?? '')
+    setCantiereScheda(origineFascicolo.nome)
+    setSottoSezioneCantieri('economia')
+    setSezioneAttiva('cantieri')
+    setFiltroAttivita(null)
+  }} />
+)}
 {(
   editorDaAttivita || pagineAperte.includes('attivita') ||
-  (!modalitaMulti && sezioneAttiva === 'attivita')
+  ((!modalitaMulti || !!origineFascicolo) && sezioneAttiva === 'attivita')
 ) && <AttivitaPanel user={idUtenteImpostazioni} cantieri={cantieri} operai={operaiAnagrafica}
   actuals={fontiCosti.rapportini && fontiCosti.timbrature && fontiCosti.operai
     ? reportHours(rapportini, timbrature, operaiAnagrafica, cantieri)

@@ -1,7 +1,8 @@
 'use client'
 import DateLabel from '../design/final/DateLabel';
 import RuntimeInspector from './RuntimeInspector'
-import { useState, type ReactNode } from 'react'
+import { ArrowLeft } from 'lucide-react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import FascicoloCockpit from './FascicoloCockpit'
 
 
@@ -34,6 +35,7 @@ export type FascicoloCantiereTab =
   | 'economia'
   | 'sal'
   | 'operai'
+  | 'attivita'
   | 'ai'
 
 type FascicoloCantiereContainerProps = {
@@ -66,6 +68,9 @@ type FascicoloCantiereContainerProps = {
   sal?: ReactNode
   operai?: ReactNode
   ai?: ReactNode
+  attivita?: ReactNode
+  apriAttivita?: (posizione: number) => void
+  ritornoAttivita?: () => number | null
   tabAttiva?: FascicoloCantiereTab
   onTabChange?: (tab: FascicoloCantiereTab) => void
   children?: ReactNode
@@ -95,16 +100,37 @@ type PreventivoQualityVoice = {
   }
 }
 
-const tabs: Array<{ id: FascicoloCantiereTab; label: string }> = [
-  { id: 'panoramica', label: '📋 Panoramica' },
-  { id: 'foto', label: '📸 Foto' },
-  { id: 'documenti', label: '📄 Documenti' },
-  { id: 'rapportini', label: '📝 Rapportini' },
-  { id: 'economia', label: '💰 Economia' },
-  { id: 'sal', label: '📊 SAL' },
-  { id: 'operai', label: '👷 Operai' },
-  { id: 'ai', label: '🤖 AI' },
-]
+export function IntestazioneSezioneFascicolo({ titolo, cantiere, torna }: {
+  titolo?: string
+  cantiere: string
+  torna: () => void
+}) {
+  const intestazione = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const nodo = intestazione.current
+    nodo?.querySelector('h2')?.focus({ preventScroll: true })
+    nodo?.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' })
+  }, [titolo, cantiere])
+
+  return (
+    <header ref={intestazione} className="fascicolo-testata" style={{
+      display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px 20px',
+      borderBottom: '1px solid var(--ao-border)', paddingBottom: 14, marginBottom: titolo ? 0 : 16, minWidth: 0,
+    }}>
+      <button type="button" onClick={torna} style={{
+        display: 'inline-flex', gap: 8, alignItems: 'center', minHeight: 44,
+        padding: '9px 14px', color: 'var(--ao-text)', background: 'var(--ao-surface)',
+        border: '1px solid var(--ao-border)', borderRadius: 10, cursor: 'pointer', fontWeight: 600,
+      }}>
+        <ArrowLeft size={18} aria-hidden="true" /> Torna al fascicolo
+      </button>
+      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+        <h2 tabIndex={-1} style={{ margin: 0, fontSize: 22 }}>{titolo ?? cantiere}</h2>
+        {titolo && <div style={{ color: 'var(--ao-muted)', fontSize: 14, marginTop: 3 }}>{cantiere}</div>}
+      </div>
+    </header>
+  )
+}
 
 export default function FascicoloCantiereContainer({
   cantiere,
@@ -132,6 +158,9 @@ export default function FascicoloCantiereContainer({
   sal,
   operai,
   ai,
+  attivita,
+  apriAttivita,
+  ritornoAttivita,
   tabAttiva,
   onTabChange,
   children,
@@ -155,8 +184,48 @@ export default function FascicoloCantiereContainer({
     sal,
     operai,
     ai,
+    attivita,
   }
-  const cambiaTab = (tab: FascicoloCantiereTab) => {
+  const inPanoramica = tabCorrente === 'panoramica'
+  const origine = useRef<{ pulsante: HTMLButtonElement; posizione: number } | null>(null)
+  const pulsanteAttivita = useRef<HTMLButtonElement>(null)
+  const panoramicaRef = useRef<HTMLDivElement>(null)
+  const precedente = useRef(tabCorrente)
+
+  useLayoutEffect(() => {
+    const prima = precedente.current
+    precedente.current = tabCorrente
+    if (tabCorrente !== 'panoramica') return
+    const daAttivita = ritornoAttivita?.()
+    const ritorno = daAttivita != null
+      ? { pulsante: pulsanteAttivita.current, posizione: daAttivita }
+      : origine.current
+    origine.current = null
+    if (!ritorno && prima === 'panoramica') return
+    const pulsante = ritorno?.pulsante ?? panoramicaRef.current?.querySelector<HTMLButtonElement>(
+      'button[data-sezione="' + prima + '"]'
+    )
+    if (!pulsante) return
+    pulsante.focus({ preventScroll: true })
+    const area = pulsante.closest('main')
+    if (area && ritorno) {
+      area.scrollTop = ritorno.posizione
+      const { top, bottom } = pulsante.getBoundingClientRect()
+      const limiti = area.getBoundingClientRect()
+      if (top >= limiti.top && bottom <= limiti.bottom) return
+    }
+    pulsante.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
+  }, [tabCorrente, ritornoAttivita])
+
+  const cambiaTab = (tab: FascicoloCantiereTab, pulsante?: HTMLButtonElement) => {
+    if (pulsante && inPanoramica) {
+      const posizione = pulsante.closest('main')?.scrollTop ?? 0
+      if (tab === 'attivita' && apriAttivita) {
+        apriAttivita(posizione)
+        return
+      }
+      if (tab !== 'panoramica') origine.current = { pulsante, posizione }
+    }
     setTabInterna(tab)
     onTabChange?.(tab)
   }
@@ -214,7 +283,7 @@ export default function FascicoloCantiereContainer({
       titolo: 'Attività',
       numero: formatDashboardValue(numeroAttivita),
       descrizione: 'Azioni e promemoria operativi.',
-      tab: 'panoramica',
+      tab: 'attivita',
     },
   ]
   const timelineEvents = buildTimelineEvents({
@@ -264,14 +333,19 @@ const assistantObservations = buildAssistantObservations(context)
       style={{
         display: 'grid',
         gap: 16,
+        minWidth: 0,
+        gridTemplateColumns: 'minmax(0, 1fr)',
+        gridTemplateRows: inPanoramica ? undefined : 'auto 1fr',
+        minHeight: inPanoramica ? undefined : 'calc(100dvh - var(--ao-header-height, 58px) - 42px)',
       }}
     >
+      <div ref={panoramicaRef} style={{ display: inPanoramica ? 'contents' : 'none' }}>
       <header
         style={{
           padding: 16,
-          border: '1px solid #d1d5db',
+          border: '1px solid var(--ao-divider)',
           borderRadius: 10,
-          background: '#ffffff',
+          background: 'var(--ao-surface)',
         }}
       >
         <div
@@ -323,10 +397,11 @@ const assistantObservations = buildAssistantObservations(context)
               color: '#475569',
             }}
           >
-            <strong>🤖 Area AI</strong>
-            <div style={{ marginTop: 6, fontSize: 13 }}>
-              Suggerimenti contestuali in preparazione.
-            </div>
+            <button type="button" data-sezione="ai" data-visual-action="secondary"
+              onClick={evento => cambiaTab('ai', evento.currentTarget)}
+              style={{ minHeight: 44, padding: '8px 14px', cursor: 'pointer', font: 'inherit', fontWeight: 700, width: '100%' }}>
+              Analisi e revisione AI
+            </button>
           </div>
         </div>
       </header>
@@ -368,10 +443,10 @@ const assistantObservations = buildAssistantObservations(context)
 />
         </div>
 
-        <div
+        <nav aria-label="Sezioni Fascicolo Cantiere"
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 180px), 1fr))',
             gap: 12,
           }}
         >
@@ -379,13 +454,16 @@ const assistantObservations = buildAssistantObservations(context)
             <button
               key={card.titolo}
               type="button"
-              onClick={() => cambiaTab(card.tab)}
+              data-sezione={card.tab}
+              ref={card.tab === 'attivita' ? pulsanteAttivita : undefined}
+              onClick={evento => cambiaTab(card.tab, evento.currentTarget)}
               style={{
                 textAlign: 'left',
                 padding: 14,
-                border: '1px solid #e2e8f0',
+                border: '1px solid var(--ao-divider)',
                 borderRadius: 8,
-                background: '#ffffff',
+                background: 'var(--ao-surface)',
+                color: 'var(--ao-text)',
                 cursor: 'pointer',
                 minHeight: 132,
               }}
@@ -402,20 +480,20 @@ const assistantObservations = buildAssistantObservations(context)
                 <strong style={{ fontSize: 22 }}>{card.numero}</strong>
               </div>
 
-              <div style={{ marginTop: 12, fontWeight: 800, color: '#0f172a' }}>
+              <div style={{ marginTop: 12, fontWeight: 800, color: 'var(--ao-text)' }}>
                 {card.titolo}
               </div>
-              <div style={{ marginTop: 5, color: '#64748b', fontSize: 13 }}>
+              <div style={{ marginTop: 5, color: 'var(--ao-muted)', fontSize: 13 }}>
                 {card.descrizione}
               </div>
             </button>
           ))}
-        </div>
+        </nav>
 
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
             gap: 12,
           }}
         >
@@ -1012,41 +1090,18 @@ const assistantObservations = buildAssistantObservations(context)
         )}
       </section>
 
-      <nav
-        aria-label="Sezioni Fascicolo Cantiere"
-        style={{
-          display: 'flex',
-          gap: 8,
-          flexWrap: 'wrap',
-          borderBottom: '1px solid #e5e7eb',
-          paddingBottom: 8,
-        }}
-      >
-        {tabs.map((tab) => {
-          const attiva = tab.id === tabCorrente
-
-          return (
-            <button
-              key={tab.id}
-              type="button"
-              onClick={() => cambiaTab(tab.id)}
-              style={{
-                padding: '9px 12px',
-                border: '1px solid #cbd5e1',
-                borderRadius: 8,
-                background: attiva ? '#0f172a' : '#ffffff',
-                color: attiva ? '#ffffff' : '#0f172a',
-                cursor: 'pointer',
-                fontWeight: 700,
-              }}
-            >
-              {tab.label}
-            </button>
-          )
-        })}
-      </nav>
-
-      <div>{children || contenuti[tabCorrente] || <p>Nessun contenuto collegato.</p>}</div>
+      <h3 style={{ margin: 0 }}>Riepilogo economico del cantiere</h3>
+      </div>
+      {!inPanoramica && (
+        <IntestazioneSezioneFascicolo
+          titolo={cards.find(card => card.tab === tabCorrente)?.titolo ?? 'AI'}
+          cantiere={nomeCantiereVisualizzato || nomeCantiere}
+          torna={() => cambiaTab('panoramica')}
+        />
+      )}
+      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+        {children || contenuti[tabCorrente] || <p>Nessun contenuto collegato.</p>}
+      </div>
     </section>
   )
 }

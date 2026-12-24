@@ -1,0 +1,33 @@
+/* Allinea anche le pagine brevi nell'area di lavoro multipagina. */
+.fascicolo-testata + .act2 {
+  min-height: calc(100dvh - var(--ao-header-height, 58px) - 70px);
+}
+.fascicolo-cantiere nav button[data-sezione]:is(:hover, :focus-visible) {
+  border-color: var(--ao-accent) !important;
+  box-shadow: inset 0 0 0 1px var(--ao-accent);
+}
+.fascicolo-cantiere :is(div, section, article, header)[style*="background: rgb(255, 255, 255)"] {
+  background: var(--ao-surface) !important;
+  border-color: var(--ao-divider) !important;
+}
+.fascicolo-cantiere :is(div, section, article)[style*="background: rgb(248, 250, 252)"] {
+  background: var(--ao-soft) !important;
+}
+.fascicolo-cantiere :is([style*="color: rgb(15, 23, 42)"], [style*="color: rgb(51, 65, 85)"]):not(button) {
+  color: var(--ao-text) !important;
+}
+.fascicolo-cantiere :is([style*="color: rgb(100, 116, 139)"], [style*="color: rgb(71, 85, 105)"], [style*="color: rgb(102, 102, 102)"]):not(button) {
+  color: var(--ao-muted) !important;
+}
+/* I riquadri colorati legacy mantengono lo sfondo chiaro anche nel tema scuro. */
+.fascicolo-cantiere :is(div, section, article):is(
+  [style*="background: rgb(240, 253, 244)"], [style*="background: rgb(254, 242, 242)"],
+  [style*="background: rgb(254, 226, 226)"], [style*="background: rgb(254, 243, 199)"],
+  [style*="background: rgb(250, 245, 255)"], [style*="background: rgb(239, 246, 255)"],
+  [style*="background: rgb(255, 251, 235)"]
+) {
+  --ao-text: #0f172a;
+  --ao-muted: #475569;
+  color: var(--ao-text);
+}
+.fascicolo-cantiere :is(label, div):has(> input[type="date"]) > span { white-space: nowrap; }

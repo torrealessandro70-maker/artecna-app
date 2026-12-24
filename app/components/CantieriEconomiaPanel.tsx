@@ -1,6 +1,10 @@
 'use client'
 
 import { useState, type CSSProperties } from 'react'
+import './fascicolo.css'
+import type { FotoCantiere, Rapportino, Timbratura } from '../types'
+import RapportiniCantierePanel from './RapportiniCantierePanel'
+import DettaglioManodoperaPanel from './DettaglioManodoperaPanel'
 import EconomiaGraficiPanel from './EconomiaGraficiPanel'
 import EconomiaSelezioneCantierePanel from './EconomiaSelezioneCantierePanel'
 import DashboardEconomiaPanel from './DashboardEconomiaPanel'
@@ -17,25 +21,6 @@ import FascicoloCantiereContainer, {
 } from './FascicoloCantiereContainer'
 
 type Props = any
-
-type SchedaFascicolo =
-  | 'dashboard'
-  | 'lavorazioni'
-  | 'costi'
-  | 'documenti'
-  | 'foto'
-  | 'ai'
-  | 'azioni'
-
-const schede: Array<{ id: SchedaFascicolo; etichetta: string }> = [
-  { id: 'dashboard', etichetta: '📊 Dashboard' },
-  { id: 'lavorazioni', etichetta: '📋 Lavorazioni / SAL' },
-  { id: 'costi', etichetta: '💰 Costi' },
-  { id: 'documenti', etichetta: '📄 Documenti' },
-  { id: 'foto', etichetta: '📷 Foto' },
-  { id: 'ai', etichetta: '🤖 AI' },
-  { id: 'azioni', etichetta: '⚙ Azioni' },
-]
 
 export default function CantieriEconomiaPanel(props: Props) {
   const p = props
@@ -71,17 +56,13 @@ export default function CantieriEconomiaPanel(props: Props) {
             bordo: '#bbf7d0',
           }
 
-  const stileScheda = (attiva: boolean): CSSProperties => ({
-    minHeight: 44,
-    padding: '10px 14px',
-    border: 0,
-    borderBottom: attiva ? '3px solid #2563eb' : '3px solid transparent',
-    background: 'transparent',
-    color: attiva ? '#1d4ed8' : '#475569',
-    fontWeight: attiva ? 800 : 600,
-    cursor: 'pointer',
-    whiteSpace: 'nowrap',
-  })
+  const inPanoramica = schedaAttiva === 'panoramica'
+  const selezionato = p.cantiereSelezionatoDaId
+  const contestoValido = !!selezionato?.id && selezionato.nome === p.cantiereScheda
+    && p.cantiereSelezionatoUnico?.id === selezionato.id
+  const presenze = ((p.timbrature ?? []) as Timbratura[]).filter(t =>
+    contestoValido && (t.cantiere_id ? t.cantiere_id === selezionato.id : t.cantiere === selezionato.nome)
+  ).map(t => t.cantiere === selezionato.nome ? t : { ...t, cantiere: selezionato.nome })
 
   const stileKpi = (enfasi = false): CSSProperties => ({
     padding: 14,
@@ -105,23 +86,23 @@ export default function CantieriEconomiaPanel(props: Props) {
     cantiereCorrente?.created_at ||
     cantiereCorrente?.data_inizio_lavori ||
     ''
-  const fotoTimelineCantiere = (p.fotoCantiere || []).filter(
-    (foto: any) => String(foto.cantiere || '').trim() === String(p.cantiereScheda || '').trim()
-  )
-  const rapportiniTimelineCantiere = (p.rapportini || []).filter(
-    (rapportino: any) =>
-      String(rapportino.cantiere || '').trim() === String(p.cantiereScheda || '').trim()
+  const fotoTimelineCantiere = ((p.fotoCantiere ?? []) as FotoCantiere[]).filter(f =>
+    contestoValido && (f.cantiere_id ? f.cantiere_id === selezionato.id : f.cantiere === selezionato.nome)
+  ).map(f => f.cantiere === selezionato.nome ? f : { ...f, cantiere: selezionato.nome })
+  const rapportiniTimelineCantiere = ((p.rapportini ?? []) as Rapportino[]).filter(r =>
+    contestoValido && (r.cantiere_id ? r.cantiere_id === selezionato.id : r.cantiere === selezionato.nome)
   )
 
   return (
-    <div style={{ ...p.cardStyle, padding: 0, overflow: 'hidden', display: analisiAperta ? 'none' : undefined }}>
+    <div className="fascicolo-cantiere" style={{ ...p.cardStyle, background: 'var(--ao-surface)', padding: 0, overflow: 'hidden', display: analisiAperta ? 'none' : undefined }}>
       <header
         style={{
+          display: inPanoramica ? 'block' : 'none',
           position: 'sticky',
           top: 0,
           zIndex: 10,
           borderBottom: '1px solid #e2e8f0',
-          background: 'rgba(255,255,255,0.97)',
+          background: 'var(--ao-surface)',
           backdropFilter: 'blur(12px)',
         }}
       >
@@ -137,10 +118,6 @@ export default function CantieriEconomiaPanel(props: Props) {
             cantieri={p.cantieri}
             cantiereScheda={p.cantiereScheda}
             setCantiereScheda={p.setCantiereScheda}
-            ricercaCantiereEconomia={p.ricercaCantiereEconomia}
-            setRicercaCantiereEconomia={p.setRicercaCantiereEconomia}
-            mostraConclusiEconomia={p.mostraConclusiEconomia}
-            setMostraConclusiEconomia={p.setMostraConclusiEconomia}
             inputStyle={p.inputStyle}
             buttonSecondary={p.buttonSecondary}
           />
@@ -148,7 +125,7 @@ export default function CantieriEconomiaPanel(props: Props) {
 
       </header>
 
-      <div style={{ padding: 20 }}>
+      <div style={{ padding: 'clamp(10px, 2vw, 20px)' }}>
         {!p.cantiereScheda ? (
           <div
             style={{
@@ -170,8 +147,12 @@ export default function CantieriEconomiaPanel(props: Props) {
             cliente={clienteCantiere}
             statoLavori={statoLavori}
             ultimoAggiornamento={ultimoAggiornamento}
+            numeroFoto={fotoTimelineCantiere.length}
+            numeroRapportini={rapportiniTimelineCantiere.length}
             fotoCantiere={fotoTimelineCantiere}
             rapportiniCantiere={rapportiniTimelineCantiere}
+            apriAttivita={contestoValido ? p.apriAttivita : undefined}
+            ritornoAttivita={p.ritornoAttivita}
             tabAttiva={schedaAttiva}
             onTabChange={setSchedaAttiva}
           >
@@ -266,23 +247,49 @@ export default function CantieriEconomiaPanel(props: Props) {
               </section>
             )}
 
-            {schedaAttiva === 'sal' && (
+            {!inPanoramica && !contestoValido && (
+              <p role="alert">Il cantiere non è identificabile in modo univoco. Torna al fascicolo e verifica la selezione.</p>
+            )}
+            {contestoValido && schedaAttiva === 'attivita' && (
+              <p role="status">Accedi per aprire le attività del cantiere.</p>
+            )}
+            {contestoValido && schedaAttiva === 'rapportini' && (
+              <RapportiniCantierePanel
+                key={selezionato.id}
+                cantiere={selezionato}
+                rapportini={rapportiniTimelineCantiere}
+                formProps={p.rapportinoFormProps}
+                resetFormRapportino={p.resetFormRapportino}
+                preparaModificaRapportino={p.preparaModificaRapportinoLocale}
+                eliminaRapportino={p.eliminaRapportino}
+                generaPdfRapportinoFotografico={p.generaPdfRapportinoFotografico}
+              />
+            )}
+            {contestoValido && schedaAttiva === 'operai' && (
+              <section aria-label="Presenze del cantiere">
+                <FiltroPeriodoEconomia {...p} />
+                {p.costiAttribuibili
+                  ? <DettaglioManodoperaPanel {...p} contestuale timbrature={presenze} />
+                  : <p role="status">Dati della manodopera non verificabili. Aggiorna i dati dal fascicolo.</p>}
+              </section>
+            )}
+            {contestoValido && schedaAttiva === 'sal' && (
               <section aria-label="Lavorazioni e SAL">
-                <SalDettagliatoPanel {...p} />
+                <SalDettagliatoPanel {...p} contestuale cantiereContestuale={selezionato} />
                 <div style={{ marginTop: 18 }}>
-                  <AccontiEconomiaPanel {...p} />
+                  <AccontiEconomiaPanel {...p} cantiereId={selezionato.id} />
                 </div>
               </section>
             )}
 
-            {schedaAttiva === 'economia' && (
+            {contestoValido && schedaAttiva === 'economia' && (
               <section aria-label="Costi del cantiere">
                 <FiltroPeriodoEconomia {...p} />
-                <RiepilogoCostiEconomiaPanel {...p} />
+                <RiepilogoCostiEconomiaPanel {...p} timbrature={presenze} />
               </section>
             )}
 
-            {schedaAttiva === 'documenti' && (
+            {contestoValido && schedaAttiva === 'documenti' && (
               <section aria-label="Documenti del cantiere">
                 <div
                   onDragOver={(evento) => {
@@ -323,13 +330,13 @@ export default function CantieriEconomiaPanel(props: Props) {
               </section>
             )}
 
-            {schedaAttiva === 'foto' && (
+            {contestoValido && schedaAttiva === 'foto' && (
               <section aria-label="Foto del cantiere">
-                <FotoCantiereFascicoloPanel {...p} />
+                <FotoCantiereFascicoloPanel {...p} fotoCantiere={fotoTimelineCantiere} />
               </section>
             )}
 
-            {schedaAttiva === 'ai' && (
+            {contestoValido && schedaAttiva === 'ai' && (
               <section aria-label="AI del cantiere">
                 <h3 style={{ marginTop: 0 }}>AI e revisione preventivo</h3>
                 <div
@@ -370,7 +377,7 @@ export default function CantieriEconomiaPanel(props: Props) {
 
           </FascicoloCantiereContainer>
 
-          <section aria-label="Azioni del cantiere" style={{ marginTop: 20 }}>
+          <section aria-label="Azioni del cantiere" style={{ marginTop: 20, display: inPanoramica ? 'block' : 'none' }}>
             <h3 style={{ marginTop: 0 }}>Azioni operative</h3>
             <p style={{ color: '#64748b' }}>
               Aggiorna il fascicolo o modifica date e stato del cantiere.
