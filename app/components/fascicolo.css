@@ -31,3 +31,48 @@
   color: var(--ao-text);
 }
 .fascicolo-cantiere :is(label, div):has(> input[type="date"]) > span { white-space: nowrap; }
+
+.fascicolo-gruppi {
+  min-width: 0;
+  color: var(--ao-text);
+  background: var(--ao-surface);
+  border: 1px solid var(--ao-border);
+  border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+.fascicolo-gruppo + .fascicolo-gruppo { border-top: 1px solid var(--ao-divider); }
+.fascicolo-gruppo > summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 54px;
+  padding: 12px 16px;
+  box-sizing: border-box;
+  font-size: 1rem;
+  font-weight: 700;
+  list-style: none;
+  cursor: pointer;
+}
+.fascicolo-gruppo > summary::-webkit-details-marker { display: none; }
+.fascicolo-gruppo > summary > svg { flex: none; color: var(--ao-action); }
+.fascicolo-gruppo > summary > svg:last-child { margin-left: auto; }
+.fascicolo-gruppo:first-child > summary { border-radius: 11px 11px 0 0; }
+.fascicolo-gruppo:last-child:not([open]) > summary { border-radius: 0 0 11px 11px; }
+.fascicolo-gruppo[open] > summary, .fascicolo-gruppo > summary:hover { background: var(--ao-soft); }
+.fascicolo-gruppo > summary:focus-visible { outline: 3px solid var(--ao-focus); outline-offset: -3px; }
+.fascicolo-gruppo[open] > summary > svg:last-child { transform: rotate(180deg); }
+.fascicolo-avvisi {
+  flex: none;
+  padding: 3px 8px;
+  border-radius: 10px;
+  background: var(--ao-action);
+  color: var(--ao-on-action);
+  font-size: .8rem;
+}
+.fascicolo-contenuto { min-width: 0; padding: 0 16px 16px; display: flow-root; }
+.fascicolo-contenuto > section[aria-label="Dashboard del cantiere"] { padding-top: 16px; }
+.fascicolo-contenuto :is(input, label, button) { min-width: 0; max-width: 100%; }
+@media (max-width: 540px) {
+  .fascicolo-gruppo > summary { padding-inline: 10px; gap: 8px; }
+  .fascicolo-contenuto { padding-inline: 10px; }
+}

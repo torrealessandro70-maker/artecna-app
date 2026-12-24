@@ -155,8 +155,7 @@ export default function CantieriEconomiaPanel(props: Props) {
             ritornoAttivita={p.ritornoAttivita}
             tabAttiva={schedaAttiva}
             onTabChange={setSchedaAttiva}
-          >
-            {schedaAttiva === 'panoramica' && (
+            panoramica={
               <section aria-label="Dashboard del cantiere">
                 <div
                   style={{
@@ -175,7 +174,7 @@ export default function CantieriEconomiaPanel(props: Props) {
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))',
                     gap: 10,
                   }}
                 >
@@ -245,8 +244,34 @@ export default function CantieriEconomiaPanel(props: Props) {
                   </div>
                 </details>
               </section>
-            )}
-
+            }
+            azioniOperative={
+              <section aria-label="Azioni del cantiere">
+                <p style={{ color: '#64748b' }}>
+                  Aggiorna il fascicolo o modifica date e stato del cantiere.
+                </p>
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      await p.caricaEconomia()
+                      await p.caricaCantieri()
+                    }}
+                    style={p.buttonPrimary}
+                  >
+                    Aggiorna dati
+                  </button>
+                  <button type="button" onClick={() => setSchedaAttiva('documenti')} style={p.buttonSecondary}>
+                    Importa preventivo
+                  </button>
+                  <button type="button" onClick={p.esportaPdfFotoCantiere} style={p.buttonSecondary}>
+                    Esporta PDF foto
+                  </button>
+                </div>
+                <DashboardEconomiaPanel {...p} />
+              </section>
+            }
+          >
             {!inPanoramica && !contestoValido && (
               <p role="alert">Il cantiere non è identificabile in modo univoco. Torna al fascicolo e verifica la selezione.</p>
             )}
@@ -383,32 +408,6 @@ export default function CantieriEconomiaPanel(props: Props) {
             )}
 
           </FascicoloCantiereContainer>
-
-          <section aria-label="Azioni del cantiere" style={{ marginTop: 20, display: inPanoramica ? 'block' : 'none' }}>
-            <h3 style={{ marginTop: 0 }}>Azioni operative</h3>
-            <p style={{ color: '#64748b' }}>
-              Aggiorna il fascicolo o modifica date e stato del cantiere.
-            </p>
-            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
-              <button
-                type="button"
-                onClick={async () => {
-                  await p.caricaEconomia()
-                  await p.caricaCantieri()
-                }}
-                style={p.buttonPrimary}
-              >
-                Aggiorna dati
-              </button>
-              <button type="button" onClick={() => setSchedaAttiva('documenti')} style={p.buttonSecondary}>
-                Importa preventivo
-              </button>
-              <button type="button" onClick={p.esportaPdfFotoCantiere} style={p.buttonSecondary}>
-                Esporta PDF foto
-              </button>
-            </div>
-            <DashboardEconomiaPanel {...p} />
-          </section>
           </>
         )}
       </div>

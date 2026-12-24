@@ -104,6 +104,8 @@ export default function AccontiEconomiaPanel({
   eliminaAcconto,
 }: Props) {
   const caricati = accontiCaricati(statoAcconti)
+  // Durante la rilettura mantieni la vista sotto al modulo di registrazione.
+  const aggiornamento = fascicolo && authAccontiDisponibile && statoAcconti === 'caricamento'
   const gestisci = async () => {
     if (mostraAcconti && caricati) {
       setMostraAcconti(false)
@@ -125,12 +127,13 @@ export default function AccontiEconomiaPanel({
         comandoFascicolo={fascicolo?.comando}
       />
 
-      {mostraAcconti && caricati && (
+      {mostraAcconti && (caricati || aggiornamento) && (
         <VistaOperativa titolo="Gestione acconti"
           contesto={`${cantiereScheda} · ${fascicolo?.origine ?? 'Economia · SAL e acconti'}`}
           etichettaRitorno={fascicolo ? (fascicolo.origine === 'SAL' ? '← Torna al SAL' : '← Torna a Economia') : '← Torna a SAL e acconti'}
           ritornoFocusRef={fascicolo?.comando}
           onChiudi={() => setMostraAcconti(false)}>
+        {aggiornamento ? <p role="status">Aggiornamento acconti…</p> :
         <div className="acconti-gestione-focus" style={{ width: '100%', minWidth: 0, containerType: 'inline-size', containerName: 'acconti-gestione' }}>
           <p><strong>Acconti registrati:</strong> {totaleAccontiCantiere === null ? 'Non disponibile' : formatMoney(totaleAccontiCantiere)}</p>
           <div className="acconti-form-focus">
@@ -189,7 +192,7 @@ export default function AccontiEconomiaPanel({
               .acconti-gestione-focus td:nth-child(6)::before { content: 'Azioni'; }
             }
           `}</style>
-        </div>
+        </div>}
         </VistaOperativa>
       )}
     </section>

@@ -1,7 +1,7 @@
 'use client'
 import DateLabel from '../design/final/DateLabel';
 import RuntimeInspector from './RuntimeInspector'
-import { ArrowLeft } from 'lucide-react'
+import { ArrowLeft, ChartColumn, ChevronDown, ClipboardList, History, Wrench, type LucideIcon } from 'lucide-react'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import FascicoloCockpit from './FascicoloCockpit'
 
@@ -61,6 +61,7 @@ type FascicoloCantiereContainerProps = {
   rapportiniCantiere?: TimelineRapportino[]
 
   panoramica?: ReactNode
+  azioniOperative?: ReactNode
   foto?: ReactNode
   documenti?: ReactNode
   rapportini?: ReactNode
@@ -98,6 +99,34 @@ type PreventivoQualityVoice = {
   priceResolution?: {
     confidence?: number
   }
+}
+
+function GruppoFascicolo({ titolo, icona: Icona, avvisi = 0, children }: {
+  titolo: string
+  icona: LucideIcon
+  avvisi?: number
+  children: ReactNode
+}) {
+  return (
+    <details className="fascicolo-gruppo" onToggle={evento => {
+      const gruppo = evento.currentTarget
+      const area = gruppo.closest('main')
+      if (!gruppo.open || !area) return
+      const limiti = area.getBoundingClientRect()
+      const posizione = gruppo.getBoundingClientRect()
+      if (posizione.bottom > limiti.bottom && posizione.top > limiti.top + limiti.height / 2) {
+        gruppo.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' })
+      }
+    }}>
+      <summary>
+        <Icona size={20} aria-hidden="true" />
+        <span>{titolo}</span>
+        {avvisi > 0 && <span className="fascicolo-avvisi">{avvisi} {avvisi === 1 ? 'avviso' : 'avvisi'}</span>}
+        <ChevronDown size={20} aria-hidden="true" />
+      </summary>
+      <div className="fascicolo-contenuto">{children}</div>
+    </details>
+  )
 }
 
 export function IntestazioneSezioneFascicolo({ titolo, cantiere, torna }: {
@@ -151,6 +180,7 @@ export default function FascicoloCantiereContainer({
   fotoCantiere = [],
   rapportiniCantiere = [],
   panoramica,
+  azioniOperative,
   foto,
   documenti,
   rapportini,
@@ -545,20 +575,12 @@ const assistantObservations = buildAssistantObservations(context)
         </div>
       </section>
 
-      <section
-        aria-label="Timeline del Cantiere"
-        style={{
-          padding: 14,
-          border: '1px solid #e2e8f0',
-          borderRadius: 8,
-          background: '#ffffff',
-        }}
-      >
-        <h3 style={{ margin: 0 }}>Timeline del Cantiere</h3>
+      <div key={cantiere?.id ?? nomeCantiere} className="fascicolo-gruppi">
+        <GruppoFascicolo titolo="Timeline del Cantiere" icona={History}>
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 260px), 1fr))',
             gap: 12,
             marginTop: 12,
           }}
@@ -566,22 +588,12 @@ const assistantObservations = buildAssistantObservations(context)
           <TimelineGroup titolo="Oggi" eventi={eventiOggi} />
           <TimelineGroup titolo="Recenti" eventi={eventiRecenti} />
         </div>
-      </section>
-
-      <section
-        aria-label="Situazione del cantiere"
-        style={{
-          padding: 14,
-          border: '1px solid #e2e8f0',
-          borderRadius: 8,
-          background: '#ffffff',
-        }}
-      >
-        <h3 style={{ margin: 0 }}>🧠 Situazione del cantiere</h3>
+        </GruppoFascicolo>
+        <GruppoFascicolo titolo="Situazione del cantiere" icona={ClipboardList} avvisi={context.alerts.length}>
         <div
           style={{
             display: 'grid',
-            gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))',
+            gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 170px), 1fr))',
             gap: 10,
             marginTop: 12,
           }}
@@ -1088,9 +1100,14 @@ const assistantObservations = buildAssistantObservations(context)
             <RuntimeInspector />
           </section>
         )}
-      </section>
-
-      <h3 style={{ margin: 0 }}>Riepilogo economico del cantiere</h3>
+        </GruppoFascicolo>
+        <GruppoFascicolo titolo="Riepilogo economico del cantiere" icona={ChartColumn}>
+          {panoramica}
+        </GruppoFascicolo>
+        <GruppoFascicolo titolo="Azioni operative" icona={Wrench}>
+          {azioniOperative}
+        </GruppoFascicolo>
+      </div>
       </div>
       {!inPanoramica && (
         <IntestazioneSezioneFascicolo
@@ -1099,9 +1116,11 @@ const assistantObservations = buildAssistantObservations(context)
           torna={() => cambiaTab('panoramica')}
         />
       )}
-      <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
-        {children || contenuti[tabCorrente] || <p>Nessun contenuto collegato.</p>}
-      </div>
+      {!inPanoramica && (
+        <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
+          {children || contenuti[tabCorrente] || <p>Nessun contenuto collegato.</p>}
+        </div>
+      )}
     </section>
   )
 }
