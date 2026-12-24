@@ -1,5 +1,6 @@
 'use client'
 
+import { oreRapportino } from './oreRapportino'
 import { IconaApp } from '../design/IconaApp'
 import {
   useEffect,
@@ -266,9 +267,7 @@ export default function RapportiniPanel({
             Totale ore rapportini
           </div>
           <strong style={{ display: 'block', marginTop: 4, fontSize: 22 }}>
-            {totaleOreRapportini.toLocaleString('it-IT', {
-              maximumFractionDigits: 2,
-            })}
+            {oreRapportino(totaleOreRapportini)}
           </strong>
         </div>
       </div>

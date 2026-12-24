@@ -1,5 +1,6 @@
 'use client'
 
+import { oreRapportino } from './oreRapportino'
 import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel';
 import type { CSSProperties } from 'react'
@@ -81,7 +82,7 @@ export default function RapportinoCard({
         background: 'var(--ao-surface)',
       }}
     >
-      <strong>{r.cantiere}</strong> — <DateLabel value={r.data}/> — {r.ore} ore
+      <strong>{r.cantiere}</strong> — <DateLabel value={r.data}/> — {oreRapportino(r.ore)} ore
       <br />
 {r.compilato_da_nome && (
   <>

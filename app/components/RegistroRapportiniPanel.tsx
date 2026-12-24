@@ -1,4 +1,5 @@
 'use client'
+import { oreRapportino, oreNelRiepilogoOperai } from './oreRapportino'
 import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel'
 
@@ -241,7 +242,7 @@ export default function RegistroRapportiniPanel({
                       style={excelInput}
                     />
                   ) : (
-                    r.operai || '-'
+                    oreNelRiepilogoOperai(r.operai || '-')
                   )}
                 </td>
 
@@ -255,7 +256,7 @@ export default function RegistroRapportiniPanel({
                       style={excelInput}
                     />
                   ) : (
-                    r.ore || '-'
+                    oreRapportino(r.ore, '-')
                   )}
                 </td>
 

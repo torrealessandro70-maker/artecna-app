@@ -1,5 +1,6 @@
 'use client'
 
+import { oreRapportino, oreNelRiepilogoOperai } from './oreRapportino'
 import type { CSSProperties, ReactNode } from 'react'
 import type { FotoCantiere, Rapportino } from '../types'
 import { apriFotoRapportino, fotoCollegataAlRapportino } from './RapportinoCard'
@@ -78,7 +79,7 @@ export default function RapportiniTable({
                 {mostraCantiere && <td style={cella}>{evidenziaTesto(r.cantiere || '')}</td>}
                 <td style={{ ...cella, minWidth: 250, maxWidth: 450, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{evidenziaTesto(r.note || '—')}</td>
                 <td style={{ ...cella, minWidth: 140, whiteSpace: 'pre-wrap' }}>
-                  {evidenziaTesto(r.operai || '—')}
+                  {evidenziaTesto(oreNelRiepilogoOperai(r.operai || '—'))}
                   {r.versione_prestazioni === 1 && r.id && r.cantiere_id && (
                     <RapportinoPrestazioniLetturaV1
                       key={`${r.id}/${r.cantiere_id}/${r.data}`}
@@ -89,7 +90,7 @@ export default function RapportiniTable({
 <td style={{ ...cella, minWidth: 140 }}>
   {evidenziaTesto(r.compilato_da_nome || '—')}
 </td>
-                <td style={cella}>{r.ore ?? '—'}</td>
+                <td style={cella}>{oreRapportino(r.ore)}</td>
                 <td style={cella}>{fotoCollegate.length}</td>
                 <td style={cella}>
                   <div style={{ display: 'flex', gap: 6 }}>
