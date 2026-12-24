@@ -11,7 +11,7 @@ import DashboardEconomiaPanel from './DashboardEconomiaPanel'
 import PreventiviEconomiaPanel from './PreventiviEconomiaPanel'
 import SalDettagliatoPanel from './SalDettagliatoPanel'
 import FiltroPeriodoEconomia from './FiltroPeriodoEconomia'
-import AccontiEconomiaPanel from './AccontiEconomiaPanel'
+import { AccontiFascicolo } from './AccontiEconomiaPanel'
 import RiepilogoCostiEconomiaPanel from './RiepilogoCostiEconomiaPanel'
 import UploadPreventivoBox from './UploadPreventivoBox'
 import CantieriAnalisiDocumentoPanel from './CantieriAnalisiDocumentoPanel'
@@ -273,12 +273,19 @@ export default function CantieriEconomiaPanel(props: Props) {
                   : <p role="status">Dati della manodopera non verificabili. Aggiorna i dati dal fascicolo.</p>}
               </section>
             )}
+            {contestoValido && (schedaAttiva === 'sal' || schedaAttiva === 'economia') && (
+              <AccontiFascicolo
+                key={`${selezionato.id}:${schedaAttiva}`}
+                {...p}
+                origine={schedaAttiva === 'sal' ? 'SAL' : 'Economia'}
+                cantiereId={selezionato.id}
+                totaleAccontiCantiere={p.accontiGestionali}
+                residuoDaIncassare={p.residuoGestionale}
+              />
+            )}
             {contestoValido && schedaAttiva === 'sal' && (
               <section aria-label="Lavorazioni e SAL">
                 <SalDettagliatoPanel {...p} contestuale cantiereContestuale={selezionato} />
-                <div style={{ marginTop: 18 }}>
-                  <AccontiEconomiaPanel {...p} cantiereId={selezionato.id} />
-                </div>
               </section>
             )}
 

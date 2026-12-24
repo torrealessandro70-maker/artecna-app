@@ -1,4 +1,5 @@
-import type { CSSProperties } from 'react'
+import { useRef, useState, type CSSProperties, type RefObject } from 'react'
+import DateLabel from '../design/final/DateLabel'
 
 import AccontiSalPanel from './AccontiSalPanel'
 import AccontoForm from './AccontoForm'
@@ -7,6 +8,7 @@ import VistaOperativa from './VistaOperativa'
 import { accontiCaricati, type StatoAcconti, type RigaAcconto } from '../engines/economia/accontiCantiere'
 
 type Props = {
+  fascicolo?: { origine: 'Economia' | 'SAL'; comando: RefObject<HTMLButtonElement | null> }
   totaleAccontiCantiere: number | null
   residuoDaIncassare: number | null
   statoAcconti: StatoAcconti
@@ -43,7 +45,33 @@ type Props = {
   eliminaAcconto: (a: RigaAcconto) => void | Promise<void>
 }
 
+// Lo stato di apertura appartiene alla sezione e al cantiere correnti.
+export function AccontiFascicolo({ origine, ...props }: Omit<Props, 'mostraAcconti' | 'setMostraAcconti' | 'fascicolo'> & {
+  origine: 'Economia' | 'SAL'
+}) {
+  const [aperto, setAperto] = useState(false)
+  const comando = useRef<HTMLButtonElement>(null)
+  // Il riepilogo storico SAL seleziona per nome, la gestione per ID quando disponibile.
+  const verificaAbbinamenti = origine === 'SAL' && props.cantiereId && accontiCaricati(props.statoAcconti)
+    && props.accontiCantiere.some(a => a.cantiere_id &&
+      (a.cantiere_id === props.cantiereId) !== (a.cantiere === props.cantiereScheda))
+  return (
+    <>
+      <AccontiEconomiaPanel {...props} fascicolo={{ origine, comando }}
+        mostraAcconti={aperto} setMostraAcconti={setAperto} />
+      {verificaAbbinamenti && (
+        <p role="alert" style={{ color: 'var(--ao-negative)' }}>
+          Per alcuni acconti il nome e il codice del cantiere non corrispondono.
+          Il riepilogo SAL usa il nome e può riportare un totale diverso.
+          Verifica gli abbinamenti prima di stampare.
+        </p>
+      )}
+    </>
+  )
+}
+
 export default function AccontiEconomiaPanel({
+  fascicolo,
   totaleAccontiCantiere,
   residuoDaIncassare,
   statoAcconti,
@@ -94,11 +122,15 @@ export default function AccontiEconomiaPanel({
         buttonSecondary={buttonSecondary}
         formatMoney={formatMoney}
         onGestisci={gestisci}
+        comandoFascicolo={fascicolo?.comando}
       />
 
       {mostraAcconti && caricati && (
-        <VistaOperativa titolo="Gestione acconti" contesto={`${cantiereScheda} · Economia · SAL e acconti`}
-          etichettaRitorno="← Torna a SAL e acconti" onChiudi={() => setMostraAcconti(false)}>
+        <VistaOperativa titolo="Gestione acconti"
+          contesto={`${cantiereScheda} · ${fascicolo?.origine ?? 'Economia · SAL e acconti'}`}
+          etichettaRitorno={fascicolo ? (fascicolo.origine === 'SAL' ? '← Torna al SAL' : '← Torna a Economia') : '← Torna a SAL e acconti'}
+          ritornoFocusRef={fascicolo?.comando}
+          onChiudi={() => setMostraAcconti(false)}>
         <div className="acconti-gestione-focus" style={{ width: '100%', minWidth: 0, containerType: 'inline-size', containerName: 'acconti-gestione' }}>
           <p><strong>Acconti registrati:</strong> {totaleAccontiCantiere === null ? 'Non disponibile' : formatMoney(totaleAccontiCantiere)}</p>
           <div className="acconti-form-focus">
@@ -117,6 +149,13 @@ export default function AccontiEconomiaPanel({
           />
           </div>
 
+          {fascicolo && (economiaDataDa || economiaDataA) && (
+            <p>
+              Elenco filtrato{economiaDataDa && <> dal <DateLabel value={economiaDataDa} /></>}
+              {economiaDataA && <> al <DateLabel value={economiaDataA} /></>}.
+              Il totale comprende tutti gli acconti del cantiere.
+            </p>
+          )}
           <AccontiTable
             acconti={accontiCantiere}
             cantiereScheda={cantiereScheda}

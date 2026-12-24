@@ -36,3 +36,51 @@ test('paginazione completa e stato caricato senza record',async()=>{const h=hook
 test('Economia monta il pannello anche senza contratto e con errore Varianti',async()=>{const h=reactHarness();const Economia=load('app/components/EconomiaCantierePanel.tsx',h.react,{...dependencies,'./AccontiEconomiaPanel':{default:Panel},'./CostiFornitoriRettificati':{useCostiFornitori:()=>({dati:null,errore:''}),CostiFornitoriVista:'CostiFornitoriVista'},'../engines/fatture/note-credito':{deltaRettifiche:()=>0,rettificheCompatibiliConBase:()=>true},'../engines/economia/riepilogoEconomico':{leggiCostoQuoteFattura:async()=>{throw Error('non disponibile')},ErroreLetturaVarianti:Error,leggiScomposizioneVarianti:async()=>{throw Error('Validazione contratto e snapshot · dati incompleti o incoerenti')},aggiungiCostoQuote:()=>null}}).default;const p={contrattoBase:{preventivoId:'p',importo:31438.4},sal:{supabase:{},salLavorazioni:[],accontiCantiere:rows,caricaSalLavorazioni:async()=>{}},acconti:props(),periodo:{economiaDataDa:'',economiaDataA:''},riepilogo:{formatMoney:String},costi:{}};const render=()=>h.render(()=>Economia({cantiere:{id:C,nome},panelProps:p}));render();h.effects();await tick();let tree=render();assert.equal(nodes(tree).filter(n=>n.type==='CostiFornitoriVista').length,1);assert.equal(nodes(tree).filter(n=>n.type===Panel).length,0);assert(text(tree).includes('17665.02'));const sal=nodes(tree).find(n=>n.type==='button'&&text(n)==='SAL e acconti');sal.props.onClick();tree=render();assert(text(tree).includes('Validazione contratto e snapshot'));assert.equal(nodes(tree).filter(n=>n.type===Panel).length,1);assert.equal(nodes(tree).find(n=>n.type===Panel).props.totaleAccontiCantiere,17665.02);p.contrattoBase=null;assert.equal(nodes(render()).filter(n=>n.type===Panel).length,1);});
 
 test('integrazione main: rettifiche TD04, protezione costi e percorso Raccolta preservati',()=>{const source=fs.readFileSync(path.join(root,'app/components/EconomiaCantierePanel.tsx'),'utf8');for(const token of ['useCostiFornitori(supabase, cantiere.id, da, a)','rettificheCompatibiliConBase(rettifiche.dati','deltaRettifiche(rettifiche.dati)','costoFattura + deltaCredito','costoMateriali !== null && costoMateriali >= 0','<CostiFornitoriVista','<VariantiCantierePanel','economiaRapportini','scomposizioneEconomiaApprovata'])assert(source.includes(token),token);});
+
+for (const [tab, origine, contenuto, ritorno] of [
+  ['economia', 'Economia', 'Costi del cantiere', '← Torna a Economia'],
+  ['sal', 'SAL', 'Lavorazioni e SAL', '← Torna al SAL'],
+]) {
+  test(`Fascicolo · ${origine}: accesso unico agli acconti in alto e ritorno alla stessa sezione`, async () => {
+    const h = reactHarness()
+    const mod = load('app/components/AccontiEconomiaPanel.tsx', h.react, {
+      ...dependencies, './AccontiSalPanel': { default: Card }, './AccontiTable': { default: Table },
+    })
+    const Fascicolo = load('app/components/CantieriEconomiaPanel.tsx', h.react, { './AccontiEconomiaPanel': mod }).default
+    const sito = { id: C, nome }
+    const p = { ...props(), cantiereSelezionatoDaId: sito, cantiereSelezionatoUnico: sito,
+      accontiGestionali: 17665.02, residuoGestionale: null, totaleAccontiCantiere: 0,
+      economiaDataDa: '2026-10-01', mostraAcconti: true, setMostraAcconti: () => assert.fail('stato condiviso') }
+    const render = () => h.render(() => nodes(Fascicolo(p)))
+    const home = render()
+    assert.ok(!home.some(n => n.type === mod.AccontiFascicolo))
+    home.find(n => n.props.onTabChange).props.onTabChange(tab)
+    const sezione = render()
+    const accessi = sezione.filter(n => n.type === mod.AccontiFascicolo || n.type === mod.default)
+    assert.equal(accessi.length, 1)
+    const [accesso] = accessi
+    assert.ok(sezione.indexOf(accesso) < sezione.findIndex(n => n.props['aria-label'] === contenuto))
+    assert.equal(accesso.props.origine, origine)
+    assert.equal(accesso.props.cantiereId, sito.id)
+    assert.equal(accesso.props.totaleAccontiCantiere, p.accontiGestionali)
+    const locale = reactHarness()
+    const pannelli = load('app/components/AccontiEconomiaPanel.tsx', locale.react, dependencies)
+    const elenco = (extra = {}) => locale.render(() => nodes(pannelli.AccontiFascicolo({ ...accesso.props, ...extra })))
+    const corrente = () => elenco().find(n => n.type === pannelli.default).props
+    const avviso = n => n.props.role === 'alert'
+    assert.ok(!elenco().some(avviso))
+    for (const anomalia of [{ cantiere: 'Vecchio nome' }, { cantiere_id: 'altro-id' }]) {
+      assert.equal(elenco({ accontiCantiere: [{ ...rows[0], ...anomalia }] }).some(avviso), tab === 'sal')
+    }
+    assert.ok(!elenco({ accontiCantiere: [{ ...rows[0], cantiere_id: null }] }).some(avviso))
+    assert.equal(text(button(corrente())), 'Gestione acconti')
+    await button(corrente()).props.onClick()
+    const vista = nodes(Panel(corrente())).find(n => n.type === './VistaOperativa')
+    assert.equal(vista.props.etichettaRitorno, ritorno)
+    assert.equal(vista.props.ritornoFocusRef, button(corrente()).props.ref)
+    vista.props.onChiudi()
+    assert.equal(corrente().mostraAcconti, false)
+    p.cantiereSelezionatoUnico = null
+    assert.ok(!render().some(n => n.type === mod.AccontiFascicolo))
+  })
+}
