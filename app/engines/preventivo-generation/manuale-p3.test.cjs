@@ -92,3 +92,17 @@ test('Sola posa esclusa dal ricarico, voce libera invariata e correzione senza c
   assert.equal(voce.riferimento_scelto.prezzo_unitario, 41.305)
   assert.equal(totaleManuale([voce, { ...libera, prezzo_unitario: 100 }]), 150)
 })
+
+test('Il Registro distingue le voci AI dal solo uso del Quaderno ed esclude le varianti dalla riapertura ordinaria', () => {
+  const { daQuaderno, origin } = modulo('../../quotes/preferences')
+  const manuale = { origine_ai: false, json_voci_ai: [voceLibera()] }
+  const conAppunti = { ...manuale, json_voci_ai: [{ ...voceLibera(), quaderno_preventivo_id: 'progetto' }] }
+  const conAI = { ...manuale, json_voci_ai: [...conAppunti.json_voci_ai, { ...voceLibera(), daQuadernoAi: true }] }
+  assert.equal(daQuaderno(manuale), false)
+  assert.equal(daQuaderno(conAppunti), true)
+  assert.equal(origin(conAppunti), 'manual')
+  assert.equal(origin(conAI), 'ai')
+  assert.equal(daQuaderno({ ...conAI, natura: 'integrativo' }), false)
+  assert.equal(daQuaderno({ ...conAI, origine_ai: true }), false)
+  assert.equal(daQuaderno({ origine_ai: false, json_voci_ai: [] }), false)
+})

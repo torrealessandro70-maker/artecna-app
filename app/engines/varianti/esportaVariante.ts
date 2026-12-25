@@ -1,3 +1,4 @@
+import { colonneLavorazioni as colonne, stampaLavorazioni } from '../preventivo/stampa-voci'
 import { vociCliente } from '../economia/stampaVariantiCliente'
 import { centesimiVariante, formulaImportoVariante, PrecisioneExcelInsufficiente } from '../preventivo/excel-layout'
 
@@ -124,32 +125,10 @@ export function preparaEsportazioneVariante(d: DatiEsportaVariante) {
 }
 
 type Documento = ReturnType<typeof preparaEsportazioneVariante>
-const html = (s: string) => s.replace(/[&<>"']/g, c => ({'&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'}[c]!))
-const euro = (n: number, precisione = 2) => n.toLocaleString('it-IT', {
-  style: 'currency', currency: 'EUR', useGrouping: true, minimumFractionDigits: 2, maximumFractionDigits: precisione
-})
-const colonne = ['N.', 'Lavorazione', 'U.M.', 'Quantità', 'Prezzo unitario', 'Importo']
 const totale = 'Totale variante'
 
 export function stampaSingolaVariante(d: Documento) {
-  const righe = d.voci.map(v => `<tr><td>${v.numero}</td><td>${html(v.descrizione)}</td><td>${html(v.um)}</td>
-    <td>${v.quantita.toLocaleString('it-IT', { maximumFractionDigits: 6 })}</td>
-    <td>${euro(v.prezzo, 6)}</td><td><strong>${euro(v.importo)}</strong></td></tr>`).join('')
-  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>${html(d.intestazione)} - ${html(d.nome)}</title>
-    <style>
-      @page{size:A4;margin:15mm}body{font:12px/1.45 Arial,sans-serif;color:#142e48;overflow-wrap:anywhere}
-      header{display:flex;justify-content:space-between;border-bottom:2px solid #ed771a;padding-bottom:10px}
-      header strong{font-size:15px}h1{font-size:21px;margin:20px 0 6px}p{margin:0 0 20px}
-      table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
-      thead{display:table-header-group}tr{break-inside:avoid}th,td{padding:9px 5px;text-align:right;vertical-align:top;border-bottom:1px solid #bfceda}
-      th{border-block:1px solid #14385b}th:nth-child(2),td:nth-child(2){text-align:left;white-space:pre-wrap;width:46%}
-      td:nth-child(3){max-width:70px}td:nth-child(n+4){white-space:nowrap}tbody tr:nth-child(even){background:#f4f8fc}
-      .totale th{font-size:14px;text-align:right}.totale th:last-child{width:auto;white-space:nowrap}
-    </style></head><body><header><strong>ARTECNA Lavori edili</strong><b>${html(d.intestazione)}</b></header>
-    <h1>${html(d.titolo)}</h1><p>Cantiere <strong>${html(d.nome)}</strong></p>
-    <table><thead><tr>${colonne.map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead>
-    <tbody>${righe}<tr class="totale"><th colspan="5">${totale}</th><th>${euro(d.totale)}</th></tr></tbody></table>
-    </body></html>`
+  return stampaLavorazioni({ ...d, destinatario: 'Cantiere', etichettaTotale: totale })
 }
 
 export async function excelSingolaVariante(d: Documento) {

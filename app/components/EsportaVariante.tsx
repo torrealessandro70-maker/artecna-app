@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react'
 import { saveAs } from 'file-saver'
 import { IconaApp } from '../design/IconaApp'
+import { apriStampa } from '../engines/preventivo/stampa-voci'
 import { PrecisioneExcelInsufficiente } from '../engines/preventivo/excel-layout'
 import {
   datiAnteprimaVariante, excelSingolaVariante, preparaEsportazioneVariante, stampaSingolaVariante,
@@ -23,22 +24,10 @@ export default function EsportaVariante(dati: DatiEsportaVariante) {
 
   function stampa() {
     setErrore('')
-    let finestra: Window | null = null
     try {
       const pagina = stampaSingolaVariante(preparaEsportazioneVariante(dati))
-      finestra = window.open('', '_blank')
-      if (!finestra) {
-        setErrore('Consenti la finestra di stampa e riprova.')
-        return
-      }
-      finestra.opener = null
-      finestra.document.open()
-      finestra.document.write(pagina)
-      finestra.document.close()
-      finestra.focus()
-      finestra.print()
+      if (!apriStampa(pagina)) setErrore('Consenti la finestra di stampa e riprova.')
     } catch {
-      finestra?.close()
       setErrore('Stampa non disponibile. Ricarica le lavorazioni e verifica cantiere, prezzi e totale.')
     }
   }

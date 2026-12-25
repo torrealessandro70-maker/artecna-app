@@ -10,8 +10,7 @@ const numero = (s: string) => Number(s.replace(',', '.'))
 const misura = /(?:^|[\s=,:])(\d{1,11}(?:[.,]\d{1,6})?)\s*(m[23]|mq|mc|ml|m|cad|pz|kg|h)\b/g
 const tariffa = /^(?:\s+nett[ie])?(?:\s+a|[.,]?\s+prezzo(?:\s+(?:concordato|unitario))?(?:\s+di|:)?|\s*[,=:])\s*(\d{1,11}(?:[.,]\d{1,2})?)\s*(?:€|euro)\s*\/\s*(m[23]|mq|mc|ml|m|cad|pz|kg|h)\s*[.;]?$/
 
-// Solo descrizione e Quaderni collegati alla variante. Non fidarsi di
-// prezzo, note o riferimenti restituiti dal modello, nemmeno se plausibili.
+// Il testo proviene dalle fonti salvate, mai dalla risposta del modello.
 function tariffeDichiarate(testo: string, fonte: string) {
   const indice = new Map<string, Tariffa | null>()
   testo.split(/\r?\n/).forEach((testoRiga, i) => {
@@ -65,7 +64,16 @@ function tariffeDalleFonti(fonti?: PacchettoOsservatore) {
 
 export function creaPrezziVariante(fonti: PacchettoOsservatore | undefined, descrizioni: string[], prezzi: readonly PriceKnowledgeItem[],
   memoria: readonly PriceKnowledgeItem[], storico: readonly PriceKnowledgeItem[]) {
-  const tariffe = tariffeDalleFonti(fonti)
+  return creaPrezziDaFonti(tariffeDalleFonti(fonti), 'nella variante e nei Quaderni collegati', descrizioni, prezzi, memoria, storico)
+}
+
+export function creaPrezziQuaderno(testo: string, descrizioni: string[], prezzi: readonly PriceKnowledgeItem[],
+  memoria: readonly PriceKnowledgeItem[], storico: readonly PriceKnowledgeItem[]) {
+  return creaPrezziDaFonti(tariffeDichiarate(testo, 'nel Quaderno'), 'nel Quaderno', descrizioni, prezzi, memoria, storico)
+}
+
+function creaPrezziDaFonti(tariffe: Map<string, Tariffa | null>, origine: string, descrizioni: string[],
+  prezzi: readonly PriceKnowledgeItem[], memoria: readonly PriceKnowledgeItem[], storico: readonly PriceKnowledgeItem[]) {
   const viste = new Set<string>()
   for (const descrizione of descrizioni) {
     const k = chiave(descrizione)
@@ -80,7 +88,7 @@ export function creaPrezziVariante(fonti: PacchettoOsservatore | undefined, desc
     if (tipo === 'ambigua') return verifica('Distingui la pittura lavabile da quella traspirante.')
     const tariffa = nuova ? tariffe.get(chiave(descrizione)) : undefined
     if (tariffa === null || (tariffa && (tariffa.quantita !== quantita || tariffa.unita !== normalizeUnitOfMeasure(unitaMisura)))) {
-      return verifica('Controlla la corrispondenza tra lavorazione, quantità, unità e prezzo nella variante e nei Quaderni collegati.')
+      return verifica('Controlla la corrispondenza tra lavorazione, quantità, unità e prezzo ' + origine + '.')
     }
     let risolvi = motori.get(tipo)
     if (!risolvi) {

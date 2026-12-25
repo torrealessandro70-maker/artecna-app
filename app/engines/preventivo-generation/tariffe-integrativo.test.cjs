@@ -295,3 +295,69 @@ test('Riepilogo e salvataggio condividono l’arrotondamento per singola lavoraz
   const [v] = apriBozza(leggiBozza(id,origine))
   assert.equal(validaRevisione([{...v,quantita:100.000103,prezzo_unitario:113.592233},{...v,quantita:1.005,prezzo_unitario:1}],snapshot.contratto),11360.24)
 })
+
+const { generaDaQuaderno } = modulo('./da-quaderno')
+test('Quaderno ordinario, solo appunti e tariffe pertinenti inviati. Prezzi espliciti e confronto ARTECNA e Sicilia', async t => {
+  const fonte = { titolo: 'Cliente riservato', id: 'progetto privato', allegati: ['foto privata'], testo: [
+    'Rasatura soffitto, 20 m² a 6 €/m²',
+    'Tinteggiatura per interni con pittura lavabile, 42 m²',
+    'Verniciatura infissi zincati, 7 m²',
+  ].join('\n') }
+  const risposta = [
+    { ...nuova('Tinteggiatura per interni con pittura lavabile', 42), revisione_confermata: true, id: 'id AI' },
+    { ...nuova('Rasatura soffitto', 20), operazione: 'riduzione', riferimento_preventivo_lavorazione_id: '18' },
+    { ...nuova('Verniciatura infissi zincati', 7), fonte_prezzo: 'falsa', note: '987 €/mq' },
+  ]
+  const signal = new AbortController().signal
+  const post = t.mock.method(globalThis, 'fetch', async () => Response.json({ voci: risposta }))
+  const riservato = [voce('interno', 'Scavo privato', 5)]
+  const { voci } = await generaDaQuaderno(fonte, listino.slice(0, 4), riservato, riservato, signal)
+  assert.equal(post.mock.callCount(), 1)
+  const [url, opzioni] = post.mock.calls[0].arguments
+  assert.equal(url, '/api/genera-preventivo-ai')
+  assert.equal(opzioni.method, 'POST')
+  assert.equal(opzioni.signal, signal)
+  assert.doesNotMatch(opzioni.body, /privat|riservato|integrativo/)
+  const richiesta = JSON.parse(opzioni.body)
+  assert.equal(richiesta.sopralluogo.note, fonte.testo)
+  assert.deepEqual(richiesta.foto, [])
+  assert.ok(richiesta.prezzi_riferimento.some(r => r.codice === 'A1'))
+  assert.deepEqual(voci.map(v => v.prezzo_unitario), [10.5, 6, 0])
+  assert.deepEqual(voci[0].priceResolution.alternative.map(a => a.prezzo), [10.5, 8.18])
+  assert.match(voci[1].fonte_prezzo, /nel Quaderno · riga 1/)
+  assert.equal(voci[2].priceResolution.valutazioneAi, undefined)
+  assert.doesNotMatch(JSON.stringify(voci), /987|falsa|id AI/)
+  assert.ok(voci.every(v => v.origine_documento === 'manuale' && v.operazione === 'nuova' &&
+    v.riferimento_preventivo_lavorazione_id === null && v.daQuadernoAi && v.da_verificare && !v.revisione_confermata))
+})
+
+test('Quaderno ordinario, conflitti, quantità assenti, duplicati e avviso preparazioni senza aggiunte automatiche', async t => {
+  const fonte = { titolo: '', testo: 'Pittura lavabile pareti, 40 m² a 10,50 €/m²\nFissativo soffitto, 20 m² a 2,50 €/m²' }
+  const r = nuova('Pittura lavabile pareti', 40)
+  const risposta = [r, r, nuova('Fissativo soffitto', 22), { descrizione: 'Finitura' }]
+  t.mock.method(globalThis, 'fetch', async () => Response.json({ voci: risposta }))
+  const { voci, avvisi } = await generaDaQuaderno(fonte, [voce('P',r.descrizione), voce('F','Fissativo soffitto')], [], [])
+  assert.deepEqual(voci.map(v => v.prezzo_unitario), [0,0,0,0])
+  assert.equal(voci[3].quantita, 0)
+  assert.equal(voci[3].unita_misura, '')
+  assert.match(avvisi.join(' '), /quantità.*prezzi.*duplicate.*rasatura.*fissativo/)
+  assert.doesNotMatch(JSON.stringify(voci), /variante/i)
+})
+
+test('Quaderno ordinario, rifiuto di risposte incomplete e interruzione prima e dopo la richiesta AI', async t => {
+  const genera = (testo, signal) => generaDaQuaderno({ titolo: '', testo }, [], [], [], signal)
+  let risposta
+  const controller = new AbortController()
+  const post = t.mock.method(globalThis, 'fetch', async () => risposta)
+  await assert.rejects(genera('  '), /Scrivi/)
+  await assert.rejects(genera('Pareti', AbortSignal.abort()), { name: 'AbortError' })
+  assert.equal(post.mock.callCount(), 0)
+  for (const voci of [null, [], [null], [nuova('', 2)], [nuova('Pareti', -2)], [nuova('Pareti', '1,25 m')]]) {
+    risposta = Response.json({ voci })
+    await assert.rejects(genera('Pareti'), /AI/)
+  }
+  risposta = Response.json({ error: 'informazione riservata' }, {status:500})
+  await assert.rejects(genera('Pareti'), e => /servizio AI/.test(e.message) && !/riservata/.test(e.message))
+  risposta = { ok: true, json: async () => { controller.abort(); return {voci:[nuova('Pareti',1)]} } }
+  await assert.rejects(genera('Pareti', controller.signal), { name: 'AbortError' })
+})

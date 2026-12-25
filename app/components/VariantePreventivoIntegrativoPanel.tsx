@@ -15,16 +15,9 @@ import { contestoVariante, leggiRispostaIntegrativa, validaRevisione, type Snaps
 import { leggiMemoriaPrezziPreventivo } from '../engines/preventivo-generation/memoria-prezzi'
 import { leggiStoricoPrezzi } from '../engines/price-resolution/storico-prezzi'
 import type { PriceKnowledgeItem } from '../engines/price-resolution/types'
-import { preservaPerimetroMiglioraTesto } from '../utils/perimetroMiglioraTesto'
+import { avvisoPrezzo, miglioraDescrizione } from '../engines/preventivo-generation/strumenti-revisione'
 
 const euro = (v: number) => Number(v).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
-function avvisoPrezzo(_testo: string, prezzo: number, _um?: string, media?: number | null) {
-  if (!media || !prezzo) return ''
-  const differenza = (prezzo / media - 1) * 100
-  return Math.abs(differenza) > 30
-    ? `⚠️ Prezzo circa ${Math.abs(differenza).toFixed(0)}% ${differenza > 0 ? 'sopra' : 'sotto'} la media ARTECNA/Catania`
-    : '✅ Prezzo in linea con la memoria prezzi ARTECNA'
-}
 type Props = { preventivoId?: string | null; righeSalvate?: readonly LavorazioneBozza[]; soloManuale?: boolean; metadatiManuali?: { cliente: string; titolo: string; data: string }; supabase: SupabaseClient; varianteId: string; onSalvato: () => void }
 export default function VariantePreventivoIntegrativoPanel({ supabase, varianteId, onSalvato, metadatiManuali, soloManuale = false, righeSalvate, preventivoId }: Props) {
   const modifica = !!righeSalvate?.length
@@ -207,10 +200,8 @@ export default function VariantePreventivoIntegrativoPanel({ supabase, varianteI
     const voce = voci[indice]; if (!voce || inCorso.current) return
     inCorso.current = true; setBusy(true); setErrore('')
     try {
-      const r = await fetch('/api/migliora-voce-ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ descrizione: voce.descrizione }) })
-      const data = await r.json()
-      if (!r.ok || typeof data.descrizione !== 'string' || !preservaPerimetroMiglioraTesto(voce.descrizione, data.descrizione)) throw Error()
-      if (mounted.current && window.confirm('Usare questa descrizione?\n\n' + data.descrizione)) applica?.(data.descrizione)
+      const testo = await miglioraDescrizione(voce.descrizione)
+      if (mounted.current && window.confirm('Usare questa descrizione?\n\n' + testo)) applica?.(testo)
     } catch { if (mounted.current) setErrore('Nessuna riscrittura affidabile. Testo originale mantenuto.') }
     finally { inCorso.current = false; if (mounted.current) setBusy(false) }
   }

@@ -139,7 +139,7 @@ export default function VarianteFontiMemoryPanel({ supabase, cantiereId, variant
     </li>)}</ul>
     {aperto && <div aria-label="Quaderno collegato">
       <QuadernoProgettiPanel key={aperto} supabase={supabase} attivo buttonPrimary={{}} buttonSecondary={{}} progettoInizialeId={aperto}
-        variante={{ titolo: fonti?.find(f => f.id === aperto)?.titolo, onSviluppaPreventivo: onSviluppaPreventivo ? tornaAlPreventivo : undefined }}
+        preventivo={{ tipo: 'variante', titolo: fonti?.find(f => f.id === aperto)?.titolo, onSviluppaPreventivo: onSviluppaPreventivo ? tornaAlPreventivo : undefined }}
         onChiudi={() => { if (!scrittura.current) { setAperto(null); void carica() } }} />
     </div>}
     {preview && <section aria-label="Anteprima fonti AI">

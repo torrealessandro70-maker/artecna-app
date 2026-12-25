@@ -236,7 +236,8 @@ type QuadernoHistorySnapshot = {
   sfondoY: number;
 };
 
-export type QuadernoVariante = {
+export type ContestoPreventivoQuaderno = {
+  tipo: "variante" | "nuovo";
   titolo?: string;
   onSviluppaPreventivo?: (versione: string, invariato: () => boolean) => Promise<void>;
 };
@@ -247,7 +248,7 @@ type Props = {
   setMostraAppuntiSopralluogo: (v: boolean) => void;
   sopralluogoAperto?: SopralluogoNota;
   progettoQuadernoId?: string;
-  variante?: QuadernoVariante;
+  preventivo?: ContestoPreventivoQuaderno;
   importazioneFile?: QuadernoFile;
   onProgettoSalvato?: () => void;
   onStatoProgettoChange?: (dirty: boolean, saving: boolean, fileBusy?: boolean) => void;
@@ -271,7 +272,7 @@ export default function SopralluogoAppunti({
   setMostraAppuntiSopralluogo,
   sopralluogoAperto = {},
   progettoQuadernoId,
-  variante,
+  preventivo,
   importazioneFile,
   onProgettoSalvato,
   onStatoProgettoChange,
@@ -288,9 +289,9 @@ onChiudiFascicolo,
 }: Props) {
 
 const contestoQuaderno = { tipo: progettoQuadernoId ? 'progetto' as const : 'sopralluogo' as const, id: progettoQuadernoId || sopralluogoAperto.id || '' };
-const inVariante = !!(progettoQuadernoId && variante);
-const passaggioVarianteRef = useRef(false);
-const [passaggioVariante, setPassaggioVariante] = useState(false);
+const inPreventivo = !!(progettoQuadernoId && preventivo);
+const passaggioPreventivoRef = useRef(false);
+const [passaggioPreventivo, setPassaggioPreventivo] = useState(false);
 const allegatiInCorsoRef = useRef(0);
 const [allegatiInCorso, setAllegatiInCorso] = useState(false);
 const destinazione = destinazioneQuaderno(contestoQuaderno);
@@ -883,8 +884,8 @@ setLayerAttivoId(nuovoLayer.id)
 
 const [quadernoDirty, setQuadernoDirty] = useState(false);
 useEffect(() => {
-  onStatoProgettoChange?.(quadernoDirty, salvataggioInCorso || passaggioVariante, fileOccupato || allegatiInCorso);
-}, [quadernoDirty, salvataggioInCorso, passaggioVariante, fileOccupato, allegatiInCorso, onStatoProgettoChange]);
+  onStatoProgettoChange?.(quadernoDirty, salvataggioInCorso || passaggioPreventivo, fileOccupato || allegatiInCorso);
+}, [quadernoDirty, salvataggioInCorso, passaggioPreventivo, fileOccupato, allegatiInCorso, onStatoProgettoChange]);
 useEffect(() => {
   if (!progettoQuadernoId || !quadernoDirty) return;
   const avvisa = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = '' };
@@ -6322,7 +6323,7 @@ useEffect(() => {
 
       const provenienzaPdf = richiestaExportPdf ? identificaNotaPdf(documentoId, userData.user?.id || '', data) : null;
 
-      if (progettoQuadernoId && (!data || (inVariante && (data.gestione_id || data.gestione_copia || !data.updated_at)))) {
+      if (progettoQuadernoId && (!data || (inPreventivo && (data.gestione_id || data.gestione_copia || !data.updated_at)))) {
         setStato('Progetto non trovato o non accessibile');
         return;
       }
@@ -6582,7 +6583,7 @@ setWorkspaceCadEntities([])
     destinazione.allegati,
     destinazione.chiave,
     progettoQuadernoId,
-    inVariante,
+    inPreventivo,
     sopralluogoAperto.cliente,
     sopralluogoAperto.tipo_lavoro,
     supabase,
@@ -6628,10 +6629,10 @@ setWorkspaceCadEntities([])
       if (!progettoQuadernoId) {
         // Unico writer per la nota: crea se assente o aggiorna la versione esatta.
         data = await rpcQuaderno(supabase, 'salva_nota_quaderno', { p_sopralluogo: documentoId, p_documento: contenuto, p_versione: versioneNotaRef.current });
-      } else if (inVariante) {
-        // Il progetto collegato esiste già. Non ricrearlo né sovrascrivere una versione più recente.
+      } else if (inPreventivo) {
+        // Il progetto esiste già. Non ricrearlo né sovrascrivere una versione più recente.
         if (!versioneNotaRef.current || documentoAttivoRef.current !== documentoId || importazioneFile) {
-          throw new Error('Riapri il Quaderno collegato prima di salvare.');
+          throw new Error('Riapri il Quaderno prima di salvare.');
         }
         const result = await supabase.from(destinazione.tabella)
           .update(contenuto).eq('id', documentoId).eq('user_id', userData.user.id)
@@ -6700,7 +6701,7 @@ setWorkspaceCadEntities([])
 
   const salvaNota = (mostraConferma = true) => {
     if (salvataggioPromiseRef.current) return salvataggioPromiseRef.current;
-    if (passaggioVarianteRef.current && mostraConferma) return Promise.resolve(null);
+    if (passaggioPreventivoRef.current && mostraConferma) return Promise.resolve(null);
     const promessa = eseguiSalvataggioNota(mostraConferma);
     salvataggioPromiseRef.current = promessa;
     const liberaSalvataggio = () => {
@@ -6709,11 +6710,11 @@ setWorkspaceCadEntities([])
     void promessa.then(liberaSalvataggio, liberaSalvataggio);
     return promessa;
   };
-  const vaiAlPreventivoVariante = async () => {
-    if (!inVariante || !variante?.onSviluppaPreventivo || !pronto || passaggioVarianteRef.current ||
+  const vaiAlPreventivo = async () => {
+    if (!inPreventivo || !preventivo?.onSviluppaPreventivo || !pronto || passaggioPreventivoRef.current ||
       fileOccupatoRef.current || allegatiInCorsoRef.current || richiamoIncertoRef.current || salvataggioInCorsoRef.current) return;
-    passaggioVarianteRef.current = true;
-    setPassaggioVariante(true);
+    passaggioPreventivoRef.current = true;
+    setPassaggioPreventivo(true);
     try {
       const salvato = () => JSON.stringify(contenutoCorrenteRef.current()) === firmaPersistitaRef.current;
       if (!salvato() && await salvaNota(false) !== documentoId) return;
@@ -6725,12 +6726,12 @@ setWorkspaceCadEntities([])
         return;
       }
       setStato('Verifica delle fonti del preventivo…');
-      await variante.onSviluppaPreventivo(versione, invariato);
+      await preventivo.onSviluppaPreventivo(versione, invariato);
     } catch (error) {
       setStato(erroreQuaderno(error as Error));
     } finally {
-      passaggioVarianteRef.current = false;
-      setPassaggioVariante(false);
+      passaggioPreventivoRef.current = false;
+      setPassaggioPreventivo(false);
     }
   };
   // Register the latest render: tab changes and AI generation await pending edits.
@@ -6863,7 +6864,7 @@ setWorkspaceCadEntities([])
   };
 
   async function fileAzione(azione: () => Promise<void>) {
-    if (fileOccupatoRef.current || salvataggioInCorsoRef.current || passaggioVarianteRef.current) return;
+    if (fileOccupatoRef.current || salvataggioInCorsoRef.current || passaggioPreventivoRef.current) return;
     fileOccupatoRef.current = true; setFileOccupato(true);
     try { await azione(); } catch (error) { setStato('File: ' + erroreQuaderno(error as Error)); }
     finally { fileOccupatoRef.current = false; setFileOccupato(false); }
@@ -6925,10 +6926,10 @@ setWorkspaceCadEntities([])
     setStato('DXF importato su nuova pagina. ' + result.warnings.join('; '));
   }); };
 
-  // Non smontare il Quaderno della variante mentre è in corso un caricamento o una registrazione.
+  // Non smontare il Quaderno del preventivo mentre è in corso un caricamento o una registrazione.
   async function operazioneAllegati<T>(azione: () => Promise<T>) {
-    if (!inVariante) return azione();
-    if (passaggioVarianteRef.current) return;
+    if (!inPreventivo) return azione();
+    if (passaggioPreventivoRef.current) return;
     allegatiInCorsoRef.current++;
     setAllegatiInCorso(true);
     try { return await azione(); }
@@ -7101,7 +7102,7 @@ setWorkspaceCadEntities([])
       recorderRef.current = recorder;
       setRegistrazioneAttiva(true);
       setStato("Registrazione in corso…");
-      if (inVariante) await new Promise<void>(resolve => recorder.addEventListener('stop', () => resolve(), { once: true }));
+      if (inPreventivo) await new Promise<void>(resolve => recorder.addEventListener('stop', () => resolve(), { once: true }));
     } catch {
       setStato("Permesso microfono non concesso");
     }
@@ -7158,7 +7159,7 @@ setWorkspaceCadEntities([])
   };
 
   const eseguiPropostaDecisione = async (proposal: DecisionProposal) => {
-    if (inVariante && proposal.type === "create_estimate") return vaiAlPreventivoVariante();
+    if (inPreventivo && proposal.type === "create_estimate") return vaiAlPreventivo();
     setStato(`Esecuzione: ${proposal.title}`);
 
     if (
@@ -7422,7 +7423,7 @@ return (
       {notaVisibile && (
 <VistaPro.Provider value={vistaPro.value}>
   <div
-    className="field-editor-surface" ref={quadernoContainerRef} inert={passaggioVariante}
+    className="field-editor-surface" ref={quadernoContainerRef} inert={passaggioPreventivo}
     data-dark={vistaPro.value.scura} data-quiet={vistaPro.value.nascosta}
     onChangeCapture={e => { if ((e.target as HTMLElement).closest(".qr-misura")) return; if (pronto && !progettoQuadernoId && !richiamoAperto) setQuadernoDirty(true); }}
     style={{
@@ -7541,19 +7542,19 @@ return (
             <button
               type="button"
               onClick={() => void salvaNota()}
-              disabled={!pronto || salvataggioInCorso || fileOccupato || passaggioVariante}
+              disabled={!pronto || salvataggioInCorso || fileOccupato || passaggioPreventivo}
               style={buttonPrimary}
             >
               {progettoQuadernoId ? 'Salva' : 'Salva ora'}
             </button>
-            {inVariante && variante?.onSviluppaPreventivo && <button
+            {inPreventivo && preventivo?.onSviluppaPreventivo && <button
               type="button" data-visual-action="primary" style={buttonPrimary}
-              disabled={!pronto || salvataggioInCorso || fileOccupato || allegatiInCorso || passaggioVariante}
-              onClick={() => void vaiAlPreventivoVariante()}
-              title="Salva le modifiche del Quaderno e aggiorna il riferimento nella variante"
-            ><IconaApp nome="FileText" /> {passaggioVariante ? 'Verifica in corso…' : 'Salva e vai al preventivo della variante'}</button>}
+              disabled={!pronto || salvataggioInCorso || fileOccupato || allegatiInCorso || passaggioPreventivo}
+              onClick={() => void vaiAlPreventivo()}
+              title={preventivo.tipo === 'variante' ? 'Salva le modifiche del Quaderno e aggiorna il riferimento nella variante' : 'Salva gli appunti e usali per preparare il preventivo'}
+            ><IconaApp nome="FileText" /> {passaggioPreventivo ? 'Verifica in corso…' : preventivo.tipo === 'variante' ? 'Salva e vai al preventivo della variante' : 'Salva e vai al preventivo'}</button>}
             <details className="field-file-tools"><summary>File e CAD</summary><div className="field-file-actions"><button type="button" style={buttonSecondary} disabled={!pronto || fileOccupato || salvataggioInCorso} onClick={() => void salvaSuFile()}>Salva su file</button>
-            {!inVariante && <label role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}>Apri da file<input aria-label="Apri da file" type="file" accept=".artecna" disabled={fileOccupato || salvataggioInCorso} style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; apriDaFile(f); }} /></label>}
+            {!inPreventivo && <label role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}>Apri da file<input aria-label="Apri da file" type="file" accept=".artecna" disabled={fileOccupato || salvataggioInCorso} style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; apriDaFile(f); }} /></label>}
             <button type="button" style={buttonSecondary} disabled={!pronto || fileOccupato || salvataggioInCorso} onClick={() => void esportaCad()}>Esporta CAD (.dxf) — pagina attiva</button>
             <label role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}>Importa CAD (.dxf) — nuova pagina<input aria-label="Importa CAD (.dxf)" type="file" accept=".dxf" disabled={!pronto || fileOccupato || salvataggioInCorso} style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; importaCad(f); }} /></label>
             <button type="button" onClick={stampaNota} style={buttonSecondary}>

@@ -4,7 +4,7 @@ import { IconaApp } from '../design/IconaApp'
 import { FileText, FileSpreadsheet, Pencil, Trash2, Check, Save, X } from 'lucide-react'
 
 import QuoteWorkspace from '../quotes/QuoteWorkspace'
-import { origin, state, originLabels, stateLabels } from '../quotes/preferences'
+import { origin, state, originLabels, stateLabels, daQuaderno } from '../quotes/preferences'
 import type { DocumentoManuale } from './PreventivoManualePanel'
 import { Fragment, type CSSProperties, type ReactNode } from 'react'
 
@@ -312,11 +312,11 @@ export default function RegistroPreventiviPanel({
                       style={excelInput}
                     />
                   ) : (
-                    <>{p.nome_file || '-'}<span className={'qw-badge qw-state-'+state(p)}>{stateLabels[state(p)]}</span><span className="qw-badge">{originLabels[origin(p)]}</span></>
+                    <>{p.nome_file || '-'}<span className={'qw-badge qw-state-'+state(p)}>{stateLabels[state(p)]}</span><span className="qw-badge">{daQuaderno(p) ? (origin(p) === 'ai' ? 'Quaderno · AI' : 'Quaderno') : originLabels[origin(p)]}</span></>
                   )}
                   {numeroRevisione(p) > 0 && <small className="qw-badge">Revisione {numeroRevisione(p)}</small>}
                   {approvazioneInCorso(p) && <small>Approvazione da completare</small>}
-                  {!p.origine_ai && ((p.provenienza_generazione?.origine === 'manuale') || (Array.isArray(p.json_voci_ai) && p.json_voci_ai.some((v: { origine_documento?: string }) => v.origine_documento === 'manuale'))) && <small> · Origine: manuale</small>}
+                  {!daQuaderno(p) && !p.origine_ai && ((p.provenienza_generazione?.origine === 'manuale') || (Array.isArray(p.json_voci_ai) && p.json_voci_ai.some((v: { origine_documento?: string }) => v.origine_documento === 'manuale'))) && <small> · Origine: manuale</small>}
                 </td>
 
                 <td style={excelTd}>
@@ -356,7 +356,7 @@ export default function RegistroPreventiviPanel({
                   </div> : preventivoRegistroEdit === String(p.id) ? (
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       {testataModificata(p) && <small>Salva o annulla le modifiche alla testata per continuare.</small>}
-                      {!p.origine_ai && !p.approvato && Array.isArray(p.json_voci_ai) && p.json_voci_ai.some((v: { origine_documento?: string }) => v.origine_documento === 'manuale') && <button type="button" disabled={occupato || testataModificata(p)} onClick={() => apriManuale(p)} style={buttonSecondary}>Revisione manuale</button>}
+                      {!p.origine_ai && !p.approvato && Array.isArray(p.json_voci_ai) && p.json_voci_ai.some((v: { origine_documento?: string }) => v.origine_documento === 'manuale') && <button type="button" disabled={occupato || testataModificata(p)} onClick={() => apriManuale(p)} style={buttonSecondary}>{daQuaderno(p) ? 'Riapri preventivo' : 'Revisione manuale'}</button>}
                       {!p.origine_ai && ['manuale', 'rapido'].includes(p.json_voci_ai?.[0]?.origine_documento) && <button type="button" disabled={occupato || testataModificata(p)} onClick={() => generaExcelDaPreventivoAi(p)} style={buttonSecondary}>Genera Excel</button>}
                       {p.origine_ai && (
                         <>
@@ -432,6 +432,8 @@ export default function RegistroPreventiviPanel({
                     </div>
                   ) : (
                     <div style={{ display: 'flex', gap: 6 }}>
+                      {daQuaderno(p) && !p.approvato && <button type="button" disabled={occupato || !!preventivoRegistroEdit}
+                        onClick={() => apriManuale(p)} style={buttonSecondary}><IconaApp nome="NotebookPen" /> Riapri preventivo</button>}
                       <button aria-label="Modifica preventivo"
                         onClick={() => {
                           setPreventivoRegistroEdit(String(p.id))

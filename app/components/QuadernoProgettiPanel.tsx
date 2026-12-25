@@ -9,7 +9,7 @@ import { apriArteCna, type QuadernoFile } from '../engines/quaderno/fileNativo'
 import GestioniQuadernoPendenti from './GestioniQuadernoPendenti'
 import { duplicaProgetto, eliminaProgetto } from '../engines/quaderno/gestione'
 import { rpcQuaderno } from '../engines/quaderno/operazioni'
-import SopralluogoAppunti, { type QuadernoVariante } from './SopralluogoAppunti'
+import SopralluogoAppunti, { type ContestoPreventivoQuaderno } from './SopralluogoAppunti'
 import QuadernoCollegatoFocus from './QuadernoCollegatoFocus'
 import { erroreQuaderno } from '../engines/quaderno/persistenza'
 
@@ -17,8 +17,9 @@ type Progetto = { id: string; titolo: string; updated_at: string; gestione_id?: 
 type Props = {
   onChiudi?: () => void
   progettoInizialeId?: string
-  variante?: QuadernoVariante
+  preventivo?: ContestoPreventivoQuaderno & { ritornoArchivio?: boolean }
   selezione?: {
+    modalita?: 'collega' | 'apri'
     collegati: readonly string[]
     disabled: boolean
     onSeleziona: (progetto: Progetto) => void
@@ -30,7 +31,7 @@ type Props = {
   buttonSecondary: CSSProperties
 }
 
-export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary, buttonSecondary, selezione, progettoInizialeId, onChiudi, variante }: Props) {
+export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary, buttonSecondary, selezione, progettoInizialeId, onChiudi, preventivo }: Props) {
   const [importato, setImportato] = useState<QuadernoFile | undefined>()
   const [progetti, setProgetti] = useState<Progetto[]>([])
   const [aperto, setAperto] = useState<string | null>(progettoInizialeId ?? null)
@@ -65,9 +66,9 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
   }, [supabase])
 
   useEffect(() => {
-    if (attivo && !variante) void carica()
+    if (attivo && !preventivo) void carica()
     else setArchivioFocusAperto(false)
-  }, [attivo, carica, variante])
+  }, [attivo, carica, preventivo])
 
   const aggiornaStato = useCallback((dirty: boolean, saving: boolean, fileBusy = false) => {
     pendentiRef.current = dirty
@@ -82,7 +83,7 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
   }
 
   useEffect(() => {
-    if (selezione || variante) return
+    if (selezione || preventivo) return
     const apri = (event: Event) => {
       const contenuto = (event as CustomEvent<QuadernoFile>).detail
       if (!puoCambiare(true)) { event.preventDefault(); return }
@@ -90,7 +91,7 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
     }
     window.addEventListener('artecna-quaderno-file', apri)
     return () => window.removeEventListener('artecna-quaderno-file', apri)
-  }, [selezione, variante])
+  }, [selezione, preventivo])
   async function apriFile(file?: File) {
     if (!file || caricamento) return
     setCaricamento(true)
@@ -118,7 +119,8 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
       if (error) throw error
       setProgetti(correnti => [data, ...correnti])
       setTitolo('')
-      if (selezione) setCreato(data)
+      if (selezione?.modalita === 'apri') selezione.onSeleziona(data)
+      else if (selezione) setCreato(data)
       else {
         setImportato(undefined)
         setAperto(data.id)
@@ -150,14 +152,15 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
     finally { gestioneBusyRef.current = false; setGestioneBusy(false); setRevisioneGestione(n => n + 1); await carica(); if (erroreOperazione) setErrore(erroreOperazione) }
   }
 
-  if (variante) {
+  if (preventivo) {
     if (!progettoInizialeId || !onChiudi) return null
+    const ritorno = preventivo.tipo === 'variante' ? 'alla variante' : preventivo.ritornoArchivio ? 'all’archivio' : 'al preventivo'
     const chiudi = () => {
       if (salvataggioRef.current || fileOccupatoRef.current) return
-      if (!pendentiRef.current || window.confirm('Tornare alla variante e scartare le modifiche non salvate del Quaderno?')) onChiudi()
+      if (!pendentiRef.current || window.confirm(`Tornare ${ritorno} e scartare le modifiche non salvate del Quaderno?`)) onChiudi()
     }
-    return <QuadernoCollegatoFocus aperto={attivo} contesto={variante.titolo} etichettaRitorno="← Torna alla variante" onChiudi={chiudi}>
-      <SopralluogoAppunti key={progettoInizialeId} progettoQuadernoId={progettoInizialeId} variante={variante}
+    return <QuadernoCollegatoFocus aperto={attivo} contesto={preventivo.titolo} etichettaRitorno={`← Torna ${ritorno}`} onChiudi={chiudi}>
+      <SopralluogoAppunti key={progettoInizialeId} progettoQuadernoId={progettoInizialeId} preventivo={preventivo}
         mostraAppuntiSopralluogo setMostraAppuntiSopralluogo={() => undefined} integrato
         supabase={supabase} buttonPrimary={buttonPrimary} buttonSecondary={buttonSecondary}
         onStatoProgettoChange={aggiornaStato} onChiudiFascicolo={chiudi} />
@@ -165,7 +168,7 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
   }
 
   if (selezione) return <section aria-label="Archivio Quaderno">
-    <h4>Archivio Quaderno</h4>
+    {selezione.modalita !== 'apri' && <h4>Archivio Quaderno</h4>}
     {selezione.onCreazione && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
       <input aria-label="Titolo nuovo Quaderno" placeholder="Titolo nuovo Quaderno" value={titolo}
         disabled={caricamento || selezione.disabled} onChange={event => setTitolo(event.target.value)} />
@@ -178,11 +181,20 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
     {errore && <p role="alert">{errore}</p>}
     {caricamento && <p role="status">Caricamento archivio…</p>}
     {!caricamento && !errore && progetti.length === 0 && <p>Nessun progetto salvato.</p>}
-    <ul>{progetti.map(p => <li key={p.id}>
+    {selezione.modalita === 'apri' ? progetti.length > 0 && <NotebookArchive projects={progetti}>
+      {progetti.map(p => <li key={p.id}>
+        <strong>{p.titolo || 'Senza titolo'}</strong>{' · '}{new Date(p.updated_at).toLocaleString('it-IT')}{' '}
+        <button type="button" disabled={caricamento || selezione.disabled || !!p.gestione_id}
+          aria-label={`Apri ${p.titolo || 'Senza titolo'}`} onClick={() => selezione.onSeleziona(p)}>
+          <IconaApp nome="FolderOpen" /> Apri
+        </button>
+        {p.gestione_id && <span role="status"> Operazione da riprendere</span>}
+      </li>)}
+    </NotebookArchive> : <ul>{progetti.map(p => <li key={p.id}>
       {p.titolo || 'Senza titolo'} — {p.updated_at}{' '}
       <button type="button" disabled={caricamento || selezione.disabled || !!p.gestione_id || selezione.collegati.includes(p.id)}
         onClick={() => selezione.onSeleziona(p)}>{selezione.collegati.includes(p.id) ? 'Collegato' : 'Collega'}</button>
-    </li>)}</ul>
+    </li>)}</ul>}
   </section>
 
   return <section className="field-owner field-notebooks-panel" aria-label="Quaderno autonomo" style={{ padding: 16 }}>

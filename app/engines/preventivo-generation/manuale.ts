@@ -6,6 +6,8 @@ export type VoceManuale = {
   descrizione: string; unita_misura: string; quantita: number; prezzo_unitario: number
   fonte_prezzo: string; origine_documento: 'manuale'; note: string
   riferimento_scelto?: PriceKnowledgeItem
+  quaderno_preventivo_id?: string
+  daQuadernoAi?: boolean
   operazione: 'nuova'; riferimento_preventivo_lavorazione_id: null
   da_verificare: boolean; revisione_confermata: boolean
 }

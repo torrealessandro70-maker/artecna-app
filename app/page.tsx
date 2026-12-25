@@ -45,6 +45,7 @@ import ExcelJS from 'exceljs'
 import { compilaVociExcelPreventivo, totaleVociExcel } from './engines/preventivo/excel-layout'
 import { salvaVersione, leggiConfermato, verificaImporto, registraEsportazione, numeroRevisione, approvazioneInCorso, approvaConCantiere } from './engines/preventivo/salvataggio'
 import { saveAs } from 'file-saver'
+import CreaPreventivoPanel from './components/CreaPreventivoPanel'
 import PreventivoManualePanel from './components/PreventivoManualePanel'
 import PreventivoManualeFocus from './components/PreventivoManualeFocus'
 import { supabase } from '../lib/supabaseClient'
@@ -12288,11 +12289,9 @@ onDocumentAction={gestisciAzioneDocumento}
 
 {/* ================= CREA PREVENTIVO ================= */}
 {sezioneAttiva === 'creaPreventivo' && (
-  <PreventivoManualeFocus titolo="Crea preventivo" contesto="Strumenti"
-    etichettaRitorno="← Torna alla Home" onChiudi={() => setSezioneAttiva('home')}>
-    <PreventivoManualePanel db={supabase} cantieri={cantieri}
-      chiudi={() => setSezioneAttiva('home')} salvato={caricaEconomia} excel={generaExcelDaPreventivoAi} />
-  </PreventivoManualeFocus>
+  <CreaPreventivoPanel db={supabase} cantieri={cantieri} contratti={contrattiBase}
+    invalida={id => lettoreContratti?.invalida(id)} chiudi={() => setSezioneAttiva('home')}
+    salvato={caricaEconomia} excel={generaExcelDaPreventivoAi} />
 )}
 
 {/* ================= PREZZARI ================= */}
