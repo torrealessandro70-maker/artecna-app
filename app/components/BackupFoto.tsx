@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { destinazione, scegliCartella, supportaCartelle, type Destinazione } from '../engines/photo-storage/destinazione'
 import { eseguiBackup, type Bilancio } from '../engines/photo-storage/backup'
+import { preparaAnteprimeStoriche, type RiepilogoAnteprime } from '../engines/photo-storage/anteprimeStoriche'
 import { nomeCartellaFoto } from '../engines/photo-storage/copiaLocale'
 import stile from './BackupFoto.module.css'
 
@@ -18,6 +19,8 @@ export default function BackupFoto({ utente, aperto, chiudi }: Props) {
   const [fase, cambia] = useState<Fase>('inizio')
   const [testo, messaggio] = useState('')
   const [esito, mostra] = useState<Bilancio>()
+  const [storico, mostraStorico] = useState<RiepilogoAnteprime>()
+  const [preparazione, prepara] = useState(false)
   const [scelta, occupato] = useState(false)
   const attiva = useRef<AbortController | null>(null)
   const canale = useRef<BroadcastChannel | null>(null)
@@ -36,6 +39,8 @@ export default function BackupFoto({ utente, aperto, chiudi }: Props) {
       if (!viva.current) return
       imposta(dato)
       mostra(undefined)
+      mostraStorico(undefined)
+      prepara(false)
       cambia(dato ? 'pronto' : 'assente')
       messaggio(dato ? 'Backup automatico attivo su questo PC.' : 'Backup disattivato su questo PC.')
     } catch {
@@ -70,7 +75,7 @@ export default function BackupFoto({ utente, aperto, chiudi }: Props) {
     }
   }, [aggiorna, chiave, utente])
 
-  const copia = useCallback(async (verifica = false) => {
+  const copia = useCallback(async (verifica = false, anteprime = false) => {
     if (!config || attiva.current || scelta) return
     const controller = new AbortController()
     attiva.current = controller
@@ -93,8 +98,22 @@ export default function BackupFoto({ utente, aperto, chiudi }: Props) {
           return
         }
         cambia('in corso')
-        messaggio('Controllo le foto da copiare…')
+        prepara(anteprime)
         mostra(undefined)
+        if (anteprime) {
+          mostraStorico(undefined)
+          messaggio('Confronto gli originali e verifico le anteprime…')
+          const risultato = await preparaAnteprimeStoriche(supabase, utente, config.cartella, signal, stato => {
+            if (!signal.aborted) mostraStorico(stato)
+          })
+          signal.throwIfAborted()
+          cambia(risultato.mancate ? 'errore' : 'completo')
+          messaggio(risultato.mancate ? 'Anteprime da controllare' : risultato.totale
+            ? 'Anteprime verificate. Originali conservati.' : 'Nessuna foto storica da elaborare.')
+          window.dispatchEvent(new Event('artecna-anteprime-storiche'))
+          return
+        }
+        messaggio('Controllo le foto da copiare…')
         const fine = await eseguiBackup(supabase, utente, config.cartella, signal, verifica, stato => {
           if (!signal.aborted) mostra(stato)
         })
@@ -109,6 +128,7 @@ export default function BackupFoto({ utente, aperto, chiudi }: Props) {
       cambia(motivo === 'NotAllowedError' ? 'permesso' : 'errore')
       messaggio(motivo === 'QuotaExceededError' ? 'Spazio esaurito. Libera spazio e riprova.'
         : motivo === 'NotAllowedError' ? 'Accesso alla cartella da confermare.'
+          : anteprime ? 'Preparazione interrotta. Controlla la cartella e la connessione, poi riprova. Gli originali restano intatti.'
           : 'Copia interrotta. Controlla disco, connessione e accesso. Le foto già copiate restano sul PC.')
     } finally {
       if (attiva.current === controller) attiva.current = null
@@ -187,18 +207,30 @@ export default function BackupFoto({ utente, aperto, chiudi }: Props) {
           </details>}
         </>}
       </div>
+      {storico && <div className={stile.esito}>
+        <strong>Anteprime storiche</strong>
+        {inCorso && preparazione && storico.totale > 0 && <progress max={storico.totale} value={storico.verificate + storico.mancate} />}
+        <div>{storico.verificate} di {storico.totale} verificate · {storico.create} nuove · {storico.presenti} già presenti</div>
+        <div>{(storico.byte / 1000000).toLocaleString('it-IT', { maximumFractionDigits: 2 })} MB · {storico.escluse} foto escluse</div>
+        {storico.mancate > 0 && <details>
+          <summary>{storico.mancate} anteprime da verificare</summary>
+          <ul>{storico.daVerificare.map(riga => <li key={riga}>{riga}</li>)}</ul>
+        </details>}
+      </div>}
       <div className={stile.comandi}>
         {config && (fase === 'permesso'
           ? <button type="button" disabled={scelta} onClick={() => void modifica('autorizza')}>Consenti accesso</button>
           : <>
             <button type="button" disabled={scelta || inCorso} onClick={() => void copia()}>Copia ora</button>
             <button type="button" disabled={scelta || inCorso} onClick={() => void copia(true)}>Verifica copie</button>
+            <button type="button" disabled={scelta || inCorso} onClick={() => void copia(false, true)}>Prepara anteprime storiche</button>
           </>)}
         <button type="button" disabled={scelta || inCorso || fase === 'inizio'} onClick={() => void modifica('scegli')}>
           {config ? 'Cambia cartella' : 'Scegli cartella'}
         </button>
         {config && <button type="button" disabled={scelta} onClick={() => void modifica('rimuovi')}>Disattiva backup</button>}
       </div>
+      {config && <p>Le anteprime storiche sono private. La preparazione confronta ogni copia con l’originale online e conserva entrambi. Esclude gli allegati protetti, le foto senza cantiere e le nuove foto già dotate di anteprima.</p>}
       <p>La copia parte all’apertura di ARTECNA e si aggiorna ogni 15 minuti mentre sei collegato su questo PC.
         Puoi chiudere questo pannello. Tieni aperta l’app fino al termine della prima copia.</p>
       <small>Il browser nasconde la lettera dell’unità. Verificala quando scegli la cartella.

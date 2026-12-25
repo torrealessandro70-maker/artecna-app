@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type SetStateAction 
 import { supabase } from '../../lib/supabaseClient'
 import type { FotoCantiere } from '../types'
 import { leggiIndiceFoto, type AmbitoFoto } from '../engines/photo-storage/lettura'
+import { conAnteprimeStoriche } from '../engines/photo-storage/anteprimeStoriche'
 
 export type StatoFoto = 'inattivo' | 'caricamento' | 'pronto' | 'errore'
 type Elenco = { ambito: AmbitoFoto; stato: StatoFoto; foto: FotoCantiere[] }
@@ -25,7 +26,10 @@ export function useFotoCantiere(rapportini: boolean, id?: string, nomeUnivoco?: 
     richiesta.current = controller
     setElenco(prev => ({ ambito, stato: 'caricamento', foto: prev?.ambito === ambito ? prev.foto : vuoto }))
     try {
-      const foto = await leggiIndiceFoto(supabase, ambito, controller.signal)
+      const elencoFoto = await leggiIndiceFoto(supabase, ambito, controller.signal)
+      const foto = ambito.tipo === 'cantiere'
+        ? await conAnteprimeStoriche(supabase, elencoFoto, ambito.id, controller.signal)
+        : elencoFoto
       if (!controller.signal.aborted) setElenco({ ambito, stato: 'pronto', foto })
     } catch {
       if (controller.signal.aborted) return
@@ -35,6 +39,13 @@ export function useFotoCantiere(rapportini: boolean, id?: string, nomeUnivoco?: 
       if (richiesta.current === controller) richiesta.current = null
     }
   }, [ambito])
+
+  useEffect(() => {
+    if (ambito?.tipo !== 'cantiere') return
+    const aggiorna = () => void caricaFotoCantiere()
+    window.addEventListener('artecna-anteprime-storiche', aggiorna)
+    return () => window.removeEventListener('artecna-anteprime-storiche', aggiorna)
+  }, [ambito, caricaFotoCantiere])
 
   useEffect(() => {
     corrente.current = ambito

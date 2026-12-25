@@ -32,6 +32,13 @@ export function percorsoPrivato(foto: Riferimento) {
   return riferimenti(foto).miniatura
 }
 
+// Riferimento per la sola visualizzazione. La riga storica rimane invariata.
+export function riferimentoAnteprima(utente: string, cantiere: string, id: string) {
+  if (!uuid.test(utente) || !uuid.test(cantiere) || !uuid.test(id)) throw Error('Riferimento foto non valido')
+  const path = 'utenti/' + utente + '/cantieri/' + cantiere + '/foto/' + id + '.mini.jpg'
+  return { id, cantiere_id: cantiere, allegato_v1_id: null, file_url: null, file_path: null, thumbnail_url: base + path }
+}
+
 async function cartellaPc(utente: string, crea: boolean) {
   const cartella = await controllaDestinazione(utente)
   return cartella.getDirectoryHandle(nomeCartellaFoto(utente), { create: crea })

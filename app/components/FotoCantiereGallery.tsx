@@ -185,6 +185,9 @@ export default function FotoCantiereGallery({
           const file = foto as FotoCantiere & { file_url?: string; url?: string; thumbnail_url?: string }
           const originale = file.file_url || file.url || foto.immagine_base64
           const srcFoto = file.thumbnail_url || originale
+          const storica = (foto as FotoCantiere & { anteprima_storica?: string }).anteprima_storica
+          // Il riferimento privato è limitato alla visualizzazione. Le azioni usano la riga originale.
+          const vista = storica ? { ...foto, file_url: null, file_path: null, immagine_base64: '', thumbnail_url: storica } : foto
 
           return (
           <div
@@ -234,8 +237,8 @@ export default function FotoCantiereGallery({
               {foto.allegato_v1_id != null ? (
                 <FotoPrivataDesktopV1 allegato={foto.allegato_v1_id} rapportino={(foto as FotoCantiere & { rapportino_id?: string }).rapportino_id} foto={foto.id}
                   onClick={() => setFotoFullscreen(foto)} style={{ width: '100%', height: 180, objectFit: 'contain', cursor: 'pointer' }} />
-              ) : (foto.thumbnail_url ?? foto.file_url)?.includes('/storage/v1/object/authenticated/') ? (
-                <FotoArchivioPrivato foto={foto} onClick={() => setFotoFullscreen(foto)}
+              ) : (vista.thumbnail_url ?? vista.file_url)?.includes('/storage/v1/object/authenticated/') ? (
+                <FotoArchivioPrivato foto={vista} onClick={() => setFotoFullscreen(vista)}
                   style={{ width: '100%', height: 180, objectFit: 'contain', cursor: 'pointer' }} />
               ) : srcFoto ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -256,10 +259,10 @@ export default function FotoCantiereGallery({
                 <FotoStorica client={supabase} id={foto.id} apri={src => setFotoFullscreen({ ...foto, immagine_base64: src })} />
               ) : null}
             </AnteprimaInVista>
-            {foto.allegato_v1_id === null && foto.thumbnail_url?.includes('/storage/v1/object/authenticated/') && (
+            {foto.allegato_v1_id === null && vista.thumbnail_url?.includes('/storage/v1/object/authenticated/') && (
               <div style={{ padding: '8px 10px 0' }}>
-                <button type="button" style={buttonSecondary} onClick={() => setFotoFullscreen(foto)}>Apri originale</button>
-                <small style={{display: 'block', marginTop: 4}}>Originale su disco</small>
+                <button type="button" style={buttonSecondary} onClick={() => setFotoFullscreen(vista)}>Apri originale</button>
+                <small style={{display: 'block', marginTop: 4}}>{storica ? 'Anteprima privata · Apri dal disco' : 'Originale su disco'}</small>
               </div>
             )}
 
