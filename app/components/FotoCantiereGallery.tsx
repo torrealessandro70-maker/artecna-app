@@ -4,6 +4,7 @@ import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties, Dispatch, SetStateAction } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { FotoCantiere } from '../types'
+import { AnteprimaInVista, FotoStorica } from './FotoCantiereDifferita'
 import FotoPrivataDesktopV1 from './FotoPrivataDesktopV1'
 
 type Props = {
@@ -171,12 +172,9 @@ export default function FotoCantiereGallery({
           return categoriaSalvata === filtroAttivo
         })
         .map((foto, i) => {
-          const srcFoto =
-            (foto as FotoCantiere & { file_url?: string }).file_url ||
-            (foto as FotoCantiere & { url?: string }).url ||
-            (foto as FotoCantiere & { thumbnail_url?: string }).thumbnail_url ||
-            foto.immagine_base64 ||
-            null
+          const file = foto as FotoCantiere & { file_url?: string; url?: string; thumbnail_url?: string }
+          const originale = file.file_url || file.url || foto.immagine_base64
+          const srcFoto = file.thumbnail_url || originale
 
           return (
           <div
@@ -222,24 +220,29 @@ export default function FotoCantiereGallery({
               Seleziona
             </label>
 
-            {foto.allegato_v1_id != null ? (
-              <FotoPrivataDesktopV1 allegato={foto.allegato_v1_id} rapportino={(foto as FotoCantiere & { rapportino_id?: string }).rapportino_id} foto={foto.id}
-                onClick={() => setFotoFullscreen(foto)} style={{ width: '100%', height: 180, objectFit: 'contain', cursor: 'pointer' }} />
-            ) : srcFoto ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={srcFoto}
-              alt="Foto cantiere"
-              onClick={() => setFotoFullscreen(foto)}
-              style={{
-                width: '100%',
-                height: 180,
-                objectFit: 'contain',
-                background: '#f8fafc',
-                cursor: 'pointer',
-              }}
-            />
-            ) : null}
+            <AnteprimaInVista>
+              {foto.allegato_v1_id != null ? (
+                <FotoPrivataDesktopV1 allegato={foto.allegato_v1_id} rapportino={(foto as FotoCantiere & { rapportino_id?: string }).rapportino_id} foto={foto.id}
+                  onClick={() => setFotoFullscreen(foto)} style={{ width: '100%', height: 180, objectFit: 'contain', cursor: 'pointer' }} />
+              ) : srcFoto ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={srcFoto}
+                  loading="lazy"
+                  decoding="async"
+                  alt="Foto cantiere"
+                  onError={e => {
+                    if (originale && originale !== srcFoto && e.currentTarget.getAttribute('src') === srcFoto) {
+                      e.currentTarget.src = originale
+                    }
+                  }}
+                  onClick={() => setFotoFullscreen(foto)}
+                  style={{ width: '100%', height: 180, objectFit: 'contain', background: '#f8fafc', cursor: 'pointer' }}
+                />
+              ) : !selezioneFonti && foto.id && foto.allegato_v1_id === null ? (
+                <FotoStorica client={supabase} id={foto.id} apri={src => setFotoFullscreen({ ...foto, immagine_base64: src })} />
+              ) : null}
+            </AnteprimaInVista>
 
             <div style={{ padding: 10, ...(contestuale ? { overflowWrap: 'anywhere' as const } : {}) }}>
               <div style={{ fontSize: 12, color: 'var(--ao-muted)' }}>

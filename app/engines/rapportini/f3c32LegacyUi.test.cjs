@@ -25,7 +25,7 @@ for(const [name,photos] of [['V0',[v0]],['V0 multipla',[v0,{...v0,id:'v02'}]],['
  })
  test('delete multipla '+name+': nessuna V0 eliminata se il batch contiene V1',async()=>{
   let writes=0,storage=0,confirmation=0
-  await callback('components/FotoCantiereGallery.tsx','eliminaFotoSelezionate',{fotoCantiere:photos,fotoCantiereSelezionate:photos.map(f=>f.id),supabase:{from:()=>({delete:()=>({eq:async()=>{writes++;return {error:null}}})}),storage:{from:()=>({remove:async()=>{storage++;return {error:null}}})}},fotoStorageBucket:'preventivi',confirm:()=>{confirmation++;return true},alert:()=>{},setFotoCantiereSelezionate:()=>{},caricaFotoCantiere:async()=>{}})()
+  await callback('components/FotoCantiereGallery.tsx','eliminaFotoSelezionate',{selezioneFonti:false,fotoCantiere:photos,fotoCantiereSelezionate:photos.map(f=>f.id),supabase:{from:()=>({delete:()=>({eq:async()=>{writes++;return {error:null}}})}),storage:{from:()=>({remove:async()=>{storage++;return {error:null}}})}},fotoStorageBucket:'preventivi',confirm:()=>{confirmation++;return true},alert:()=>{},setFotoCantiereSelezionate:()=>{},caricaFotoCantiere:async()=>{}})()
   const allowed=photos.every(p=>p.allegato_v1_id===null);assert.equal(writes,allowed?photos.length:0);assert.equal(storage,allowed?photos.filter(p=>p.file_path).length:0);assert.equal(confirmation,allowed?1:0)
  })
 }
@@ -55,7 +55,7 @@ for(const [name,mode] of [['salvaModificaCantiere','legacy'],['modificaNomeCanti
  await callback('page.tsx',name,scope)('uuid');assert.equal(calls.length,1);assert.equal(calls[0][0],'rinomina_cantiere_legacy_senza_allegati');assert.equal(calls[0][1].p_cantiere_id,'uuid');assert.equal(calls[0][1].p_modalita,mode);assert.equal(changed,0)
 })
 test('DELETE Rapportino: RPC autorevole unica, errore non scollega foto e non ricarica',async()=>{
- let calls=0;await callback('page.tsx','eliminaRapportino',{confirm:()=>true,alert:()=>{},supabase:{rpc:async(n,p)=>{calls++;assert.equal(n,'elimina_rapportino_legacy_senza_allegati');assert.equal(p.p_rapportino_id,'rap');return {error:{message:'Allegato presente'}}},from:()=>assert.fail('unlink browser')},caricaRapportini:()=>assert.fail('reload'),caricaFotoCantiere:()=>assert.fail('reload')})('rap');assert.equal(calls,1)
+ let calls=0;await callback('page.tsx','eliminaRapportino',{rapportini:[{id:'rap',versione_prestazioni:0}],confirm:()=>true,alert:()=>{},supabase:{rpc:async(n,p)=>{calls++;assert.equal(n,'elimina_rapportino_legacy_senza_allegati');assert.equal(p.p_rapportino_id,'rap');return {error:{message:'Allegato presente'}}},from:()=>assert.fail('unlink browser')},caricaRapportini:()=>assert.fail('reload'),caricaFotoCantiere:()=>assert.fail('reload')})('rap');assert.equal(calls,1)
 })
 test('popup Rapportino: V1 esplicita e DELETE disabilitata; V0 resta disponibile',()=>{
  for(const photo of [v0,v1]){

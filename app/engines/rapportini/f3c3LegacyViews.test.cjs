@@ -22,12 +22,12 @@ test('PDF fotografico V0: funzione reale, immagine e documento jsPDF reale',()=>
 test('galleria V0: callback reale rimuove Storage legacy e record, poi rilegge',async()=>{
  const events=[],photo={id:'v0',file_path:'legacy.jpg',allegato_v1_id:null}
  const supabase={storage:{from:b=>({remove:async ids=>{events.push(['storage',b,...ids]);return {error:null}}})},from:t=>({delete:()=>({eq:async(k,v)=>{events.push(['delete',t,k,v]);return {error:null}}})})}
- await callback('components/FotoCantiereGallery.tsx','eliminaFotoSelezionate',{fotoCantiere:[photo],fotoCantiereSelezionate:['v0'],supabase,fotoStorageBucket:'preventivi',confirm:()=>true,alert:()=>assert.fail('Errore legacy'),setFotoCantiereSelezionate:()=>{},caricaFotoCantiere:async()=>events.push(['reload'])})()
+ await callback('components/FotoCantiereGallery.tsx','eliminaFotoSelezionate',{selezioneFonti:false,fotoCantiere:[photo],fotoCantiereSelezionate:['v0'],supabase,fotoStorageBucket:'preventivi',confirm:()=>true,alert:()=>assert.fail('Errore legacy'),setFotoCantiereSelezionate:()=>{},caricaFotoCantiere:async()=>events.push(['reload'])})()
  assert.deepEqual(events,[['storage','preventivi','legacy.jpg'],['delete','foto_cantiere','id','v0'],['reload']])
 })
 test('sopralluoghi: callback reali mantengono foto_sopralluogo separata e rilettura',async()=>{
  const events=[],supabase={from:t=>({update:payload=>({eq:async(k,v)=>{events.push(['update',t,k,v,payload.tag]);return {error:null}}}),delete:()=>({in:async(k,v)=>{events.push(['delete',t,k,...v]);return {error:null}}})})}
- const scope={supabase,setFotoSopralluoghi:()=>{},caricaFotoSopralluoghi:async()=>events.push(['reload']),alert:()=>assert.fail('Errore sopralluogo'),confirm:()=>true,fotoSelezionate:['s0'],setFotoSelezionate:()=>{}}
+ const scope={selezioneFonti:false,supabase,setFotoSopralluoghi:()=>{},caricaFotoSopralluoghi:async()=>events.push(['reload']),alert:()=>assert.fail('Errore sopralluogo'),confirm:()=>true,fotoSelezionate:['s0'],setFotoSelezionate:()=>{}}
  await callback('components/SopralluogoFotoGallery.tsx','aggiornaFoto',scope)({id:'s0'},{tag:'tecnico:bagno'})
  await callback('components/SopralluogoFotoGallery.tsx','eliminaSelezionate',scope)()
  assert.deepEqual(events,[['update','foto_sopralluogo','id','s0','tecnico:bagno'],['delete','foto_sopralluogo','id','s0'],['reload']])

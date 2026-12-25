@@ -22,6 +22,7 @@ import FotoCantiereToolbar from './FotoCantiereToolbar'
 import FotoCantiereCamera from './FotoCantiereCamera'
 import FotoCantiereForm from './FotoCantiereForm'
 import FotoCantiereFiltri from './FotoCantiereFiltri'
+import { StatoElencoFoto } from './FotoCantiereDifferita'
 import FotoCantiereGallery from './FotoCantiereGallery'
 import FotoCantiereAnteprime from './FotoCantiereAnteprime'
 import FotoCantiereCategoriaModal from './FotoCantiereCategoriaModal'
@@ -461,12 +462,9 @@ export default function CantieriSchedaPanel(props: any) {
                 />
 
                 <div style={{ marginTop: 15 }}>
-                  <strong>
-                    Foto salvate per questo cantiere:{' '}
-                    {
-                      fotoDelCantiere.length
-                    }
-                  </strong>
+                  <StatoElencoFoto stato={p.statoFoto} ricarica={p.caricaFotoCantiere}>
+                    <strong>Foto salvate per questo cantiere: {fotoDelCantiere.length}</strong>
+                  </StatoElencoFoto>
                 </div>
 
                 <FotoCantiereFiltri
@@ -486,29 +484,31 @@ export default function CantieriSchedaPanel(props: any) {
                   buttonSecondary={p.buttonSecondary}
                 />
 
-                {fotoDelCantiere.length === 0 && (
+                {(!p.statoFoto || p.statoFoto === 'pronto') && fotoDelCantiere.length === 0 && (
                   <p style={{ margin: '18px 0', color: 'var(--ao-muted)' }}>
                     Nessuna foto registrata per questo cantiere.
                   </p>
                 )}
-                <FotoCantiereGallery
-                  contestuale
-                  fotoCantiere={fotoDelCantiere}
-                  setFotoCantiere={p.setFotoCantiere}
-                  cantiereScheda={nomeCantiereFoto}
-                  cantiereId={p.cantiereSelezionatoDaId.id}
-                  filtroFotoCantiere={p.filtroFotoCantiere}
-                  fotoCantiereSelezionate={fotoSelezionateDelCantiere}
-                  setFotoCantiereSelezionate={
-                    p.setFotoCantiereSelezionate
-                  }
-                  setFotoFullscreen={p.setFotoFullscreen}
-                  supabase={p.supabase}
-                  fotoStorageBucket={p.fotoStorageBucket}
-                  caricaFotoCantiere={p.caricaFotoCantiere}
-                  eliminaFotoCantiere={p.eliminaFotoCantiere}
-                  buttonSecondary={p.buttonSecondary}
-                />
+                {paginaAttiva === 'lavori' && lavoriSezione === 'foto' && (
+                  <FotoCantiereGallery
+                    contestuale
+                    fotoCantiere={fotoDelCantiere}
+                    setFotoCantiere={p.setFotoCantiere}
+                    cantiereScheda={nomeCantiereFoto}
+                    cantiereId={p.cantiereSelezionatoDaId.id}
+                    filtroFotoCantiere={p.filtroFotoCantiere}
+                    fotoCantiereSelezionate={fotoSelezionateDelCantiere}
+                    setFotoCantiereSelezionate={
+                      p.setFotoCantiereSelezionate
+                    }
+                    setFotoFullscreen={p.setFotoFullscreen}
+                    supabase={p.supabase}
+                    fotoStorageBucket={p.fotoStorageBucket}
+                    caricaFotoCantiere={p.caricaFotoCantiere}
+                    eliminaFotoCantiere={p.eliminaFotoCantiere}
+                    buttonSecondary={p.buttonSecondary}
+                  />
+                )}
 
                 {p.geolocalizzazioneFoto && (
                   <div

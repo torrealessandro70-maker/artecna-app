@@ -42,6 +42,8 @@ import { saveAs } from 'file-saver'
 import PreventivoManualePanel from './components/PreventivoManualePanel'
 import PreventivoManualeFocus from './components/PreventivoManualeFocus'
 import { supabase } from '../lib/supabaseClient'
+import { useFotoCantiere } from './hooks/useFotoCantiere'
+import { StatoElencoFoto } from './components/FotoCantiereDifferita'
 import { useAccontiCantiere } from './hooks/useAccontiCantiere'
 import jsPDF from 'jspdf'
 import * as XLSX from 'xlsx'
@@ -725,7 +727,6 @@ const [ascoltoMateriali, setAscoltoMateriali] = useState(false)
 const [recognitionMateriali, setRecognitionMateriali] = useState<any>(null)
 
 
-  const [fotoCantiere, setFotoCantiere] = useState<FotoCantiere[]>([])
 const [fotoDaCaricare, setFotoDaCaricare] = useState<string[]>([])
 const [fotoSopralluogoSelezionate, setFotoSopralluogoSelezionate] =
   useState<string[]>([])
@@ -4894,6 +4895,13 @@ useEffect(() => {
 const focusSopralluogoDaNotifica = !!sopralluogoAperto && !!sopralluogoDaNotifica
   && sopralluogoDaNotifica.utente === idUtenteImpostazioni && sopralluogoDaNotifica.id === sopralluogoAperto.id
 const vistaCantieriAttiva = sezioneAttiva === 'cantieri' ? sottoSezioneCantieri : null
+const sitoFoto = vistaCantieriAttiva === 'scheda' || vistaCantieriAttiva === 'economia'
+  ? cantiereSelezionatoDaId : null
+const { fotoCantiere, setFotoCantiere, caricaFotoCantiere, statoFoto } = useFotoCantiere(
+  sezioneAttiva === 'rapportini',
+  sitoFoto?.id,
+  sitoFoto?.nome && cantieri.filter(c => c.nome === sitoFoto.nome).length === 1 ? sitoFoto.nome : undefined
+)
 
 const [vociPreventivoAi, setVociPreventivoAi] =
   useState<any[]>([])
@@ -5163,7 +5171,6 @@ useEffect(() => {
 caricaSopralluoghi()
   caricaCantieri()
   caricaRapportini()
-  caricaFotoCantiere()
   caricaOperai()
   caricaTimbrature()
   caricaEconomia()
@@ -5416,29 +5423,6 @@ const eliminaPagamentoOperaio = async (id?: string) => {
     setFontiCosti(fonti => ({ ...fonti, rapportini: true }))
   }
 
-const caricaFotoCantiere = async () => {
-  const { data, error } = await supabase
-    .from('foto_cantiere')
-    .select('*')
-    .order('created_at', { ascending: false })
-    .limit(80)
-
- if (error) {
-  console.error('Errore caricamento foto:', error.message)
-  setFotoCantiere([])
-  return
-}
-
-console.log('FOTO CARICATE', data)
-console.log('NUMERO FOTO', data?.length)
-
- setFotoCantiere(
-  ((data || []).map((foto: any) => ({
-    ...foto,
-    immagine_base64: foto.file_url || foto.thumbnail_url || '',
-  }))) as FotoCantiere[]
-)
-}
   const caricaOperai = async () => {
     const { data, error } = await supabase
       .from('operai')
@@ -11165,7 +11149,20 @@ const ordinaRegistro = (
   }
 }
 
+const elencoFotoPronto = () => {
+  if (statoFoto === 'pronto') return true
+  alert(statoFoto === 'errore'
+    ? 'Aggiorna l’elenco delle foto prima di stampare.'
+    : 'Attendi il caricamento delle foto prima di stampare.')
+  return false
+}
+
+const stampaRapportinoConFoto = (r: Rapportino) => {
+  if (elencoFotoPronto()) generaPdfRapportinoFotografico(r)
+}
+
 const esportaPdfFotoCantiere = async () => {
+  if (!elencoFotoPronto()) return
   if (!cantiereScheda) {
     alert('Seleziona prima un cantiere')
     return
@@ -11223,11 +11220,15 @@ for (const foto of fotoDelCantiere) {
 )
 
   const img = new Image()
-  img.src = foto.immagine_base64
-
-  await new Promise((resolve) => {
-    img.onload = resolve
+  const caricata = foto.immagine_base64 && await new Promise<boolean>((resolve) => {
+    img.onload = () => resolve(true)
+    img.onerror = () => resolve(false)
+    img.src = foto.immagine_base64
   })
+  if (!caricata) {
+    alert('Una foto non è disponibile per la stampa. Esportazione interrotta per evitare un report incompleto.')
+    return
+  }
 
  let imgWidth = imageWidth
 let imgHeight = (img.height * imgWidth) / img.width
@@ -12568,7 +12569,7 @@ strutturaPreventivoEsistente,
   resetFormRapportino={resetFormRapportino}
   preparaModificaRapportinoLocale={(r: Rapportino) => preparaModificaRapportino(r, false)}
   eliminaRapportino={eliminaRapportino}
-  generaPdfRapportinoFotografico={generaPdfRapportinoFotografico}
+  generaPdfRapportinoFotografico={stampaRapportinoConFoto}
   rapportinoFormProps={moduloRapportinoCantiere}
   setSezioneAttiva={setSezioneAttiva}
   setSottoSezioneCantieri={setSottoSezioneCantieri}
@@ -12637,6 +12638,7 @@ strutturaPreventivoEsistente,
   setFotoFullscreen={setFotoFullscreen}
   supabase={supabase}
   fotoStorageBucket={FOTO_CANTIERE_BUCKET}
+  statoFoto={statoFoto}
   caricaFotoCantiere={caricaFotoCantiere}
   eliminaFotoCantiere={eliminaFotoCantiere}
   geolocalizzazioneFoto={geolocalizzazioneFoto}
@@ -12738,7 +12740,7 @@ onDocumentAction={gestisciAzioneDocumento}
   resetFormRapportino={resetFormRapportino}
   preparaModificaRapportinoLocale={(r: Rapportino) => preparaModificaRapportino(r, false)}
   eliminaRapportino={eliminaRapportino}
-  generaPdfRapportinoFotografico={generaPdfRapportinoFotografico}
+  generaPdfRapportinoFotografico={stampaRapportinoConFoto}
   scomposizioneEconomiaApprovata={letturaContrattoEconomia?.stato === 'verificato' ? letturaContrattoEconomia.scomposizione : null}
   ritornoAttivita={leggiRitornoFascicolo}
   apriAttivita={idUtenteImpostazioni && cantiereSelezionatoDaId?.id ? (posizioneFascicolo: number) => {
@@ -12923,6 +12925,7 @@ onDocumentAction={gestisciAzioneDocumento}
   aggiornaCategoriaFotoSelezionate={aggiornaCategoriaFotoSelezionate}
   setFotoFullscreen={setFotoFullscreen}
   fotoStorageBucket={FOTO_CANTIERE_BUCKET}
+  statoFoto={statoFoto}
   caricaFotoCantiere={caricaFotoCantiere}
   eliminaFotoCantiere={eliminaFotoCantiere}
   geolocalizzazioneFoto={geolocalizzazioneFoto}
@@ -13042,6 +13045,7 @@ onDocumentAction={gestisciAzioneDocumento}
 />
 
 {/* ================= RAPPORTINI ================= */}
+{sezioneAttiva === 'rapportini' && <StatoElencoFoto stato={statoFoto} ricarica={caricaFotoCantiere} />}
 {sezioneAttiva === 'rapportini' && (
 <RapportiniPanel
     destinazioneNotifica={filtroRapportinoNotifica}
@@ -13053,7 +13057,7 @@ onDocumentAction={gestisciAzioneDocumento}
     onNuovoStrutturato={apriNuovoRapportinoStrutturato}
     preparaModificaRapportino={preparaModificaRapportino}
     eliminaRapportino={eliminaRapportino}
-    generaPdfRapportinoFotografico={generaPdfRapportinoFotografico}
+    generaPdfRapportinoFotografico={stampaRapportinoConFoto}
     cantiereRapporto={cantiereRapporto}
     setCantiereRapporto={setCantiereRapporto}
     data={data}

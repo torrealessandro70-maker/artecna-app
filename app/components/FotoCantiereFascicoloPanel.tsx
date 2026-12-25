@@ -1,9 +1,11 @@
 'use client'
 
+import type { StatoFoto } from '../hooks/useFotoCantiere'
 import FotoCantiereToolbar from './FotoCantiereToolbar'
 import FotoCantiereCamera from './FotoCantiereCamera'
 import FotoCantiereForm from './FotoCantiereForm'
 import FotoCantiereFiltri from './FotoCantiereFiltri'
+import { StatoElencoFoto } from './FotoCantiereDifferita'
 import FotoCantiereGallery from './FotoCantiereGallery'
 import FotoCantiereAnteprime from './FotoCantiereAnteprime'
 import FotoCantiereCategoriaModal from './FotoCantiereCategoriaModal'
@@ -15,6 +17,7 @@ type Props = Parameters<typeof FotoCantiereToolbar>[0] &
   Parameters<typeof FotoCantiereGallery>[0] &
   Parameters<typeof FotoCantiereAnteprime>[0] &
   Parameters<typeof FotoCantiereCategoriaModal>[0] & {
+    statoFoto?: StatoFoto
     geolocalizzazioneFoto?: string
   }
 
@@ -29,7 +32,9 @@ export default function FotoCantiereFascicoloPanel(props: Props) {
       <div style={{ marginBottom: 16 }}>
         <h3 style={{ margin: 0 }}>Galleria cantiere</h3>
         <div style={{ marginTop: 4, color: 'var(--ao-muted)', fontSize: 13 }}>
-          {totaleFoto} foto salvate per questo cantiere
+          <StatoElencoFoto stato={p.statoFoto} ricarica={p.caricaFotoCantiere}>
+            {totaleFoto} foto salvate per questo cantiere
+          </StatoElencoFoto>
         </div>
       </div>
 
