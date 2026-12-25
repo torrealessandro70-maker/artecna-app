@@ -4,6 +4,8 @@ import { AggiornamentoEconomia } from '../design-system/AggiornamentoEconomia'
 import { CantieriGestione } from '../design-system/useGestione'
 import { useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 
+import { SezioneAutomezzi } from '../design-system/DashboardEconomia'
+import CostiAutomezzi from './CostiAutomezzi'
 import CostiFornitoriRettificati from './CostiFornitoriRettificati'
 import RiepilogoDittaPanel, { type DestinazioneEconomia } from './RiepilogoDittaPanel'
 import CostiGeneraliImpresaSummary, { type SpesaImpresa } from './CostiGeneraliImpresaSummary'
@@ -23,6 +25,7 @@ type Props = {
   onChiudiScadenzaDaNotifica?: () => void
   onDestinazioneNotificaAssente?: () => void
   badgeScadenziario?: number
+  onApriFattura?: (id: string) => void
   onApri?: (destinazione: DestinazioneEconomia) => void
   client: ClientLettura & ClientAttribuzioni & Partial<Pick<ClientDocumentiFiscali, 'storage'>>
   cardStyle: CSSProperties
@@ -54,6 +57,8 @@ export default function EconomiaGeneralePanel({
   onDestinazioneNotificaAssente,
   badgeScadenziario,
   onApri,
+  onApriFattura,
+  fattureFornitori,
   cardStyle,
   speseImpresa,
   formatMoney,
@@ -83,10 +88,15 @@ export default function EconomiaGeneralePanel({
     <div style={cardStyle}>
       <AggiornamentoEconomia>
       <CantieriGestione.Provider value={listaCantieri}>
+      <SezioneAutomezzi.Provider value={
+        <CostiAutomezzi client={client} periodo={periodoComune} fatture={fattureFornitori}
+          apriFattura={onApriFattura} apriRegistro={onApri && (() => onApri('fatture-fornitori'))} />
+      }>
       <RiepilogoDittaPanel client={client} onPeriodo={setPeriodoComune} importazioneMassiva={<BluenextIntegrato client={client} cantieri={Object.fromEntries(listaCantieri.map(c => [c.id, c.nome]))} onAggiorna={() => { window.dispatchEvent(new Event('artecna-fatture-emesse-aggiornate')); window.dispatchEvent(new Event('artecna-incassi-lordi-aggiornati')) }} />} contiIncassi={contiIncassi?.origine === client ? contiIncassi : null} onApri={onApri} onApriScadenziario={() => setScadenziarioAperto(true)} rigaCostiGenerali={
         <CostiGeneraliImpresaSummary speseImpresa={speseImpresa} formatMoney={formatMoney} comeRiga
           onMostraDettaglio={event => { ritornoCostiRef.current = event.currentTarget; setCostiAperti(true) }} />
       } />
+      </SezioneAutomezzi.Provider>
       </CantieriGestione.Provider>
       <IncassiFatturazionePanel client={client} onConti={setContiIncassi} periodoComune={periodoComune} compatta />
       <ScadenziarioPersistentePanel client={client} aperto={scadenziarioAperto || Boolean(scadenzaDaNotifica)}

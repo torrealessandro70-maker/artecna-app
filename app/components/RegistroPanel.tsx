@@ -17,6 +17,8 @@ import FattureEmessePopupLayer from './FattureEmessePopupLayer'
 
 export default function RegistroPanel(props: any) {
   const [nuovo, setNuovo] = useState(false)
+  const [fornitoriDa, setFornitoriDa] = useState('')
+  const [fornitoriA, setFornitoriA] = useState('')
   const [manuale, setManuale] = useState<DocumentoManuale | null | undefined>(undefined)
   const ingresso = props.documentoIngresso
   const p = ingresso ? { ...props, registroCerca: '', preventivi: [ingresso], mostraRegistroPreventiviCaricati: true,
@@ -40,17 +42,26 @@ export default function RegistroPanel(props: any) {
 
   if (p.sezioneAttiva !== 'registro') return null
 
+  const fornitori = p.registroTab === 'fatture-fornitori'
+  const azzeraFiltriFornitori = () => {
+    p.setFiltroFattureFornitore('')
+    p.setFiltroFattureStato('')
+    setFornitoriDa('')
+    setFornitoriA('')
+  }
+
  return (
   <section className="e9-financial">
     {!ingresso && <RegistroHeaderToolbar
         registroTab={p.registroTab}
+        azzeraFiltriFornitori={azzeraFiltriFornitori}
         setRegistroTab={p.setRegistroTab}
-        registroCerca={p.registroCerca}
-        setRegistroCerca={p.setRegistroCerca}
-        registroFiltroDataDa={p.registroFiltroDataDa}
-        setRegistroFiltroDataDa={p.setRegistroFiltroDataDa}
-        registroFiltroDataA={p.registroFiltroDataA}
-        setRegistroFiltroDataA={p.setRegistroFiltroDataA}
+        registroCerca={fornitori ? p.filtroFattureFornitore : p.registroCerca}
+        setRegistroCerca={fornitori ? p.setFiltroFattureFornitore : p.setRegistroCerca}
+        registroFiltroDataDa={fornitori ? fornitoriDa : p.registroFiltroDataDa}
+        setRegistroFiltroDataDa={fornitori ? setFornitoriDa : p.setRegistroFiltroDataDa}
+        registroFiltroDataA={fornitori ? fornitoriA : p.registroFiltroDataA}
+        setRegistroFiltroDataA={fornitori ? setFornitoriA : p.setRegistroFiltroDataA}
         setRegistroFiltroNome={p.setRegistroFiltroNome}
         registroFiltroCantiere={p.registroFiltroCantiere}
         setRegistroFiltroCantiere={p.setRegistroFiltroCantiere}
@@ -267,6 +278,11 @@ salvaRevisionePreventivoAi={p.salvaRevisionePreventivoAi}
     fatturaData={p.fatturaData}
     cantiereMassivoFattura={p.cantiereMassivoFattura}
     categoriaMassivaFattura={p.categoriaMassivaFattura}
+    statoRegistroFornitori={p.statoRegistroFornitori}
+    aggiornaRegistroFornitori={p.aggiornaRegistroFornitori}
+    azzeraFiltriFornitori={azzeraFiltriFornitori}
+    fornitoriDa={fornitoriDa}
+    fornitoriA={fornitoriA}
     filtroFattureFornitore={p.filtroFattureFornitore}
     filtroFattureStato={p.filtroFattureStato}
     fatturaApertaId={p.fatturaApertaId}

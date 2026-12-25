@@ -5,7 +5,8 @@ import DateLabel from '../design/final/DateLabel'
 import PagamentiFornitoriPanel from './PagamentiFornitoriPanel'
 
 
-import type { CSSProperties, Dispatch, SetStateAction } from 'react'
+import { useEffect, useMemo, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
+import type { StatoRegistroFornitori, useRegistroFornitori } from '../hooks/useRegistroFornitori'
 import { tipoFiscaleDocumento } from '../engines/fatture/documento-fiscale'
 import JSZip from 'jszip'
 import ImportaFattureDocumenti from './ImportaFattureDocumenti'
@@ -42,6 +43,11 @@ type Props = {
 
   cantiereMassivoFattura: string
   categoriaMassivaFattura: string
+  statoRegistroFornitori: StatoRegistroFornitori
+  aggiornaRegistroFornitori: ReturnType<typeof useRegistroFornitori>['aggiornaRegistroFornitori']
+  azzeraFiltriFornitori: () => void
+  fornitoriDa: string
+  fornitoriA: string
   filtroFattureFornitore: string
   filtroFattureStato: string
   fatturaApertaId: string | null
@@ -79,6 +85,14 @@ type Props = {
   salvaModificheFatturaAperta: (righeIds?: string[]) => Promise<void> | void
 }
 
+function notaCredito(xml?: string, tipo?: string) {
+  try {
+    return tipoFiscaleDocumento({ xml_testo: xml, tipo_documento: tipo }) === 'TD04'
+  } catch {
+    return false
+  }
+}
+
 export default function RegistroFattureFornitoriPanel({
   cardStyle,
   buttonPrimary,
@@ -103,6 +117,11 @@ export default function RegistroFattureFornitoriPanel({
 
   cantiereMassivoFattura,
   categoriaMassivaFattura,
+  statoRegistroFornitori,
+  aggiornaRegistroFornitori,
+  azzeraFiltriFornitori,
+  fornitoriDa,
+  fornitoriA,
   filtroFattureFornitore,
   filtroFattureStato,
   fatturaApertaId,
@@ -139,10 +158,32 @@ export default function RegistroFattureFornitoriPanel({
   salvaModificheFatturaAperta,
 }: Props) {
  const spese = useSpeseFattura(fattureFornitori, true)
- const notaCredito = (xml?: string, tipo?: string) => { try { return tipoFiscaleDocumento({ xml_testo: xml, tipo_documento: tipo }) === 'TD04' } catch { return false } }
+ useEffect(() => {
+   void aggiornaRegistroFornitori('ingresso')
+   const alRitornoOnline = () => { void aggiornaRegistroFornitori('ingresso') }
+   window.addEventListener('online', alRitornoOnline)
+   return () => window.removeEventListener('online', alRitornoOnline)
+ }, [aggiornaRegistroFornitori])
+
+ const noteCredito = useMemo(() => new Set(fattureFornitori
+   .filter(f => notaCredito(f.xml_testo, f.tipo_documento)).map(f => f.id)), [fattureFornitori])
  const notaInAnteprima = notaCredito(fatturaXmlOriginale)
  const testataAperta = fattureFornitori.find(f => f.id === fatturaApertaId)
- const notaAperta = testataAperta ? notaCredito(testataAperta.xml_testo, testataAperta.tipo_documento) : false
+ const notaAperta = noteCredito.has(fatturaApertaId)
+ const cerca = filtroFattureFornitore.trim().toLowerCase()
+ const filtrato = !!(cerca || filtroFattureStato || fornitoriDa || fornitoriA)
+ const visibili = fattureOrdinate.filter(f => {
+   if (filtroFattureStato && f.stato !== filtroFattureStato) return false
+   const data = String(f.data_fattura || '').slice(0, 10)
+   if (fornitoriDa && (!data || data < fornitoriDa)) return false
+   if (fornitoriA && (!data || data > fornitoriA)) return false
+   if (!cerca) return true
+   const voci = spese.perFattura.get(f.id)?.voci ?? []
+   return [f.fornitore, f.numero_fattura, f.nome_file, ...voci]
+     .some(voce => String(voce ?? '').toLowerCase().includes(cerca))
+ })
+ const inCaricamento = statoRegistroFornitori === 'caricamento'
+ const erroreElenco = statoRegistroFornitori === 'errore'
  return (
   <>
 
@@ -402,9 +443,30 @@ const input = e.currentTarget
 
 
 
-<h3><IconaApp nome="Library" /> Fatture salvate</h3>
+<div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
+  <h3 style={{ margin: 0 }}><IconaApp nome="Library" /> Fatture salvate</h3>
+  <span role="status">
+    {fattureFornitori.length > 0 && (filtrato ? visibili.length + ' di ' : '') + fattureFornitori.length}
+    {inCaricamento && (fattureFornitori.length ? ' · Aggiornamento in corso…' : 'Caricamento fatture…')}
+  </span>
+  <button type="button" data-visual-action="secondary" style={buttonSecondary} disabled={inCaricamento}
+    onClick={() => void aggiornaRegistroFornitori()}>
+    <IconaApp nome="RefreshCw" /> Ricarica elenco
+  </button>
+  {filtrato && <button type="button" data-visual-action="secondary" style={buttonSecondary}
+    onClick={azzeraFiltriFornitori}>Mostra tutte</button>}
+</div>
+{erroreElenco && <p role="alert">
+  Lettura delle fatture non riuscita. {fattureFornitori.length > 0 && 'È visibile l’ultimo elenco caricato. '}
+  Controlla la connessione e premi «Ricarica elenco».
+</p>}
+{!inCaricamento && !erroreElenco && !fattureFornitori.length &&
+  <p role="status">Nessuna fattura disponibile per questo account.</p>}
+{fattureFornitori.length > 0 && !visibili.length &&
+  <p role="status">{cerca && spese.caricamento ? 'Ricerca nelle voci di spesa…' : 'Nessuna fattura corrisponde ai filtri.'}</p>}
 {spese.errore && <p role="status">Dettagli dei mezzi e delle manutenzioni non disponibili. Apri la fattura per controllare le singole righe.</p>}
 
+{visibili.length > 0 && !filtrato && !inCaricamento && !erroreElenco &&
 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
   <button data-visual-action="destructive"
     onClick={async () => {
@@ -470,9 +532,9 @@ const input = e.currentTarget
   >
     <IconaApp nome="BrushCleaning" /> Elimina fatture senza righe
   </button>
-</div>
+</div>}
 
-<div
+{visibili.length > 0 && <div
   style={{
     height: '70vh',
     width: '100%',
@@ -523,22 +585,7 @@ const input = e.currentTarget
     </thead>
 
     <tbody>
-      {fattureOrdinate
-        .filter((f) => {
-          const cerca = filtroFattureFornitore.toLowerCase()
-
-          const voci = spese.perFattura.get(f.id)?.voci
-          const matchTesto =
-            (voci && [...voci].some(voce => voce.toLowerCase().includes(cerca))) ||
-            String(f.fornitore || '').toLowerCase().includes(cerca) ||
-            String(f.numero_fattura || '').toLowerCase().includes(cerca) ||
-            String(f.nome_file || '').toLowerCase().includes(cerca)
-
-          const matchStato = !filtroFattureStato || f.stato === filtroFattureStato
-
-          return matchTesto && matchStato
-        })
-        .map((f, i) => (
+      {visibili.map((f, i) => (
           <tr key={f.id || i}>
             <td style={{ ...excelTd, padding: '5px 8px', whiteSpace: 'normal', wordBreak: 'break-word', verticalAlign: 'top' }}>
               <DateLabel value={f.data_fattura}/>
@@ -557,7 +604,7 @@ const input = e.currentTarget
             </td>
 
             <td style={{ ...excelTd, padding: '5px 8px', whiteSpace: 'normal', wordBreak: 'break-word', verticalAlign: 'top' }}>
-              {notaCredito(f.xml_testo, f.tipo_documento) ? 'Nota di credito — vedi riconciliazione' : (() => {
+              {noteCredito.has(f.id) ? 'Nota di credito — vedi riconciliazione' : (() => {
                 const dettaglio = spese.perFattura.get(f.id)
                 if (!dettaglio) return etichettaStatoFattura(f.stato)
                 return <>
@@ -594,7 +641,7 @@ const input = e.currentTarget
         ))}
     </tbody>
   </table>
-</div>
+</div>}
 
 {fatturaApertaId && (
   <div

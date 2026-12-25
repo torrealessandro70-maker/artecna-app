@@ -6,6 +6,7 @@ import type { CSSProperties } from 'react'
 
 type Props = {
   registroTab: string
+  azzeraFiltriFornitori?: () => void
   setRegistroTab: (value: string) => void
   registroCerca: string
   setRegistroCerca: (value: string) => void
@@ -22,6 +23,7 @@ type Props = {
 
 export default function RegistroHeaderToolbar({
   registroTab,
+  azzeraFiltriFornitori,
   setRegistroTab,
   registroCerca,
   setRegistroCerca,
@@ -85,7 +87,8 @@ export default function RegistroHeaderToolbar({
         }}
       >
         <input
-          placeholder={registroTab === 'timbrature' ? 'Cerca operaio o cantiere...' : 'Ricerca libera...'}
+          aria-label={registroTab === 'fatture-fornitori' ? 'Cerca fatture fornitori' : undefined}
+          placeholder={registroTab === 'fatture-fornitori' ? 'Fornitore, numero, file o spesa' : registroTab === 'timbrature' ? 'Cerca operaio o cantiere...' : 'Ricerca libera...'}
           value={registroCerca}
           onChange={(e) => setRegistroCerca(e.target.value)}
           style={{
@@ -96,7 +99,7 @@ export default function RegistroHeaderToolbar({
           }}
         />
 
-        {registroTab !== 'timbrature' && <input
+        {registroTab !== 'timbrature' && registroTab !== 'fatture-fornitori' && <input
           placeholder={
             registroTab === 'preventivi'
               ? 'Cantiere / File'
@@ -119,6 +122,7 @@ export default function RegistroHeaderToolbar({
 
           <input
             type="date"
+            aria-label={registroTab === 'fatture-fornitori' ? 'Data fattura dal' : undefined}
             value={registroFiltroDataDa}
             onChange={(e) => setRegistroFiltroDataDa(e.target.value)}
             style={{
@@ -134,6 +138,7 @@ export default function RegistroHeaderToolbar({
 
           <input
             type="date"
+            aria-label={registroTab === 'fatture-fornitori' ? 'Data fattura al' : undefined}
             value={registroFiltroDataA}
             onChange={(e) => setRegistroFiltroDataA(e.target.value)}
             style={{
@@ -162,6 +167,7 @@ export default function RegistroHeaderToolbar({
 
         <button data-visual-action="secondary"
           onClick={() => {
+            if (registroTab === 'fatture-fornitori' && azzeraFiltriFornitori) return azzeraFiltriFornitori()
             setRegistroCerca('')
             setRegistroFiltroNome('')
             setRegistroFiltroDataDa('')

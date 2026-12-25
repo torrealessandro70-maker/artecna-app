@@ -2,6 +2,7 @@
 
 import type { User } from '@supabase/supabase-js'
 import AccessoArtecna from './components/AccessoArtecna'
+import { useRegistroFornitori } from './hooks/useRegistroFornitori'
 import { IconaApp } from './design/IconaApp'
 import ApplicationNavigation, { NavigationNotifications } from './navigation/ApplicationNavigation'
 import { NavIcon, NavChevron } from './navigation/NavIcon'
@@ -850,7 +851,7 @@ const [pagamentiDataA, setPagamentiDataA] = useState('')
 
 const [pagamentiFornitori, setPagamentiFornitori] = useState<PagamentoFornitore[]>([])
 
-const [fattureFornitori, setFattureFornitori] = useState<FatturaFornitore[]>([])
+const { fattureFornitori, statoRegistroFornitori, aggiornaRegistroFornitori } = useRegistroFornitori()
 const [righeFatturaDaAssegnare, setRigheFatturaDaAssegnare] = useState<RigaFatturaDaAssegnare[]>([])
 
 const [fatturaFornitore, setFatturaFornitore] = useState('')
@@ -3097,18 +3098,12 @@ const caricaRigheAttrezzatureFatture = async () => {
   setRigheAttrezzatureFatture(righe)
 }
 
-const caricaFattureFornitori = async () => {
-  const { data, error } = await supabase
-    .from('fatture_fornitori')
-    .select('*')
-    .order('created_at', { ascending: false })
-
-  if (error) {
-    console.error(error)
+const caricaFattureFornitori = async (motivo: 'avvio' | 'scrittura' | 'classificazione' = 'scrittura') => {
+  const letto = await aggiornaRegistroFornitori(motivo === 'avvio' ? 'avvio' : 'scrittura')
+  if (!letto) {
+    if (motivo === 'classificazione') throw Error('Ricarica il registro fatture fornitori.')
     return
   }
-
-  setFattureFornitori(data || [])
   await Promise.all([caricaRigheMaterialiFatture(), caricaRigheAttrezzatureFatture()])
 }
 
@@ -3585,7 +3580,7 @@ const salvaModificheFatturaAperta = async (righeIds?: string[]) => {
   salvataggioDocumentoRef.current ??= creaSalvataggioDocumento(supabase)
   await salvataggioDocumentoRef.current.salva(fatturaApertaId, righeDaClassificare)
   try {
-    await caricaFattureFornitori()
+    await caricaFattureFornitori('classificazione')
     await caricaEconomia()
     await caricaSpeseImpresa()
   } catch (e) {
@@ -5180,7 +5175,7 @@ caricaSopralluoghi()
 
   caricaPagamentiOperai()
   caricaPagamentiFornitori()
-  caricaFattureFornitori()
+  caricaFattureFornitori('avvio')
   caricaFattureEmesse()
 caricaIncassiNonFatturati()
   caricaSalLavorazioni()
@@ -13161,6 +13156,15 @@ onDocumentAction: gestisciAzioneDocumento,
   (!modalitaMulti && sezioneAttiva === 'economia')
 ) && (
   <EconomiaGeneralePanel
+    onApriFattura={id => {
+      setSezioneAttiva('registro')
+      setRegistroTab('fatture-fornitori')
+      if (fatturaApertaId) {
+        if (fatturaApertaId !== id) alert('Hai già una fattura aperta. Chiudila prima di aprirne un’altra.')
+        return
+      }
+      void apriFatturaFornitore(id)
+    }}
     scadenzaDaNotifica={scadenzaDaNotifica}
     onChiudiScadenzaDaNotifica={chiudiScadenzaDaNotifica}
     onDestinazioneNotificaAssente={tornaAlCentroNotifiche}
@@ -13381,7 +13385,11 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
   fatturaData={fatturaData}
   cantiereMassivoFattura={cantiereMassivoFattura}
   categoriaMassivaFattura={categoriaMassivaFattura}
+  statoRegistroFornitori={statoRegistroFornitori}
+  aggiornaRegistroFornitori={aggiornaRegistroFornitori}
   filtroFattureFornitore={filtroFattureFornitore}
+  setFiltroFattureFornitore={setFiltroFattureFornitore}
+  setFiltroFattureStato={setFiltroFattureStato}
   filtroFattureStato={filtroFattureStato}
   fatturaApertaId={fatturaApertaId}
   nascondiCantieriConclusiFatture={nascondiCantieriConclusiFatture}

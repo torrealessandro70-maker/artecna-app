@@ -1,6 +1,6 @@
 'use client'
 import DateLabel from '../design/final/DateLabel';
-import { useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, CircleHelp, ChartColumn, CalendarDays, List, Wallet, ShieldCheck, Users, ReceiptText, Landmark, CalendarClock } from 'lucide-react'
 import VistaOperativa from '../components/VistaOperativa'
 import { contabilitaGenerale, type ExtraM1 } from '../engines/contabilita-ditta/contabilitaGenerale'
@@ -24,6 +24,8 @@ import FontiFornitori from './FontiFornitori'
 import TitoloSezione from './TitoloSezione'
 import GraficoMovimenti from './GraficoMovimenti'
 import './fondamenti.css'
+
+export const SezioneAutomezzi = createContext<ReactNode>(null)
 
 export const serieEconomia: readonly Metrica[] = [
  { id:'fatturato',categoria:'Fatture clienti',titolo:'Documenti emessi',natura:'Documentato',nota:'Data documento; lordo, non incasso.' },
@@ -50,6 +52,7 @@ type Riga=Modello['movimenti'][number]
 type Props={letturaGestione?:LetturaGestione;client?:ClientOriginali;modello:Modello;fonti:Fonti;extra:ExtraM1;periodo:Periodo;onPeriodo:(p:Periodo)=>void;incassi:LetturaContiIncassi|null;categoriaSpese:string;onCategoriaSpese:(s:string)=>void;onApriGestione:()=>void}
 const nomeMese=(m:string)=>m.length===4?m:new Intl.DateTimeFormat('it-IT',{month:'long'}).format(new Date(`${m}-15T12:00:00`))
 export default function DashboardEconomia({letturaGestione,client,modello:d,fonti,extra,periodo,onPeriodo,incassi,categoriaSpese,onCategoriaSpese,onApriGestione}:Props){
+ const automezzi = useContext(SezioneAutomezzi)
  const [serie,setSerie]=useState('gestione-totale'),[dettaglio,setDettaglio]=useState<{metrica:Metrica;mese?:string;spese?:boolean}|null>(null),[fonte,setFonte]=useState<Riga|null>(null)
  const ritorno=useRef<HTMLElement|null>(null)
  const [kpi,setKpi]=useState<number|null>(null)
@@ -113,6 +116,7 @@ export default function DashboardEconomia({letturaGestione,client,modello:d,font
  <SaldoImpresa modello={modello} fonti={fonti} extra={extra} periodo={periodo} autore={incassi?.autore}
    apriFornitori={() => apriKpi(4)} apriSpese={() => apri(serieEconomia[6])} apriPersonale={() => apriKpi(5)}/>
  </details>
+ {automezzi}
  <details className="ds-panel"><summary><TitoloSezione icona={List} titolo="Indicatori e controlli contabili" sottotitolo="Fatture, pagamenti, residui e IVA"/></summary>
  <section className="ds-kpis ds-kpis-direzionali" aria-label="KPI principali">{riepiloghi.map((k,i)=><article key={k.id} className="ds-kpi" data-indicatore={k.id}><button type="button" className="ds-link ds-kpi-top" onClick={()=>apriKpi(i)} aria-label={`Apri dettaglio ${k.nome}`}>{k.nome} <ArrowUpRight size={13} aria-hidden="true"/></button><strong className={k.valore===null?'ds-nondeterminato':''}>{euro(k.valore)}</strong><small className={k.valore===null?'ds-motivo-limite':''}>{k.valore===null?k.motivo:k.nota}</small></article>)}</section>
  <details className="ds-criteri"><summary><CircleHelp size={15} aria-hidden="true"/> Ambiti e limiti dei filtri</summary><p>La serie seleziona il grafico, non modifica i KPI. Il filtro categoria spese riguarda soltanto le spese autonome, non personale, fornitori, IVA o scadenziario. Non è applicato un filtro cantiere: le letture coprono tutta l’impresa autorizzata. I KPI richiedono fonti complete; i grafici mostrano i movimenti datati leggibili. Esclusioni e importi senza data restano consultabili nei controlli. La simulazione sull’utile delle fatture è provvisoria e separata dal saldo di cassa. Letture frazionate, non uno snapshot atomico.</p><dl className="ds-ambiti-fonti"><div><dt>Fatturato, acquisti e IVA</dt><dd>Data documento; la differenza IVA non è una liquidazione fiscale. Le fonti limitate conservano la propria copertura.</dd></div><div><dt>Clienti: incassato e residuo gestionali</dt><dd>Documenti selezionati per data fattura; quote e dichiarazioni possono non avere una data finanziaria.</dd></div><div><dt>Fornitori</dt><dd>Cumulativi delle fatture nel periodo, non movimenti per data pagamento. Subtotali noti e posizioni da verificare restano distinti.</dd></div><div><dt>Personale</dt><dd>Pagamenti per data registrata; maturato per data rapportino, con costo orario storico. Nessuna somma fra i due indicatori.</dd></div><div><dt>Spese aziendali</dt><dd>Uscite documentate per data versamento; categoria condivisa con il registro. Impegni e pagato dichiarato hanno criteri separati.</dd></div><div><dt>Scadenziario</dt><dd>Date di scadenza esistenti, senza previsione o data ricostruita. La categoria spese non ne limita le sorgenti.</dd></div></dl></details>
