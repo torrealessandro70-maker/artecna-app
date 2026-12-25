@@ -12700,14 +12700,6 @@ strutturaPreventivoEsistente,
     )}
   </dialog>
 )}
- <FotoFullscreenModal
-  fotoFullscreen={fotoFullscreen}
-  setFotoFullscreen={setFotoFullscreen}
-/>
-    
-    
-
-  
 
 {/* ================= CANTIERI - ANALISI DOCUMENTO ================= */}
 {vistaCantieriAttiva === 'analisi' && (
