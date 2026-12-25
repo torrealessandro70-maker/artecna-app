@@ -69,3 +69,14 @@ test('Una fattura mista invia una sola classificazione per riga e nessun importo
   await Promise.all([registro.salva(id(11), righe), registro.salva(id(11), righe)])
   assert.equal(chiamate, 1)
 })
+
+test('Le cinque opzioni del riepilogo usano le categorie accettate dal registro', () => {
+  const { CATEGORIE_FATTURA } = modulo('../../components/categorieFattura')
+  assert.deepEqual(CATEGORIE_FATTURA.map(v => v.nome), [
+    'Materiali cantiere', 'Attrezzi ditta', 'Magazzino', 'Spese generali', 'Storni esclusi',
+  ])
+  const righe = CATEGORIE_FATTURA.map((v, i) => ({ id: id(i + 1), categoria_economica: v.categoria }))
+  assert.deepEqual(payloadClassificazione(righe).map(r => r.categoria_economica), [
+    'materiale_cantiere', 'attrezzo_ditta', 'magazzino', 'spesa_generale', 'storno_escluso',
+  ])
+})

@@ -1,4 +1,5 @@
 'use client'
+import { CATEGORIE_FATTURA } from './categorieFattura'
 import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel'
 import PagamentiFornitoriPanel from './PagamentiFornitoriPanel'
@@ -639,29 +640,7 @@ const input = e.currentTarget
     gap: 10,
   }}
 >
-  {[
-    {
-      titolo: <><IconaApp nome="Package" /> Materiali cantiere</>,
-      categoria: 'materiale_cantiere',
-    },
-    {
-      titolo: <><IconaApp nome="Wrench" /> Attrezzi ditta</>,
-      categoria: 'attrezzo_ditta',
-    },
-    {
-      titolo: <><IconaApp nome="Warehouse" /> Magazzino</>,
-      categoria: 'magazzino',
-    },
-    {
-      titolo: <><IconaApp nome="Files" /> Spese generali</>,
-      categoria: 'spesa_generale',
-    },
-{
-  titolo: <><IconaApp nome="Ban" /> Storni esclusi</>,
-  categoria: 'storno_escluso',
-},
-
-  ].map((box) => {
+  {CATEGORIE_FATTURA.map((box) => {
     const totale = righeFatturaAperta
       .filter((r) => r.categoria_economica === box.categoria)
       .reduce((tot, r) => tot + Number(r.totale_riga || 0), 0)
@@ -680,11 +659,11 @@ const input = e.currentTarget
           background: 'var(--ao-soft)',
         }}
       >
-        <strong>{box.titolo}</strong>
+        <strong><IconaApp nome={box.icona} /> {box.nome}</strong>
         <div style={{ marginTop: 6, fontSize: 18 }}>
           {formatMoney(totale)}
         </div>
-        <small>{righe} righe</small>
+        <small>{righe} {righe === 1 ? 'riga' : 'righe'}</small>
       </div>
     )
   })}
