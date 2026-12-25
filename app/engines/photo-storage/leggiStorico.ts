@@ -17,7 +17,7 @@ const percorsoFoto = /^[a-zA-Z0-9_-]+\/foto\/(?:\d{13}_\d+|photo-\d{13}-[a-z0-9]
 
 // La scheda usava "timestamp_indice", l'adapter dei rapportini "photo-timestamp-random".
 // Il nome del cantiere può essere cambiato dopo l'upload. Non ricostruirlo dal nome attuale.
-function percorsoStorico(client: SupabaseClient, foto: Storica, utente: string) {
+async function daArchivio(client: SupabaseClient, foto: Pick<Storica, 'file_url' | 'file_path'>, utente: string, signal: AbortSignal) {
   const url = foto.file_url
   const prefisso = 'utenti/' + utente + '/cantieri/'
   let path = foto.file_path
@@ -31,15 +31,24 @@ function percorsoStorico(client: SupabaseClient, foto: Storica, utente: string) 
   // getPublicUrl calcola la stringa attesa per il progetto attivo senza richieste di rete.
   if (url && (!url.startsWith('https://') || url !== client.storage.from(bucket).getPublicUrl(path).data.publicUrl))
     throw Error('URL foto storica non coerente con il progetto o il percorso')
-  return path
+  const { data, error } = await client.storage.from(bucket).download(path, {}, { signal, cache: 'no-store' })
+  signal.throwIfAborted()
+  if (error || !data) throw Error('Originale della foto non disponibile in archivio')
+  return data
 }
 
-async function immagineNellaRiga(client: SupabaseClient, id: string, signal: AbortSignal) {
+async function immagineNellaRiga(client: SupabaseClient, id: string, utente: string, signal: AbortSignal) {
   const { data, error } = await client.from('foto_cantiere')
     .select('immagine_base64').eq('id', id).is('allegato_v1_id', null).abortSignal(signal).maybeSingle()
   signal.throwIfAborted()
   const valore = data?.immagine_base64
   if (error || typeof valore !== 'string') throw Error('Originale della foto storica non disponibile')
+  // Alcune vecchie schede salvavano qui l'URL pubblico al posto dei dati incorporati.
+  // Accettiamo solo il percorso originale verificato per questo progetto e utente.
+  if (valore.startsWith('https://')) {
+    await sessione(client, utente, signal)
+    return daArchivio(client, { file_url: valore }, utente, signal)
+  }
   const formato = /^data:(image\/(?:jpeg|jpg|png|webp|gif|heic|heif));base64,/.exec(valore)
   if (!formato) throw Error('Originale della foto storica assente o non supportato')
   const base64 = valore.slice(formato[0].length)
@@ -88,13 +97,9 @@ export async function leggiStorico(client: SupabaseClient, foto: Storica, utente
     if (error || data.user?.id !== utente) throw new DOMException('Identità non confermata per il rapporto fotografico', 'AbortError')
     originale = await leggiBlobFotoDesktop({ allegato, rapportino, foto: id }, token, signal)
   } else if (foto.file_path || foto.file_url) {
-    const path = percorsoStorico(client, foto, utente)
-    const { data, error } = await client.storage.from(bucket).download(path, {}, { signal, cache: 'no-store' })
-    signal.throwIfAborted()
-    if (error || !data) throw Error('Originale della foto non disponibile in archivio')
-    originale = data
+    originale = await daArchivio(client, foto, utente, signal)
   } else {
-    originale = await immagineNellaRiga(client, id, signal)
+    originale = await immagineNellaRiga(client, id, utente, signal)
   }
   signal.throwIfAborted()
   await sessione(client, utente, signal)

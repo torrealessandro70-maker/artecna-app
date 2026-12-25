@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { destinazione, scegliCartella, supportaCartelle, type Destinazione } from '../engines/photo-storage/destinazione'
 import { eseguiBackup, type Bilancio } from '../engines/photo-storage/backup'
+import { nomeCartellaFoto } from '../engines/photo-storage/copiaLocale'
 import stile from './BackupFoto.module.css'
 
 type Props = { utente: string; aperto: boolean; chiudi: () => void }
@@ -170,9 +171,11 @@ export default function BackupFoto({ utente, aperto, chiudi }: Props) {
     </header>
     <p>Qui salvi gli originali delle nuove foto di cantiere e le copie delle foto storiche e dei rapportini. Online restano le anteprime delle nuove foto.</p>
     {fase === 'non supportato' ? <p>Apri ARTECNA sul PC con Edge o Chrome per scegliere la cartella di destinazione.</p> : <>
-      <p>Scegli una cartella dedicata e riservata sul disco D, ad esempio <strong>D:\ARTECNA\Foto</strong>.
-        Le copie sono file leggibili da chi ha accesso alla cartella.</p>
-      {config && <p>Cartella selezionata · <strong>{config.cartella.name}</strong></p>}
+      {config ? <>
+        <p>Cartella selezionata · <strong>{['\\', '/'].includes(config.cartella.name) ? 'Radice dell’unità' : config.cartella.name}</strong></p>
+        <p>In Esplora file cerca la sottocartella<br /><strong>{nomeCartellaFoto(utente)}</strong></p>
+      </> : <p>Scegli una cartella dedicata e riservata sul disco D, ad esempio <strong>D:\ARTECNA\Foto</strong>.</p>}
+      <p>Le copie sono file leggibili da chi ha accesso alla cartella.</p>
       <div className={stile.esito}>
         <strong role="status">{testo || 'Controllo della cartella…'}</strong>
         {esito && <>
@@ -198,7 +201,7 @@ export default function BackupFoto({ utente, aperto, chiudi }: Props) {
       </div>
       <p>La copia parte all’apertura di ARTECNA e si aggiorna ogni 15 minuti mentre sei collegato su questo PC.
         Puoi chiudere questo pannello. Tieni aperta l’app fino al termine della prima copia.</p>
-      <small>Il browser mostra solo il nome della cartella. Verifica l’unità quando la scegli.
+      <small>Il browser nasconde la lettera dell’unità. Verificala quando scegli la cartella.
         Quando cambi destinazione, copia prima tutto l’archivio nella nuova cartella. Rimarrà attiva solo la nuova destinazione. Gli originali precedenti restano intatti.</small>
     </>}
   </dialog>

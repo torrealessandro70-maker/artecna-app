@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { copiaLocale } from './copiaLocale'
+import { copiaLocale, nomeCartellaFoto } from './copiaLocale'
 import { leggiPrivata } from './privato'
 import { leggiStorico } from './leggiStorico'
 import { leggiIndiceFoto } from './lettura'
@@ -22,7 +22,7 @@ export async function eseguiBackup(client: SupabaseClient, utente: string, carte
   const stato: Bilancio = { totale: foto.length, copiate: 0, presenti: 0, mancate: 0, daVerificare: [] }
   aggiorna({ ...stato })
   if (!foto.length) return stato
-  const root = await cartella.getDirectoryHandle('ARTECNA-Foto-' + utente.replaceAll('-', ''), { create: true })
+  const root = await cartella.getDirectoryHandle(nomeCartellaFoto(utente), { create: true })
   for (const f of foto) {
     signal.throwIfAborted()
     try {

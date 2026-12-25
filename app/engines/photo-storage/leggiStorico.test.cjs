@@ -115,11 +115,38 @@ test('Storico, un solo recupero della riga senza usare la miniatura né il valor
   const p = prova()
   await originale(await p.leggi({}))
   a.deepEqual(p.eventi, ['riga'])
-  for (const valore of ['', url(key), 'data:image/svg+xml;base64,YQ==', 'data:image/jpeg;base64,%%%',
+  for (const valore of ['', 'data:image/svg+xml;base64,YQ==', 'data:image/jpeg;base64,%%%',
     'data:image/png;base64,YQ==', inline.replace('png', 'jpeg')]) {
     const altro = prova({ inline: valore })
     await a.rejects(altro.leggi({ immagine_base64: inline }))
     a.deepEqual(altro.eventi, ['riga'])
+  }
+})
+test('Storico, URL originale nella sola colonna immagine_base64 riletto e verificato', async () => {
+  for (const path of [key, folder + 'photo-1891234567890-ab34cd78.png']) {
+    const p = prova({ inline: url(path) })
+    await originale(await p.leggi({ file_path: null, file_url: null, immagine_base64: 'https://altro.invalid/' }))
+    a.deepEqual(p.eventi, ['riga', path])
+  }
+})
+test('Storico, URL nella riga fuori progetto, di altro utente o non originale bloccato senza download', async () => {
+  for (const inline of [url(key).replace('archivio.invalid', 'altro.invalid'), url(key.replace(user, id)),
+    url(key).replace('https:', 'http:'), url(key).replace('/preventivi/', '/altri/'), url(key) + '?download',
+    url(key.replace('/foto/', '/../foto/')), url(key.replace('/foto/', '/%2e%2e/foto/')),
+    url(folder + 'thumb-1.png'), url(folder + id + '.mini.jpg')]) {
+    const p = prova({ inline })
+    await a.rejects(p.leggi({ immagine_base64: url(key) }))
+    a.deepEqual(p.eventi, ['riga'])
+  }
+})
+test('Storico, URL nella riga con sessione cambiata, errore Storage o interruzione', async () => {
+  const cambio = prova({ inline: url(key), scambio: 2 })
+  await a.rejects(cambio.leggi({}), /Sessione/)
+  a.deepEqual(cambio.eventi, ['riga'])
+  for (const stato of [{ manca: true }, { annulla: true }, { scambio: 3 }]) {
+    const p = prova({ inline: url(key), ...stato })
+    await a.rejects(p.leggi({}), stato.annulla ? { name: 'AbortError' } : stato.manca ? /non disponibile/ : /Sessione/)
+    a.deepEqual(p.eventi, ['riga', key])
   }
 })
 test('Storico, non sostituisce un originale mancante con una miniatura o con la riga', async () => {

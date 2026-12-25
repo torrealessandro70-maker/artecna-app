@@ -10,6 +10,10 @@ const massimo = 50 * 1024 * 1024
 const nomeFile = /^(?:\d{4}-\d{2}-\d{2}|senza-data)_([a-f0-9]{32})_([1-9]\d{0,7})_([a-f0-9]{64})(?:-\d+)?\.(jpg|png|gif|webp|heic|heif)$/
 const conflitto = () => new Error('Copia locale non coerente. Controlla la cartella di backup.')
 
+export function nomeCartellaFoto(utente: string) {
+  return 'ARTECNA-Foto-' + utente.replaceAll('-', '')
+}
+
 function identificativo(id: string) {
   if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) throw new Error('Identificativo foto o cantiere non valido.')
   return id.toLowerCase().replaceAll('-', '')

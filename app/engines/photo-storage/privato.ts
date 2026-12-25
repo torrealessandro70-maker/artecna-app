@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { FotoCantiere } from '../../types'
-import { copiaLocale, estensioneFoto, leggiCopiaLocale } from './copiaLocale'
+import { copiaLocale, estensioneFoto, leggiCopiaLocale, nomeCartellaFoto } from './copiaLocale'
 import { creaAnteprima } from './anteprima'
 import { destinazione, supportaCartelle } from './destinazione'
 
@@ -34,7 +34,7 @@ export function percorsoPrivato(foto: Riferimento) {
 
 async function cartellaPc(utente: string, crea: boolean) {
   const cartella = await controllaDestinazione(utente)
-  return cartella.getDirectoryHandle('ARTECNA-Foto-' + utente.replaceAll('-', ''), { create: crea })
+  return cartella.getDirectoryHandle(nomeCartellaFoto(utente), { create: crea })
 }
 
 export async function controllaDestinazione(utente: string) {
