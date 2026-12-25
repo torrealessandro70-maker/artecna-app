@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 export type RigaDocumentoFattura = {
   id?: string | null
   categoria_economica?: string | null
+  cantiere_id?: string | null
   cantiere?: string | null
 }
 type PayloadRiga = { id: string; categoria_economica: string | null; cantiere: string | null }

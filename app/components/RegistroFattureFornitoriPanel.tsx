@@ -14,6 +14,7 @@ import { etichettaStatoFattura } from '../engines/economia/fattureMateriali'
 import { leggiFattureTabellari } from '../engines/fatture/tabellare'
 import { importaArchivioBluenext } from '../engines/fatture/import-zip'
 import type { AnteprimaFattura } from '../engines/fatture/import-documenti'
+import { useSpeseFattura } from '../hooks/useSpeseFattura'
 import { supabase } from '../../lib/supabaseClient'
 
 type Props = {
@@ -136,6 +137,7 @@ export default function RegistroFattureFornitoriPanel({
   eliminaFatturaFornitore,
   salvaModificheFatturaAperta,
 }: Props) {
+ const spese = useSpeseFattura(fattureFornitori, true)
  const notaCredito = (xml?: string, tipo?: string) => { try { return tipoFiscaleDocumento({ xml_testo: xml, tipo_documento: tipo }) === 'TD04' } catch { return false } }
  const notaInAnteprima = notaCredito(fatturaXmlOriginale)
  const testataAperta = fattureFornitori.find(f => f.id === fatturaApertaId)
@@ -400,6 +402,7 @@ const input = e.currentTarget
 
 
 <h3><IconaApp nome="Library" /> Fatture salvate</h3>
+{spese.errore && <p role="status">Dettagli dei mezzi e delle manutenzioni non disponibili. Apri la fattura per controllare le singole righe.</p>}
 
 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
   <button data-visual-action="destructive"
@@ -523,7 +526,9 @@ const input = e.currentTarget
         .filter((f) => {
           const cerca = filtroFattureFornitore.toLowerCase()
 
+          const voci = spese.perFattura.get(f.id)?.voci
           const matchTesto =
+            (voci && [...voci].some(voce => voce.toLowerCase().includes(cerca))) ||
             String(f.fornitore || '').toLowerCase().includes(cerca) ||
             String(f.numero_fattura || '').toLowerCase().includes(cerca) ||
             String(f.nome_file || '').toLowerCase().includes(cerca)
@@ -551,7 +556,15 @@ const input = e.currentTarget
             </td>
 
             <td style={{ ...excelTd, padding: '5px 8px', whiteSpace: 'normal', wordBreak: 'break-word', verticalAlign: 'top' }}>
-              {notaCredito(f.xml_testo, f.tipo_documento) ? 'Nota di credito — vedi riconciliazione' : etichettaStatoFattura(f.stato)}
+              {notaCredito(f.xml_testo, f.tipo_documento) ? 'Nota di credito — vedi riconciliazione' : (() => {
+                const dettaglio = spese.perFattura.get(f.id)
+                if (!dettaglio) return etichettaStatoFattura(f.stato)
+                return <>
+                  <strong>{dettaglio.righe === dettaglio.totale ? 'Spese classificate' : 'Righe di spesa classificate: ' + dettaglio.righe}</strong>
+                  <div>{[...dettaglio.voci].join(' · ')}</div>
+                  {dettaglio.righe !== dettaglio.totale && <small>{dettaglio.totale ? 'Altre righe: ' + (dettaglio.totale - dettaglio.righe) + ' · ' : ''}Apri per controllare le assegnazioni</small>}
+                </>
+              })()}
             </td>
 
             <td style={{ ...excelTd, padding: '5px 8px', whiteSpace: 'normal', wordBreak: 'break-word', overflowWrap: 'anywhere', verticalAlign: 'top' }}>
@@ -610,14 +623,14 @@ const input = e.currentTarget
   <h3><IconaApp nome="Eye" /> Righe fattura aperta</h3>
 {testataAperta && !notaAperta && <details><summary>Debito fornitore</summary><PagamentiFornitoriPanel key={fatturaApertaId} cardStyle={{}} fatturaId={fatturaApertaId} /></details>}
 <InviaMaterialiFatturaEconomia key={fatturaApertaId} fatturaId={fatturaApertaId} cantieri={cantieri} onAggiornamentoFattura={async () => { await caricaFattureFornitori(); await aggiornaEconomia?.() }}
-  documento={{ righe: righeFatturaAperta,
+  documento={{ righe: righeFatturaAperta, mezzi: spese.mezzi,
     onCategoria: (id, value) => setRigheFatturaAperta(old => old.map(r => r.id === id ? { ...r, categoria_economica: value } : r)),
     onRiferimento: (id, value) => setRigheFatturaAperta(old => old.map(r => r.id === id ? { ...r, cantiere: value } : r)),
     onSalva: salvaModificheFatturaAperta,
   }} />
 {!notaAperta && <>
 <AddebitoClienteFattura key={`addebito-${fatturaApertaId}`} fatturaId={fatturaApertaId} />
-<p role="note" style={{ fontSize: 12, color: 'var(--ao-muted)' }}>Salva classificazione registra i campi documentali e gli eventuali costi Spesa generale. Assegna selezionate registra quantità tramite i writer esistenti. Gli storici incompatibili richiedono riconciliazione.</p>
+<p role="note" style={{ fontSize: 12, color: 'var(--ao-muted)' }}>Mezzi e manutenzioni rientrano nelle spese generali. Ogni voce usa il totale della riga. Puoi salvare insieme spese e materiali con «Salva e assegna selezionate».</p>
 <div
   style={{
     marginTop: 12,

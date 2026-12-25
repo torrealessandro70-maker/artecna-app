@@ -10,6 +10,7 @@ import { valoriEconomiaFattura, motivoQuantita, residuoPreview, type Disponibili
 import { assegnaMaterialiImpresa, assegnaMaterialiCantiere, etichettaStatoFattura, leggiContestoMateriali, leggiStatoFattura, messaggioAssegnazione, statoRigaMateriale, verificaRigheMateriali, inviaMaterialiFattura, leggiRaccolteMateriali, motivoNonSelezionabile, motivoNonTrasferibile, selezionaRigaFattura, unitaEconomiaValida, uuidFattura, type ContestoMateriali, type DestinazioneMateriale, type StatoFattura, type StoricoMateriale, type RaccoltaMateriali, type RigaMaterialeFattura } from '../engines/economia/fattureMateriali'
 
 export type DocumentoOperativo = {
+  mezzi?: string[]
   righe: RigaDocumentoFattura[]
   onCategoria: (id: string, value: string) => void
   onRiferimento: (id: string, value: string) => void
