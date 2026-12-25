@@ -8,6 +8,7 @@ import { IconaApp } from '../design/IconaApp'
 
 type Modo = 'accesso' | 'registrazione' | 'richiesta' | 'nuova'
 type Props = {
+  accessoRiuscito: (utente: User) => void
   linkNonValido: boolean
   linkInterrotto: boolean
   recupero?: {
@@ -95,12 +96,31 @@ function CampoPassword({ nuova, conferma = false }: { nuova: boolean, conferma?:
   )
 }
 
+async function verificaDalServer() {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 13000)
+  try {
+    const risposta = await fetch('/api/accesso/stato', {
+      cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer',
+      signal: controller.signal, redirect: 'error',
+    })
+    if (!risposta.ok) return null
+    const { disponibile } = await risposta.json()
+    return typeof disponibile === 'boolean' ? disponibile : null
+  } catch { return null }
+  finally { clearTimeout(timer) }
+}
+
 function ControlloConnessione() {
-  const [esito, setEsito] = useState<'attesa' | 'verifica' | 'ok' | 'servizio' | 'rete'>('attesa')
+  const [esito, setEsito] = useState<'attesa' | 'verifica' | 'ok' | 'servizio' | 'rete' | 'diretta' | 'entrambi'>('attesa')
   async function verifica() {
     setEsito('verifica')
-    try { setEsito(await verificaConnessioneAccesso() ? 'ok' : 'servizio') }
-    catch { setEsito('rete') }
+    const diretto = await verificaConnessioneAccesso().catch(() => null)
+    if (diretto) return setEsito('ok')
+    const server = await verificaDalServer()
+    if (server === true) setEsito('diretta')
+    else if (server === false) setEsito('entrambi')
+    else setEsito(diretto === false ? 'servizio' : 'rete')
   }
   return (
     <div style={{ textAlign: 'center', fontSize: '.93rem' }}>
@@ -109,13 +129,15 @@ function ControlloConnessione() {
         {esito === 'verifica' ? 'Verifica in corso…' : 'Verifica connessione'}
       </button>
       {esito === 'ok' && <div role="status">Il servizio di accesso risponde. Puoi riprovare.</div>}
+      {esito === 'diretta' && <div role="alert">Il servizio risponde al server di ARTECNA. Il collegamento diretto dal browser non riesce. Prova con un’altra rete.</div>}
+      {esito === 'entrambi' && <div role="alert">Il servizio di accesso non risponde neanche al server di ARTECNA. Riprova tra poco.</div>}
       {esito === 'servizio' && <div role="alert">Il servizio di accesso è temporaneamente indisponibile. Riprova tra poco.</div>}
       {esito === 'rete' && <div role="alert">Connessione al servizio non riuscita. Controlla la rete o prova con la connessione del telefono.</div>}
     </div>
   )
 }
 
-export default function LoginForm({ recupero, linkNonValido, linkInterrotto }: Props) {
+export default function LoginForm({ accessoRiuscito, recupero, linkNonValido, linkInterrotto }: Props) {
   const [modo, setModo] = useState<Modo>(recupero ? 'nuova' : linkNonValido || linkInterrotto ? 'richiesta' : 'accesso')
   const [messaggio, setMessaggio] = useState('')
   const [errore, setErrore] = useState(linkInterrotto
@@ -169,12 +191,14 @@ export default function LoginForm({ recupero, linkNonValido, linkInterrotto }: P
       } else if (modo === 'registrazione') {
         const { data, error } = await supabase.auth.signUp({ email: indirizzo, password })
         if (error) throw error
-        if (!data.session) setMessaggio('Controlla la posta per confermare il tuo indirizzo, poi torna al login.')
+        if (data.session?.user?.id) accessoRiuscito(data.session.user)
+        else setMessaggio('Controlla la posta per confermare il tuo indirizzo, poi torna al login.')
       } else if (modo === 'accesso') {
         const { data, error } = await supabase.auth.signInWithPassword({ email: indirizzo, password })
         if (error) throw error
         if (!data.session?.user?.id) return setErrore('Sessione non avviata. Riprova tra poco.')
         try { localStorage.setItem('artecna_email', indirizzo) } catch { /* Preferenza facoltativa. */ }
+        accessoRiuscito(data.session.user)
       }
     } catch (causa) {
       const descrizione = descriviErrore(causa, modo)

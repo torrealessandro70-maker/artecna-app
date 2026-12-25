@@ -24,7 +24,32 @@ function configurazioneDesktop() {
 }
 
 const config = configurazioneDesktop()
-export const supabase = createClient(config.url, config.key)
+
+// Limita solo le richieste di autenticazione. Il client gestisce autonomamente
+// i rinnovi e conserva la sessione se la rete si interrompe.
+const richiesta: typeof fetch = async (input, init) => {
+  const url = new URL(input instanceof Request ? input.url : input, config.url)
+  if (url.origin !== new URL(config.url).origin || !url.pathname.startsWith('/auth/v1/'))
+    return fetch(input, init)
+  const rinnovo = url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'refresh_token'
+  const segnale = init?.signal ?? (input instanceof Request ? input.signal : undefined)
+  const controller = new AbortController()
+  const interrompi = () => controller.abort()
+  if (segnale?.aborted) interrompi()
+  else segnale?.addEventListener('abort', interrompi, { once: true })
+  const timer = setTimeout(interrompi, rinnovo ? 8000 : 16000)
+  try {
+    const risposta = await fetch(input, { ...init, signal: controller.signal })
+    // Anche la ricezione del corpo JSON può bloccarsi dopo gli header.
+    await risposta.clone().arrayBuffer()
+    return risposta
+  } finally {
+    clearTimeout(timer)
+    segnale?.removeEventListener('abort', interrompi)
+  }
+}
+
+export const supabase = createClient(config.url, config.key, { global: { fetch: richiesta } })
 
 // Prova manuale senza identità utente, cookie, invio di moduli o rinnovo della sessione.
 export async function verificaConnessioneAccesso(): Promise<boolean> {

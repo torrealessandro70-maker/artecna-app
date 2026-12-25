@@ -6,7 +6,7 @@ import { supabase } from '../../lib/supabaseClient'
 import LoginForm, { erroreDiRete, SchedaAccesso } from './LoginForm'
 
 type Stato =
-  | { fase: 'attesa' | 'accesso' | 'linkNonValido' | 'linkInterrotto' | 'interrotto' }
+  | { fase: 'attesa' | 'accesso' | 'linkNonValido' | 'linkInterrotto' }
   | { fase: 'recupero' | 'aggiornata' | 'app', utente: User }
 
 const iniziale: Stato = { fase: 'attesa' }
@@ -37,11 +37,12 @@ function osservaSessione() {
   // L'URL ci dice solo di attendere. Non concede mai l'accesso al modulo.
   const { recupero, erroreLink } = leggiCallback()
   let attendeLink = recupero
-  const timer = window.setTimeout(() => {
-    if (stato.fase !== 'attesa') return
+  // Solo un link di recupero deve attendere la convalida prima di mostrare
+  // il modulo. Il rinnovo della sessione precedente può richiedere più tentativi.
+  if (!attendeLink) mostra({ fase: 'accesso' })
+  const timer = attendeLink ? window.setTimeout(() => {
     if (attendeLink) linkNonValido(true)
-    else mostra({ fase: 'interrotto' })
-  }, 20000)
+  }, 20000) : undefined
 
   function linkNonValido(rete = false) {
     attendeLink = false
@@ -71,7 +72,7 @@ function osservaSessione() {
       return
     }
     if ((stato.fase === 'linkNonValido' || stato.fase === 'linkInterrotto') && tipo !== 'SIGNED_IN') return
-    if (tipo === 'INITIAL_SESSION' && stato.fase !== 'attesa' && stato.fase !== 'interrotto') return
+    if (tipo === 'INITIAL_SESSION' && stato.fase !== 'accesso') return
     clearTimeout(timer)
     mostra(utente?.id && tipo !== 'SIGNED_OUT' ? { fase: 'app', utente } : { fase: 'accesso' })
   }
@@ -94,12 +95,6 @@ export default function AccessoArtecna({ children }: { children: (utente: User) 
   const vista = useSyncExternalStore(iscriviti, () => stato, () => iniziale)
   if (vista.fase === 'app') return children(vista.utente)
   if (vista.fase === 'attesa') return <SchedaAccesso><p role="status">Verifica della sessione…</p></SchedaAccesso>
-  if (vista.fase === 'interrotto') return (
-    <SchedaAccesso>
-      <p role="alert">Il servizio di accesso non risponde. Controlla la connessione e riprova.</p>
-      <button className="ao-portale-primario" onClick={() => location.reload()}>Riprova</button>
-    </SchedaAccesso>
-  )
   if (vista.fase === 'aggiornata') return (
     <SchedaAccesso>
       <p role="status">Password aggiornata. Al prossimo accesso usa la nuova password.</p>
@@ -110,6 +105,12 @@ export default function AccessoArtecna({ children }: { children: (utente: User) 
   )
   return (
     <LoginForm key={vista.fase}
+      accessoRiuscito={utente => {
+        // Il rinnovo precedente può trattenere SIGNED_IN anche se il
+        // servizio ha già restituito una nuova sessione valida.
+        if (stato.fase === 'accesso' || stato.fase === 'linkNonValido' || stato.fase === 'linkInterrotto')
+          mostra({ fase: 'app', utente })
+      }}
       linkNonValido={vista.fase === 'linkNonValido'}
       linkInterrotto={vista.fase === 'linkInterrotto'}
       recupero={vista.fase === 'recupero' ? {
