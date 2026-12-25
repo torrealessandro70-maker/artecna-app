@@ -1,6 +1,7 @@
 'use client'
 
 import { useId, useState } from 'react'
+import { ChevronDown, HandCoins } from 'lucide-react'
 import { euro, seleziona, type Modello } from '../design-system/contratti'
 import { pagamentiPersonale, usciteAziendali } from '../design-system/indicatoriDirezionali'
 import { dataValida, periodoPreset } from '../engines/contabilita-ditta/riepilogo'
@@ -61,48 +62,58 @@ export default function HomeIncassi({snapshot, periodo, onPeriodo, model, contes
     {contesto?.client && snapshot.incassi?.autore && dati && <RegistroExcel
       key={snapshot.incassi.autore} client={contesto.client} autore={snapshot.incassi.autore}
       snapshot={snapshot} periodo={periodo} quadratura={model.quadratura} cantieri={cantieri}/>}
-    <h3>Incassi clienti · pagamenti datati</h3>
-    <p>Importi lordi per data di incasso. Seleziona un importo per vedere i movimenti.</p>
-    {!dati ? <p role="status">Incassi non disponibili per il periodo. Nessun importo stimato.</p> :
-      <>
-        <div className={styles.cards}>
-          {voci.map(([key,nome])=><button type="button" key={key} aria-expanded={scelta===key}
-            aria-controls={id} onClick={()=>scegli(scelta===key?null:key)}>
-            <span>{nome}</span><strong>{euro(dati[key])}</strong>
-          </button>)}
-        </div>
-        <p>Pagamenti già compresi nella gestione delle fatture se collegati. Non sommare i due prospetti.</p>
-        {dati.verifica > 0 && <p>Di cui {euro(dati.verifica)} con collegamento finanziario e verifica fiscale da completare.</p>}
-        {contante?.map(a => <div className={styles.row} key={a.id}>
-          <span>{cantieri.find(c=>c.id===a.cantiere)?.nome || 'Cantiere'} · {a.descrizione} · {a.data.split('-').reverse().join('/')}</span>
-          <strong>{euro(a.importo)} in contanti</strong>
-          <p>Acconto senza pagamento lordo collegato nel periodo. Escluso dai pagamenti datati. Verifica in SAL e acconti → Gestisci acconti → Incassi lordi verificati.</p>
-          {contesto?.apriCantiere && <button type="button" onClick={()=>contesto.apriCantiere?.(a.cantiere)}>Apri cantiere</button>}
-        </div>)}
-        <details><summary>Come leggere gli importi</summary>
-          <p>Con fattura indica le quote attive collegate, indipendentemente dallo stato fiscale. Senza fattura indica le somme per cui è stata verificata l’assenza di collegamenti. Le altre quote restano da riconciliare.</p>
-          <p>Qui conta la data del pagamento. L’incassato gestionale riportato più sotto segue le fatture del periodo e può includere dichiarazioni senza data.</p>
-        </details>
-        {!!storici && <p role="status">Movimenti storici esclusi per evitare doppioni: {storici}.</p>}
-        <div id={id} hidden={!scelta}>
-          {scelta && <>
-            <h4>{voci.find(([k])=>k===scelta)?.[1]} · {righe.length} movimenti</h4>
-            {righe.map(r=><div key={r.id} className={styles.row}>
-              <span>{r.data.split('-').reverse().join('/')} · {r.metodo || 'Metodo da verificare'}</span>
-              <span>{r.cliente}{r.numeri && ' · Fatture '+r.numeri} · {r.cantiere || 'Cantiere non indicato'}</span>
-              <strong>{euro(r[scelta])}</strong>
+    <details className={styles.incassiDatati}>
+      <summary>
+        <h3>
+          <HandCoins aria-hidden="true" size={20} />
+          <span>Incassi clienti · pagamenti datati</span>
+          <ChevronDown aria-hidden="true" size={18} />
+        </h3>
+      </summary>
+      <div className={styles.dettaglioDatati}>
+        <p>Importi lordi per data di incasso. Seleziona un importo per vedere i movimenti.</p>
+        {!dati ? <p role="status">Incassi non disponibili per il periodo. Nessun importo stimato.</p> :
+          <>
+            <div className={styles.cards}>
+              {voci.map(([key,nome])=><button type="button" key={key} aria-expanded={scelta===key}
+                aria-controls={id} onClick={()=>scegli(scelta===key?null:key)}>
+                <span>{nome}</span><strong>{euro(dati[key])}</strong>
+              </button>)}
+            </div>
+            <p>Pagamenti già compresi nella gestione delle fatture se collegati. Non sommare i due prospetti.</p>
+            {dati.verifica > 0 && <p>Di cui {euro(dati.verifica)} con collegamento finanziario e verifica fiscale da completare.</p>}
+            {contante?.map(a => <div className={styles.row} key={a.id}>
+              <span>{cantieri.find(c=>c.id===a.cantiere)?.nome || 'Cantiere'} · {a.descrizione} · {a.data.split('-').reverse().join('/')}</span>
+              <strong>{euro(a.importo)} in contanti</strong>
+              <p>Acconto senza pagamento lordo collegato nel periodo. Escluso dai pagamenti datati. Verifica in SAL e acconti → Gestisci acconti → Incassi lordi verificati.</p>
+              {contesto?.apriCantiere && <button type="button" onClick={()=>contesto.apriCantiere?.(a.cantiere)}>Apri cantiere</button>}
             </div>)}
-            <button type="button" onClick={()=>scegli(null)}>Chiudi dettaglio</button>
+            <details><summary>Come leggere gli importi</summary>
+              <p>Con fattura indica le quote attive collegate, indipendentemente dallo stato fiscale. Senza fattura indica le somme per cui è stata verificata l’assenza di collegamenti. Le altre quote restano da riconciliare.</p>
+              <p>Qui conta la data del pagamento. L’incassato gestionale riportato più sotto segue le fatture del periodo e può includere dichiarazioni senza data.</p>
+            </details>
+            {!!storici && <p role="status">Movimenti storici esclusi per evitare doppioni: {storici}.</p>}
+            <div id={id} hidden={!scelta}>
+              {scelta && <>
+                <h4>{voci.find(([k])=>k===scelta)?.[1]} · {righe.length} movimenti</h4>
+                {righe.map(r=><div key={r.id} className={styles.row}>
+                  <span>{r.data.split('-').reverse().join('/')} · {r.metodo || 'Metodo da verificare'}</span>
+                  <span>{r.cliente}{r.numeri && ' · Fatture '+r.numeri} · {r.cantiere || 'Cantiere non indicato'}</span>
+                  <strong>{euro(r[scelta])}</strong>
+                </div>)}
+                <button type="button" onClick={()=>scegli(null)}>Chiudi dettaglio</button>
+              </>}
+            </div>
           </>}
-        </div>
-      </>}
-    <dl className={styles.cards}>
-      <div><dt>Uscite datate</dt><dd>{euro(uscite)}</dd></div>
-      <div><dt>Differenza parziale</dt><dd>{euro(differenza)}</dd></div>
-      <div><dt>Crediti su fatture clienti</dt><dd>{euro(model.quadratura.residuoGestionale)}</dd></div>
-      <div><dt>Debiti su fatture fornitori</dt><dd>{euro(debiti)}</dd></div>
-    </dl>
-    <p>Uscite e differenza includono solo personale e spese autonome con pagamento datato.
-      I pagamenti cumulativi ai fornitori restano separati. Crediti e debiti riguardano le fatture del periodo.</p>
+        <dl className={styles.cards}>
+          <div><dt>Uscite datate</dt><dd>{euro(uscite)}</dd></div>
+          <div><dt>Differenza parziale</dt><dd>{euro(differenza)}</dd></div>
+          <div><dt>Crediti su fatture clienti</dt><dd>{euro(model.quadratura.residuoGestionale)}</dd></div>
+          <div><dt>Debiti su fatture fornitori</dt><dd>{euro(debiti)}</dd></div>
+        </dl>
+        <p>Uscite e differenza includono solo personale e spese autonome con pagamento datato.
+          I pagamenti cumulativi ai fornitori restano separati. Crediti e debiti riguardano le fatture del periodo.</p>
+      </div>
+    </details>
   </section>
 }
