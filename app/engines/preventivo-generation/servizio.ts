@@ -3,15 +3,20 @@ import { creaRichiestaPreventivoAi, type FotoInput } from './richiesta'
 import { contestoVariante, leggiRispostaIntegrativa, messaggioAnalisiObsoleta, type SnapshotIntegrativo } from './contesto'
 import type { FotoFonte } from '../variante-fonti/contratto'
 
+import { tariffeIntegrativo } from './tariffe-integrativo'
 import { leggiSnapshotIntegrativo } from './lettura'
 export { leggiSnapshotIntegrativo } from './lettura'
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const obj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 export function richiestaIntegrativa(snapshot: SnapshotIntegrativo, foto: FotoInput[], prezzi: unknown[]) {
   const contesto = contestoVariante(snapshot)
-  const request = creaRichiestaPreventivoAi({ sopralluogo: { tipo_lavoro: 'Preventivo Integrativo', note: contesto.narrativa.testoUnificato }, foto, prezzi_riferimento: prezzi })
+  const riferimenti = tariffeIntegrativo([contesto.narrativa.testoUnificato, ...foto.map(f => f.nota)].join('\n'), prezzi)
+  const request = creaRichiestaPreventivoAi({ sopralluogo: { tipo_lavoro: 'Preventivo Integrativo', note: contesto.narrativa.testoUnificato }, foto, prezzi_riferimento: riferimenti })
   const input = request.input as { role: 'user'; content: ({ type: 'input_text'; text: string } | { type: 'input_image'; image_url: string; detail?: string })[] }[]
   input[0].content.splice(1, 0, { type: 'input_text', text: `MODALITA INTEGRATIVO — questo vincolo prevale sull'estensione dell'intervento.
+Il listino è un estratto per il solo confronto. Non dedurre attività, materiali, mani o finiture dalle tariffe.
+Mantieni separate le lavorazioni distinte richieste. Se il prezzo o l'unità non sono compatibili, usa prezzo_unitario 0 e da_verificare true.
+Per i lavori aggiuntivi usa operazione "nuova" e riferimento_preventivo_lavorazione_id null.
 Genera SOLO i delta documentati dalla Variante. NON ricopiare o rigenerare il contratto.
 Il CONTRATTO strutturato seguente serve soltanto al confronto, non e' narrativa o una lista da riprodurre.
 CONTRATTO (contesto separato): ${JSON.stringify(contesto.contestoContrattuale)}
@@ -59,15 +64,25 @@ export function creaGeneratoreIntegrativo(dep: DipendenzeGenerazione) {
         }
         foto.push({ immagine_base64: immagine.immagine_base64, nota: f.foto.nota })
       }
-      const request = richiestaIntegrativa(s, foto, await session.prices()); fase = 'generate'
-      const raw = parseJsonPreventivo((await dep.generate(request)).output_text || '{}')
+      fase = 'prices'
+      const request = richiestaIntegrativa(s, foto, await session.prices())
+      fase = 'generate'
+      const output = await dep.generate(request)
+      fase = 'parse'
+      const raw = parseJsonPreventivo(output.output_text || '{}')
       leggiRispostaIntegrativa(raw, s.contratto)
       if (!obj(raw)) throw Error('JSON non valido')
       return risposta({ ...raw, integrativo: { contratto: s.contratto, genealogia: s.genealogia,
         firma: s.firma, manifesto: s.lettura.fonti.manifesto, analisi_id: s.lettura.analisi?.id ?? null } })
     } catch (e) {
       const stale = e instanceof Error && e.message.includes('non è allineata')
-      return risposta({ error: stale ? e.message : fase === 'auth' ? 'Accesso non valido' : 'Generazione non confermata: verifica fonti e contratto prima di riprovare.' }, stale ? 409 : fase === 'auth' ? 401 : fase === 'read' ? 409 : 502)
+      if (stale) return risposta({ error: e.message }, 409)
+      if (fase === 'auth') return risposta({ error: 'Accesso non valido' }, 401)
+      if (fase === 'read') return risposta({ error: 'Generazione non confermata: verifica fonti e contratto prima di riprovare.' }, 409)
+      const error = fase === 'prices' ? 'Impossibile preparare i riferimenti del listino.'
+        : fase === 'parse' ? 'Risposta AI incompleta. La variante è ancora in bozza.'
+        : 'Il servizio AI non ha completato la generazione. La variante è ancora in bozza.'
+      return risposta({ error }, 502)
     }
   }
 }
