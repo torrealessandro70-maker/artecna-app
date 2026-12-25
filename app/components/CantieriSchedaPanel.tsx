@@ -51,6 +51,22 @@ export default function CantieriSchedaPanel(props: any) {
     setPaginaAttiva('lavori')
   }
 
+  const apriQuaderno = () => {
+    const id = p.cantiereSelezionatoDaId?.id
+    if (id) p.apriQuadernoCantiere?.(id)
+  }
+  const pulsantePagina = (pagina: SchedaCantierePagina, titolo: string) => (
+    <button
+      key={pagina}
+      type="button"
+      aria-current={paginaAttiva === pagina ? 'page' : undefined}
+      onClick={() => setPaginaAttiva(pagina)}
+      style={{ flexShrink: 0, minHeight: 44, fontSize: 14, fontWeight: paginaAttiva === pagina ? 600 : 400 }}
+    >
+      {titolo}
+    </button>
+  )
+
   const azioniRapide: Array<{
     icona: NomeIcona
     id: LavoriSezione
@@ -133,34 +149,26 @@ export default function CantieriSchedaPanel(props: any) {
       </header>
 
       <nav aria-label="Sezioni cantiere" style={{
-        display: 'flex', gap: 4, overflowX: 'auto', maxWidth: '100%',
-        marginTop: 20, marginBottom: 24, borderBottom: '1px solid #e2e8f0',
+        display: 'flex', flexWrap: 'wrap', gap: 4, maxWidth: '100%',
+        marginTop: 20, marginBottom: 24, borderBottom: '1px solid var(--ao-divider)',
       }}>
-        {(['panoramica', 'lavori', 'documenti', 'economia', 'varianti', 'fascicolo', 'timeline'] as const).map((pagina) => (
-          <button
-            key={pagina}
-            type="button"
-            aria-current={paginaAttiva === pagina ? 'page' : undefined}
-            onClick={() => setPaginaAttiva(pagina)}
-            style={{
-              flexShrink: 0, minHeight: 44, padding: '12px 16px', fontSize: 14,
-              fontWeight: paginaAttiva === pagina ? 600 : 400,
-              color: paginaAttiva === pagina ? '#1d4ed8' : '#475569',
-              border: 0, background: 'transparent', cursor: 'pointer',
-              borderBottom: paginaAttiva === pagina ? '2px solid #1d4ed8' : '2px solid transparent',
-            }}
-          >
-            {pagina === 'panoramica' ? 'Panoramica' : pagina === 'lavori' ? 'Lavori' : pagina === 'documenti' ? 'Documenti' : pagina === 'economia' ? 'Economia' : pagina === 'varianti' ? 'Varianti' : pagina === 'fascicolo' ? 'Fascicolo' : 'Timeline'}
+        {pulsantePagina('panoramica', 'Panoramica')}
+        {p.cantiereSelezionatoDaId?.id && (
+          <button type="button" onClick={apriQuaderno} style={{ minHeight: 44, fontSize: 14, fontWeight: 600 }}>
+            <IconaApp nome="NotebookPen" /> Quaderno
           </button>
-        ))}
-        {['Analisi AI'].map((sezione) => (
-          <button key={sezione} type="button" disabled style={{
-            flexShrink: 0, minHeight: 44, padding: '12px 16px', fontSize: 14,
-            color: '#94a3b8', border: 0, background: 'transparent', cursor: 'not-allowed',
-          }}>
-            {sezione}
+        )}
+        <div style={{ display: 'flex', gap: 4, flex: '1 1 32rem', minWidth: 0, overflowX: 'auto' }}>
+          {pulsantePagina('lavori', 'Lavori')}
+          {pulsantePagina('documenti', 'Documenti')}
+          {pulsantePagina('economia', 'Economia')}
+          {pulsantePagina('varianti', 'Varianti')}
+          {pulsantePagina('fascicolo', 'Fascicolo')}
+          {pulsantePagina('timeline', 'Timeline')}
+          <button type="button" disabled style={{ flexShrink: 0, minHeight: 44, fontSize: 14 }}>
+            Analisi AI
           </button>
-        ))}
+        </div>
       </nav>
       {p.cantiereSelezionatoDaId && paginaAttiva === 'panoramica' && <SiteAreas onPage={setPaginaAttiva} onWork={apriLavori} />}
       {p.cantiereSelezionatoDaId && !archivioPersonale && paginaAttiva === 'panoramica' && <SiteProgress site={p.cantiereSelezionatoDaId} rows={p.fascicoloPanelProps?.sal ?? []} />}
@@ -171,7 +179,7 @@ export default function CantieriSchedaPanel(props: any) {
             Azioni rapide
           </h3>
           <div className="scheda-cantiere-azioni-rapide">
-            <button type="button" onClick={() => p.apriQuadernoCantiere?.(p.cantiereSelezionatoDaId.id)} className="scheda-cantiere-azione-rapida">
+            <button type="button" onClick={apriQuaderno} className="scheda-cantiere-azione-rapida">
               <span style={{ display: 'block', fontSize: 16, fontWeight: 600 }}><IconaApp nome="NotebookPen" /> Quaderno</span>
               <span style={{ display: 'block', marginTop: 8, fontSize: 13, color: 'var(--ao-muted)', lineHeight: 1.5 }}>Quaderno e sopralluoghi del cantiere</span>
             </button>
