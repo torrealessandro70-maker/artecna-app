@@ -1,8 +1,10 @@
+import { totaleVociExcel } from '../preventivo/excel-layout'
 import { buildMemoryFromSources, buildSopralluogoMemory } from '../sopralluogo-memory/builder'
 import { buildVarianteMemorySources } from '../sopralluogo-memory/variante'
 import type { BuildSopralluogoMemoryInput, ComposedMemory, SopralluogoMemory, MemorySource } from '../sopralluogo-memory/types'
 import type { FotoFonte, LetturaOsservatore } from '../variante-fonti/contratto'
-import { creaMotorePrezzi, type EsitoPrezzo } from '../price-resolution/motore-prezzi'
+import { creaPrezziVariante } from './prezzi-variante'
+import type { EsitoPrezzo } from '../price-resolution/motore-prezzi'
 import type { PriceKnowledgeItem } from '../price-resolution/types'
 
 export type OperazioneIntegrativa = 'nuova' | 'aumento' | 'riduzione' | 'eliminazione'
@@ -25,9 +27,14 @@ export function contestoSopralluogo(input: BuildSopralluogoMemoryInput): Prevent
   return { tipo: 'contrattuale', memoria, narrativa: { ...buildMemoryFromSources(fonti), testoUnificato: memoria.testoUnificato }, foto: [],
     genealogia: { sopralluogo_origine_id: input.sopralluogoId } }
 }
-export function contestoVariante(s: SnapshotIntegrativo): PreventivoGenerationContext {
-  if (s.documento_confermato) throw Error('Preventivo Integrativo già confermato: consulta il Registro e le lavorazioni della Variante')
-  if (s.lavorazioni_presenti) throw Error('La bozza contiene già lavorazioni: generazione automatica bloccata per evitare duplicazioni. Usa una bozza senza lavorazioni.')
+export type ModalitaIntegrativa = 'integrativo' | 'suggerimenti_integrativo'
+export function contestoVariante(s: SnapshotIntegrativo, modalita: ModalitaIntegrativa = 'integrativo'): PreventivoGenerationContext {
+  if (modalita === 'suggerimenti_integrativo') {
+    if (s.lettura.fonti.variante.stato !== 'bozza' || !s.lavorazioni_presenti) throw Error('I suggerimenti richiedono una bozza con lavorazioni già salvate.')
+  } else {
+    if (s.documento_confermato) throw Error('Preventivo Integrativo già confermato: consulta il Registro e le lavorazioni della Variante')
+    if (s.lavorazioni_presenti) throw Error('La bozza contiene già lavorazioni: generazione automatica bloccata per evitare duplicazioni. Usa una bozza senza lavorazioni.')
+  }
   const p = s.lettura.fonti, analisi = s.lettura.analisi
   if (analisi && !analisi.allineata) throw Error(messaggioAnalisiObsoleta)
   if (p.foto.some(f => !f.disponibile)) throw Error('Foto collegata non disponibile: aggiorna le fonti')
@@ -47,17 +54,18 @@ export type VoceIntegrativa = {
 const record = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
 const testo = (x: unknown) => typeof x === 'string' ? x : ''
 export function leggiRispostaIntegrativa(data: unknown, contratto: ContrattoContext,
-  prezzi: readonly PriceKnowledgeItem[] = [], memoria: readonly PriceKnowledgeItem[] = [], storico: readonly PriceKnowledgeItem[] = []): VoceIntegrativa[] {
+  prezzi: readonly PriceKnowledgeItem[] = [], memoria: readonly PriceKnowledgeItem[] = [], storico: readonly PriceKnowledgeItem[] = [],
+  fonti?: LetturaOsservatore['fonti']): VoceIntegrativa[] {
   if (!record(data) || !Array.isArray(data.voci) || data.voci.length < 1 || data.voci.length > 1000) throw Error('JSON preventivo non valido')
-  const determinaPrezzo = creaMotorePrezzi(prezzi, memoria, storico)
+  const determinaPrezzo = creaPrezziVariante(fonti, data.voci.map(v => record(v) ? testo(v.descrizione) : ''), prezzi, memoria, storico)
   return data.voci.map((value): VoceIntegrativa => {
     if (!record(value) || typeof value.quantita !== 'number' || !Number.isFinite(value.quantita) || value.quantita < 0) throw Error('Quantità AI non valida')
     const op = value.operazione
-    if (!['nuova','aumento','riduzione','eliminazione'].includes(String(op)) || !testo(value.descrizione).trim()) throw Error('Operazione/descrizione non valida')
+    if (typeof op !== 'string' || !['nuova','aumento','riduzione','eliminazione'].includes(op) || !testo(value.descrizione).trim()) throw Error('Operazione/descrizione non valida')
     const id = value.riferimento_preventivo_lavorazione_id == null ? null : String(value.riferimento_preventivo_lavorazione_id)
     const ref = op === 'nuova' ? undefined : contratto.voci.find(v => v.id === id)
     const riferimento = op === 'nuova' ? null : ref?.id ?? null
-    const prezzo = determinaPrezzo({ descrizione: testo(value.descrizione), unitaMisura: testo(value.unita_misura) })
+    const prezzo = determinaPrezzo(testo(value.descrizione), testo(value.unita_misura), value.quantita, op === 'nuova' && id === null)
     const negativa = op === 'riduzione' || op === 'eliminazione'
     return { priceResolution: riferimento ? undefined : prezzo.priceResolution, descrizione: testo(value.descrizione), unita_misura: ref?.unita_misura ?? testo(value.unita_misura),
       quantita: negativa ? -value.quantita : value.quantita,
@@ -87,5 +95,7 @@ export function validaRevisione(voci: readonly VoceIntegrativa[], contratto: Con
       }
     }
   }
-  return voci.reduce((tot, v) => tot + Math.round(v.quantita * v.prezzo_unitario * 100) / 100, 0)
+  const totale = totaleVociExcel(voci, true)
+  if (!Number.isFinite(totale)) throw Error('Totale oltre la precisione supportata')
+  return totale
 }

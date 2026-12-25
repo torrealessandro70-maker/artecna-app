@@ -26,6 +26,8 @@ import { documentoVariantiCliente, vociCliente, type ContestoStampaVarianti, typ
 import { operativoPrestazioneAcquisita } from '../engines/economia/prestazioniRapportiniDesktop'
 import RaccoltaSorgenteVariante from './RaccoltaSorgenteVariante'
 import VarianteFontiMemoryPanel from './VarianteFontiMemoryPanel'
+import EsportaVariante from './EsportaVariante'
+import { varianteEsportabile } from '../engines/varianti/esportaVariante'
 import VariantePreventivoIntegrativoPanel from './VariantePreventivoIntegrativoPanel'
 
 const etichetteAnomalieFile: Record<AnomaliaPropostaVarianteDaFile['codice'], string> = {
@@ -2533,11 +2535,15 @@ export default function VariantiCantierePanel({ cantiereId, economiaRapportini =
               </details>}
               {!economiaRapportini && variante.stato === 'bozza' && cantiereId && <VarianteFontiMemoryPanel
                 key={'fonti:' + cantiereId + ':' + variante.id} supabase={supabase} cantiereId={cantiereId}
-                variante={{ ...variante, stato: 'bozza' }} />}
-              {!economiaRapportini && variante.stato === 'bozza' && cantiereId && <VariantePreventivoIntegrativoPanel
-                key={'generazione:' + cantiereId + ':' + variante.id} supabase={supabase} varianteId={variante.id}
-                onSalvato={() => { aggiornaVariante(variante.id); onDocumentoConfermato?.() }} />}
+                variante={{ ...variante, stato: 'bozza' }}
+                onSviluppaPreventivo={() => requestAnimationFrame(() => {
+                  const azione = document.getElementById(`sviluppa-${variante.id}`)
+                  if (azione instanceof HTMLButtonElement && !azione.disabled) azione.click()
+                  else portaAlControllo(document.getElementById(`righe-${variante.id}`))
+                })} />}
               <LavorazioniVariantePanel key={`${cantiereId}:${variante.id}`} varianteId={variante.id}
+                nomeCantiere={stampaContesto?.nome} titoloVariante={variante.titolo} numeroVariante={variante.numero} dataVariante={variante.data_variante}
+                onDocumentoSalvato={() => { aggiornaVariante(variante.id); onDocumentoConfermato?.() }}
                 onConteggioCaricato={economiaRapportini ? undefined : riceviConteggio}
                 cantiereId={cantiereId} statoVariante={variante.stato}
                 preventivoId={variante.preventivo_contrattuale_id}
@@ -2877,11 +2883,16 @@ const erroriPropostaRpc: Record<string, string> = {
   P2017: 'Conflitto durante la proposta. Riprova.',
 }
 
-function LavorazioniVariantePanel({ varianteId, cantiereId, preventivoId, statoVariante, refreshEsterno = 0, onNuoviLavori, onProposta, renderApprovazione, selettoreContrattuale, sintetico = false, onConteggioCaricato }: {
+function LavorazioniVariantePanel({ nomeCantiere, titoloVariante, numeroVariante, dataVariante, onDocumentoSalvato, varianteId, cantiereId, preventivoId, statoVariante, refreshEsterno = 0, onNuoviLavori, onProposta, renderApprovazione, selettoreContrattuale, sintetico = false, onConteggioCaricato }: {
   varianteId: string
   cantiereId?: string | null
   preventivoId?: string | null
   statoVariante: string
+  nomeCantiere?: string | null
+  titoloVariante: string | null
+  numeroVariante: number | null
+  dataVariante: string | null
+  onDocumentoSalvato: () => void
   refreshEsterno?: number
   onNuoviLavori?: () => void
   onProposta: (numero: number) => void
@@ -3093,6 +3104,11 @@ function LavorazioniVariantePanel({ varianteId, cantiereId, preventivoId, statoV
   const conteggioCaricato = lettura === 'elenco' && !nonRilette ? visibili.length : undefined
   useEffect(() => { onConteggioCaricato?.(varianteId, conteggioCaricato) }, [onConteggioCaricato, varianteId, conteggioCaricato])
   const totale = visibili.reduce((somma, riga) => somma + numeroLavorazione(riga.delta_contratto), 0)
+  const documento = { varianteId, nome: nomeCantiere, titolo: titoloVariante, numero: numeroVariante, data: dataVariante,
+    stato: statoVariante, righe: visibili, totale, sorgenti: sorgentiEconomiaCollegate }
+  const pronta = !sintetico && lettura === 'elenco' && !nonRilette && !aperto &&
+    !salvataggio && !correzioneInCorso && !propostaInCorso
+  const ordinaria = varianteEsportabile(documento)
   const euro = (valore: number | string) => numeroLavorazione(valore).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
   const inputStyle = { display: 'block', width: '100%', boxSizing: 'border-box' as const, padding: 8 }
 
@@ -3105,7 +3121,13 @@ function LavorazioniVariantePanel({ varianteId, cantiereId, preventivoId, statoV
         onLavorazioni={() => portaAlControllo(lavorazioniRef.current)}
         onProposta={modificabile && lettura === 'elenco' && righe.length > 0 ? () => portaAlControllo(propostaRef.current) : undefined}
         onApprova={renderApprovazione ? () => portaAlControllo(approvazioneRef.current) : undefined} />}
-      <h5 ref={lavorazioniRef} tabIndex={-1}>{sintetico ? 'Stato proposta / approvazione' : 'Lavorazioni della variante'}</h5>
+      <h5 id={`righe-${varianteId}`} ref={lavorazioniRef} tabIndex={-1}>{sintetico ? 'Stato proposta / approvazione' : 'Lavorazioni della variante'}</h5>
+      {pronta && modificabile && cantiereId && (ordinaria || (!visibili.length && sorgentiEconomiaCollegate?.length === 0)) &&
+        <VariantePreventivoIntegrativoPanel key={`integrativo:${varianteId}:${refreshEsterno}`} supabase={supabase} varianteId={varianteId}
+          righeSalvate={visibili} preventivoId={preventivoId} metadatiManuali={{ cliente: nomeCantiere || '', titolo: titoloVariante || 'Preventivo integrativo',
+            data: dataVariante || new Date().toLocaleDateString('sv-SE') }}
+          onSalvato={() => { setConfermate([]); setLettura('loading'); onDocumentoSalvato() }} />}
+      {pronta && ordinaria && <EsportaVariante {...documento} />}
       {statoVariante === 'approvata' && lettura === 'elenco' && !nonRilette && (
         <DisponibilitaVarianteSal lavorazioni={righe} cantiereId={cantiereId} preventivoId={preventivoId} />
       )}
@@ -3119,7 +3141,7 @@ function LavorazioniVariantePanel({ varianteId, cantiereId, preventivoId, statoV
         </button>
       )}
       {erroreProposta && <p role="alert">{erroreProposta}</p>}
-      {!sintetico && modificabile && !aperto && <button type="button" disabled={propostaInCorso || correzioneInCorso} onClick={() => { setAperto(true); setErroreSalvataggio(''); setSuccesso('') }}><IconaApp nome="Plus" /> Nuova lavorazione</button>}
+      {!sintetico && modificabile && !aperto && !ordinaria && lettura === 'elenco' && !nonRilette && <button type="button" disabled={propostaInCorso || correzioneInCorso} onClick={() => { setAperto(true); setErroreSalvataggio(''); setSuccesso('') }}><IconaApp nome="Plus" /> Nuova lavorazione</button>}
       {!sintetico && modificabile && aperto && (
         <form onSubmit={salvaLavorazione} style={{ marginTop: 12 }}>
           <fieldset disabled={salvataggio || propostaInCorso || correzioneInCorso} style={{ display: 'grid', gap: 12, padding: 12, border: '1px solid var(--ao-divider)' }}>

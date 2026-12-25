@@ -25,7 +25,7 @@ export async function POST(req: Request) {
       )
     }
    const body = await req.json()
-   if (body?.tipo === 'integrativo') return generaIntegrativo(req, body)
+   if (body?.tipo === 'integrativo' || body?.tipo === 'suggerimenti_integrativo') return generaIntegrativo(req, body)
    const {
   sopralluogo,
   foto,

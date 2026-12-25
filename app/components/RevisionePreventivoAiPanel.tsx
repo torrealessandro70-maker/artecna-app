@@ -1,6 +1,7 @@
 ﻿'use client'
 
 
+import { totaleVociExcel, centesimiVariante } from '../engines/preventivo/excel-layout'
 import { origineComputo } from '../engines/document-parser/controllo-computo'
 import { IconaApp } from '../design/IconaApp'
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
@@ -8,6 +9,7 @@ import RiferimentiLocaliPrezzo from './RiferimentiLocaliPrezzo'
 import { creaIndiceRiferimentiLocali, riferimentiLocaliDaVerificare } from '../engines/price-resolution/riferimenti-locali'
 import { riepilogoPrezziDocumento, statoPrezzoDocumento } from '../engines/price-resolution/proposte-documento'
 import RicercaPrezziPreventivo from './RicercaPrezziPreventivo'
+import { presenteInBozza, type VoceBozza } from '../engines/preventivo-generation/revisione-variante'
 import { voceLibera } from '../engines/preventivo-generation/manuale'
 import SceltaPrezzo from './SceltaPrezzo'
 import { verificaRipetizioni } from '../engines/price-resolution/scelta-prezzo'
@@ -108,6 +110,9 @@ function calcolaEspressione(input: string): EsitoCalcolo {
 const storicoVuoto: readonly PriceKnowledgeItem[] = []
 
 type Props = {
+  strumentiBozza?: { voci: readonly VoceBozza[] | null; genera: () => void }
+  modificaBozza?: boolean
+  descrizioneSalvata?: boolean
   manuale?: boolean
   storicoRiferimento?: readonly PriceKnowledgeItem[]
   integrativo?: ContrattoContext
@@ -126,7 +131,7 @@ type Props = {
   verificaPrezzoAnomalo: (descrizione: string, prezzo: number, unitaMisura?: string, media?: number | null) => string
 
   formatMoney: (v: any) => string
-  miglioraVocePreventivoAi: (index: number) => void | Promise<void>
+  miglioraVocePreventivoAi: (index: number, applica?: (testo: string) => void) => void | Promise<void>
   salvaInMemoriaPrezzi: (voce: any) => void | Promise<void>
   generaExcelDefinitivoPreventivoAi: () => void | Promise<void | boolean>
 salvaRevisionePreventivoAi: () => void | Promise<void>
@@ -142,6 +147,9 @@ salvaRevisionePreventivoAi: () => void | Promise<void>
 }
 
 export default function RevisionePreventivoAiPanel({
+  strumentiBozza,
+  modificaBozza = false,
+  descrizioneSalvata = false,
   manuale = false,
   storicoRiferimento = storicoVuoto,
   integrativo,
@@ -205,7 +213,7 @@ salvaRevisionePreventivoAi,
     redoStackRef.current = []
 
     const copiaNuoveVoci = clonaVoci(nuoveVoci).map((v, i) => {
-      if (!integrativo) return v
+      if (!integrativo || modificaBozza) return v
       const keys = ['descrizione','unita_misura','quantita','prezzo_unitario','operazione','riferimento_preventivo_lavorazione_id']
       return keys.some(k => v[k] !== vociCorrentiRef.current[i]?.[k]) ? { ...v, revisione_confermata: false, da_verificare: true } : v
     })
@@ -264,7 +272,7 @@ useEffect(() => {
   }
 })
 
-   const subTotale = vociPreventivoAi.reduce(
+   const subTotale = integrativo ? totaleVociExcel(vociPreventivoAi, true) : vociPreventivoAi.reduce(
     (tot, voce) =>
       tot +
       Number(voce.quantita || 0) *
@@ -350,15 +358,30 @@ useEffect(() => {
           marginBottom: 20,
         }}
       >
-        {integrativo ? 'Revisione Preventivo Integrativo — delta della Variante' : manuale ? 'Preventivo manuale' : 'Revisione preventivo AI'}
+        {modificaBozza ? 'Modifica lavorazioni della bozza' : integrativo ? 'Revisione Preventivo Integrativo — delta della Variante' : manuale ? 'Preventivo manuale' : 'Revisione preventivo AI'}
       </h3>
 
+      {strumentiBozza && <div style={{margin: '12px 0'}}>
+        <p>Rivedi le voci salvate o aggiungine altre. Il preventivo base resta invariato.</p>
+        <button type="button" onClick={strumentiBozza.genera}>Suggerisci voci con AI dal Quaderno e dalla variante</button>
+        {confermaInCorso && <p role="status">Operazione in corso…</p>}
+        {strumentiBozza.voci && <section aria-label="Suggerimenti AI">
+          <p>Confronta le descrizioni con le voci già inserite. Aggiungi solo le lavorazioni mancanti.</p>
+          {!strumentiBozza.voci.length && <p>Nessuna nuova lavorazione suggerita.</p>}
+          {strumentiBozza.voci.map((v, i) => {
+            const presente = presenteInBozza(v, vociPreventivoAi)
+            return <p key={i}><strong>{v.descrizione}</strong> · {v.quantita} {v.unita_misura} · {v.prezzo_unitario ? formatMoney(v.prezzo_unitario) : 'Da prezzare'} · {v.fonte_prezzo}{' '}
+              <button type="button" disabled={presente} onClick={() => aggiornaVociConCronologia([...vociPreventivoAi, { ...v, daQuadernoAi: true }])}>
+                {presente ? 'Già in bozza' : 'Aggiungi alla bozza'}
+              </button></p>
+          })}
+        </section>}
+      </div>}
       {mostraPriceResolutionSummary && (
         <div style={{ marginBottom: 16 }}>
-          <PriceResolutionSummary
-            statistics={priceResolutionStatistics}
-            bozza={riepilogoBozza}
-          />
+          {modificaBozza ? <p role="status"><strong>{vociPreventivoAi.length} voci · {Number.isFinite(subTotale) ? formatMoney(subTotale) : 'Controlla i decimali'}</strong>
+            {' · '}{vociPreventivoAi.filter(v => !v.prezzo_unitario || !v.quantita).length} da completare</p>
+            : <PriceResolutionSummary statistics={priceResolutionStatistics} bozza={riepilogoBozza} />}
           {vociConRiferimenti > 0 && <p>Voci con riferimenti da confrontare in «Analisi prezzo» · {vociConRiferimenti}</p>}
           {ripetizioni.some(Boolean) && <p role="status">Possibili ripetizioni · {ripetizioni.filter(Boolean).length}. Verifica le righe segnalate prima di confermare.</p>}
         </div>
@@ -380,7 +403,8 @@ useEffect(() => {
         </div>
       )}
 
-      <textarea
+      {modificaBozza && descrizioneSalvata && <label htmlFor="testo-integrativo">Descrizione dell’intervento nel Registro · Controlla che le misure corrispondano alle righe.</label>}
+      <textarea id={modificaBozza ? 'testo-integrativo' : undefined} hidden={modificaBozza && !descrizioneSalvata}
         value={descrizionePreventivoAi}
         onChange={(e) => setDescrizionePreventivoAi(e.target.value)}
         style={{
@@ -467,9 +491,8 @@ useEffect(() => {
                 Number(voce.prezzo_unitario || 0), voce.unita_misura, media
               )
 
-            const totale =
-  Number(voce.quantita || 0) *
-  Number(voce.prezzo_unitario || 0)
+            const prodotto = Number(voce.quantita || 0) * Number(voce.prezzo_unitario || 0)
+            const totale = integrativo ? centesimiVariante(Number(voce.quantita || 0), Number(voce.prezzo_unitario || 0)) / 100 : prodotto
 
 const confidencePercent =
   Number(voce.priceResolution?.confidence || 0) * 100
@@ -482,10 +505,10 @@ return (
   <tr>
 
                <td style={excelTd}>
-  {manuale && <p>Origine prezzo: {voce.riferimento_scelto ? voce.fonte_prezzo : 'Inserito manualmente'}
+  {manuale && !modificaBozza && <p>Origine prezzo: {voce.riferimento_scelto ? voce.fonte_prezzo : 'Inserito manualmente'}
     {voce.riferimento_scelto && <> · Riferimento scelto: {voce.riferimento_scelto.codice} — {voce.riferimento_scelto.fonte} — {formatMoney(voce.riferimento_scelto.prezzo_unitario)} / {voce.riferimento_scelto.unita_misura}</>}
     {voce.priceResolutionInvalidated && ' · Modifica manuale: riferimento originale conservato'}</p>}
-  {integrativo && <fieldset aria-label={`Operazione voce ${index + 1}`}>
+  {integrativo && !modificaBozza && <fieldset aria-label={`Operazione voce ${index + 1}`}>
     <label>Tipo operazione<select value={voce.operazione || 'nuova'} onChange={e => {
       const operazione = e.target.value as OperazioneIntegrativa
       aggiornaVociConCronologia(vociPreventivoAi.map((v, i) => i === index ? { ...v, operazione,
@@ -498,11 +521,11 @@ return (
         ...(ref ? { prezzo_unitario: ref.prezzo_unitario, unita_misura: ref.unita_misura, fonte_prezzo: 'Prezzo contratto',
           ...(v.operazione === 'eliminazione' ? { quantita: -(ref.quantita_riducibile ?? 0) } : {}) } : {}) } : v))
     }}><option value="">Da verificare — nessun riferimento certo</option>{integrativo.voci.map(r => <option key={r.id} value={r.id}>{r.id} — {r.descrizione}</option>)}</select></label>
-    <p>Delta economico: {formatMoney(totale)} · Origine prezzo: {voce.fonte_prezzo || 'Da verificare'} · Confidenza: {confidencePercent.toFixed(0)}%</p>
+    <p>Delta economico: {Number.isFinite(totale) ? formatMoney(totale) : 'Massimo 6 decimali'} · Origine prezzo: {voce.fonte_prezzo || 'Da verificare'} · Confidenza: {confidencePercent.toFixed(0)}%</p>
     {voce.da_verificare && <p role="status">Da verificare</p>}
     <label><input type="checkbox" checked={voce.revisione_confermata === true} onChange={e => aggiornaVociConCronologia(vociPreventivoAi.map((v, i) => i === index ? { ...v, revisione_confermata: e.target.checked, da_verificare: !e.target.checked } : v))} /> Ho verificato operazione, riferimento, quantità e prezzo</label>
   </fieldset>}
-  {manuale && <p>Origine voce: Manuale — {voce.riferimento_scelto ? 'da riferimento prezzi' : 'inserita manualmente'}</p>}
+  {manuale && !modificaBozza && <p>Origine voce: Manuale — {voce.riferimento_scelto ? 'da riferimento prezzi' : 'inserita manualmente'}</p>}
   {origineComputo(voce.contestoTecnicoDocumento) && <p style={{ color: 'var(--ao-muted)' }}>
     {origineComputo(voce.contestoTecnicoDocumento)}
     {voce.contestoTecnicoDocumento?.quantitaConfermata && ' · Quantità verificata in analisi'}
@@ -528,7 +551,8 @@ aggiornaVociConCronologia(nuove)
     }}
   />
 
-  {!voce.priceResolution && <p role="status" style={{ color: 'var(--ao-warning)', fontWeight: 600 }}>
+  {modificaBozza && <p>Origine prezzo · {voce.fonte_prezzo || 'Da verificare'}</p>}
+  {!voce.priceResolution && !(modificaBozza && voce.id_riga_bozza && !voce.priceResolutionInvalidated) && <p role="status" style={{ color: 'var(--ao-warning)', fontWeight: 600 }}>
     {voce.fonte_prezzo === 'Prezzo manuale' ? 'Prezzo manuale — da rivalutare' : voce.priceResolutionInvalidated ? 'Prezzo da rivalutare — voce modificata dopo la risoluzione' : 'Diagnostica non disponibile — prezzo da verificare'}
   </p>}
 
@@ -613,7 +637,7 @@ aggiornaVociConCronologia(nuove)
                   />
                 </td>
 
-                <td style={excelTd}>{formatMoney(totale)}</td>
+                <td style={excelTd}>{Number.isFinite(totale) ? formatMoney(totale) : 'Massimo 6 decimali'}</td>
                 {bozzaDocumento && <td style={{ ...excelTd, minWidth: 220, verticalAlign: 'top' }}>
                   <strong style={{ color: statoPrezzoDocumento(voce) === 'prezzo_affidabile' ? 'var(--ao-positive)' : ['prezzo_non_determinabile', 'stima_ai_sospesa', 'stima_ai_scartata', 'astensione_ai', 'batch_identity_invalid'].includes(statoPrezzoDocumento(voce)) ? 'var(--ao-negative)' : statoPrezzoDocumento(voce) === 'stima_ai_da_controllare' ? 'var(--ao-warning)' : 'var(--ao-warning)' }}>
                     {{ prezzo_documento: 'Prezzo del documento', prezzo_affidabile: 'Prezzo verificato', da_confrontare: 'Prezzo da scegliere', proposta_locale: 'Proposta locale — controllare', stima_ai_supportata: 'Stima AI supportata — proposta', stima_ai_da_controllare: 'Stima AI — controllare', astensione_ai: 'Astensione AI', batch_identity_invalid: 'Identità batch non valida', stima_ai_sospesa: 'Stima ARTECNA — sospesa da verificare', stima_ai_scartata: 'Stima ARTECNA — scartata', prezzo_non_determinabile: 'Prezzo non determinabile', modificato_utente: 'Modificato dall’utente' }[statoPrezzoDocumento(voce)]}
@@ -707,8 +731,15 @@ aggiornaVociConCronologia(nuove)
 
                     <button
                       type="button"
-                      disabled={manuale}
-                      onClick={() => { if (!manuale) void miglioraVocePreventivoAi(index) }}
+                      disabled={manuale && !integrativo}
+                      onClick={() => {
+                        if (integrativo) void miglioraVocePreventivoAi(index, testo => {
+                          if (vociCorrentiRef.current[index] !== voce) return
+                          aggiornaVociConCronologia(vociCorrentiRef.current.map((v, i) => i === index
+                            ? modificaVoceDiagnostica(v, 'descrizione', testo) : v))
+                        })
+                        else if (!manuale) void miglioraVocePreventivoAi(index)
+                      }}
                       style={{
                         background: 'var(--ao-warning-bg)',
                         color: 'var(--ao-warning)',
@@ -797,19 +828,19 @@ aggiornaVociConCronologia(nuove)
                     Incidenza manodopera: {voce.priceResolution.manodoperaSic24.percentualeManodopera}% · Quota manodopera: {voce.priceResolution.manodoperaSic24.prezzoManodopera} €/{voce.priceResolution.manodoperaSic24.unitaMisura}<br />
                     Metodo: {voce.priceResolution.manodoperaSic24.metodo}. Nessuna maggiorazione.
                   </p>}
-                  {!manuale && voce.priceResolution?.status !== 'documento' && (!integrativo || voce.operazione === 'nuova') && (!voce.priceResolution?.matched || voce.priceResolution?.strategy === 'similarity') && <AnalisiPrezzoVoce
+                  {(!manuale || integrativo) && voce.priceResolution?.status !== 'documento' && (!integrativo || voce.operazione === 'nuova') && (!voce.priceResolution?.matched || voce.priceResolution?.strategy === 'similarity') && <AnalisiPrezzoVoce
                     descrizione={voce.descrizione || ''} um={voce.unita_misura || ''} quantita={Number(voce.quantita || 0)} prezzo={Number(voce.prezzo_unitario || 0)}
                     prezzi={prezziRiferimento} memoria={memoriaRiferimento} webVerificato={webPerVoce[JSON.stringify([voce.descrizione,voce.unita_misura])]}
                     onUsa={(input,result)=>aggiornaVociConCronologia(vociCorrentiRef.current.map((v,i)=>i===index?applicaAnalisiPrezzo(v,input,result):v))} />}
-                  {!manuale && voce.priceResolution?.status !== 'documento' && (!integrativo || voce.operazione === 'nuova') && !voce.priceResolution?.matched && <PrezzoWebVoce descrizione={voce.descrizione || ''} um={voce.unita_misura || ''} prezzi={prezziRiferimento} memoria={memoriaRiferimento}
+                  {(!manuale || integrativo) && voce.priceResolution?.status !== 'documento' && (!integrativo || voce.operazione === 'nuova') && !voce.priceResolution?.matched && <PrezzoWebVoce descrizione={voce.descrizione || ''} um={voce.unita_misura || ''} prezzi={prezziRiferimento} memoria={memoriaRiferimento}
                     onVerificato={result=>setWebPerVoce(correnti=>({...correnti,[JSON.stringify([voce.descrizione,voce.unita_misura])]:result}))}
                     onInterno={r => aggiornaVociConCronologia(vociCorrentiRef.current.map((v,i)=>i===index?{...v,...r,priceResolutionInvalidated:false}:v))}
                     onUsa={r => aggiornaVociConCronologia(vociCorrentiRef.current.map((v,i)=>i===index?applicaPrezzoWeb(v,r):v))} />}
                   {voce.webPriceApplied && voce.fonte_prezzo !== 'Prezzo manuale' && !voce.priceResolutionInvalidated && <div><p>Origine: Web — Prezzo da verificare. Nessuna maggiorazione automatica.</p>
-                    <label><input type="checkbox" checked={voce.webMemoryConfirmed === true} onChange={e=>{
+                    {!integrativo && <label><input type="checkbox" checked={voce.webMemoryConfirmed === true} onChange={e=>{
                       if(e.target.checked && !window.confirm('Confermare questo prezzo Web come riferimento da salvare nella memoria ARTECNA?'))return
                       aggiornaVociConCronologia(vociCorrentiRef.current.map((v,i)=>i===index?{...v,webMemoryConfirmed:e.target.checked}:v))
-                    }} /> Conferma esplicita per salvare il prezzo Web in memoria ARTECNA</label></div>}
+                    }} /> Conferma esplicita per salvare il prezzo Web in memoria ARTECNA</label>}</div>}
                   {media && voce.priceResolution?.status !== 'documento' && (!integrativo || voce.operazione === 'nuova') && (
   <button type="button"
     onClick={() => {
@@ -952,11 +983,11 @@ aggiornaVociConCronologia(nuove)
         }}
       >
         <span>Sub totale preventivo</span>
-        <span>{formatMoney(subTotale)}</span>
+        <span>{Number.isFinite(subTotale) ? formatMoney(subTotale) : 'Verifica quantità e prezzi'}</span>
       </div>
 
-      {manuale && <RicercaPrezziPreventivo prezzi={prezziRiferimento} memoria={memoriaRiferimento} storico={storicoRiferimento} aggiungi={voce => aggiornaVociConCronologia([...vociPreventivoAi, voce])} />}
-      <div style={{ marginTop: 15, display: 'flex', gap: 10 }}>
+      {(manuale || integrativo) && <RicercaPrezziPreventivo prezzi={prezziRiferimento} memoria={memoriaRiferimento} storico={storicoRiferimento} aggiungi={voce => aggiornaVociConCronologia([...vociPreventivoAi, voce])} />}
+      <div style={{ marginTop: 15, display: 'flex', flexWrap: 'wrap', gap: 10 }}>
         <button
           onClick={() =>
            aggiornaVociConCronologia([
@@ -1003,7 +1034,7 @@ aggiornaVociConCronologia(nuove)
     backgroundColor: 'var(--ao-emphasis)',
   }}
 >
-  {integrativo ? 'Conferma Preventivo Integrativo e lavorazioni nella bozza' : 'Salva revisione'}
+  {modificaBozza ? 'Salva modifiche alla bozza' : integrativo ? 'Conferma Preventivo Integrativo e lavorazioni nella bozza' : 'Salva revisione'}
 </button>
 
 {!integrativo && <button data-visual-action="primary"

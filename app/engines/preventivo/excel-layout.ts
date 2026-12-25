@@ -20,13 +20,59 @@ export function inCentesimi(importo: number) {
   return centesimi === 0 ? 0 : Math.sign(importo) * centesimi
 }
 
-function importoVoce(voce: VoceExcel, integrativo: boolean) {
-  const importo = Number(voce.quantita ?? 0) * Number(voce.prezzo_unitario ?? 0)
-  return integrativo ? inCentesimi(importo) / 100 : importo
+// PostgreSQL usa numeric e arrotonda il prodotto esatto, anche nelle riduzioni.
+// Due valori in milionesimi producono 12 decimali, di cui 10 oltre il centesimo.
+export function centesimiVariante(quantita: number, prezzo: number): number {
+  const milionesimi = (n: number) => {
+    const testo = String(Math.abs(n))
+    if (!/^\d+(?:\.\d{1,6})?$/.test(testo)) return null
+    const [intero, frazione = ''] = testo.split('.')
+    return BigInt(intero + frazione.padEnd(6, '0'))
+  }
+  const q = milionesimi(quantita)
+  const p = milionesimi(prezzo)
+  if (q === null || p === null) return NaN
+  const cent = Number((q * p + BigInt(5000000000)) / BigInt(10000000000))
+  if (!Number.isSafeInteger(cent)) return NaN
+  return cent === 0 ? 0 : Math.sign(quantita) * Math.sign(prezzo) * cent
 }
 
 export function totaleVociExcel(voci: readonly VoceExcel[], integrativo = false) {
-  return inCentesimi(voci.reduce((somma, voce) => somma + importoVoce(voce, integrativo), 0)) / 100
+  if (integrativo) {
+    const cent = voci.reduce((somma, v) =>
+      somma + centesimiVariante(Number(v.quantita ?? 0), Number(v.prezzo_unitario ?? 0)), 0)
+    return Number.isSafeInteger(cent) ? cent / 100 : NaN
+  }
+  return inCentesimi(voci.reduce((somma, v) =>
+    somma + Number(v.quantita ?? 0) * Number(v.prezzo_unitario ?? 0), 0)) / 100
+}
+
+export class PrecisioneExcelInsufficiente extends Error {
+  constructor() { super('Excel non può riprodurre questo importo con la precisione richiesta.') }
+}
+
+export function formulaImportoVariante(riga: number, quantita: number, prezzo: number) {
+  const q = `D${riga}`, p = `E${riga}`
+  const cent = centesimiVariante(quantita, prezzo)
+  const cifre = (n: number) => String(Math.abs(n)).replace('.', '').replace(/^0+|0+$/g, '').length
+  if (!Number.isSafeInteger(cent) || Math.abs(cent) >= 1e15 || cifre(quantita) > 15 || cifre(prezzo) > 15)
+    throw new PrecisioneExcelInsufficiente()
+  if (cifre(quantita) + cifre(prezzo) <= 15 && inCentesimi(quantita * prezzo) === cent)
+    return `ROUND(${q}*${p},2)`
+
+  // Il prodotto diretto può perdere le ultime cifre prima di ROUND. Separiamo
+  // ciascun fattore in milionesimi in due blocchi di base 100000. Tutti i
+  // prodotti parziali e i resti sono interi di al massimo 15 cifre in Excel.
+  if (Math.abs(quantita) >= 1e9 || Math.abs(prezzo) >= 1e9) throw new PrecisioneExcelInsufficiente()
+  const blocchi = (cella: string) => {
+    const n = `ROUND(ABS(${cella})*1000000,0)`
+    return [`INT(${n}/100000)`, `MOD(${n},100000)`]
+  }
+  const [a, b] = blocchi(q)
+  const [c, d] = blocchi(p)
+  const x = `${a}*${d}`, y = `${b}*${c}`
+  const resto = `(MOD(${x},100000)+MOD(${y},100000))*100000+${b}*${d}`
+  return `SIGN(${q})*SIGN(${p})*(${a}*${c}+INT(${x}/100000)+INT(${y}/100000)+INT((${resto}+5000000000)/10000000000))/100`
 }
 
 function estendiModello(ws: Worksheet, extra: number) {
@@ -101,8 +147,8 @@ export function compilaVociExcelPreventivo(
     const unitario = ws.getCell(`E${riga}`)
     unitario.value = prezzo
     unitario.style = { ...unitario.style, numFmt: '0.00#### "€"' }
-    const prodotto = `D${riga}*E${riga}`
-    impostaImporto(ws, riga, integrativo ? `ROUND(${prodotto},2)` : prodotto, importoVoce(voce, integrativo))
+    const formula = integrativo ? formulaImportoVariante(riga, quantita, prezzo) : `D${riga}*E${riga}`
+    impostaImporto(ws, riga, formula, integrativo ? centesimiVariante(quantita, prezzo) / 100 : quantita * prezzo)
     ws.getRow(riga).height = Math.min(409, Math.max(25, descrizione.length * 0.35))
   })
   for (let r = ultimaVoce + 1; r <= ultimaVoceModello; r++) ws.getRow(r).hidden = true

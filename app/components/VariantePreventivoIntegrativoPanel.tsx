@@ -1,9 +1,14 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import PreventivoManualeFocus from './PreventivoManualeFocus'
 import VistaOperativa from './VistaOperativa'
+import { apriBozza, leggiBozza, preparaModifiche, type LavorazioneBozza, type DocumentoBozza, type VoceBozza } from '../engines/preventivo-generation/revisione-variante'
+import { creaConfrontoMemoria } from '../engines/price-resolution/revisione-ai'
+import { totaleVociExcel, inCentesimi } from '../engines/preventivo/excel-layout'
+import { EsportaAnteprimaVariante } from './EsportaVariante'
+import { verificaPreparazione } from '../engines/preventivo-generation/prezzi-variante'
 import RevisionePreventivoAiPanel from './RevisionePreventivoAiPanel'
 import { leggiSnapshotIntegrativo } from '../engines/preventivo-generation/lettura'
 import { contestoVariante, leggiRispostaIntegrativa, validaRevisione, type SnapshotIntegrativo, type VoceIntegrativa } from '../engines/preventivo-generation/contesto'
@@ -12,8 +17,21 @@ import { leggiStoricoPrezzi } from '../engines/price-resolution/storico-prezzi'
 import type { PriceKnowledgeItem } from '../engines/price-resolution/types'
 import { preservaPerimetroMiglioraTesto } from '../utils/perimetroMiglioraTesto'
 
-type Props = { soloManuale?: boolean; metadatiManuali?: { cliente: string; titolo: string; data: string }; supabase: SupabaseClient; varianteId: string; onSalvato: () => void }
-export default function VariantePreventivoIntegrativoPanel({ supabase, varianteId, onSalvato, metadatiManuali, soloManuale = false }: Props) {
+const euro = (v: number) => Number(v).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
+function avvisoPrezzo(_testo: string, prezzo: number, _um?: string, media?: number | null) {
+  if (!media || !prezzo) return ''
+  const differenza = (prezzo / media - 1) * 100
+  return Math.abs(differenza) > 30
+    ? `⚠️ Prezzo circa ${Math.abs(differenza).toFixed(0)}% ${differenza > 0 ? 'sopra' : 'sotto'} la media ARTECNA/Catania`
+    : '✅ Prezzo in linea con la memoria prezzi ARTECNA'
+}
+type Props = { preventivoId?: string | null; righeSalvate?: readonly LavorazioneBozza[]; soloManuale?: boolean; metadatiManuali?: { cliente: string; titolo: string; data: string }; supabase: SupabaseClient; varianteId: string; onSalvato: () => void }
+export default function VariantePreventivoIntegrativoPanel({ supabase, varianteId, onSalvato, metadatiManuali, soloManuale = false, righeSalvate, preventivoId }: Props) {
+  const modifica = !!righeSalvate?.length
+  const [documento, setDocumento] = useState<DocumentoBozza | null>(null)
+  const [avviso, setAvviso] = useState('')
+  const precedenti = useRef<ReturnType<typeof leggiBozza>>([])
+  const [suggerimenti, setSuggerimenti] = useState<VoceIntegrativa[] | null>(null)
   const [preparazioneAperta, setPreparazioneAperta] = useState(false)
   const [clienteManuale, setClienteManuale] = useState(metadatiManuali?.cliente || '')
   const [titoloManuale, setTitoloManuale] = useState(metadatiManuali?.titolo || 'Preventivo Integrativo manuale')
@@ -24,9 +42,10 @@ export default function VariantePreventivoIntegrativoPanel({ supabase, varianteI
   const [snapshot, setSnapshot] = useState<SnapshotIntegrativo | null>(null)
   const [preview, setPreview] = useState(false), [busy, setBusy] = useState(false), [errore, setErrore] = useState('')
   const [arrestoVisibile, setArrestoVisibile] = useState(false)
-  const [voci, setVoci] = useState<VoceIntegrativa[]>([]), [originali, setOriginali] = useState<VoceIntegrativa[]>([])
+  const [voci, setVoci] = useState<VoceBozza[]>([]), [originali, setOriginali] = useState<VoceIntegrativa[]>([])
   const [descrizione, setDescrizione] = useState(''), [revisione, setRevisione] = useState(false), [salvato, setSalvato] = useState('')
   const [prezzi, setPrezzi] = useState<PriceKnowledgeItem[]>([]), [memoria, setMemoria] = useState<PriceKnowledgeItem[]>([])
+  const confronto = useMemo(() => creaConfrontoMemoria(memoria), [memoria])
   const inCorso = useRef(false), mounted = useRef(false), richiesta = useRef(''), arrestato = useRef(false)
   useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
   useEffect(() => {
@@ -59,15 +78,41 @@ export default function VariantePreventivoIntegrativoPanel({ supabase, varianteI
     catch (e) { if (mounted.current) setErrore(e instanceof Error ? e.message : 'Contesto non disponibile') }
     finally { inCorso.current = false; if (mounted.current) setBusy(false) }
   }
+  async function leggiDocumento(): Promise<DocumentoBozza> {
+    const { data, error } = await supabase.from('preventivi_cantiere')
+      .select('id,descrizione_ai,json_voci_ai,provenienza_generazione')
+      .eq('variante_id', varianteId).eq('natura', 'integrativo').maybeSingle()
+    if (error) throw Error()
+    return data ?? { id: null, descrizione_ai: null }
+  }
   async function compilaManuale() {
     if (inCorso.current || arrestato.current || salvato) return
     inCorso.current = true; setBusy(true); setErrore('')
     try {
-      const s = await leggi(); contestoVariante(s)
-      const [p, m, h] = await Promise.all([riferimenti('prezzi_lavorazioni'), riferimenti('memoria_prezzi', true), leggiStoricoPrezzi(supabase)])
+      const s = modifica ? await leggi().catch(() => null) : await leggi()
+      if (modifica && righeSalvate) {
+        if (s && s.lavorazioni_presenti !== righeSalvate.length) throw Error('Bozza cambiata. Ricarica le lavorazioni.')
+        precedenti.current = leggiBozza(varianteId, righeSalvate)
+      } else if (s) contestoVariante(s)
+      const mancanti: string[] = []
+      const opzionale = async (label: string, fonte: Promise<PriceKnowledgeItem[]>) => {
+        try { return await fonte } catch { mancanti.push(label); return [] }
+      }
+      const [p, m, h, doc] = await Promise.all([
+        opzionale('listino', riferimenti('prezzi_lavorazioni')),
+        opzionale('memoria', riferimenti('memoria_prezzi', true)),
+        opzionale('storico', leggiStoricoPrezzi(supabase)),
+        modifica ? leggiDocumento().catch(() => null) : null,
+      ])
       if (!mounted.current) return
-      setSnapshot(s); setPrezzi(p); setMemoria(m); setStorico(h); setVoci([]); setOriginali([])
-      setDescrizione(s.lettura.fonti.variante.descrizione || 'Preventivo Integrativo manuale')
+      const intestazione = s && s.documento_confermato && doc?.id !== s.documento_confermato ? null : doc
+      if (modifica && !s) mancanti.push('fonti AI')
+      if (modifica && !intestazione) mancanti.push('descrizione del Registro')
+      setAvviso(mancanti.length ? 'Dati non disponibili · ' + mancanti.join(', ') + '. Puoi comunque modificare le lavorazioni.' : '')
+      setDocumento(intestazione)
+      const base = modifica ? apriBozza(precedenti.current, intestazione) : []
+      setSnapshot(s); setPrezzi(p); setMemoria(m); setStorico(h); setVoci(base); setOriginali(base); setSuggerimenti(null)
+      setDescrizione(modifica ? intestazione?.descrizione_ai ?? '' : s?.lettura.fonti.variante.descrizione || 'Preventivo Integrativo manuale')
       richiesta.current = crypto.randomUUID(); setManuale(true); setRevisione(true); setPreview(false)
     } catch (e) { if (mounted.current) setErrore(e instanceof Error ? e.message : 'Contesto non disponibile') }
     finally { inCorso.current = false; if (mounted.current) setBusy(false) }
@@ -78,23 +123,75 @@ export default function VariantePreventivoIntegrativoPanel({ supabase, varianteI
     try {
       const { data, error } = await supabase.auth.getSession()
       if (error || !data.session) throw Error('Accesso richiesto')
-      const s = await leggi(); contestoVariante(s)
-      const response = await fetch('/api/genera-preventivo-ai', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}` }, body: JSON.stringify({ tipo: 'integrativo', variante_id: varianteId }) })
+      const s = await leggi()
+      const tipo = modifica ? 'suggerimenti_integrativo' : 'integrativo'
+      contestoVariante(s, tipo)
+      if (s.firma !== snapshot.firma) throw Error('Le fonti sono cambiate. Riapri la preparazione prima di continuare.')
+      const response = await fetch('/api/genera-preventivo-ai', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${data.session.access_token}` }, body: JSON.stringify({ tipo, variante_id: varianteId }) })
       const json = await response.json()
       if (!response.ok) throw Error(typeof json.error === 'string' ? json.error : 'Generazione non confermata')
       // The server rereads independently. Reject if the preview changed during the request.
       if (json.integrativo?.firma !== s.firma) throw Error('Fonti cambiate durante la generazione: riapri l’anteprima')
-      const [pp, m, storico] = await Promise.all([riferimenti('prezzi_lavorazioni'), riferimenti('memoria_prezzi'), leggiStoricoPrezzi(supabase)])
+      if (modifica) {
+        if (json.integrativo?.solo_suggerimenti !== true) throw Error('Risposta AI non valida.')
+        const proposte = leggiRispostaIntegrativa(json, s.contratto, prezzi, memoria, storico, s.lettura.fonti)
+        if (mounted.current) setSuggerimenti(proposte.filter(v => v.operazione === 'nuova'))
+        return
+      }
+      const [pp, m, archivio] = await Promise.all([riferimenti('prezzi_lavorazioni'), riferimenti('memoria_prezzi', true), leggiStoricoPrezzi(supabase)])
       const mm = m.filter(r => typeof r.prezzo_unitario === 'number' && Number.isFinite(r.prezzo_unitario))
-      const righe = leggiRispostaIntegrativa(json, s.contratto, pp, mm, storico)
+      const righe = leggiRispostaIntegrativa(json, s.contratto, pp, mm, archivio, s.lettura.fonti)
       if (!mounted.current) return
-      setManuale(false); setPrezzi(pp); setMemoria(mm); setSnapshot(s); setVoci(righe); setOriginali(righe); setDescrizione(json.descrizione_intervento || 'Preventivo Integrativo')
+      setAvviso(''); setManuale(false); setStorico(archivio); setPrezzi(pp); setMemoria(mm); setSnapshot(s); setVoci(righe); setOriginali(righe); setDescrizione(json.descrizione_intervento || 'Preventivo Integrativo')
       richiesta.current = crypto.randomUUID(); setRevisione(true); setPreview(false)
     } catch (e) { if (mounted.current) setErrore(e instanceof Error ? e.message : 'Generazione non confermata') }
     finally { inCorso.current = false; if (mounted.current) setBusy(false) }
   }
+  async function salvaModifiche(s: SnapshotIntegrativo | null) {
+    let proposta
+    try {
+      if (documento?.id && !descrizione.trim()) throw Error('Completa la descrizione dell’intervento.')
+      proposta = preparaModifiche(s?.contratto ?? { id: preventivoId || '', voci: [] }, precedenti.current, voci)
+    } catch (e) {
+      setErrore(e instanceof Error ? e.message : 'Controlla le voci')
+      return
+    }
+    const totale = totaleVociExcel(voci, true)
+    if (!Number.isFinite(totale)) { setErrore('Controlla i valori prima di salvare.'); return }
+    const avviso = proposta.eliminate ? ` Righe da eliminare: ${proposta.eliminate}.` : ''
+    const destinazione = 'Il documento collegato nel Registro, se presente, sarà aggiornato insieme alla bozza.'
+    if (!window.confirm(`Confermi quantità e prezzi di ${voci.length} voci per ${euro(totale)}?${avviso} ${destinazione} La variante resterà in bozza.`)) return
+    inCorso.current = true; setBusy(true); setErrore('')
+    try {
+      const r = await supabase.rpc('revisiona_bozza_variante', {
+        p_variante_id: varianteId, p_precedenti: precedenti.current, p_righe: proposta.righe,
+        p_documento: documento && { id: documento.id, descrizione_precedente: documento.descrizione_ai, descrizione: descrizione.trim(),
+          ...(s && voci.some(v => v.daQuadernoAi) ? { firma: s.firma } : {}) },
+      })
+      if (!mounted.current) return
+      if (r.error?.code === '40001' || r.error?.code === '22023' || r.error?.code === '42501') {
+        setErrore(r.error.code === '40001' ? 'Un’altra modifica è stata salvata. Esporta la tua bozza prima di chiudere e ricaricare.' :
+          'Modifiche respinte. Controlla i valori, i permessi e lo stato della variante.')
+        return
+      }
+      if (r.error || r.data?.variante_id !== varianteId || r.data?.numero_righe !== voci.length ||
+          (documento && r.data?.preventivo_id !== documento.id) || inCentesimi(Number(r.data?.totale)) !== inCentesimi(totale)) {
+        throw Error('Salvataggio non confermato')
+      }
+      setRevisione(false); setPreparazioneAperta(false)
+      onSalvato()
+    } catch {
+      arrestato.current = true
+      if (mounted.current) {
+        setArrestoVisibile(true)
+        setErrore('Esito incerto. Puoi esportare la bozza. Chiudi e ricarica le lavorazioni prima di riprovare.')
+      }
+    } finally { inCorso.current = false; if (mounted.current) setBusy(false) }
+  }
   async function conferma() {
-    if (!snapshot || inCorso.current || arrestato.current || salvato) return
+    if (inCorso.current || arrestato.current || salvato) return
+    if (modifica) return salvaModifiche(snapshot)
+    if (!snapshot) return
     try { validaRevisione(voci, snapshot.contratto); if (manuale && (!clienteManuale.trim() || !titoloManuale.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(dataManuale))) throw Error('Completa Cliente, Titolo e Data') } catch (e) { setErrore(e instanceof Error ? e.message : 'Revisione incompleta'); return }
     inCorso.current = true; setBusy(true); setErrore('')
     // One request identity, retained on an uncertain response. No automatic retry.
@@ -106,59 +203,83 @@ export default function VariantePreventivoIntegrativoPanel({ supabase, varianteI
     } catch (e) { arrestato.current = true; if (mounted.current) { setArrestoVisibile(true); setErrore(e instanceof Error ? e.message : 'Salvataggio non confermato') } }
     finally { inCorso.current = false; if (mounted.current) setBusy(false) }
   }
-  async function migliora(indice: number) {
+  async function migliora(indice: number, applica?: (testo: string) => void) {
     const voce = voci[indice]; if (!voce || inCorso.current) return
-    const r = await fetch('/api/migliora-voce-ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ descrizione: voce.descrizione }) })
-    const data = await r.json()
-    if (r.ok && typeof data.descrizione === 'string' && preservaPerimetroMiglioraTesto(voce.descrizione, data.descrizione))
-      setVoci(correnti => correnti.map(v => v === voce ? { ...v, descrizione: data.descrizione, revisione_confermata: false, da_verificare: true } : v))
+    inCorso.current = true; setBusy(true); setErrore('')
+    try {
+      const r = await fetch('/api/migliora-voce-ai', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ descrizione: voce.descrizione }) })
+      const data = await r.json()
+      if (!r.ok || typeof data.descrizione !== 'string' || !preservaPerimetroMiglioraTesto(voce.descrizione, data.descrizione)) throw Error()
+      if (mounted.current && window.confirm('Usare questa descrizione?\n\n' + data.descrizione)) applica?.(data.descrizione)
+    } catch { if (mounted.current) setErrore('Nessuna riscrittura affidabile. Testo originale mantenuto.') }
+    finally { inCorso.current = false; if (mounted.current) setBusy(false) }
   }
-  const chiudiRevisione = (v: boolean) => { if (!v && !busy && window.confirm('Chiudere e scartare la revisione non salvata?')) setRevisione(false) }
+  const chiudiRevisione = (v: boolean) => {
+    if (v || busy || !window.confirm('Chiudere e scartare la revisione non salvata?')) return
+    setRevisione(false)
+    if (modifica) setPreparazioneAperta(false)
+  }
   let stato = ''
   let numeroNarrative = snapshot ? snapshot.lettura.fonti.quaderni.length + 1 : 0
-  if (snapshot) { try { numeroNarrative = contestoVariante(snapshot).narrativa.fonti.length } catch (e) { stato = e instanceof Error ? e.message : 'Fonti non valide' } }
+  if (snapshot && !modifica) { try { numeroNarrative = contestoVariante(snapshot).narrativa.fonti.length } catch (e) { stato = e instanceof Error ? e.message : 'Fonti non valide' } }
   return <VistaOperativa attiva={preparazioneAperta} visibile={!revisione} titolo="Preparazione preventivo integrativo"
-    contesto={`Variante: ${varianteId}`} etichettaRitorno={soloManuale ? '← Torna al preventivo manuale' : '← Torna alle varianti'}
-    occupata={busy || arrestoVisibile} onChiudi={() => setPreparazioneAperta(false)}>
+    contesto={metadatiManuali?.titolo || 'Variante del cantiere'} etichettaRitorno={soloManuale ? '← Torna al preventivo manuale' : '← Torna alle varianti'}
+    occupata={busy} onChiudi={() => setPreparazioneAperta(false)}>
   <section aria-label="Generazione Preventivo Integrativo" className="preparazione-integrativo qw-surface" style={{ width: '100%', minWidth: 0, overflowWrap: 'anywhere' }}>
     {!preparazioneAperta && <h4>Preventivo Integrativo</h4>}
-    {!soloManuale && <button type="button" disabled={busy || !!salvato || arrestoVisibile || revisione} onClick={() => { setPreparazioneAperta(true); void anteprima() }}>Genera Preventivo Integrativo</button>}
-    <button type="button" disabled={busy || !!salvato || arrestoVisibile || revisione} onClick={() => { setPreparazioneAperta(true); void compilaManuale() }}>Compila manualmente</button>
+    {!soloManuale && !modifica && <button id={`sviluppa-${varianteId}`} type="button" disabled={busy || !!salvato || arrestoVisibile || revisione} onClick={() => { setPreparazioneAperta(true); void anteprima() }}>Genera Preventivo Integrativo</button>}
+    <button id={modifica ? `sviluppa-${varianteId}` : undefined} type="button" disabled={busy || !!salvato || arrestoVisibile || revisione} onClick={() => { setPreparazioneAperta(true); void compilaManuale() }}>{modifica ? 'Modifica bozza' : 'Compila manualmente'}</button>
     {busy && <p role="status">Preparazione o generazione in corso…</p>}
     {manuale && memoriaRiservata && <p role="status">Memoria prezzi riservata al titolare autorizzato. Restano disponibili prezzario e voci libere.</p>}
-    {errore && <p role="alert">{errore}</p>}
+    {!revisione && errore && <p role="alert">{errore}</p>}
     {preparazioneAperta && preview && snapshot && <div aria-label="Anteprima generazione integrativa">
       <p>{numeroNarrative} fonti narrative · {snapshot.lettura.fonti.quaderni.length} Quaderni · {snapshot.lettura.fonti.foto.length} foto</p>
       <p>AI Osservatore: {!snapshot.lettura.analisi ? 'Non presente' : snapshot.lettura.analisi.allineata ? 'Allineata' : 'Non allineata'}</p>
-      <p>Preventivo contrattuale di riferimento: {snapshot.contratto.id} — {snapshot.contratto.voci.length} voci, soltanto contesto di confronto.</p>
+      <p>Confronto con il preventivo base · {snapshot.contratto.voci.length} voci</p>
       {stato && <p role="alert">{stato}</p>}
+      <p>Nel Quaderno o nella variante scrivi una lavorazione per riga, ad esempio «Pittura lavabile pareti, 40 m² a 10,50 €/m²». Controlla l’origine del prezzo in revisione.</p>
       <button type="button" disabled={busy || !!stato} onClick={() => void genera()}>Genera</button>
       <button type="button" disabled={busy} onClick={() => void anteprima()}>Aggiorna anteprima</button>
       <button type="button" onClick={() => setPreview(false)}>Annulla</button>
     </div>}
-    {preparazioneAperta && snapshot && !preview && !revisione && !salvato && <div aria-label="Contesto preparazione integrativa">
+    {!modifica && preparazioneAperta && snapshot && !preview && !revisione && !salvato && <div aria-label="Contesto preparazione integrativa">
       <p>{numeroNarrative} fonti narrative · {snapshot.lettura.fonti.quaderni.length} Quaderni · {snapshot.lettura.fonti.foto.length} foto</p>
       <p>AI Osservatore: {!snapshot.lettura.analisi ? 'Non presente' : snapshot.lettura.analisi.allineata ? 'Allineata' : 'Non allineata'}</p>
-      <p>Preventivo contrattuale di riferimento: {snapshot.contratto.id} — {snapshot.contratto.voci.length} voci, soltanto contesto di confronto.</p>
+      <p>Confronto con il preventivo base · {snapshot.contratto.voci.length} voci</p>
       {stato && <p role="alert">{stato}</p>}
     </div>}
-    {revisione && snapshot && <PreventivoManualeFocus titolo="Revisione preventivo integrativo" contesto={`Variante: ${varianteId}`} etichettaRitorno="← Torna alla preparazione" occupata={busy || arrestoVisibile} onChiudi={() => chiudiRevisione(false)}><fieldset disabled={busy || arrestoVisibile} style={{ border: 0, margin: 0, padding: 0 }} aria-label="Revisione Integrativo">
+    {revisione && (snapshot || modifica) && <PreventivoManualeFocus titolo="Revisione preventivo integrativo" contesto={metadatiManuali?.titolo || 'Variante del cantiere'} etichettaRitorno={modifica ? '← Torna alla variante' : '← Torna alla preparazione'} occupata={busy} onChiudi={() => chiudiRevisione(false)}><fieldset disabled={busy || arrestoVisibile} style={{ border: 0, margin: 0, padding: 0 }} aria-label="Revisione Integrativo">
       {manuale && memoriaRiservata && <p role="status">Memoria prezzi riservata al titolare autorizzato. Restano disponibili prezzario e voci libere.</p>}
-      {manuale && <div><p>Cantiere: {snapshot.genealogia.cantiere_id} · Variante: {varianteId} · Contratto: {snapshot.contratto.id}</p>
+      {manuale && !modifica && <div>
         <label>Cliente <input value={clienteManuale} onChange={e => setClienteManuale(e.target.value)} /></label>
         <label>Titolo <input value={titoloManuale} onChange={e => setTitoloManuale(e.target.value)} /></label>
         <label>Data <input type="date" value={dataManuale} onChange={e => setDataManuale(e.target.value)} /></label>
       </div>}
-      <RevisionePreventivoAiPanel manuale={manuale} storicoRiferimento={storico} integrativo={snapshot.contratto} confermaInCorso={busy || arrestoVisibile}
+      {avviso && <p role="status">{avviso}</p>}
+      {snapshot && <details>
+        <summary>Appunti e misure · {snapshot.lettura.fonti.quaderni.length} Quaderni collegati</summary>
+        <p style={{whiteSpace: 'pre-wrap'}}>{snapshot.lettura.fonti.variante.descrizione}</p>
+        {snapshot.lettura.fonti.quaderni.map(q => <div key={q.id}>
+          <strong>{q.titolo}</strong><p style={{whiteSpace: 'pre-wrap'}}>{q.testo}</p>
+        </div>)}
+      </details>}
+      {verificaPreparazione(voci) && <aside role="note" className="qw-surface" style={{margin: '14px 0', padding: 12, borderLeft: '3px solid var(--ao-action)'}}>
+        <strong>Preparazione delle superfici</strong>
+        <p>Verifica separatamente per pareti e soffitto se servono rasatura con stucco dolce e fissativo. Controlla se il fondo è già incluso nella pittura o in un’altra voce prima di aggiungerlo.</p>
+      </aside>}
+      <RevisionePreventivoAiPanel modificaBozza={modifica} descrizioneSalvata={!!documento?.id} manuale={manuale} storicoRiferimento={storico} integrativo={snapshot?.contratto ?? { id: preventivoId || '', voci: [] }} confermaInCorso={busy || arrestoVisibile}
+      strumentiBozza={modifica && snapshot && documento ? { voci: suggerimenti, genera: () => { setSuggerimenti(null); void genera() } } : undefined}
       messaggioAi={errore} descrizionePreventivoAi={descrizione} setDescrizionePreventivoAi={setDescrizione}
       vociPreventivoAi={voci} setVociPreventivoAi={setVoci} vociPreventivoAiOriginali={originali}
-      prezziRiferimento={prezzi} memoriaRiferimento={memoria} calcolaMediaPrezziSimili={() => null} verificaPrezzoAnomalo={() => ''}
-      formatMoney={v => Number(v).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })} miglioraVocePreventivoAi={migliora}
+      prezziRiferimento={prezzi} memoriaRiferimento={memoria} calcolaMediaPrezziSimili={confronto} verificaPrezzoAnomalo={avvisoPrezzo}
+      formatMoney={euro} miglioraVocePreventivoAi={migliora}
       salvaInMemoriaPrezzi={() => {}} generaExcelDefinitivoPreventivoAi={() => {}} salvaRevisionePreventivoAi={conferma}
       preventivoRegistroCantiere="Preventivo Integrativo" setMostraRevisionePreventivoAi={chiudiRevisione}
       excelTable={{ borderCollapse: 'collapse' }} excelTh={{ padding: 8, border: '1px solid #ccc' }} excelTd={{ padding: 8, border: '1px solid #ccc' }} buttonPrimary={{ padding: 8 }} buttonSecondary={{ padding: 8 }} />
-    </fieldset></PreventivoManualeFocus>}
-    {salvato && <p role="status">Preventivo Integrativo {salvato} salvato nel Registro. Lavorazioni inserite nella bozza Variante; nessuna approvazione automatica. Excel disponibile dal Registro esistente.</p>}
+    </fieldset>
+    <EsportaAnteprimaVariante varianteId={varianteId} nome={clienteManuale || metadatiManuali?.cliente || ''} titolo={titoloManuale} voci={voci} />
+    </PreventivoManualeFocus>}
+    {salvato && <p role="status">Preventivo integrativo salvato nel Registro. La variante resta in bozza.</p>}
     <style>{`
       .preparazione-integrativo { min-width: 0; }
       .preparazione-integrativo button, .preparazione-integrativo input, .preparazione-integrativo select { min-width: 0; max-width: 100%; box-sizing: border-box; white-space: normal; overflow-wrap: anywhere; }

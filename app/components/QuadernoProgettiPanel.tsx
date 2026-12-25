@@ -9,18 +9,34 @@ import { apriArteCna, type QuadernoFile } from '../engines/quaderno/fileNativo'
 import GestioniQuadernoPendenti from './GestioniQuadernoPendenti'
 import { duplicaProgetto, eliminaProgetto } from '../engines/quaderno/gestione'
 import { rpcQuaderno } from '../engines/quaderno/operazioni'
-import SopralluogoAppunti from './SopralluogoAppunti'
+import SopralluogoAppunti, { type QuadernoVariante } from './SopralluogoAppunti'
 import QuadernoCollegatoFocus from './QuadernoCollegatoFocus'
 import { erroreQuaderno } from '../engines/quaderno/persistenza'
 
 type Progetto = { id: string; titolo: string; updated_at: string; gestione_id?: string | null }
-type Props = { onChiudi?: () => void; progettoInizialeId?: string; selezione?: { collegati: readonly string[]; disabled: boolean; onSeleziona: (progetto: Progetto) => void }; supabase: SupabaseClient; attivo: boolean; buttonPrimary: CSSProperties; buttonSecondary: CSSProperties }
+type Props = {
+  onChiudi?: () => void
+  progettoInizialeId?: string
+  variante?: QuadernoVariante
+  selezione?: {
+    collegati: readonly string[]
+    disabled: boolean
+    onSeleziona: (progetto: Progetto) => void
+    onCreazione?: (inCorso: boolean) => void
+  }
+  supabase: SupabaseClient
+  attivo: boolean
+  buttonPrimary: CSSProperties
+  buttonSecondary: CSSProperties
+}
 
-export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary, buttonSecondary, selezione, progettoInizialeId, onChiudi }: Props) {
+export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary, buttonSecondary, selezione, progettoInizialeId, onChiudi, variante }: Props) {
   const [importato, setImportato] = useState<QuadernoFile | undefined>()
   const [progetti, setProgetti] = useState<Progetto[]>([])
   const [aperto, setAperto] = useState<string | null>(progettoInizialeId ?? null)
   const [titolo, setTitolo] = useState('')
+  const [creato, setCreato] = useState<Progetto | null>(null)
+  const creazioneRef = useRef(false)
   const [errore, setErrore] = useState('')
   const [caricamento, setCaricamento] = useState(false)
   const [pendenti, setPendenti] = useState(false)
@@ -49,9 +65,9 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
   }, [supabase])
 
   useEffect(() => {
-    if (attivo) void carica()
+    if (attivo && !variante) void carica()
     else setArchivioFocusAperto(false)
-  }, [attivo, carica])
+  }, [attivo, carica, variante])
 
   const aggiornaStato = useCallback((dirty: boolean, saving: boolean, fileBusy = false) => {
     pendentiRef.current = dirty
@@ -66,7 +82,7 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
   }
 
   useEffect(() => {
-    if (selezione) return
+    if (selezione || variante) return
     const apri = (event: Event) => {
       const contenuto = (event as CustomEvent<QuadernoFile>).detail
       if (!puoCambiare(true)) { event.preventDefault(); return }
@@ -74,7 +90,7 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
     }
     window.addEventListener('artecna-quaderno-file', apri)
     return () => window.removeEventListener('artecna-quaderno-file', apri)
-  }, [selezione])
+  }, [selezione, variante])
   async function apriFile(file?: File) {
     if (!file || caricamento) return
     setCaricamento(true)
@@ -86,7 +102,10 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
     finally { setCaricamento(false) }
   }
   async function nuovo() {
-    if (gestioneBusyRef.current || caricamento || !titolo.trim() || !puoCambiare()) return
+    if (selezione && (!selezione.onCreazione || selezione.disabled)) return
+    if (creazioneRef.current || gestioneBusyRef.current || caricamento || !titolo.trim() || !puoCambiare()) return
+    creazioneRef.current = true
+    selezione?.onCreazione?.(true)
     setCaricamento(true)
     setErrore('')
     try {
@@ -98,11 +117,18 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
         .select('id,titolo,updated_at').single()
       if (error) throw error
       setProgetti(correnti => [data, ...correnti])
-      setImportato(undefined)
-      setAperto(data.id)
       setTitolo('')
+      if (selezione) setCreato(data)
+      else {
+        setImportato(undefined)
+        setAperto(data.id)
+      }
     } catch (error) { setErrore(erroreQuaderno(error as Error)) }
-    finally { setCaricamento(false) }
+    finally {
+      creazioneRef.current = false
+      selezione?.onCreazione?.(false)
+      setCaricamento(false)
+    }
   }
 
   async function gestisci(progetto: Progetto, azione: 'rinomina' | 'duplica' | 'elimina') {
@@ -124,8 +150,30 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
     finally { gestioneBusyRef.current = false; setGestioneBusy(false); setRevisioneGestione(n => n + 1); await carica(); if (erroreOperazione) setErrore(erroreOperazione) }
   }
 
+  if (variante) {
+    if (!progettoInizialeId || !onChiudi) return null
+    const chiudi = () => {
+      if (salvataggioRef.current || fileOccupatoRef.current) return
+      if (!pendentiRef.current || window.confirm('Tornare alla variante e scartare le modifiche non salvate del Quaderno?')) onChiudi()
+    }
+    return <QuadernoCollegatoFocus aperto={attivo} contesto={variante.titolo} etichettaRitorno="← Torna alla variante" onChiudi={chiudi}>
+      <SopralluogoAppunti key={progettoInizialeId} progettoQuadernoId={progettoInizialeId} variante={variante}
+        mostraAppuntiSopralluogo setMostraAppuntiSopralluogo={() => undefined} integrato
+        supabase={supabase} buttonPrimary={buttonPrimary} buttonSecondary={buttonSecondary}
+        onStatoProgettoChange={aggiornaStato} onChiudiFascicolo={chiudi} />
+    </QuadernoCollegatoFocus>
+  }
+
   if (selezione) return <section aria-label="Archivio Quaderno">
     <h4>Archivio Quaderno</h4>
+    {selezione.onCreazione && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+      <input aria-label="Titolo nuovo Quaderno" placeholder="Titolo nuovo Quaderno" value={titolo}
+        disabled={caricamento || selezione.disabled} onChange={event => setTitolo(event.target.value)} />
+      <button type="button" data-visual-action="primary" disabled={caricamento || selezione.disabled || !titolo.trim()}
+        onClick={() => void nuovo()}><IconaApp nome="Plus" /> Crea Quaderno</button>
+    </div>}
+    {creato && !caricamento && !errore && !selezione.collegati.includes(creato.id) && progetti.some(p => p.id === creato.id) &&
+      <p role="status">Quaderno «{creato.titolo}» creato. Premi «Collega» nella sua riga per usarlo nella variante.</p>}
     <button type="button" disabled={caricamento || selezione.disabled} onClick={() => void carica()}><IconaApp nome="RefreshCw" /> Aggiorna archivio</button>
     {errore && <p role="alert">{errore}</p>}
     {caricamento && <p role="status">Caricamento archivio…</p>}

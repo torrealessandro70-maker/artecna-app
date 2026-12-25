@@ -13,7 +13,7 @@ const { outputText } = ts.transpileModule(fs.readFileSync(path.join(__dirname, '
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 })
 new Function('exports', outputText)(impl)
-const { compilaVociExcelPreventivo, totaleVociExcel } = impl
+const { centesimiVariante, compilaVociExcelPreventivo, totaleVociExcel } = impl
 const modello = fs.readFileSync(path.join(__dirname, '../../../public/templates/preventivo-template.xlsx'))
 const voci = n => Array.from({ length: n }, (_, i) => ({
   descrizione: 'Lavorazione ' + (i + 1), quantita: 2, prezzo_unitario: 50, unita_misura: 'mq',
@@ -90,6 +90,33 @@ test('Integrativo, importi negativi arrotondati per riga e nessuna rata ordinari
   assert.match(ws.getCell('A74').value, /da definire/)
   for (const n of [74, 75, 76]) assert.equal(ws.getCell('F' + n).value, null)
   assert.equal(ws.getCell('A80').value, 'Garanzia: da definire.')
+})
+
+test('Integrativo, arrotondamento numeric sul prodotto esatto fino a 6 decimali per fattore', async () => {
+  const q = 100.000103, p = 113.592233
+  assert.equal(centesimiVariante(q, p), 1135923) // prodotto 11359,234999999999
+  assert.equal(centesimiVariante(-q, p), -1135923)
+  assert.equal(centesimiVariante(q, 113.592234), 1135924)
+  assert.equal(centesimiVariante(0.000001, 5000), 1)
+  assert.equal(centesimiVariante(-0.000001, 5000), -1)
+  assert.equal(centesimiVariante(-0.000001, 4999.999999), 0)
+  assert.equal(centesimiVariante(0.0000001, 1), NaN)
+  assert.equal(centesimiVariante(1, Infinity), NaN)
+  assert.equal(centesimiVariante(1e12, 1e12), NaN)
+  const righe = voci(2).map(v => ({ ...v, quantita: q, prezzo_unitario: p }))
+  assert.equal(totaleVociExcel(righe, true), 22718.46)
+  assert.equal(totaleVociExcel(righe, false), 22718.47)
+  const ws = await esportaERileggi(righe, true)
+  assert.equal(ws.getCell('F22').result, 11359.23)
+  assert.equal(ws.getCell('F48').result, 22718.46)
+  // Prova anche la formula attiva, oltre ai valori memorizzati nel file.
+  const formula = ws.getCell('F22').formula
+  assert.match(formula, /MOD\(/)
+  const calcola = new Function('D22', 'E22', 'SIGN', 'INT', 'MOD', 'ROUND', 'ABS', 'return ' + formula)
+  for (const [a, b] of [[q, p], [-q, p], [q, 113.592234], [0.000001, 5000], [999999999.999999, 0.000012],
+    [714281.121211, 1214.191923], [9.539185, 71.011125]]) {
+    assert.equal(calcola(a,b,Math.sign,Math.floor,(x,y) => x % y,Math.round,Math.abs), centesimiVariante(a,b) / 100)
+  }
 })
 
 test('Rapido conserva i campi vuoti delle condizioni del modello', async () => {
