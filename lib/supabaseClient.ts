@@ -25,3 +25,22 @@ function configurazioneDesktop() {
 
 const config = configurazioneDesktop()
 export const supabase = createClient(config.url, config.key)
+
+// Prova manuale senza identità utente, cookie, invio di moduli o rinnovo della sessione.
+export async function verificaConnessioneAccesso(): Promise<boolean> {
+  const controller = new AbortController()
+  const timer = setTimeout(() => controller.abort(), 10000)
+  try {
+    const risposta = await fetch(new URL('/auth/v1/health', config.url), {
+      headers: { apikey: config.key },
+      cache: 'no-store',
+      credentials: 'omit',
+      redirect: 'error',
+      referrerPolicy: 'no-referrer',
+      signal: controller.signal,
+    })
+    return risposta.ok && risposta.headers.get('content-type')?.includes('application/json') === true
+  } finally {
+    clearTimeout(timer)
+  }
+}

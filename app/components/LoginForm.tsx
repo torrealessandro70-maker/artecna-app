@@ -1,99 +1,64 @@
 'use client'
 
+import type { User } from '@supabase/supabase-js'
+import { useRef, useState, type FormEvent, type ReactNode } from 'react'
+import { supabase, verificaConnessioneAccesso } from '../../lib/supabaseClient'
 import BrandLogo from '../branding/BrandLogo'
 import { IconaApp } from '../design/IconaApp'
-import { useState, type CSSProperties, type FormEvent } from 'react'
-import { supabase } from '../../lib/supabaseClient'
 
+type Modo = 'accesso' | 'registrazione' | 'richiesta' | 'nuova'
 type Props = {
-  emailLogin: string
-  passwordLogin: string
-  mostraPassword: boolean
-  inputStyle: CSSProperties
-  buttonPrimary: CSSProperties
-  buttonSecondary: CSSProperties
-  setEmailLogin: (value: string) => void
-  setPasswordLogin: (value: string) => void
-  setMostraPassword: (value: boolean) => void
-  login: () => void
-  registrati: () => void
+  linkNonValido: boolean
+  linkInterrotto: boolean
+  recupero?: {
+    utente: User
+    attivo: () => boolean
+    scaduto: () => void
+    completato: () => void
+  }
 }
 
-export default function LoginForm({
-  emailLogin,
-  passwordLogin,
-  mostraPassword,
-  inputStyle,
-  buttonPrimary,
-  buttonSecondary,
-  setEmailLogin,
-  setPasswordLogin,
-  setMostraPassword,
-  login,
-  registrati,
-}: Props) {
-  const [recuperoPassword, setRecuperoPassword] = useState(false)
-  const [emailRecupero, setEmailRecupero] = useState('')
-  const [invioRecupero, setInvioRecupero] = useState(false)
-  const [messaggioRecupero, setMessaggioRecupero] = useState('')
-  const [erroreRecupero, setErroreRecupero] = useState('')
+const pulsanti = {
+  accesso: 'Accedi',
+  registrazione: 'Crea account',
+  richiesta: 'Invia link di recupero',
+  nuova: 'Salva nuova password',
+}
+const linkScaduto = 'Il link è scaduto o non è valido. Richiedi una nuova email e usa il link più recente.'
 
-  const apriRecuperoPassword = () => {
-    setEmailRecupero(emailLogin)
-    setMessaggioRecupero('')
-    setErroreRecupero('')
-    setRecuperoPassword(true)
-  }
+function emailSalvata() {
+  try { return localStorage.getItem('artecna_email') ?? '' } catch { return '' }
+}
 
-  const tornaAlLogin = () => {
-    setRecuperoPassword(false)
-    setMessaggioRecupero('')
-    setErroreRecupero('')
-  }
+export function erroreDiRete(errore: unknown) {
+  const { status, name } = (errore ?? {}) as { status?: number, name?: string }
+  return status === 0 || (status !== undefined && status >= 500) || errore instanceof TypeError ||
+    ['AbortError', 'TimeoutError', 'AuthRetryableFetchError', 'NavigatorLockAcquireTimeoutError'].includes(name ?? '')
+}
 
-  const inviaRecuperoPassword = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault()
-    const email = emailRecupero.trim()
+function descriviErrore(errore: unknown, modo: Modo) {
+  const { code, status, name } = (errore ?? {}) as { code?: string, status?: number, name?: string }
+  if (status === 429 || code === 'over_email_send_rate_limit' || code === 'over_request_rate_limit')
+    return 'Troppi tentativi ravvicinati. Attendi qualche minuto prima di riprovare.'
+  if (code === 'invalid_credentials' || (modo === 'accesso' && status === 400 && !code))
+    return 'Email o password non riconosciute. Verifica l’indirizzo e la password salvati nel browser oppure scegli “Password dimenticata?”.'
+  if (code === 'email_not_confirmed') return 'Conferma l’indirizzo usando il link ricevuto via email, poi riprova.'
+  if (code === 'same_password') return 'Scegli una password diversa da quella attuale.'
+  if (code === 'weak_password' || code === 'password_too_short')
+    return 'La password è troppo debole. Prova una combinazione più lunga con lettere, numeri e simboli.'
+  if (code === 'otp_expired' || code === 'session_expired' || code === 'session_not_found' ||
+      name === 'AuthSessionMissingError' || (modo === 'nuova' && status === 401)) return linkScaduto
+  if (erroreDiRete(errore))
+    return 'Connessione al servizio di accesso interrotta. Verifica la rete e riprova.'
+  return {
+    accesso: 'Accesso non completato. Riprova tra poco.',
+    registrazione: 'Registrazione non completata. Se hai già un account, torna al login.',
+    richiesta: 'Invio del link non confermato. Controlla la posta prima di riprovare.',
+    nuova: 'Modifica della password non confermata. Riprova o richiedi un nuovo link.',
+  }[modo]
+}
 
-    if (!email) {
-      setErroreRecupero('Inserisci il tuo indirizzo email.')
-      return
-    }
-
-    setInvioRecupero(true)
-    setErroreRecupero('')
-    setMessaggioRecupero('')
-
-    try {
-      const { error } = await supabase.auth.resetPasswordForEmail(email)
-      if (error) {
-        setErroreRecupero('Non è stato possibile inviare il link. Riprova tra poco.')
-        return
-      }
-
-      setMessaggioRecupero(
-        'Se l’email è registrata, riceverai un link per reimpostare la password.'
-      )
-    } catch {
-      setErroreRecupero('Non è stato possibile inviare il link. Riprova tra poco.')
-    } finally {
-      setInvioRecupero(false)
-    }
-  }
-
-  const stileCampo: CSSProperties = {
-    ...inputStyle,
-    width: '100%',
-    minHeight: 50,
-    margin: 0,
-    padding: '12px 14px',
-    border: '1px solid var(--ao-border)',
-    borderRadius: 'var(--ao-radius-small)',
-    background: 'var(--ao-surface)',
-    color: 'var(--ao-text)',
-    fontSize: 'max(16px, 1rem)',
-  }
-
+export function SchedaAccesso({ children }: { children: ReactNode }) {
   return (
     <main className="ao-portale">
       <section className="ao-portale-scheda" aria-labelledby="titolo-login">
@@ -102,187 +67,160 @@ export default function LoginForm({
           <h1 id="titolo-login"><IconaApp nome="Lock" /> ARTECNA OS</h1>
           <p>Sistema operativo per imprese edili</p>
         </header>
-
-        {recuperoPassword ? (
-          <form onSubmit={(event) => void inviaRecuperoPassword(event)}>
-            <h2 className="ao-portale-recupero"><IconaApp nome="Lock" /> Recupera password</h2>
-            <p style={{ margin: '0 0 18px', color: 'var(--ao-muted)', lineHeight: 1.5 }}>
-              Inserisci l’email associata al tuo account.
-            </p>
-
-            <label style={{ display: 'grid', gap: 7, fontWeight: 700 }}>
-              Email
-              <input
-                type="email"
-                value={emailRecupero}
-                onChange={(event) => setEmailRecupero(event.target.value)}
-                autoComplete="email"
-                autoFocus
-                required
-                style={stileCampo}
-              />
-            </label>
-
-            {messaggioRecupero && (
-              <div
-                role="status"
-                style={{
-                  marginTop: 16,
-                  padding: 12,
-                  border: '1px solid var(--ao-positive)',
-                  borderRadius: 10,
-                  background: 'var(--ao-positive-bg)',
-                  color: 'var(--ao-positive)',
-                  lineHeight: 1.45,
-                }}
-              >
-                {messaggioRecupero}
-              </div>
-            )}
-
-            {erroreRecupero && (
-              <div
-                role="alert"
-                style={{
-                  marginTop: 16,
-                  padding: 12,
-                  border: '1px solid var(--ao-negative)',
-                  borderRadius: 10,
-                  background: 'var(--ao-negative-bg)',
-                  color: 'var(--ao-negative)',
-                }}
-              >
-                {erroreRecupero}
-              </div>
-            )}
-
-            <button
-              type="submit"
-              disabled={invioRecupero}
-              className="ao-portale-primario"
-              style={{ ...buttonPrimary, marginTop: 18 }}
-            >
-              {invioRecupero ? 'Invio in corso...' : 'Invia link di recupero'}
-            </button>
-
-            <button
-              type="button"
-              onClick={tornaAlLogin}
-              className="ao-portale-secondario"
-              style={{ ...buttonSecondary, marginTop: 10 }}
-            >
-              Torna al login
-            </button>
-          </form>
-        ) : (
-          <form
-            onSubmit={(event) => {
-              event.preventDefault()
-              login()
-            }}
-          >
-            <div style={{ display: 'grid', gap: 16 }}>
-              <label style={{ display: 'grid', gap: 7, fontWeight: 700 }}>
-                Email
-                <input
-                  type="email"
-                  value={emailLogin}
-                  onChange={(event) => setEmailLogin(event.target.value)}
-                  autoComplete="email"
-                  required
-                  style={stileCampo}
-                />
-              </label>
-
-              <label style={{ display: 'grid', gap: 7, fontWeight: 700 }}>
-                Password
-                <div style={{ position: 'relative' }}>
-                  <input
-                    type={mostraPassword ? 'text' : 'password'}
-                    value={passwordLogin}
-                    onChange={(event) => setPasswordLogin(event.target.value)}
-                    autoComplete="current-password"
-                    required
-                    style={{ ...stileCampo, paddingRight: 62 }}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setMostraPassword(!mostraPassword)}
-                    className="ao-portale-occhio"
-                    aria-label={mostraPassword ? 'Nascondi password' : 'Mostra password'}
-                    style={{
-                      position: 'absolute',
-                      top: '50%',
-                      right: 6,
-                      width: 46,
-                      height: 46,
-                      transform: 'translateY(-50%)',
-                      border: 0,
-                      borderRadius: 10,
-                      background: 'transparent',
-                      color: 'var(--ao-muted)',
-                      fontSize: 20,
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {mostraPassword ? <IconaApp nome="EyeOff" /> : <IconaApp nome="Eye" />}
-                  </button>
-                </div>
-              </label>
-            </div>
-
-            <button
-              type="button"
-              className="ao-portale-link"
-              onClick={apriRecuperoPassword}
-              style={{
-                display: 'block',
-                margin: '12px 0 0 auto',
-                padding: '8px 2px',
-                border: 0,
-                background: 'transparent',
-                fontSize: 15,
-                fontWeight: 700,
-                cursor: 'pointer',
-              }}
-            >
-              Password dimenticata?
-            </button>
-
-            <button
-              type="submit"
-              className="ao-portale-primario"
-              style={{ ...buttonPrimary, marginTop: 12 }}
-            >
-              Accedi
-            </button>
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: 10,
-                margin: '14px 0',
-                color: 'var(--ao-muted)',
-                fontSize: 13,
-              }}
-            >
-              <span style={{ height: 1, flex: 1, background: 'var(--ao-divider)' }} />
-              oppure
-              <span style={{ height: 1, flex: 1, background: 'var(--ao-divider)' }} />
-            </div>
-
-            <button
-              type="button"
-              onClick={registrati}
-              className="ao-portale-secondario"
-              style={{ ...buttonSecondary }}
-            >
-              Registrati
-            </button>
-          </form>
-        )}
+        {children}
       </section>
     </main>
+  )
+}
+
+function CampoPassword({ nuova, conferma = false }: { nuova: boolean, conferma?: boolean }) {
+  const [visibile, setVisibile] = useState(false)
+  const id = conferma ? 'conferma' : 'password'
+  return (
+    <div style={{ display: 'grid', gap: 7 }}>
+      <label htmlFor={id} style={{ fontWeight: 700 }}>{conferma ? 'Conferma nuova password' : nuova ? 'Nuova password' : 'Password'}</label>
+      <div style={{ position: 'relative' }}>
+        <input id={id} name={id} type={visibile ? 'text' : 'password'} required
+          autoComplete={nuova ? 'new-password' : 'current-password'} style={{ paddingRight: 58 }} />
+        <button type="button" className="ao-portale-occhio" aria-controls={id}
+          aria-label={(visibile ? 'Nascondi' : 'Mostra') + (conferma ? ' conferma password' : ' password')}
+          onClick={() => setVisibile(v => !v)}
+          style={{ position: 'absolute', top: '50%', right: 4, width: 44, transform: 'translateY(-50%)', border: 0, background: 'transparent' }}>
+          <IconaApp nome={visibile ? 'EyeOff' : 'Eye'} />
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function ControlloConnessione() {
+  const [esito, setEsito] = useState<'attesa' | 'verifica' | 'ok' | 'servizio' | 'rete'>('attesa')
+  async function verifica() {
+    setEsito('verifica')
+    try { setEsito(await verificaConnessioneAccesso() ? 'ok' : 'servizio') }
+    catch { setEsito('rete') }
+  }
+  return (
+    <div style={{ textAlign: 'center', fontSize: '.93rem' }}>
+      <button type="button" className="ao-portale-link" disabled={esito === 'verifica'} onClick={verifica}
+        style={{ border: 0, background: 'transparent' }}>
+        {esito === 'verifica' ? 'Verifica in corso…' : 'Verifica connessione'}
+      </button>
+      {esito === 'ok' && <div role="status">Il servizio di accesso risponde. Puoi riprovare.</div>}
+      {esito === 'servizio' && <div role="alert">Il servizio di accesso è temporaneamente indisponibile. Riprova tra poco.</div>}
+      {esito === 'rete' && <div role="alert">Connessione al servizio non riuscita. Controlla la rete o prova con la connessione del telefono.</div>}
+    </div>
+  )
+}
+
+export default function LoginForm({ recupero, linkNonValido, linkInterrotto }: Props) {
+  const [modo, setModo] = useState<Modo>(recupero ? 'nuova' : linkNonValido || linkInterrotto ? 'richiesta' : 'accesso')
+  const [messaggio, setMessaggio] = useState('')
+  const [errore, setErrore] = useState(linkInterrotto
+    ? 'Connessione interrotta durante la verifica del link. Controlla la rete e richiedi una nuova email.'
+    : linkNonValido ? linkScaduto : '')
+  const [inCorso, setInCorso] = useState(false)
+  const [lento, setLento] = useState(false)
+  const [email, setEmail] = useState(emailSalvata)
+  const campoEmail = useRef<HTMLInputElement>(null)
+  const occupato = useRef(false)
+
+  function cambia(destinazione: Modo) {
+    if (occupato.current) return
+    if (campoEmail.current) setEmail(campoEmail.current.value.trim())
+    setMessaggio('')
+    setErrore('')
+    setModo(destinazione)
+  }
+
+  async function invia(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (occupato.current || messaggio) return
+    // Legge anche i valori compilati dal browser senza eventi onChange.
+    const campi = new FormData(event.currentTarget)
+    const indirizzo = String(campi.get('email') ?? '').trim()
+    const password = String(campi.get('password') ?? '')
+    if (modo !== 'nuova' && !indirizzo) return setErrore('Inserisci l’indirizzo email.')
+    if (modo !== 'richiesta' && !password) return setErrore('Inserisci la password.')
+    if (modo === 'nuova' && password !== campi.get('conferma')) return setErrore('Le due password non coincidono.')
+
+    occupato.current = true
+    setEmail(indirizzo)
+    setInCorso(true)
+    setErrore('')
+    const timer = window.setTimeout(() => setLento(true), 20000)
+    try {
+      if (modo === 'richiesta') {
+        const { error } = await supabase.auth.resetPasswordForEmail(indirizzo, {
+          redirectTo: new URL('/', window.location.origin).href,
+        })
+        if (error) throw error
+        setMessaggio('Se l’indirizzo è registrato, riceverai un’email. Apri il link più recente per scegliere la nuova password. Controlla anche la posta indesiderata.')
+      } else if (modo === 'nuova' && recupero) {
+        const verifica = await supabase.auth.getUser()
+        if (verifica.error) throw verifica.error
+        if (!recupero.attivo() || verifica.data.user?.id !== recupero.utente.id) return recupero.scaduto()
+        const { data, error } = await supabase.auth.updateUser({ password })
+        if (error) throw error
+        if (data.user?.id !== recupero.utente.id) return recupero.scaduto()
+        recupero.completato()
+      } else if (modo === 'registrazione') {
+        const { data, error } = await supabase.auth.signUp({ email: indirizzo, password })
+        if (error) throw error
+        if (!data.session) setMessaggio('Controlla la posta per confermare il tuo indirizzo, poi torna al login.')
+      } else if (modo === 'accesso') {
+        const { data, error } = await supabase.auth.signInWithPassword({ email: indirizzo, password })
+        if (error) throw error
+        if (!data.session?.user?.id) return setErrore('Sessione non avviata. Riprova tra poco.')
+        try { localStorage.setItem('artecna_email', indirizzo) } catch { /* Preferenza facoltativa. */ }
+      }
+    } catch (causa) {
+      const descrizione = descriviErrore(causa, modo)
+      if (recupero && descrizione === linkScaduto) recupero.scaduto()
+      else setErrore(descrizione)
+    } finally {
+      clearTimeout(timer)
+      occupato.current = false
+      setLento(false)
+      setInCorso(false)
+    }
+  }
+
+  return (
+    <SchedaAccesso>
+      <form key={modo} className="ao-portale-campi" onSubmit={invia} aria-busy={inCorso}>
+        {modo === 'richiesta' && <h2 className="ao-portale-recupero">Recupera password</h2>}
+        {modo === 'registrazione' && <h2 className="ao-portale-recupero">Registrati</h2>}
+        {modo === 'nuova' && <h2 className="ao-portale-recupero">Scegli la nuova password</h2>}
+        {modo === 'nuova' && recupero?.utente.email && <p style={{ margin: 0 }}>{recupero.utente.email}</p>}
+        {modo === 'richiesta' && !messaggio && <p style={{ margin: 0 }}>Inserisci l’email associata al tuo account.</p>}
+        {modo !== 'nuova' && !messaggio && (
+          <label>Email
+            <input ref={campoEmail} name="email" type="email" required defaultValue={email}
+              readOnly={inCorso} autoComplete={modo === 'richiesta' ? 'email' : 'username'} autoCapitalize="none" spellCheck={false} />
+          </label>
+        )}
+        {modo !== 'richiesta' && !messaggio && <CampoPassword nuova={modo !== 'accesso'} />}
+        {modo === 'nuova' && <CampoPassword nuova conferma />}
+        {errore && <div role="alert" style={{ background: 'var(--ao-negative-bg)', color: 'var(--ao-negative)', padding: 12, borderRadius: 10 }}>{errore}</div>}
+        {messaggio && <div role="status" style={{ background: 'var(--ao-positive-bg)', color: 'var(--ao-positive)', padding: 12, borderRadius: 10 }}>{messaggio}</div>}
+        {modo === 'accesso' && (
+          <button type="button" className="ao-portale-link" disabled={inCorso} onClick={() => cambia('richiesta')}
+            style={{ justifySelf: 'end', border: 0, background: 'transparent', padding: '4px 0' }}>Password dimenticata?</button>
+        )}
+        {!messaggio && <button className="ao-portale-primario" type="submit" disabled={inCorso}>
+          {inCorso ? 'Operazione in corso…' : pulsanti[modo]}
+        </button>}
+        {lento && <>
+          <p role="alert">Il servizio non ha ancora risposto. Verifica la connessione. Puoi attendere o ricaricare la pagina.</p>
+          <button type="button" className="ao-portale-secondario" onClick={() => location.reload()}>Ricarica pagina</button>
+        </>}
+        {modo !== 'nuova' && <button type="button" className="ao-portale-secondario" disabled={inCorso}
+          onClick={() => cambia(modo === 'accesso' ? 'registrazione' : 'accesso')}>
+          {modo === 'accesso' ? 'Registrati' : 'Torna al login'}
+        </button>}
+        {!messaggio && (!inCorso || lento) && <ControlloConnessione />}
+      </form>
+    </SchedaAccesso>
   )
 }

@@ -13,7 +13,7 @@
     "test:hard-delete-contabilita-usage": "node --test --test-concurrency=1 supabase/validators/cantiere-prerequisiti/contabilitaUsage.test.cjs"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.103.3",
+    "@supabase/supabase-js": "^2.121.0",
     "@vercel/functions": "^3.9.11",
     "autoprefixer": "^10.5.0",
     "canvg": "^4.0.3",

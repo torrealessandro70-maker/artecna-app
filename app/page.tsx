@@ -1,5 +1,7 @@
 'use client'
 
+import type { User } from '@supabase/supabase-js'
+import AccessoArtecna from './components/AccessoArtecna'
 import { IconaApp } from './design/IconaApp'
 import ApplicationNavigation, { NavigationNotifications } from './navigation/ApplicationNavigation'
 import { NavIcon, NavChevron } from './navigation/NavIcon'
@@ -50,7 +52,6 @@ import type { OperaioRapportinoInput } from './types'
 import { preparaOperaiRapportino, calcolaOreNetteTimbratura } from './utils/rapportinoOperai'
 import { applicaOperaiRiconosciuti, type PropostaOperaioRiconosciuto } from './utils/applicaOperaiRiconosciuti'
 import PopupModificaTimbratura from './components/PopupModificaTimbratura'
-import LoginForm from './components/LoginForm'
 import StatCard from './components/StatCard'
 import ControlloRapportini from './components/ControlloRapportini'
 import CentroNotifiche, { BadgeNotifiche, type DestinazioneRapportino } from './components/CentroNotifiche'
@@ -368,6 +369,14 @@ const nessunoStatoContratti = () => mappaContrattiVuota
 const nessunaIscrizioneContratti = () => () => {}
 
 export default function Home() {
+  return (
+    <AccessoArtecna>
+      {utente => <AppAutenticata key={utente.id} utente={utente} />}
+    </AccessoArtecna>
+  )
+}
+
+function AppAutenticata({ utente }: { utente: User }) {
 const coloreUtile = (utile: number, preventivo: number) => {
   if (preventivo === 0) return '#111827'
 
@@ -729,13 +738,11 @@ const [geolocalizzazioneFoto, setGeolocalizzazioneFoto] = useState('')
 
   const [operaiAnagrafica, setOperaiAnagrafica] = useState<Operaio[]>([])
   const [timbrature, setTimbrature] = useState<Timbratura[]>([])
-const [utente, setUtente] = useState<any>(null)
 const idUtenteImpostazioni: string | null = utente?.id ?? null
 const modelloAiInAggiornamento = impostazioniLettePer !== idUtenteImpostazioni || salvataggioModelloAi
-const [authAccontiPronta, setAuthAccontiPronta] = useState(false)
 const [accontiCantiere, setAccontiCantiere] = useState<any[]>([])
 const { statoAcconti, authAccontiDisponibile, caricaAcconti } = useAccontiCantiere(
-  authAccontiPronta, utente?.id ?? null, setAccontiCantiere,
+  true, utente.id, setAccontiCantiere,
 )
 const [fornitoreScadenza, setFornitoreScadenza] = useState('')
 const [fornitoreImportoTotale, setFornitoreImportoTotale] = useState('')
@@ -769,7 +776,6 @@ useEffect(() => {
 }, [])
 
 
-const [mostraPassword, setMostraPassword] = useState(false)
 const [filePathAnalisi, setFilePathAnalisi] = useState<string | null>(null)
 const [filtroFotoCantiere, setFiltroFotoCantiere] =
   useState('tutte')
@@ -5139,15 +5145,6 @@ const valore = parseFloat(raw)
   return isNaN(valore) ? null : valore
 }
 
-useEffect(() => {
-  const salvata = localStorage.getItem('artecna_email')
-  if (salvata) setEmailLogin(salvata)
-}, [])
-
-
-
-
-
 const caricaPagamentiOperai = async () => {
   const { data, error } = await supabase
     .from('pagamenti_operai')
@@ -5161,36 +5158,6 @@ const caricaPagamentiOperai = async () => {
 
   setPagamentiOperai((data || []) as PagamentoOperaio[])
 }
-
-useEffect(() => {
-  const checkSession = async () => {
-    const { data } = await supabase.auth.getSession()
-
-    if (data.session) {
-      setUtente(data.session.user)
-    }
-    setAuthAccontiPronta(true)
-  }
-
-  void checkSession().catch(() => setAuthAccontiPronta(true))
-
-  const { data: listener } = supabase.auth.onAuthStateChange(
-    (_event, session) => {
-      setAuthAccontiPronta(true)
-      if (session?.user) {
-        setEditorRapportinoDesktop(prev=>prev?.utenteOrigine&&prev.utenteOrigine!==session.user.id?null:prev)
-        setUtente(session.user)
-      } else {
-        setEditorRapportinoDesktop(null)
-        setUtente(null)
-      }
-    }
-  )
-
-  return () => {
-    listener.subscription.unsubscribe()
-  }
-}, [])
 
 useEffect(() => {
 caricaSopralluoghi()
@@ -10838,83 +10805,6 @@ const salvaImpostazioneSupabase = async (chiave: string, valore: string) => {
   }
   return !error
 }
-
-const [emailLogin, setEmailLogin] = useState('')
-const [passwordLogin, setPasswordLogin] = useState('')
-
-const [ricordaEmail, setRicordaEmail] = useState(true)
-
-const login = async () => {
-console.log('EMAIL:', emailLogin)
-console.log('PASSWORD LEN:', passwordLogin.length)
-
-console.log(
-  'URL:',
-  process.env.NEXT_PUBLIC_SUPABASE_URL
-)
-
-console.log(
-  'KEY START:',
-  process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.slice(0, 15)
-)
-  const { data, error } = await supabase.auth.signInWithPassword({
-    email: emailLogin,
-    password: passwordLogin,
-  })
-
-  if (error) {
-    alert('Errore login: ' + error.message)
-    return
-  }
-
-  if (ricordaEmail) {
-    localStorage.setItem('artecna_email', emailLogin)
-  } else {
-    localStorage.removeItem('artecna_email')
-  }
-
-  setUtente(data.user)
-}
-
-
-const registrati = async () => {
-  const { data, error } = await supabase.auth.signUp({
-    email: emailLogin,
-    password: passwordLogin,
-  })
-
-  if (error) {
-    alert('Errore registrazione: ' + error.message)
-    return
-  }
-
-  setUtente(data.user)
-}
-
-if (!utente) {
-  return (
-    <LoginForm
-      emailLogin={emailLogin}
-      passwordLogin={passwordLogin}
-      mostraPassword={mostraPassword}
-      inputStyle={inputStyle}
-      buttonPrimary={buttonPrimary}
-      buttonSecondary={buttonSecondary}
-      setEmailLogin={setEmailLogin}
-      setPasswordLogin={setPasswordLogin}
-      setMostraPassword={setMostraPassword}
-      login={login}
-      registrati={registrati}
-    />
-  )
-}
-
-
-
-
-
-
-
 
 const salvaFatturaFornitore = async () => {
   // Prima di qualsiasi writer legacy: una TD04 viene soltanto importata come documento.
