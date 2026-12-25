@@ -1,6 +1,7 @@
 ﻿'use client'
 
 
+import { origineComputo } from '../engines/document-parser/controllo-computo'
 import { IconaApp } from '../design/IconaApp'
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import RiferimentiLocaliPrezzo from './RiferimentiLocaliPrezzo'
@@ -506,6 +507,10 @@ return (
     <label><input type="checkbox" checked={voce.revisione_confermata === true} onChange={e => aggiornaVociConCronologia(vociPreventivoAi.map((v, i) => i === index ? { ...v, revisione_confermata: e.target.checked, da_verificare: !e.target.checked } : v))} /> Ho verificato operazione, riferimento, quantità e prezzo</label>
   </fieldset>}
   {manuale && <p>Origine voce: Manuale — {voce.riferimento_scelto ? 'da riferimento prezzi' : 'inserita manualmente'}</p>}
+  {origineComputo(voce.contestoTecnicoDocumento) && <p style={{ color: 'var(--ao-muted)' }}>
+    {origineComputo(voce.contestoTecnicoDocumento)}
+    {voce.contestoTecnicoDocumento?.quantitaConfermata && ' · Quantità verificata in analisi'}
+  </p>}
   {manuale && <label htmlFor={`descrizione-lavorazione-${index}`}>Descrizione lavorazione</label>}
   <textarea
     id={manuale ? `descrizione-lavorazione-${index}` : undefined}

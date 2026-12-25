@@ -55,6 +55,8 @@ export type CreatePreventivoRevisionInput =
         descrizione?: string
 codice?: string
         quantita?: number
+        prezzo?: number
+        unita?: string
         prezzo_unitario?: number
         prezzoUnitario?: number
         unita_misura?: string

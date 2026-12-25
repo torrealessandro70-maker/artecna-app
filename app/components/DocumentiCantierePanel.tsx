@@ -3,6 +3,7 @@
 import { useId, useRef, useState, type ComponentProps } from 'react'
 import PreventiviEconomiaPanel from './PreventiviEconomiaPanel'
 import DocumentIntelligencePanel from './DocumentIntelligencePanel'
+import { controlloRichiesto } from '../engines/document-parser/controllo-computo'
 import AnalisiDocumentoFocus from './AnalisiDocumentoFocus'
 import ProgressoOperazione from './ProgressoOperazione'
 import AccordoContrattualePanel from './AccordoContrattualePanel'
@@ -45,6 +46,7 @@ export default function DocumentiCantierePanel({ cantiere, panelProps: p }: Prop
   const [fileSelezionato, setFileSelezionato] = useState<File | null>(null)
   const [azioneInCorso, setAzioneInCorso] =
   useState<'preventivo' | 'analisi' | 'struttura' | null>(null)
+  const verificaRichiesta = p.analisi.vociAnalizzate.some(controlloRichiesto)
   const [analisiAvviata, setAnalisiAvviata] = useState(false)
   const [archiviato, setArchiviato] = useState<EsitoArchiviazionePreventivo | null>(null)
   const [errore, setErrore] = useState('')
@@ -132,6 +134,7 @@ else
         await p.analisi.caricaFileAnalisiDocumento(fileSelezionato)
       }
     } catch (error) {
+      if (azione === 'analisi') setAnalisiAvviata(false)
       setErrore(error instanceof Error ? error.message : 'Operazione non completata.')
     } finally {
       occupato.current = false
@@ -193,7 +196,7 @@ else
           <h4 style={{ margin: '0 0 12px', fontSize: 18 }}>Analisi documento</h4>
           {analisiAvviata ? <>
             <p style={{ overflowWrap: 'anywhere' }}><strong>File analizzato:</strong> {p.analisi.nomeFileAnalisiDocumento}</p>
-            <DocumentIntelligencePanel {...p.analisi} mostraUpload={false}
+            <DocumentIntelligencePanel {...p.analisi} mostraUpload={false} bloccato={!!archiviato || azioneInCorso !== null}
               documentInsights={p.analisi.documentInsights ? {
                 ...p.analisi.documentInsights,
                 actions: p.analisi.documentInsights.actions.filter((action) => action.id !== 'register-preventivo'),
@@ -251,7 +254,7 @@ else
         type="button"
         disabled={
           azioneInCorso !== null ||
-          p.analisi.vociAnalizzate.length === 0
+          verificaRichiesta || p.analisi.vociAnalizzate.length === 0
         }
         onClick={() => esegui('struttura')}
         style={{ minHeight: 44, padding: '10px 16px' }}
@@ -262,7 +265,7 @@ else
   ) : (
     <button
       type="button"
-      disabled={azioneInCorso !== null}
+      disabled={azioneInCorso !== null || verificaRichiesta || !p.analisi.vociAnalizzate.length}
       onClick={() => esegui('preventivo')}
       style={{ minHeight: 44, padding: '10px 16px' }}
     >

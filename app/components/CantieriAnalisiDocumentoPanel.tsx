@@ -47,6 +47,9 @@ export default function CantieriAnalisiDocumentoPanel(props: any) {
       <DocumentIntelligencePanel
         titolo="Seleziona documento da analizzare"
         progressoAnalisiDocumento={p.progressoAnalisiDocumento}
+        accettaExcel
+        warningsAnalisiDocumento={p.warningsAnalisiDocumento}
+        onConfermaVoce={p.onConfermaVoce}
         fileAnalisiDocumento={p.fileAnalisiDocumento}
         nomeFileAnalisiDocumento={p.nomeFileAnalisiDocumento}
         testoEstrattoDocumento={p.testoEstrattoDocumento}

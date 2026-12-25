@@ -24,29 +24,42 @@ const HEADER_ALIASES: Record<DocumentColumnKey, string[]> = {
     'voce',
     'id',
     'tariffa',
+    'codice tariffa',
+    'codice articolo',
+    'num ord tariffa',
+    'n ord tariffa',
     'n',
   ],
 
- descrizione: [
-  'descrizione',
-  'descrizione lavori',
-  'voce di capitolato',
-  'lavorazione',
-  'opera',
-  'prestazione',
-],
+  descrizione: [
+    'descrizione',
+    'descrizione lavori',
+    'descrizione sintetica',
+    'descrizione lavoro',
+    'descrizione dei lavori',
+    'descrizione delle opere',
+    'descrizione delle lavorazioni',
+    'designazione dei lavori',
+    'designazione lavori',
+    'voce di capitolato',
+    'lavorazione',
+    'opera',
+    'prestazione',
+  ],
 
   unitaMisura: [
     'um',
     'u m',
     'unita',
     'unita misura',
+    'unita di misura',
     'misura',
   ],
 
   quantita: [
     'quantita',
     'qta',
+    'quantita totale',
     'qty',
   ],
 
@@ -56,6 +69,9 @@ const HEADER_ALIASES: Record<DocumentColumnKey, string[]> = {
     'prezzo unitario euro',
     'prezzo euro',
     'p u',
+    'p u euro',
+    'prezzo unit',
+    'prezzo unit euro',
     'unitario',
   ],
 
@@ -65,6 +81,8 @@ const HEADER_ALIASES: Record<DocumentColumnKey, string[]> = {
     'importo',
     'tot',
     'importo euro',
+    'importo totale',
+    'importo totale euro',
   ],
 }
 
@@ -84,29 +102,14 @@ const normalizzaIntestazione = (value: unknown): string => {
     .trim()
 }
 
-const riconosciColonna = (
-  value: unknown,
-): DocumentColumnKey | null => {
-  const valoreNormalizzato = normalizzaIntestazione(value)
-
-  if (!valoreNormalizzato) {
-    return null
-  }
-
-  const columnKeys = Object.keys(
-    HEADER_ALIASES,
-  ) as DocumentColumnKey[]
-
-  for (const columnKey of columnKeys) {
-    const aliases = HEADER_ALIASES[columnKey]
-
-    if (aliases.includes(valoreNormalizzato)) {
-      return columnKey
-    }
-  }
-
-  return null
+// Anche le intestazioni spaziate (D E S I G N A Z I O N E ...) sono comuni nei computi.
+const chiaviColonne = new Map<string, DocumentColumnKey>()
+for (const key of Object.keys(HEADER_ALIASES) as DocumentColumnKey[]) {
+  for (const alias of HEADER_ALIASES[key]) chiaviColonne.set(alias.replace(/ /g, ''), key)
 }
+
+export const riconosciColonna = (value: unknown): DocumentColumnKey | null =>
+  chiaviColonne.get(normalizzaIntestazione(value).replace(/ /g, '')) ?? null
 
 export const detectDocumentHeader = (
   rows: unknown[][],
@@ -136,6 +139,19 @@ export const detectDocumentHeader = (
         columns[columnKey] = columnIndex
       }
     })
+
+    // Nei computi con intestazioni unite, "IMPORTI" sovrasta unitario e totale.
+    const seconda = rowsToScan[rowIndex + 1]
+    if (columns.descrizione !== undefined && columns.quantita !== undefined &&
+        columns.prezzoUnitario === undefined && columns.totale === undefined && seconda) {
+      const prezzo = seconda.findIndex(c => riconosciColonna(c) === 'prezzoUnitario')
+      const totale = seconda.findIndex(c => riconosciColonna(c) === 'totale')
+      if (prezzo >= 0 && totale >= 0 && normalizzaIntestazione(row[prezzo]).replace(/ /g, '').startsWith('importi') &&
+          !normalizzaIntestazione(seconda[columns.descrizione]) && !normalizzaIntestazione(seconda[columns.quantita])) {
+        columns.prezzoUnitario = prezzo
+        columns.totale = totale
+      }
+    }
 
     const score = Object.keys(columns).length
 

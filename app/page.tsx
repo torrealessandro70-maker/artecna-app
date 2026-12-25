@@ -27,6 +27,8 @@ import type { EsitoArchiviazionePreventivo } from './components/DocumentiCantier
 
 import { eliminaPreventivoConFile, eliminaFilePreventivi, messaggioEliminazione } from './utils/eliminazionePreventivo'
 
+import { confermaMisura, controlloRichiesto, fogliRipetuti, sommaComputo, totaleFogliComputo } from './engines/document-parser/controllo-computo'
+import { useFogliComputo } from './components/useFogliComputo'
 import { parsePreventivoItems, type VoceAnalizzata } from './engines/document-intelligence/preventivo-items'
 import { creaVoceAnalizzataExcel, totaleVoceAnalizzata } from './engines/document-parser/voci-analizzate'
 
@@ -384,6 +386,7 @@ export default function Home() {
 }
 
 function AppAutenticata({ utente }: { utente: User }) {
+  const { scegliFogli, dialogoFogli } = useFogliComputo()
 const coloreUtile = (utile: number, preventivo: number) => {
   if (preventivo === 0) return '#111827'
 
@@ -1541,8 +1544,13 @@ const generaPreventivoDaDocumentoAnalizzato = async (s: Sopralluogo, onProgress?
     return false
   }
 
-  if (vociAnalizzate.length === 0) {
-    alert('Analizza prima un documento.')
+  const analisi = analisiPreventivoRef.current
+  if (!analisi?.pronta || analisi.file !== fileAnalisiDocumento || analisi.sopralluogoId !== String(s.id) || !vociAnalizzate.length) {
+    alert('Analizza prima un documento per questo sopralluogo.')
+    return false
+  }
+  if (vociAnalizzate.some(controlloRichiesto)) {
+    alert('Verifica quantità e unità di misura delle righe segnalate.')
     return false
   }
 
@@ -1629,10 +1637,8 @@ const generaPreventivoDaDocumentoAnalizzato = async (s: Sopralluogo, onProgress?
       prezzoUnitario: prezzoApplicato,
       prezzo_unitario: prezzoApplicato,
 
-      unita:
-        voce.unita ||
-        risoluzione.unitaMisuraRisolta ||
-        'a.c.',
+      unita: voce.unita,
+      unitaMisura: voce.unita,
 
       priceResolution: {
         matched: risoluzione.matched,
@@ -1689,6 +1695,9 @@ const generaPreventivoDaDocumentoAnalizzato = async (s: Sopralluogo, onProgress?
     unita_misura: voce.unitaMisura,
     categoria: voce.categoria,
     note: voce.note,
+    bozzaDocumento: true,
+    testoOrigine: voce.testoOrigine,
+    contestoTecnicoDocumento: voce.contestoTecnicoDocumento,
 
     priceResolution:
       vociRisolte[index]?.priceResolution,
@@ -1745,7 +1754,7 @@ const generaPreventivoDaDocumentoAnalizzato = async (s: Sopralluogo, onProgress?
  onProgress?.({ fase: 'prezzi' })
  setMessaggioAi('Preparazione della bozza: stime ARTECNA delle voci residue in corso…')
  const vociBozzaDocumento = await completaBozzaConStime(
-   preparaBozzaDocumento(vociDocumento.map((v, i) => ({ ...v, testoOrigine: preventivoRevision.voci[i]?.testoOrigine, contestoTecnicoDocumento: preventivoRevision.voci[i]?.contestoTecnicoDocumento })), knowledgeBasePrezzi, memoriaPrezziValidi), knowledgeBasePrezzi,
+   preparaBozzaDocumento(vociDocumento, knowledgeBasePrezzi, memoriaPrezziValidi), knowledgeBasePrezzi,
    async input => {
      const { data, error } = await supabase.auth.getSession()
      if (error || !data.session?.access_token) throw Error('Sessione non disponibile')
@@ -1774,7 +1783,7 @@ setMostraRevisionePreventivoAi(true)
 await caricaEconomia()
 
 alert(
-  `Preventivo da documento creato con ${vociDocumento.length} voci. Ora puoi revisionarlo come un Preventivo AI.`
+  `Preventivo da documento creato con ${vociDocumento.length} ${vociDocumento.length === 1 ? 'voce' : 'voci'}. Ora puoi revisionarlo.`
 )
 
   return true
@@ -3733,6 +3742,20 @@ const handleUploadPreventivo = async (e: React.ChangeEvent<HTMLInputElement>) =>
     return
   }
 
+  let fogli
+  let excel
+  try {
+    fogli = await scegliFogli(file)
+    if (!fogli) return
+    if (fogli.length) {
+      excel = await parseExcelDocument(file, fogli)
+      const copie = fogliRipetuti(excel.rows)
+      if (copie.length && !confirm(copie.join('\n') + '\nConteggiare tutti i fogli selezionati?')) return
+    }
+  } catch {
+    alert('Impossibile leggere i fogli Excel. Verifica il file e riprova.')
+    return
+  }
   const estensione = file.name.split('.').pop()?.toLowerCase() || 'file'
 
   const nomePulito = file.name
@@ -3796,8 +3819,8 @@ const { error: uploadError } = await supabase.storage
 let notaImportoDocumento = ''
 let tipoDocumentoRilevato: DocumentKind = 'sconosciuto'
 
-  if (tipo === 'excel') {
-  const parsedDocument = await parseExcelDocument(file)
+  if (tipo === 'excel' && excel) {
+  const parsedDocument = excel
 
 
   console.group('=== DOCUMENT PARSER IN PAGE ===')
@@ -3812,16 +3835,8 @@ let tipoDocumentoRilevato: DocumentKind = 'sconosciuto'
     .map((row) => row.rawText)
     .join('\n')
 
-  const righeVisibili = parsedDocument.rows.map((row) => [
-    row.codice ?? '',
-    row.descrizione,
-    row.unitaMisura ?? '',
-    row.quantita ?? '',
-    row.prezzoUnitario ?? '',
-    row.totale ?? '',
-  ])
-
-  const totaleRilevato = rilevaTotalePreventivoExcel(righeVisibili)
+  const totaleRilevato = totaleFogliComputo(parsedDocument.rows, fogli, rilevaTotalePreventivoExcel)
+  notaImportoDocumento = ['Fogli selezionati: ' + fogli.join(', '), ...parsedDocument.warnings].join('\n')
 
   totaleExcelAffidabile = totaleRilevato !== null
 
@@ -4342,6 +4357,8 @@ const [materialeManualeNota, setMaterialeManualeNota] = useState('')
 const [fileMateriale, setFileMateriale] = useState<File | null>(null)
 const [fileAttrezzo, setFileAttrezzo] = useState<File | null>(null)
 
+const [sopralluogoAnalisi, setSopralluogoAnalisi] = useState('')
+const analisiDiQuestoSopralluogo = !!sopralluogoAperto?.id && sopralluogoAnalisi === String(sopralluogoAperto.id)
 const [fileAnalisiDocumento, setFileAnalisiDocumento] = useState<File | null>(null)
 const [testoEstrattoDocumento, setTestoEstrattoDocumento] = useState('')
 const [nomeFileAnalisiDocumento, setNomeFileAnalisiDocumento] = useState('')
@@ -7992,26 +8009,39 @@ const leggiExcelMateriale = async (file: File) => {
   }
 }
 
-const leggiPdfTesto = async (file: File) => {
+const leggiPdfTesto = async (file: File, perComputo = false) => {
   if (!pdfjsLib) {
     pdfjsLib = await import('pdfjs-dist/build/pdf.min.mjs')
-    pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs'
   }
 
   const arrayBuffer = await file.arrayBuffer()
+  // I browser senza Uint8Array.toHex richiedono il worker compatibile della stessa versione.
+  pdfjsLib.GlobalWorkerOptions.workerSrc = perComputo && !('toHex' in Uint8Array.prototype)
+    ? new URL('pdfjs-dist/legacy/build/pdf.worker.min.mjs', import.meta.url).href
+    : '/pdf.worker.min.mjs'
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise
   let testoCompleto = ''
 
-  for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
-    const page = await pdf.getPage(pageNum)
-    const textContent = await page.getTextContent()
-    const pageText = textContent.items
-      .map((item: any) => ('str' in item ? item.str : ''))
-      .join(' ')
-    testoCompleto += ' ' + pageText
+  try {
+    for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+      const page = await pdf.getPage(pageNum)
+      const textContent = await page.getTextContent()
+      if (perComputo) {
+        if (pageNum > 1) testoCompleto += '\f'
+        for (const item of textContent.items) {
+          if ('str' in item) testoCompleto += item.str + (item.hasEOL ? '\n' : ' ')
+        }
+      } else {
+        const pageText = textContent.items
+          .map((item: any) => ('str' in item ? item.str : ''))
+          .join(' ')
+        testoCompleto += ' ' + pageText
+      }
+    }
+    return testoCompleto
+  } finally {
+    await pdf.destroy()
   }
-
-  return testoCompleto
 }
 const leggiTestoDaImmagine = async (file: File) => {
   const result = await Tesseract.recognize(file, 'ita+eng', {
@@ -8025,7 +8055,7 @@ const leggiTestoDaImmagine = async (file: File) => {
   return result.data.text || ''
 }
 
-const analisiPreventivoRef = useRef<{ file: File; cantiereId: string; pronta: boolean; archiviazioneKey?: string; salvato?: EsitoArchiviazionePreventivo } | null>(null)
+const analisiPreventivoRef = useRef<{ file: File; cantiereId: string; sopralluogoId?: string; pronta: boolean; archiviazioneKey?: string; salvato?: EsitoArchiviazionePreventivo } | null>(null)
 const archiviazioneAnalisiRef = useRef(false)
 const selezionaPreventivoContrattuale = async (cantiereId: string, preventivoId: string) => {
   if (!cantiereSelezionatoDaId?.id || cantiereSelezionatoDaId.id !== cantiereId) {
@@ -8080,6 +8110,7 @@ const archiviaPreventivoAnalizzato = async (file: File, cantiereId: string) => {
   const importo = parseImporto(importoRilevatoDocumento)
   if (!Number.isFinite(importo) || importo <= 0) throw new Error('Inserisci un totale valido maggiore di zero.')
   if (!vociAnalizzate.length) throw new Error('Nessuna lavorazione importabile. Analizza un documento con lavorazioni valide.')
+  if (vociAnalizzate.some(controlloRichiesto)) throw new Error('Verifica prima le quantità e le unità di misura segnalate.')
   const righe = vociAnalizzate.map((voce, indice) => {
     const descrizione = voce.descrizione?.trim()
     const unita = voce.unita?.trim()
@@ -8089,7 +8120,8 @@ const archiviaPreventivoAnalizzato = async (file: File, cantiereId: string) => {
         typeof prezzo !== 'number' || !Number.isFinite(prezzo) || prezzo < 0) {
       throw new Error(`Lavorazione ${indice + 1}: descrizione, UM, quantità o prezzo non validi.`)
     }
-    const totale = voce.totale == null ? calcolaImportoRigaPreventivo(quantita, prezzo) : voce.totale
+    const totale = voce.totale == null || voce.contestoTecnicoDocumento?.quantitaConfermata
+      ? calcolaImportoRigaPreventivo(quantita, prezzo) : voce.totale
     if (typeof totale !== 'number' || !Number.isFinite(totale) || totale < 0) {
       throw new Error(`Lavorazione ${indice + 1}: importo non valido.`)
     }
@@ -8177,6 +8209,7 @@ const strutturaPreventivoEsistente = async (
     throw new Error('Nessuna lavorazione importabile.')
   }
 
+  if (vociAnalizzate.some(controlloRichiesto)) throw new Error('Verifica prima le quantità e le unità di misura segnalate.')
   const righe = vociAnalizzate.map((voce, indice) => {
     const descrizione = voce.descrizione?.trim()
     const unita = voce.unita?.trim()
@@ -8198,10 +8231,7 @@ const strutturaPreventivoEsistente = async (
       )
     }
 
-    const totale =
-      voce.totale == null
-        ? calcolaImportoRigaPreventivo(quantita, prezzo)
-        : voce.totale
+    const totale = calcolaImportoRigaPreventivo(quantita, prezzo)
 
     if (
       typeof totale !== 'number' ||
@@ -8276,19 +8306,37 @@ const strutturaPreventivoEsistente = async (
   }
 }
 
-const caricaFileAnalisiDocumento = async (file: File) => {
+const onConfermaVoce = (indice: number, quantita: number, unita: string) => {
+  const analisi = analisiPreventivoRef.current
+  if (!analisi?.pronta || analisi.file !== fileAnalisiDocumento || archiviazioneAnalisiRef.current) return
+  if (analisi.archiviazioneKey || analisi.salvato) {
+    alert('Verifica l’esito dell’archiviazione prima di avviare una nuova analisi.')
+    return
+  }
+  const aggiornate = vociAnalizzate.map((v, i) => i === indice ? confermaMisura(v, quantita, unita) : v)
+  setVociAnalizzate(aggiornate)
+  const precedente = sommaComputo(vociAnalizzate)
+  if (!importoRilevatoDocumento || Math.abs(parseImporto(importoRilevatoDocumento) - precedente) < 0.005001) {
+    const somma = sommaComputo(aggiornate)
+    setImportoRilevatoDocumento(somma > 0 ? somma.toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : '')
+  }
+}
+
+const caricaFileAnalisiDocumento = async (file: File, sopralluogoId = '', segnalaErrore = false) => {
   if (!file || invioAnalisiDocumento.current) return
   invioAnalisiDocumento.current = true
-  setProgressoAnalisiDocumento({ stato: 'in_corso', testo: 'Documento ricevuto — caricamento in corso...' })
+  setSopralluogoAnalisi(sopralluogoId)
+  setProgressoAnalisiDocumento({ stato: 'in_corso', testo: 'Lettura del documento in corso…' })
   try {
-    const fakeEvent = { target: { files: [file] } } as unknown as React.ChangeEvent<HTMLInputElement>
-    await analizzaDocumentoCantiere(fakeEvent)
-    setProgressoAnalisiDocumento(analisiPreventivoRef.current?.file === file && analisiPreventivoRef.current.pronta
-      ? { stato: 'completata', testo: 'Analisi completata' }
-      : { stato: 'errore', testo: 'Errore durante l’analisi del documento' })
+    await analizzaDocumentoCantiere(file, sopralluogoId)
+    if (analisiPreventivoRef.current?.file !== file || !analisiPreventivoRef.current.pronta) {
+      throw new Error('Analisi non completata. Verifica il documento e riprova.')
+    }
+    setProgressoAnalisiDocumento({ stato: 'completata', testo: 'Analisi completata' })
   } catch (error) {
-    setProgressoAnalisiDocumento({ stato: 'errore', testo: 'Errore durante l’analisi del documento' })
-    throw error
+    const testo = error instanceof Error ? error.message : 'Errore durante l’analisi del documento'
+    setProgressoAnalisiDocumento({ stato: 'errore', testo })
+    if (segnalaErrore) throw error
   } finally { invioAnalisiDocumento.current = false }
 }
 const gestisciAzioneDocumento = (actionId: string) => {
@@ -8304,10 +8352,8 @@ const gestisciAzioneDocumento = (actionId: string) => {
 
   alert(`Workflow creato: ${intent.type}`)
 }
-const analizzaDocumentoCantiere = async (e: React.ChangeEvent<HTMLInputElement>) => {
-
-  const file = e.target.files?.[0] || null
-  const sessioneAnalisi = file ? { file, cantiereId: cantiereSelezionatoDaId?.id || '', pronta: false } : null
+const analizzaDocumentoCantiere = async (file: File, sopralluogoId: string) => {
+  const sessioneAnalisi = { file, sopralluogoId, cantiereId: sopralluogoId ? '' : cantiereSelezionatoDaId?.id || '', pronta: false }
   analisiPreventivoRef.current = sessioneAnalisi
   setFileUrlAnalisi(null)
   setFilePathAnalisi(null)
@@ -8315,15 +8361,22 @@ const analizzaDocumentoCantiere = async (e: React.ChangeEvent<HTMLInputElement>)
   setVociAnalizzate([])
   setWarningsAnalisiExcel([])
   setImportoRilevatoDocumento('')
-  setFileAnalisiDocumento(file)
-  setNomeFileAnalisiDocumento(file ? file.name : '')
+  setFileAnalisiDocumento(null)
+  setNomeFileAnalisiDocumento('')
   setTestoEstrattoDocumento('')
-setDocumentInsightsDocumento(undefined)
-
-  if (!file) {
-    alert('Nessun file selezionato')
-    return
+  setDocumentInsightsDocumento(undefined)
+  const fogli = await scegliFogli(file)
+  if (!fogli) throw new Error('Selezione annullata. Nessun file caricato.')
+  const excel = fogli.length ? await parseExcelDocument(file, fogli) : null
+  if (excel) {
+    const copie = fogliRipetuti(excel.rows)
+    if (copie.length && !confirm(copie.join('\n') + '\nConteggiare tutti i fogli selezionati?')) {
+      throw new Error('Selezione annullata. Nessun file caricato.')
+    }
   }
+  if (analisiPreventivoRef.current !== sessioneAnalisi) return
+  setFileAnalisiDocumento(file)
+  setNomeFileAnalisiDocumento(file.name)
 const estensione = file.name.split('.').pop()?.toLowerCase() || 'file'
 
 const nomePulito = file.name
@@ -8384,12 +8437,9 @@ setFileTipoAnalisi(tipo)
     let testo = ''
 let vociExcelStrutturate: VoceAnalizzata[] | null = null
    if (nome.endsWith('.pdf')) {
-  testo = await leggiPdfTesto(file)
-
+  testo = await leggiPdfTesto(file, true)
   if (!testo.trim()) {
-    setTestoEstrattoDocumento(
-      'PDF caricato, ma il testo non è leggibile automaticamente. Prova a caricare il computo in formato Excel oppure esporta il PDF come testo.'
-    )
+    throw new Error('PDF senza testo leggibile. Usa il computo Excel o un PDF con testo selezionabile.')
   }
 }
 
@@ -8400,8 +8450,8 @@ let vociExcelStrutturate: VoceAnalizzata[] | null = null
       nome.endsWith('.webp')
     ) {
       testo = await leggiTestoDaImmagine(file)
-   } else if (nome.endsWith('.xlsx') || nome.endsWith('.xls')) {
-  const parsedDocument = await parseExcelDocument(file)
+   } else if (excel) {
+  const parsedDocument = excel
   setWarningsAnalisiExcel(parsedDocument.warnings)
 
 const priceReferences = prezziarioSicilia.map((prezzo) => ({
@@ -8470,14 +8520,14 @@ else {
       return
     }
 
-   // PULIZIA TESTO
-let testoPulito = testo
-  .replace(/\|+/g, '|')
-  .replace(/\n\s*\n/g, '\n')
-    setTestoEstrattoDocumento(testoPulito || 'Nessun testo estratto')
-
-
-const vociDocumento = vociExcelStrutturate ?? parsePreventivoItems(testoPulito, parseImporto)
+const pdfComputo = nome.endsWith('.pdf')
+const testoPulito = pdfComputo || vociExcelStrutturate ? testo : testo.replace(/\|+/g, '|').replace(/\n\s*\n/g, '\n')
+if (analisiPreventivoRef.current !== sessioneAnalisi) return
+setTestoEstrattoDocumento(testoPulito || 'Nessun testo estratto')
+const vociDocumento = vociExcelStrutturate ?? parsePreventivoItems(testoPulito, parseImporto, pdfComputo)
+if (pdfComputo && !vociDocumento.length) {
+  setWarningsAnalisiExcel(['Nessuna lavorazione riconosciuta. Verifica la tabella o carica il computo Excel.'])
+}
 const sommaVociDocumento = vociDocumento.length ? vociDocumento.reduce((sum, voce) =>
   sum + (voce.totale ?? Number(voce.quantita || 0) * Number(voce.prezzo || 0)), 0) : undefined
 const documentProfile = buildDocumentProfileFromText(testoPulito, sommaVociDocumento)
@@ -8527,7 +8577,8 @@ if (testoPulito.trim()) {
 
   } catch (error) {
     console.error('ERRORE ANALISI DOCUMENTO:', error)
-    alert('Errore durante l’analisi del documento')
+    setWarningsAnalisiExcel([error instanceof Error && error.message.startsWith('PDF senza testo')
+      ? error.message : 'Lettura non riuscita. Controlla il formato del documento e riprova.'])
   } finally {
     setAnalisiInCorso(false)
   }
@@ -11443,6 +11494,7 @@ textarea:not(.impostazioni-input) {
 
 </div> {/* CHIUSURA GRID MENU */}
 </ApplicationNavigation>
+{dialogoFogli}
 
  <main id="area-lavoro-principale" tabIndex={-1} style={{ minWidth:0, overflowY:'auto', fontFamily:`${fontFamily}, var(--ao-font-fallback)`, fontSize:'var(--ao-font-size)' }}>
 
@@ -11935,7 +11987,8 @@ strutturaPreventivoEsistente,
       progressoAnalisiDocumento,
       warningsAnalisiDocumento: warningsAnalisiExcel,
       fileAnalisiDocumento, nomeFileAnalisiDocumento, testoEstrattoDocumento,
-      importoRilevatoDocumento, vociAnalizzate, caricaFileAnalisiDocumento, inputStyle,
+      importoRilevatoDocumento, vociAnalizzate, onConfermaVoce, inputStyle,
+      caricaFileAnalisiDocumento: (file: File) => caricaFileAnalisiDocumento(file, '', true),
       documentInsights: documentInsightsDocumento, onDocumentAction: gestisciAzioneDocumento,
     },
   }}
@@ -12149,6 +12202,8 @@ strutturaPreventivoEsistente,
   buttonSecondary={buttonSecondary}
   buttonPrimary={buttonPrimary}
   progressoAnalisiDocumento={progressoAnalisiDocumento}
+  onConfermaVoce={onConfermaVoce}
+  warningsAnalisiDocumento={warningsAnalisiExcel}
   caricaFileAnalisiDocumento={caricaFileAnalisiDocumento}
   fileAnalisiDocumento={fileAnalisiDocumento}
   nomeFileAnalisiDocumento={nomeFileAnalisiDocumento}
@@ -12314,6 +12369,8 @@ onDocumentAction={gestisciAzioneDocumento}
   setMostraAttrezziCantiere={setMostraAttrezziCantiere}
   attrezziCantiere={attrezziCantiere}
   eliminaAttrezzatura={eliminaAttrezzatura}
+  onConfermaVoce={onConfermaVoce}
+  warningsAnalisiDocumento={warningsAnalisiExcel}
   caricaFileAnalisiDocumento={caricaFileAnalisiDocumento}
   fileAnalisiDocumento={fileAnalisiDocumento}
   nomeFileAnalisiDocumento={nomeFileAnalisiDocumento}
@@ -12632,20 +12689,22 @@ generaPreventivoDaSopralluogo={generaPreventivoDaSopralluogo}
     setNotaFotoSopralluogo={setNotaFotoSopralluogo}
     salvaFotoSopralluogo={salvaFotoSopralluogo}
 documentIntelligence={{
-  progressoAnalisiDocumento: progressoAnalisiDocumento?.stato === 'in_corso' && analisiInCorso
+  verificaRichiesta: vociAnalizzate.some(controlloRichiesto),
+  onConfermaVoce,
+  progressoAnalisiDocumento: !analisiDiQuestoSopralluogo ? null : progressoAnalisiDocumento?.stato === 'in_corso' && analisiInCorso
     ? { ...progressoAnalisiDocumento, testo: 'Lettura e analisi delle lavorazioni...' }
     : progressoAnalisiDocumento?.stato === 'completata'
       ? { ...progressoAnalisiDocumento, testo: 'Analisi completata — Voci individuate: ' + vociAnalizzate.length }
       : progressoAnalisiDocumento,
   accettaExcel: true,
   warningsAnalisiDocumento: warningsAnalisiExcel,
-  documentInsights: documentInsightsDocumento,
-  fileAnalisiDocumento,
-  nomeFileAnalisiDocumento,
+  documentInsights: analisiDiQuestoSopralluogo ? documentInsightsDocumento : undefined,
+  fileAnalisiDocumento: analisiDiQuestoSopralluogo ? fileAnalisiDocumento : null,
+  nomeFileAnalisiDocumento: analisiDiQuestoSopralluogo ? nomeFileAnalisiDocumento : '',
   testoEstrattoDocumento,
   importoRilevatoDocumento,
-  vociAnalizzate,
-  caricaFileAnalisiDocumento,
+  vociAnalizzate: analisiDiQuestoSopralluogo ? vociAnalizzate : [],
+  caricaFileAnalisiDocumento: (file: File) => caricaFileAnalisiDocumento(file, String(sopralluogoAperto?.id || '')),
 onDocumentAction: gestisciAzioneDocumento,
   inputStyle,
 }}

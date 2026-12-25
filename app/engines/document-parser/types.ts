@@ -16,6 +16,12 @@ export type ContestoTecnicoDocumento = {
   ubicazioneDimensioni?: string
   annotazioni?: string
   paginaPdf?: string
+  foglioExcel?: string
+  rigaExcel?: string
+  avvisoQuantita?: string
+  quantitaOriginale?: string
+  totaleDocumento?: number
+  quantitaConfermata?: boolean
 }
 
 export type DocumentRow = {

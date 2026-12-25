@@ -5,7 +5,9 @@ import DocumentUploadBox from './DocumentUploadBox'
 import type { StatoProgressoOperazione } from './ProgressoOperazione'
 import type { DocumentInsights } from '@/app/engines/document-intelligence'
 import { DocumentUnderstandingCard } from './ui/DocumentUnderstandingCard'
-import { totaleVoceAnalizzata } from '../engines/document-parser/voci-analizzate'
+import ControlloComputo, { type ConfermaVoce } from './ControlloComputo'
+import { sommaComputo } from '../engines/document-parser/controllo-computo'
+import { numeroComputo } from '../engines/document-parser/numeri-computo'
 
 type Props = {
   progressoAnalisiDocumento?: StatoProgressoOperazione | null
@@ -22,6 +24,7 @@ type Props = {
   caricaFileAnalisiDocumento: (file: File) => void | Promise<void>
   inputStyle: any
   accettaExcel?: boolean
+  onConfermaVoce?: ConfermaVoce
   warningsAnalisiDocumento?: string[]
 }
 
@@ -40,13 +43,12 @@ onDocumentAction,
   caricaFileAnalisiDocumento,
   inputStyle,
   accettaExcel = false,
+  onConfermaVoce,
   warningsAnalisiDocumento = [],
 }: Props) {
-  const usaTotaliExcel = /\.xlsx?$/i.test(nomeFileAnalisiDocumento)
-  const totaleVociAnalizzate = (vociAnalizzate || []).reduce(
-    (tot: number, voce: any) => tot + (usaTotaliExcel ? totaleVoceAnalizzata(voce) : Number(voce.totale || 0)),
-    0
-  )
+  const totaleVociAnalizzate = sommaComputo(vociAnalizzate || [])
+  const rilevato = numeroComputo(importoRilevatoDocumento)
+  const discordante = rilevato != null && vociAnalizzate.length > 0 && Math.abs(rilevato - totaleVociAnalizzate) > 0.010001
 
   return (
     <>
@@ -73,7 +75,7 @@ onDocumentAction,
           <h3 style={{ marginTop: 0 }}>Risultato analisi</h3>
           {warningsAnalisiDocumento.length > 0 && (
             <div role="status" aria-live="polite">
-              <strong>Avvisi lettura Excel</strong>
+              <strong>Avvisi di lettura</strong>
               <ul>{warningsAnalisiDocumento.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
             </div>
           )}
@@ -95,6 +97,8 @@ onDocumentAction,
             })}
           </p>
 
+          {discordante && <p role="status">Il totale delle lavorazioni è diverso dall’importo rilevato. Verifica eventuali righe mancanti, IVA o sconti.</p>}
+          <ControlloComputo voci={vociAnalizzate} conferma={bloccato ? undefined : onConfermaVoce} />
           {testoEstrattoDocumento && (
             <details style={{ marginTop: 12 }}>
               <summary style={{ cursor: 'pointer' }}>

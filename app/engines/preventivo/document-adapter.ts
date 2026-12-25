@@ -11,6 +11,8 @@ type VoceAnalizzataDocumento = {
   descrizione?: string
 codice?: string
   quantita?: number
+  prezzo?: number
+  unita?: string
   prezzo_unitario?: number
   prezzoUnitario?: number
   unita_misura?: string
@@ -47,9 +49,9 @@ export const createPreventivoRevisionFromDocument = (
   const voci: PreventivoVoce[] = input.voci
     .filter((voce) => voce.descrizione?.trim())
         .map((voce, index) => {
-      const quantita = normalizzaNumero(voce.quantita, 1)
+      const quantita = normalizzaNumero(voce.quantita)
       const prezzoUnitario = normalizzaNumero(
-        voce.prezzoUnitario ?? voce.prezzo_unitario,
+        voce.prezzoUnitario ?? voce.prezzo_unitario ?? voce.prezzo,
         0,
       )
 
@@ -60,7 +62,7 @@ codice: voce.codice?.trim() || undefined,
         quantita,
         prezzoUnitario,
         totale: calculatePreventivoVoceTotale({ quantita, prezzoUnitario }),
-        unitaMisura: voce.unitaMisura ?? voce.unita_misura ?? 'corpo',
+        unitaMisura: voce.unitaMisura ?? voce.unita_misura ?? voce.unita ?? '',
         categoria: voce.categoria,
         note: voce.note,
         ...(voce.testoOrigine ? { testoOrigine: voce.testoOrigine } : {}),

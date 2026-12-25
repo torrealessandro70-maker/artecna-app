@@ -329,7 +329,7 @@ onChiudiFascicolo={() =>
         bloccato={generazioneDocumento}
       />
 
-      {props.documentIntelligence?.vociAnalizzate?.length > 0 && (
+      {props.documentIntelligence?.vociAnalizzate?.length > 0 && !props.documentIntelligence?.verificaRichiesta && (
         <div
           style={{
             marginTop: 16,
@@ -342,7 +342,7 @@ onChiudiFascicolo={() =>
           <strong>Documento pronto per il preventivo</strong>
 
           <p style={{ marginTop: 6, color: 'var(--ao-positive)' }}>
-            Sono state rilevate {props.documentIntelligence.vociAnalizzate.length} voci.
+            Voci rilevate: {props.documentIntelligence.vociAnalizzate.length}.
             Puoi usare queste informazioni per generare il preventivo.
           </p>
 

@@ -22,8 +22,8 @@ export const buildPreventivoReviewIssues = (
       issues.push({
         id: creaIssueId(issues.length),
         severity: 'warning',
-       title: 'Unità di misura mancante',
-description: 'La voce non contiene una unità di misura.',
+        title: 'Quantità da verificare',
+        description: 'La quantità è assente, nulla o negativa.',
         voceId: voce.id,
       })
     }

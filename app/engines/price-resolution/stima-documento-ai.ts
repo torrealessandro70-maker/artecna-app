@@ -126,7 +126,12 @@ export function preparaInputStimeDocumento(voci: readonly VoceStimabile[], prezz
     return [{ id: `riga-${i + 1}`, codice: v.codice || null, descrizione: v.descrizione!, unita: v.unita_misura!,
       quantita: Number(v.quantita), composita: prestazioneComposita(v.descrizione!),
       contesto_riga: (v.testoOrigine || '').slice(0, 10000),
-      ...(v.contestoTecnicoDocumento ? { contesto_tecnico: { ...v.contestoTecnicoDocumento } } : {}),
+      ...(v.contestoTecnicoDocumento ? { contesto_tecnico: Object.fromEntries(
+        Object.entries(v.contestoTecnicoDocumento)
+          .filter(([k, valore]) => ['numeroVoce', 'ubicazioneDimensioni', 'annotazioni', 'paginaPdf'].includes(k)
+            && typeof valore === 'string' && valore.trim())
+          .map(([k, valore]) => [k, String(valore).slice(0, 10000)]),
+      ) } : {}),
       ambito: /^posa\b/i.test(v.descrizione!) && !/fornitur/i.test(v.descrizione!) ? 'sola posa, materiale principale escluso' : 'prestazione integrale descritta', riferimenti }]
   }) }
 }
