@@ -32,6 +32,8 @@ function emailSalvata() {
 
 export function erroreDiRete(errore: unknown) {
   const { status, name } = (errore ?? {}) as { status?: number, name?: string }
+  // L'SDK usa 500 anche per un link incompleto, prima di contattare il servizio.
+  if (name === 'AuthImplicitGrantRedirectError') return false
   return status === 0 || (status !== undefined && status >= 500) || errore instanceof TypeError ||
     ['AbortError', 'TimeoutError', 'AuthRetryableFetchError', 'NavigatorLockAcquireTimeoutError'].includes(name ?? '')
 }
