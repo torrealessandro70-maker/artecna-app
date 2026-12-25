@@ -1,5 +1,6 @@
 'use client'
 import { createContext, useContext, useEffect, useMemo, useState } from 'react'
+import { letturaEntro } from './lettureEconomia'
 import { impreseContabili } from '../engines/contabilita-ditta/incassiImpresa'
 import type { ClientLettura } from '../engines/contabilita-ditta/lettura'
 import type { Periodo } from '../engines/contabilita-ditta/riepilogo'
@@ -36,9 +37,11 @@ export function useGestione(client: ClientLettura | undefined, snapshot: HomeSna
       const impresa = imprese[0].id
       const { archivio } = await registro(lettore, origine.autore, impresa)
       const docs = await indicizza(archivio)
-      if (valido) setLetto({ ...origine, dati: { impresa, archivio, docs } })
+      return { impresa, archivio, docs }
     }
-    void carica().catch(() => {
+    void letturaEntro(carica(), 15000).then(dati => {
+      if (valido) setLetto({ ...origine, dati })
+    }).catch(() => {
       if (valido) setLetto({ ...origine, errore: 'Storico di fatture e acconti non disponibile. Aggiorna le letture della ditta.' })
     })
     return () => { valido = false }
@@ -50,14 +53,14 @@ export function useGestione(client: ClientLettura | undefined, snapshot: HomeSna
     if (!dati || !modello.incassiClienti || !attivo || errore) {
       const inAttesa = !errore && (fonti.fatture_emesse.stato === 'caricamento' ||
         (attivo && !!client?.rpc && (!autore || !corrente || !incassi?.dati)))
-      return { gestione: null, messaggio: errore || (inAttesa ? 'Aggiornamento delle letture…' : 'Fatture e acconti non disponibili. Verifica le fonti della ditta.') }
+      return { gestione: null, caricamento: inAttesa, messaggio: errore || (inAttesa ? 'Aggiornamento delle letture…' : 'Fatture e acconti non disponibili. Verifica le fonti della ditta.') }
     }
     try {
       if (extra.spese?.archivio && extra.spese.archivio.impresa !== dati.impresa) throw Error('Impresa del registro spese da verificare.')
       const gestione = totaliGestionali(dati, { fonti, incassi, extra, fotografia: '' }, periodo, modello)
-      return { gestione, messaggio: dati.archivio.fonti.length ? '' : 'Storico assente. Il totale comprende solo gli incassi sulle fatture registrate.' }
+      return { gestione, caricamento: false, messaggio: dati.archivio.fonti.length ? '' : 'Storico assente. Il totale comprende solo gli incassi sulle fatture registrate.' }
     } catch (e) {
-      return { gestione: null, messaggio: e instanceof Error ? e.message : 'Aggiorna le fonti della ditta.' }
+      return { gestione: null, caricamento: false, messaggio: e instanceof Error ? e.message : 'Aggiorna le fonti della ditta.' }
     }
   }, [letto, client, autore, attivo, cantieri, fonti, incassi, extra, periodo, modello, letturaGestione])
 }

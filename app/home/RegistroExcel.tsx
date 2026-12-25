@@ -66,6 +66,7 @@ export default function RegistroExcel({client,autore,snapshot,periodo,quadratura
       const letto={...s,...nuovo,docs:await indicizza(nuovo.archivio)}
       calcola(letto)
       setSessione(letto)
+      window.dispatchEvent(new Event('artecna-storico-incassi-aggiornato'))
       setStato('Prospetto privato aggiornato e riletto.')
     } catch(e) { setErrore(e instanceof Error && !(e instanceof SyntaxError) ? e.message : 'File non leggibile o esito non confermato.') }
     finally { if (!file) setBozza(undefined); blocco.current=false;setAttesa(false) }

@@ -1,5 +1,6 @@
 'use client'
 
+import { AggiornamentoEconomia } from '../design-system/AggiornamentoEconomia'
 import { CantieriGestione } from '../design-system/useGestione'
 import { useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 
@@ -80,6 +81,7 @@ export default function EconomiaGeneralePanel({
   const ritornoCostiRef = useRef<HTMLButtonElement | null>(null)
   return (
     <div style={cardStyle}>
+      <AggiornamentoEconomia>
       <CantieriGestione.Provider value={listaCantieri}>
       <RiepilogoDittaPanel client={client} onPeriodo={setPeriodoComune} importazioneMassiva={<BluenextIntegrato client={client} cantieri={Object.fromEntries(listaCantieri.map(c => [c.id, c.nome]))} onAggiorna={() => { window.dispatchEvent(new Event('artecna-fatture-emesse-aggiornate')); window.dispatchEvent(new Event('artecna-incassi-lordi-aggiornati')) }} />} contiIncassi={contiIncassi?.origine === client ? contiIncassi : null} onApri={onApri} onApriScadenziario={() => setScadenziarioAperto(true)} rigaCostiGenerali={
         <CostiGeneraliImpresaSummary speseImpresa={speseImpresa} formatMoney={formatMoney} comeRiga
@@ -93,6 +95,7 @@ export default function EconomiaGeneralePanel({
       <details style={{ marginTop: 16 }}><summary style={{ cursor: 'pointer', fontWeight: 600 }}>Costi fornitori assegnati e rettifiche</summary>
         <CostiFornitoriRettificati client={client} />
       </details>
+      </AggiornamentoEconomia>
       {costiAperti && <VistaOperativa icona="ChartNoAxesCombined" titolo="Costi generali impresa" etichettaRitorno="← Torna a Economia generale"
         onChiudi={() => setCostiAperti(false)} ritornoFocusRef={ritornoCostiRef}>
       <EconomiaSpeseImpresaPanel

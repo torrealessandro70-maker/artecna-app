@@ -9,6 +9,7 @@ import type { LetturaContiIncassi } from '../engines/contabilita-ditta/contiDaVe
 import { incassiDashboard, serieIncassi } from './incassiDashboard'
 import { euro, idSerie, seleziona, chiaveMovimento, type Modello, type Metrica } from './contratti'
 import RisultatoImpresaPanel from './RisultatoImpresaPanel'
+import { StatoAggiornamento } from './AggiornamentoEconomia'
 import { useGestione } from './useGestione'
 import type { LetturaGestione } from './totaliGestionali'
 import { saldoCassa } from './saldoCassa'
@@ -58,12 +59,17 @@ export default function DashboardEconomia({letturaGestione,client,modello:d,font
  const apriKpi=(i:number)=>{ritorno.current=document.activeElement as HTMLElement;setFonte(null);if(i===5){setDettaglio({metrica:serieEconomia[3]});return}if(i===6){setDettaglio({metrica:serieEconomia[6],spese:true});return}setKpi(i)}
  const incassiClienti = useMemo(() => incassiDashboard(incassi, periodo), [incassi, periodo])
  const datato = useMemo(() => ({ ...d, incassiClienti }), [d, incassiClienti])
- const { gestione, messaggio } = useGestione(client, { fonti, extra, incassi, fotografia: '' }, periodo, datato, letturaGestione)
+ const { gestione, messaggio, caricamento } = useGestione(client, { fonti, extra, incassi, fotografia: '' }, periodo, datato, letturaGestione)
  const modello = useMemo(() => ({ ...datato, gestione }), [datato, gestione])
  const cassa = useMemo(() => saldoCassa(modello, fonti, extra, periodo, incassi?.autore), [modello, fonti, extra, periodo, incassi?.autore])
  const metrica = serieDashboard.find(m => idSerie(m) === serie)!
  const selezione = seleziona(modello, metrica)
  const spese=extra.spese,archivio=spese?.archivio
+ // Mantiene la bozza durante una rilettura. Il pannello nasconde i campi
+ // finché autore e impresa della nuova lettura non sono entrambi disponibili.
+ const identita = incassi?.autore && archivio?.impresa ? incassi.autore + ':' + archivio.impresa : ''
+ const [identitaNota, setIdentitaNota] = useState(identita)
+ if (identita && identita !== identitaNota) setIdentitaNota(identita)
  const categorie=[...new Set(archivio?.spese.map(s=>s.categoria)||[])].sort((a,b)=>a.localeCompare(b,'it'))
  const modelloSpese=useMemo(()=>!archivio||spese?.errore?d:contabilitaGenerale(fonti,{...extra,spese:{archivio:{...archivio,spese:archivio.spese.filter(s=>!categoriaSpese||s.categoria===categoriaSpese)},errore:''}},periodo,incassi),[archivio,spese?.errore,d,fonti,extra,periodo,incassi,categoriaSpese])
  const apri=(m:Metrica,mese?:string,isSpese=false)=>{ritorno.current=document.activeElement as HTMLElement;setDettaglio({metrica:m,mese,spese:isSpese});setFonte(null)}
@@ -74,10 +80,11 @@ export default function DashboardEconomia({letturaGestione,client,modello:d,font
  const fonteCorrente = fonte ? origineRighe.find(r => chiaveMovimento(r) === chiaveMovimento(fonte)) : null
  const provenienza=fonteCorrente&&<article className="ds-fonte" aria-label="Dettaglio movimento"><h3>{fonteCorrente.descrizione}</h3><dl><dt>Fonte / identificativo</dt><dd>{fonteCorrente.fonte} / {fonteCorrente.id}</dd><dt>Importo</dt><dd>{euro(fonteCorrente.importo)}</dd><dt>Criterio canonico</dt><dd>{fonteCorrente.criterio}</dd></dl><p>Le operazioni restano nei registri autorizzati.</p>{fonteCorrente.fonte==='spese_autonome'?<OriginaliSpesa key={fonteCorrente.id} client={client} archivio={archivio} id={fonteCorrente.id}/>:<OriginaleDocumento fonti={fonti} fonte={fonteCorrente.fonte} id={fonteCorrente.id}/>}<div className="ds-azioni"><button type="button" onClick={()=>{setDettaglio(null);onApriGestione()}}>Apri gestione operativa</button><button type="button" onClick={()=>setFonte(null)}>Chiudi provenienza</button></div></article>
  return <div className="artecna-ds ds-app-integrata ds-economia"><header className="ds-intestazione"><div><h2 className="ds-titolo-dashboard">Economia generale</h2></div><button type="button" className="ds-accesso-operativo" onClick={onApriGestione}><Wallet size={17} aria-hidden="true"/>Apri contabilità operativa <ArrowUpRight size={15} aria-hidden="true"/></button></header>
+ <StatoAggiornamento fonti={fonti} extra={extra} attesaIncassi={caricamento} erroreIncassi={!gestione && !caricamento}/>
  <div className="ds-filtri" aria-label="Filtri della dashboard"><label>Anno<select aria-label="Anno dashboard" value={periodo.a.slice(0,4)} onChange={e=>onPeriodo(periodoPreset('anno',`${e.target.value}-01-01`))}>{Array.from(new Set([...d.anni,new Date().getFullYear()-1,new Date().getFullYear(),new Date().getFullYear()+1])).sort().map(a=><option key={a}>{a}</option>)}</select></label><label>Dal<input aria-label="Dal dashboard" type="date" value={periodo.da} max={periodo.a} onChange={e=>{if(e.target.value)onPeriodo({...periodo,da:e.target.value})}}/></label><label>Al<input aria-label="Al dashboard" type="date" value={periodo.a} min={periodo.da} onChange={e=>{if(e.target.value)onPeriodo({...periodo,a:e.target.value})}}/></label><label>Serie del grafico<select aria-label="Serie del grafico" value={serie} onChange={e=>{setFonte(null);setSerie(e.target.value)}}>{serieDashboard.filter(m => !m.quotaIncasso).map(m=><option key={idSerie(m)} value={idSerie(m)}>{m.titolo}</option>)}<optgroup label="Solo pagamenti con data verificata">{metricheIncassi.map(m=><option key={idSerie(m)} value={idSerie(m)}>{m.titolo}</option>)}</optgroup></select></label></div>
  {periodo.da > periodo.a && <p role="alert">La data iniziale deve precedere quella finale.</p>}
  {periodo.da.slice(0,4) !== periodo.a.slice(0,4) && <p className="ds-periodo-applicato">Periodo selezionato · <strong>{periodo.da.split('-').reverse().join('/')} — {periodo.a.split('-').reverse().join('/')}</strong><span> · Tutta l’impresa</span></p>}
- <RisultatoImpresaPanel key={[periodo.da, periodo.a, incassi?.autore, archivio?.impresa].join(':')}
+ <RisultatoImpresaPanel key={[periodo.da, periodo.a, identita || identitaNota].join(':')}
    modello={modello} periodo={periodo} extra={extra} cassa={cassa} iva={archivioIva} autore={incassi?.autore} messaggio={messaggio}
    apri={quota => apri(gestionali.find(m => m.quotaGestione === quota)!)} apriFornitori={() => apriKpi(4)}/>
  <details open className="ds-panel ds-grafico-principale" data-testid="dashboard-mensile"><summary><TitoloSezione icona={ChartColumn} titolo={`Riepilogo mensile · ${metrica.titolo}`} sottotitolo="Scegli un mese per vedere i movimenti"/></summary><p>{metrica.nota} Totale periodo · <strong>{euro(selezione.centesimi)}</strong></p><GraficoMovimenti modello={modello} metrica={metrica} onApri={mese=>apri(metrica,mese)}/></details>

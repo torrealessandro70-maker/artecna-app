@@ -5,6 +5,8 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import VistaOperativa from './VistaOperativa'
 import SpeseAndamento from '../design-system/SpeseAndamento'
 import type { ClientOriginali } from '../design-system/OriginaliSpesa'
+import { useAggiornamento } from '../design-system/AggiornamentoEconomia'
+import { letturaEntro, extraNonDisponibile } from '../design-system/lettureEconomia'
 import DashboardEconomia from '../design-system/DashboardEconomia'
 import { contabilitaGenerale, extraM1Vuoto, type ExtraM1 } from '../engines/contabilita-ditta/contabilitaGenerale'
 import { leggiExtraM1 } from '../engines/contabilita-ditta/contabilitaGeneraleLettura'
@@ -64,17 +66,19 @@ export function ContabilitaGeneraleVista({ fonti, extra, periodo, onPeriodo, inc
 }
 
 export default function ContabilitaGeneralePanel(props: Props & { client?: ClientLettura & Partial<Pick<SupabaseClient, 'auth'>> }) {
-  const [aperta, setAperta] = useState(false), [richiesta, setRichiesta] = useState(0)
+  const comando = useAggiornamento()
+  const [aperta, setAperta] = useState(false), [locale, setRichiesta] = useState(0)
+  const richiesta = locale + (comando?.revisione ?? 0)
   const [lettura, setLettura] = useState<{ client: ClientLettura; extra: ExtraM1; richiesta: number; lettoAlle: string } | null>(null)
   const ritorno = useRef<HTMLButtonElement | null>(null)
   useEffect(() => {
-    const listener = props.client?.auth?.onAuthStateChange(() => { setAperta(false); setLettura(null); setRichiesta(n => n + 1) })
+    const listener = props.client?.auth?.onAuthStateChange(event => { if (event === 'INITIAL_SESSION') return; setAperta(false); setLettura(null); setRichiesta(n => n + 1) })
     return () => listener?.data.subscription.unsubscribe()
   }, [props.client])
   useEffect(() => {
     if ((!aperta && !props.dashboard) || !props.client) return
     let obsoleta = false; const client = props.client
-    void leggiExtraM1(client).then(extra => { if (!obsoleta) setLettura({ client, extra, richiesta, lettoAlle: new Date().toLocaleString('it-IT') }) })
+    void letturaEntro(leggiExtraM1(client)).catch(extraNonDisponibile).then(extra => { if (!obsoleta) setLettura({ client, extra, richiesta, lettoAlle: new Date().toLocaleString('it-IT') }) })
     return () => { obsoleta = true }
   }, [aperta, props.dashboard, props.client, richiesta])
   const pronta = lettura && lettura.client === props.client && lettura.richiesta === richiesta
@@ -83,7 +87,7 @@ export default function ContabilitaGeneralePanel(props: Props & { client?: Clien
   if (props.dashboard) return <section aria-label="Dashboard Economia generale">
     <ContabilitaGeneraleVista key={lettura?.client === props.client ? "client-validato" : "client-non-validato"} {...props} extra={pronta ? lettura.extra : extraM1Vuoto()} client={props.client} onSpese={aggiornaSpese} onErroreSpese={erroreSpese} />
     <details><summary>Aggiornamento delle fonti aggiuntive</summary>
-      <button type="button" disabled={!props.client} onClick={() => setRichiesta(n => n + 1)}>Aggiorna fonti aggiuntive</button><p role="status">{!props.client ? 'Lettura non disponibile.' : pronta ? `Fonti aggiuntive lette il ${lettura.lettoAlle}. Le fonti sono lette separatamente.` : 'Caricamento delle fonti autorizzate…'}</p>
+      <button type="button" disabled={!props.client} onClick={comando?.aggiorna ?? (() => setRichiesta(n => n + 1))}>Aggiorna fonti aggiuntive</button><p role="status">{!props.client ? 'Lettura non disponibile.' : pronta && lettura.extra.spese?.errore ? 'Lettura incompleta. Riprova con Aggiorna dati.' : pronta ? `Fonti aggiuntive lette il ${lettura.lettoAlle}. Le fonti sono lette separatamente.` : 'Caricamento delle fonti autorizzate…'}</p>
     </details>
   </section>
   return <><button type="button" ref={ritorno} onClick={() => setAperta(true)}>Apri contabilità generale e riepilogo mensile</button>{aperta && <VistaOperativa icona="ChartNoAxesCombined" titolo="Contabilità generale" etichettaRitorno="← Torna a Economia generale" onChiudi={() => setAperta(false)} ritornoFocusRef={ritorno}><button type="button" disabled={!props.client} onClick={() => setRichiesta(n => n + 1)}>Aggiorna fonti aggiuntive</button><p role="status">{!props.client ? 'Client di lettura non disponibile: fonti aggiuntive non consultabili.' : pronta ? `Letture aggiuntive terminate il ${lettura.lettoAlle}. Fonti base dal riepilogo; letture separate, non snapshot atomico.` : 'Caricamento delle fonti aggiuntive autorizzate…'}</p><ContabilitaGeneraleVista {...props} extra={pronta ? lettura.extra : extraM1Vuoto()} client={props.client} onSpese={aggiornaSpese} onErroreSpese={erroreSpese} /></VistaOperativa>}</>

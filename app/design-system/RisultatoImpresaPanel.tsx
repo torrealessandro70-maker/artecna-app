@@ -72,7 +72,7 @@ export default function RisultatoImpresaPanel({ modello, periodo, extra, cassa, 
   const annuale = periodo.da === '2026-01-01' && periodo.a === '2026-12-31'
   const impresa = extra.spese?.archivio?.impresa
   const chiave = annuale && impresa && autore ? 'artecna.simulazione.v1.' + autore + '.' + impresa + '.2026' : null
-  const [v, setV] = useState<Valori>(() => {
+  const [bozza, setV] = useState<Valori>(() => {
     if (!chiave) return vuoto
     try {
       const dati = JSON.parse(window.localStorage.getItem(chiave) ?? 'null')
@@ -81,6 +81,7 @@ export default function RisultatoImpresaPanel({ modello, periodo, extra, cassa, 
     } catch { /* Il salvataggio locale è facoltativo. */ }
     return vuoto
   })
+  const v = autore && impresa ? bozza : vuoto
   const [esito, setEsito] = useState('')
   const [aperto, setAperto] = useState(false)
   const pannello = useRef<HTMLDetailsElement>(null)
@@ -187,7 +188,7 @@ export default function RisultatoImpresaPanel({ modello, periodo, extra, cassa, 
         </div>
         <div>
           <h3>IRPEF ordinaria 2026</h3>
-          {!annuale ? <p>Per simulare l’imposta annua seleziona il periodo dal 1° gennaio al 31 dicembre 2026.</p> : <>
+          {annuale && (!autore || !impresa) ? <p>Attendi la lettura delle fonti per modificare la simulazione.</p> : !annuale ? <p>Per simulare l’imposta annua seleziona il periodo dal 1° gennaio al 31 dicembre 2026.</p> : <>
             <p>La simulazione usa solo l’utile positivo sulle fatture incassate. Con una perdita, l’imposta simulata è zero.</p>
             <dl className="ds-righe-utile">
               <div><dt>Base IRPEF simulata</dt><dd>{valore(imponibile)}</dd></div>
@@ -202,7 +203,7 @@ export default function RisultatoImpresaPanel({ modello, periodo, extra, cassa, 
           </>}
         </div>
       </div>
-      {annuale && <section className="ds-dichiarazione" aria-label="Confronto con la dichiarazione">
+      {annuale && autore && impresa && <section className="ds-dichiarazione" aria-label="Confronto con la dichiarazione">
         <h3>Confronto con la dichiarazione · redditi 2026</h3>
         <p>Quando ricevi il prospetto del commercialista, riporta i due importi. Le differenze si aggiornano senza cambiare la simulazione. La dichiarazione può includere altri redditi e deduzioni. Per l’IRPEF usa l’imposta netta annua, prima di ritenute e acconti.</p>
         <div className="ds-due-colonne">

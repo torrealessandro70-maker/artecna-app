@@ -2,6 +2,8 @@
 
 import DateLabel from '../design/final/DateLabel';
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { useAggiornamento } from '../design-system/AggiornamentoEconomia'
+import { letturaEntro } from '../design-system/lettureEconomia'
 import VistaOperativa from './VistaOperativa'
 import AccontoCompilazioneVista from './AccontoCompilazioneVista'
 import { calcolaIncassi, leggiIncassiFatturazione, type ClientIncassi, type RiepilogoIncassi, type SnapshotIncassi } from '../engines/contabilita-ditta/incassiFatturazione'
@@ -23,25 +25,28 @@ function IndicatoriIncassi({ dati }: { dati: RiepilogoIncassi | null }) {
 export default function IncassiFatturazionePanel({ client, onConti, periodoComune, compatta = false }: { client: ClientIncassi; onConti?: (lettura: LetturaContiIncassi) => void; periodoComune?: Periodo; compatta?: boolean }) {
   const [periodoLocale, setPeriodo] = useState(() => ({ da: oggi().slice(0, 4) + '-01-01', a: oggi() }))
   const periodo = periodoComune ?? periodoLocale
-  const [richiesta, setRichiesta] = useState(0)
+  const comando = useAggiornamento()
+  const condiviso = !!comando
+  const [locale, setRichiesta] = useState(0)
+  const richiesta = locale + (comando?.revisione ?? 0)
   const [lettura, setLettura] = useState<{ client: ClientIncassi; richiesta: number; da: string; a: string; snapshot?: SnapshotIncassi; errore?: string } | null>(null)
   const [dettaglio, setDettaglio] = useState(false), [cerca, setCerca] = useState(''), [cantiere, setCantiere] = useState(''), [cliente, setCliente] = useState('')
   const [stato, setStato] = useState('tutti'), [pagina, setPagina] = useState(0), [notaId, setNotaId] = useState<string | null>(null)
   const ritorno = useRef<HTMLButtonElement | null>(null)
   useEffect(() => {
     let attivo = true
-    void leggiIncassiFatturazione(client, periodo.da, periodo.a).then(snapshot => {
-      if (attivo) setLettura({ client, richiesta, ...periodo, snapshot })
-    }).catch(error => { if (attivo) setLettura({ client, richiesta, ...periodo, errore: error instanceof Error ? error.message : 'Lettura non disponibile' }) })
+    void letturaEntro(leggiIncassiFatturazione(client, periodo.da, periodo.a)).then(snapshot => {
+      if (attivo) setLettura({ client, richiesta, da: periodo.da, a: periodo.a, snapshot })
+    }).catch(error => { if (attivo) setLettura({ client, richiesta, da: periodo.da, a: periodo.a, errore: error instanceof Error ? error.message : 'Lettura non disponibile' }) })
     return () => { attivo = false }
-  }, [client, periodo, richiesta])
+  }, [client, periodo.da, periodo.a, richiesta])
   useEffect(() => {
     const aggiorna = () => { onConti?.({ dati: null, da: '', a: '', errore: 'Rilettura delle fonti autorizzate in corso.', origine: client }); setRichiesta(r => r + 1); setNotaId(null) }
-    const eventi = ['artecna-incassi-lordi-aggiornati', 'artecna-clienti-incassi-aggiornati', EVENTO_FATTURE_AGGIORNATE]
+    const eventi = condiviso ? [] : ['artecna-incassi-lordi-aggiornati', 'artecna-clienti-incassi-aggiornati', EVENTO_FATTURE_AGGIORNATE]
     eventi.forEach(e => window.addEventListener(e, aggiorna))
-    const auth = client.auth?.onAuthStateChange(aggiorna)
+    const auth = client.auth?.onAuthStateChange(event => { if (event !== 'INITIAL_SESSION') aggiorna() })
     return () => { eventi.forEach(e => window.removeEventListener(e, aggiorna)); auth?.data.subscription.unsubscribe() }
-  }, [client, onConti])
+  }, [client, onConti, condiviso])
   const valida = lettura?.client === client && lettura.richiesta === richiesta && lettura.da === periodo.da && lettura.a === periodo.a
   const snapshot = valida ? lettura.snapshot : undefined
   const calcolo = useMemo(() => {
@@ -51,7 +56,7 @@ export default function IncassiFatturazionePanel({ client, onConti, periodoComun
   const errore = calcolo.errore || (valida ? lettura.errore : '')
   useEffect(() => {
     onConti?.({ dati: calcolo.dati, da: periodo.da, a: periodo.a, errore: errore || '', autore: snapshot?.autore, origine: client })
-  }, [client, onConti, calcolo.dati, periodo.da, periodo.a, errore, snapshot?.autore])
+  }, [client, onConti, calcolo.dati, periodo.da, periodo.a, errore, snapshot?.autore, richiesta])
   const righe = calcolo.dati?.righe ?? []
   const selezionate = righe.filter(r => (!cantiere || r.cantiere_id === cantiere) && (!cliente || r.cliente === cliente)
     && (!cerca || `${r.cliente} ${r.cantiere ?? ''} ${r.descrizione ?? ''} ${r.metodo}`.toLocaleLowerCase('it').includes(cerca.toLocaleLowerCase('it')))

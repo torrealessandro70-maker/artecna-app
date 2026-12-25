@@ -4,7 +4,9 @@ import DateLabel from '../design/final/DateLabel'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import CollegaIncassoPanel, { CollegaIncassoAzione } from './CollegaIncassoPanel'
 import { cantiereDocumento, type ClientAttribuzioni } from '../engines/contabilita-ditta/attribuzioni'
-import { leggiFontiDitta, type ClientLettura } from '../engines/contabilita-ditta/lettura'
+import { useAggiornamento } from '../design-system/AggiornamentoEconomia'
+import { leggiDitta, letturaEntro, dittaNonDisponibile } from '../design-system/lettureEconomia'
+import type { ClientLettura } from '../engines/contabilita-ditta/lettura'
 import { costruisciRiepilogo, fontiInCaricamento, periodoPreset, type Fonti, type Periodo } from '../engines/contabilita-ditta/riepilogo'
 import { EVENTO_FATTURE_AGGIORNATE } from '../engines/contabilita-ditta/modificaFattura'
 import styles from './RiepilogoDittaPanel.module.css'
@@ -118,21 +120,33 @@ export function RiepilogoDittaVista({ fonti, fotografia, onCollega, onApri, onAp
 export default function RiepilogoDittaPanel({ client, onApri, onApriScadenziario, rigaCostiGenerali, contiIncassi, importazioneMassiva, onPeriodo }: { client: ClientLettura & ClientAttribuzioni & Pick<ClientIncassi, 'auth'> } & NavigazioneEconomia) {
   const [verificaAcconto, setVerificaAcconto] = useState<{ id: string; autore: string } | null>(null)
   const [collegaId, setCollegaId] = useState<string | null>(null)
-  const [richiesta, setRichiesta] = useState(0)
+  const comando = useAggiornamento()
+  const [locale, setRichiesta] = useState(0)
+  const richiesta = locale + (comando?.revisione ?? 0)
   const [risultato, setRisultato] = useState<{ client: ClientLettura; richiesta: number; fonti: Fonti; fotografia: string } | null>(null)
   useEffect(() => {
     let obsoleto = false
-    void leggiFontiDitta(client).then(fonti => { if (!obsoleto) setRisultato({ client, richiesta, fonti, fotografia: new Date().toLocaleString('it-IT') }) })
+    void letturaEntro(leggiDitta(client, () => !obsoleto)).catch(dittaNonDisponibile).then(fonti => {
+      if (!obsoleto) setRisultato({ client, richiesta, fonti, fotografia: new Date().toLocaleString('it-IT') })
+      obsoleto = true
+    })
     return () => { obsoleto = true }
   }, [client, richiesta])
-  useEffect(() => { const aggiorna = () => setRichiesta(r => r + 1); window.addEventListener('artecna-fornitori-pagamenti-aggiornati', aggiorna); window.addEventListener('artecna-clienti-incassi-aggiornati', aggiorna); window.addEventListener(EVENTO_FATTURE_AGGIORNATE, aggiorna); return () => { window.removeEventListener('artecna-fornitori-pagamenti-aggiornati', aggiorna); window.removeEventListener('artecna-clienti-incassi-aggiornati', aggiorna); window.removeEventListener(EVENTO_FATTURE_AGGIORNATE, aggiorna) } }, [])
+  const condiviso = !!comando
   useEffect(() => {
-    const auth = client.auth?.onAuthStateChange(() => { setRichiesta(r => r + 1); setCollegaId(null); setVerificaAcconto(null) })
+    if (condiviso) return
+    const aggiorna = () => setRichiesta(r => r + 1)
+    const eventi = ['artecna-fornitori-pagamenti-aggiornati', 'artecna-clienti-incassi-aggiornati', EVENTO_FATTURE_AGGIORNATE]
+    eventi.forEach(e => window.addEventListener(e, aggiorna))
+    return () => eventi.forEach(e => window.removeEventListener(e, aggiorna))
+  }, [condiviso])
+  useEffect(() => {
+    const auth = client.auth?.onAuthStateChange(event => { if (event === 'INITIAL_SESSION') return; setRichiesta(r => r + 1); setCollegaId(null); setVerificaAcconto(null) })
     return () => auth?.data.subscription.unsubscribe()
   }, [client])
   const valido = risultato?.client === client && risultato.richiesta === richiesta
   return <>
-    <RiepilogoDittaVista aggiornaDitta={() => setRichiesta(r => r + 1)} letturaClient={client} onPeriodo={onPeriodo} riconciliazioneClient={client} importazioneMassiva={importazioneMassiva} contiIncassi={contiIncassi} correzioneAperta={!!verificaAcconto} onVerificaAcconto={(id, autore) => setVerificaAcconto({ id, autore })} onApri={onApri} onApriScadenziario={onApriScadenziario} rigaCostiGenerali={rigaCostiGenerali} onCollega={setCollegaId} fonti={valido ? risultato.fonti : fontiInCaricamento()} fotografia={valido ? risultato.fotografia : ''} />
+    <RiepilogoDittaVista aggiornaDitta={comando?.aggiorna ?? (() => setRichiesta(r => r + 1))} letturaClient={client} onPeriodo={onPeriodo} riconciliazioneClient={client} importazioneMassiva={importazioneMassiva} contiIncassi={contiIncassi} correzioneAperta={!!verificaAcconto} onVerificaAcconto={(id, autore) => setVerificaAcconto({ id, autore })} onApri={onApri} onApriScadenziario={onApriScadenziario} rigaCostiGenerali={rigaCostiGenerali} onCollega={setCollegaId} fonti={valido ? risultato.fonti : fontiInCaricamento()} fotografia={valido ? risultato.fotografia : ''} />
     {verificaAcconto && <AccontoCompilazioneVista key={verificaAcconto.id} id={verificaAcconto.id} utenteId={verificaAcconto.autore} onChiudi={() => { setVerificaAcconto(null); setRichiesta(r => r + 1); window.dispatchEvent(new Event('artecna-incassi-lordi-aggiornati')) }} onPersistito={async () => { setRichiesta(r => r + 1); window.dispatchEvent(new Event('artecna-incassi-lordi-aggiornati')) }} />}
     {collegaId && <CollegaIncassoPanel key={collegaId} client={client} fatturaId={collegaId} cantiereId={valido ? cantiereDocumento(risultato.fonti.fatture_emesse.righe, collegaId) : undefined} onChiudi={() => setCollegaId(null)} />}
   </>

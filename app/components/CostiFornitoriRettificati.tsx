@@ -1,5 +1,7 @@
 'use client'
 
+import { useAggiornamento } from '../design-system/AggiornamentoEconomia'
+import { letturaEntro } from '../design-system/lettureEconomia'
 import DateLabel from '../design/final/DateLabel';
 import { useEffect, useState } from 'react'
 import { leggiCostiFornitori, riepilogaCostiFornitori, type ClientNoteCredito, type CostoFornitori } from '../engines/fatture/note-credito'
@@ -7,7 +9,8 @@ import { leggiCostiFornitori, riepilogaCostiFornitori, type ClientNoteCredito, t
 export function useCostiFornitori(client: ClientNoteCredito, cantiereId?: string, da?: string, a?: string) {
   const [versione, setVersione] = useState(0)
   const [stato, setStato] = useState<{ client: ClientNoteCredito; chiave: string; dati: CostoFornitori | null; errore: string } | null>(null)
-  const chiave = JSON.stringify([cantiereId, da, a, versione])
+  const comando = useAggiornamento()
+  const chiave = JSON.stringify([cantiereId, da, a, versione, comando?.revisione])
   useEffect(() => {
     const aggiorna = () => setVersione(n => n + 1)
     window.addEventListener('artecna:rettifiche-fornitori', aggiorna)
@@ -15,12 +18,13 @@ export function useCostiFornitori(client: ClientNoteCredito, cantiereId?: string
   }, [])
   useEffect(() => {
     let attivo = true
-    void leggiCostiFornitori(client, cantiereId, da, a).then(dati => {
+    const richiesta = leggiCostiFornitori(client, cantiereId, da, a)
+    void (comando ? letturaEntro(richiesta) : richiesta).then(dati => {
       riepilogaCostiFornitori(dati)
       if (attivo) setStato({ client, chiave, dati, errore: '' })
     }).catch(e => { if (attivo) setStato({ client, chiave, dati: null, errore: e instanceof Error ? e.message : 'Lettura non disponibile' }) })
     return () => { attivo = false }
-  }, [client, cantiereId, da, a, chiave])
+  }, [client, cantiereId, da, a, chiave, comando])
   return stato?.client === client && stato.chiave === chiave ? stato : { dati: null, errore: '' }
 }
 

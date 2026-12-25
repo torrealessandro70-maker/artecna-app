@@ -1,6 +1,8 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAggiornamento } from '../design-system/AggiornamentoEconomia'
+import { letturaEntro } from '../design-system/lettureEconomia'
 import ScadenziarioFiscalePanel from './ScadenziarioFiscalePanel'
 import { creaArchivioScadenziario, type ArchivioScadenziario, type ClientScadenziario, type ScadenzaPersistita } from '../engines/contabilita-ditta/scadenziarioPersistenza'
 import { preparaPagamentoScadenza } from '../engines/contabilita-ditta/scadenziarioOperativo'
@@ -8,6 +10,7 @@ import { creaArchivioDocumentiFiscali, type ClientDocumentiFiscali, type Documen
 
 /** Adapter iniettabile per fixture offline; nessun reader/writer viene eseguito durante SSR. */
 export default function ScadenziarioPersistentePanel({ client, archivioTest, aperto, onChiudi, scadenzaDaNotifica, onDestinazioneNotificaAssente, badgeScadenziario }: { client?: ClientScadenziario & Partial<Pick<ClientDocumentiFiscali, 'storage'>>; archivioTest?: ArchivioScadenziario; aperto?: boolean; onChiudi?: () => void; scadenzaDaNotifica?: string; onDestinazioneNotificaAssente?: () => void; badgeScadenziario?: number }) {
+  const revisione = useAggiornamento()?.revisione ?? 0
   const archivio = useMemo(() => archivioTest || (client ? creaArchivioScadenziario(client) : null), [client, archivioTest])
   const documenti = useMemo(() => client?.storage ? creaArchivioDocumentiFiscali({ rpc: client.rpc.bind(client), storage: client.storage }) : null, [client])
   const [catalogo, setCatalogo] = useState<{ archivio: typeof documenti; righe: DocumentoFiscale[]; errore: string } | null>(null)
@@ -16,7 +19,7 @@ export default function ScadenziarioPersistentePanel({ client, archivioTest, ape
     if (!documenti) return
     const turno = ++turnoDocumenti.current
     try {
-      const righe = await documenti.elenco()
+      const righe = await letturaEntro(documenti.elenco())
       if (attiva() && turno === turnoDocumenti.current) setCatalogo({ archivio: documenti, righe, errore: '' })
     } catch (e) {
       if (attiva() && turno === turnoDocumenti.current) setCatalogo({ archivio: documenti, righe: [], errore: e instanceof Error ? e.message : 'Registro non disponibile.' })
@@ -37,7 +40,7 @@ export default function ScadenziarioPersistentePanel({ client, archivioTest, ape
   const carica = useCallback(async (turno: number) => {
     if (!archivio) return
     try {
-      const righe = await archivio.elenco(true)
+      const righe = await letturaEntro(archivio.elenco(true))
       if (contestoRef.current === archivio && turno === letturaRef.current) setRisultato({ archivio, righe, pronta: true, errore: '', destinazione: scadenzaDaNotifica })
     } catch (error) {
       if (contestoRef.current === archivio && turno === letturaRef.current) setRisultato({ archivio, righe: [], pronta: false, errore: error instanceof Error ? error.message : 'Errore di lettura: nessun archivio vuoto sostitutivo.', destinazione: scadenzaDaNotifica })
@@ -55,6 +58,17 @@ export default function ScadenziarioPersistentePanel({ client, archivioTest, ape
     void carica(turno)
     return () => { contestoRef.current = null }
   }, [archivio, carica])
+  useEffect(() => {
+    // Conserva l'editor e non interferisce con i salvataggi in corso.
+    if (!revisione || operazioneRef.current || aperto || scadenzaDaNotifica) return
+    let corrente = true
+    void Promise.resolve().then(() => {
+      if (!corrente || operazioneRef.current) return
+      rileggi()
+      void rileggiDocumenti(() => corrente)
+    })
+    return () => { corrente = false }
+  }, [revisione, aperto, scadenzaDaNotifica, rileggi, rileggiDocumenti])
   const valido = risultato?.archivio === archivio && risultato.destinazione === scadenzaDaNotifica && risultato.pronta
   const righe = valido ? risultato.righe : []
   const destinazionePresente = righe.some(r => r.id === scadenzaDaNotifica && !r.archiviataAt)

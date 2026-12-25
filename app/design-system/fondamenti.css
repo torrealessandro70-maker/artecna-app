@@ -243,3 +243,14 @@
 .artecna-ds.ds-economia .ds-ciambella { container-type:size; }
 .artecna-ds.ds-economia .ds-totale-anello strong { font-size:clamp(.65rem, 9cqmin, .95rem); }
 .artecna-ds.ds-economia .ds-totale-anello small { font-size:.64rem; }
+
+.artecna-ds.ds-economia .ds-aggiorna-economia {
+  display:flex; flex-wrap:wrap; align-items:center; gap:5px 12px; margin:0 0 12px;
+}
+.artecna-ds.ds-economia .ds-aggiorna-economia > button {
+  display:inline-flex; align-items:center; gap:7px; color:var(--ao-text); background:var(--ao-surface);
+  font-size:.9rem; font-weight:650; border:1px solid var(--ao-divider);
+  border-radius:var(--ao-radius-small); padding:7px 12px; min-height:40px;
+}
+.artecna-ds.ds-economia .ds-aggiorna-economia > button:hover { background:var(--ao-soft); }
+.ds-aggiorna-economia [role=status] { color:var(--ds-muted); font-size:.84rem; flex:1 1 152px; }
