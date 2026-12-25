@@ -48,7 +48,10 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
     finally { setCaricamento(false) }
   }, [supabase])
 
-  useEffect(() => { if (attivo) void carica() }, [attivo, carica])
+  useEffect(() => {
+    if (attivo) void carica()
+    else setArchivioFocusAperto(false)
+  }, [attivo, carica])
 
   const aggiornaStato = useCallback((dirty: boolean, saving: boolean, fileBusy = false) => {
     pendentiRef.current = dirty
@@ -166,7 +169,7 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
     <GestioniQuadernoPendenti supabase={supabase} revisione={revisioneGestione} disabled={gestioneBusy || pendenti}
       onBusy={busy => { gestioneBusyRef.current = busy; setGestioneBusy(busy); if (busy) setAperto(null) }}
       onConclusa={() => { setRevisioneGestione(n => n + 1); void carica() }} />
-    {aperto && <QuadernoCollegatoFocus aperto={Boolean(onChiudi && progettoInizialeId) || archivioFocusAperto} attivo={Boolean(onChiudi && progettoInizialeId) || progettoArchivioId === aperto} contesto={progetti.find(p => p.id === aperto)?.titolo}
+    {aperto && <QuadernoCollegatoFocus aperto={attivo && (Boolean(onChiudi && progettoInizialeId) || archivioFocusAperto)} attivo={Boolean(onChiudi && progettoInizialeId) || progettoArchivioId === aperto} contesto={progetti.find(p => p.id === aperto)?.titolo}
       etichettaRitorno={onChiudi && progettoInizialeId ? '← Torna al cantiere' : '← Torna all’Archivio'} onChiudi={() => { if (puoCambiare()) { if (onChiudi && progettoInizialeId) onChiudi(); else setArchivioFocusAperto(false) } }}>
     {onChiudi && progettoInizialeId && <button type="button" onClick={() => { if (puoCambiare()) onChiudi() }}>Chiudi Quaderno e rileggi fonti</button>}
     <SopralluogoAppunti key={aperto} progettoQuadernoId={aperto} importazioneFile={importato}

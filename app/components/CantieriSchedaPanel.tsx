@@ -154,7 +154,7 @@ export default function CantieriSchedaPanel(props: any) {
       }}>
         {pulsantePagina('panoramica', 'Panoramica')}
         {p.cantiereSelezionatoDaId?.id && (
-          <button type="button" onClick={apriQuaderno} style={{ minHeight: 44, fontSize: 14, fontWeight: 600 }}>
+          <button type="button" onClick={apriQuaderno} disabled={p.quadernoInCaricamento} aria-busy={p.quadernoInCaricamento} style={{ minHeight: 44, fontSize: 14, fontWeight: 600 }}>
             <IconaApp nome="NotebookPen" /> Quaderno
           </button>
         )}
@@ -179,7 +179,7 @@ export default function CantieriSchedaPanel(props: any) {
             Azioni rapide
           </h3>
           <div className="scheda-cantiere-azioni-rapide">
-            <button type="button" onClick={apriQuaderno} className="scheda-cantiere-azione-rapida">
+            <button type="button" onClick={apriQuaderno} disabled={p.quadernoInCaricamento} aria-busy={p.quadernoInCaricamento} className="scheda-cantiere-azione-rapida">
               <span style={{ display: 'block', fontSize: 16, fontWeight: 600 }}><IconaApp nome="NotebookPen" /> Quaderno</span>
               <span style={{ display: 'block', marginTop: 8, fontSize: 13, color: 'var(--ao-muted)', lineHeight: 1.5 }}>Quaderno e sopralluoghi del cantiere</span>
             </button>

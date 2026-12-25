@@ -222,6 +222,7 @@ export default function SopralluoghiPanel(props: Props) {
       <SopralluogoDettaglio
         focusDaNotifica={props.focusSopralluogoDaNotifica}
         apriQuadernoDirettamente={!!props.contestoCantiere}
+        altriQuaderni={!!props.contestoCantiere && props.sopralluoghi.length > 1}
         tornaAlCantiere={props.contestoCantiere ? props.tornaAlCantiere : undefined}
         sopralluogoAperto={props.sopralluogoAperto}
         setSopralluogoAperto={props.setSopralluogoAperto}

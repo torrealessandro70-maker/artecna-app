@@ -641,7 +641,8 @@ const webcamFotoCantiereRef = useRef<Webcam>(null)
 const webcamCantiereRef = useRef<Webcam>(null)
 
 const [sopralluoghi, setSopralluoghi] = useState<Sopralluogo[]>([])
-const [contestoQuadernoCantiere, setContestoQuadernoCantiere] = useState<{ id: string; nome: string } | null>(null)
+const [statoSopralluoghi, setStatoSopralluoghi] = useState<boolean>()
+const [contestoQuadernoCantiere, setContestoQuadernoCantiere] = useState<{ id: string; nome: string; archivio?: boolean } | null>(null)
 const [fotoSopralluoghi, setFotoSopralluoghi] = useState<FotoSopralluogo[]>([])
 
 const [geolocalizzazioneSopralluogo, setGeolocalizzazioneSopralluogo] =
@@ -766,7 +767,7 @@ const [pagineAperte, setPagineAperte] = useState<string[]>(() => {
   return ['home']
 })
 useEffect(() => {
-  const apriFileQuaderno = (event: Event) => { window.setTimeout(() => { if (!event.defaultPrevented) { setSezioneAttiva('quaderno'); setMenuAperto(null) } }, 0) }
+  const apriFileQuaderno = (event: Event) => { window.setTimeout(() => { if (!event.defaultPrevented) { setContestoQuadernoCantiere(null); setSezioneAttiva('quaderno'); setMenuAperto(null) } }, 0) }
   window.addEventListener('artecna-quaderno-file', apriFileQuaderno)
   return () => window.removeEventListener('artecna-quaderno-file', apriFileQuaderno)
 }, [])
@@ -1201,11 +1202,13 @@ const caricaSopralluoghi = async () => {
     .order('created_at', { ascending: false })
 
   if (error) {
+    setStatoSopralluoghi(false)
     alert('Errore caricamento sopralluoghi: ' + error.message)
     return
   }
 
   setSopralluoghi(data || [])
+  setStatoSopralluoghi(true)
 }
 
 const caricaFotoSopralluoghiPerId = useCallback(async (id: string, signal?: AbortSignal) => {
@@ -10712,8 +10715,10 @@ const eliminaFatturaEmessa = async () => {
    let attivi: unknown = []
    try { attivi = JSON.parse(localStorage.getItem('artecna:sopralluoghi:in-lavorazione') || '[]') } catch { /* No active selection when preferences are unavailable. */ }
    const diretto = sopralluogoDiretto(collegati, attivi)
-   setContestoQuadernoCantiere({ id: cantiere.id, nome: cantiere.nome })
+   setSopralluogoDaNotifica(null)
+   setContestoQuadernoCantiere({ id: cantiere.id, nome: cantiere.nome, archivio: !diretto })
    setSopralluogoModificaId(null)
+   setFotoSopralluoghi([])
    setSopralluogoAperto(diretto)
    setMostraElencoSopralluoghi(true)
    if (diretto) {
@@ -10723,7 +10728,7 @@ const eliminaFatturaEmessa = async () => {
      setMostraFotoPreventivoSopralluogo(false)
      void caricaFotoSopralluoghi(diretto.id)
    }
-   setSezioneAttiva('sopralluoghi')
+   setSezioneAttiva(diretto ? 'sopralluoghi' : 'quaderno')
    setMenuAperto(null)
  }
  const cantieriDaNotifica = focusSopralluogoDaNotifica && sopralluogoAperto
@@ -11107,7 +11112,7 @@ textarea:not(.impostazioni-input) {
   aria-current={sezioneAttiva === 'creaPreventivo' ? 'page' : undefined}>
   <NavIcon name="creaPreventivo"/><span className="ao-nav-text">Crea preventivo</span>
 </button>}
-{menuAperto === 'strumenti' && <button onClick={() => { setSezioneAttiva('quaderno'); setMenuAperto(null) }}
+{menuAperto === 'strumenti' && <button onClick={() => { setContestoQuadernoCantiere(null); setSezioneAttiva('quaderno'); setMenuAperto(null) }}
  style={{ ...menuButtonStyle(sezioneAttiva === 'quaderno'), paddingLeft: 28 }} type="button" data-nav-item="quaderno" title="Quaderno" data-nav-leaf="true" aria-current={(sezioneAttiva === 'quaderno') ? 'page' : undefined}>
  <NavIcon name="quaderno"/><span className="ao-nav-text">Quaderno</span> </button>}
 
@@ -11920,6 +11925,7 @@ strutturaPreventivoEsistente,
   modificaNomeCantiereScheda={modificaNomeCantiereScheda}
   cantiereSelezionatoDaId={cantiereSelezionatoDaId}
   apriQuadernoCantiere={apriQuadernoCantiere}
+  quadernoInCaricamento={statoSopralluoghi === undefined || fontiCosti.economia === undefined}
   cantiereNomeVisualizzato={cantiereSchedaDerivato}
   materialiCantiere={materialiCantiere}
   mostraDettaglioMateriali={mostraDettaglioMateriali}
@@ -12441,6 +12447,16 @@ onDocumentAction={gestisciAzioneDocumento}
 )}
 
 <div hidden={sezioneAttiva !== 'quaderno'}>
+ {sezioneAttiva === 'quaderno' && contestoQuadernoCantiere?.archivio && (
+   <div style={{ padding: 16, overflowWrap: 'anywhere' }}>
+     <button type="button" style={buttonSecondary} onClick={() => tornaAlCantiereDaQuaderno()}>
+       <IconaApp nome="ArrowLeft" /> Torna al cantiere
+     </button>
+     <p><strong>{contestoQuadernoCantiere.nome}</strong> · {statoSopralluoghi && fontiCosti.economia
+       ? 'Nessun sopralluogo collegato. Scegli un progetto dall’archivio.'
+       : 'Collegamenti non verificabili. Puoi scegliere un progetto dall’archivio.'}</p>
+   </div>
+ )}
  <QuadernoProgettiPanel supabase={supabase} attivo={sezioneAttiva === 'quaderno'} buttonPrimary={buttonPrimary} buttonSecondary={buttonSecondary} />
 </div>
 {/* ================= SOPRALLUOGHI ================= */}

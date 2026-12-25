@@ -11,6 +11,14 @@ export function sopralluoghiDelCantiere<T extends { id?: string }>(cantiere: Can
   return sopralluoghi.filter(s => !!s.id && ids.has(s.id))
 }
 
-export function sopralluogoDiretto<T extends { id?: string }>(collegati: readonly T[], attivi: unknown): T | null {
-  return collegati.length === 1 && Array.isArray(attivi) && attivi.includes(collegati[0].id) ? collegati[0] : null
+// Lo stato locale dà una preferenza, non limita l’accesso al Quaderno.
+type Visita = { id?: string; data_sopralluogo?: string | null; created_at?: string | null }
+export function sopralluogoDiretto<T extends Visita>(collegati: readonly T[], attivi: unknown): T | null {
+  const validi = collegati.filter(s => s.id)
+  if (validi.length <= 1) return validi[0] ?? null
+  const attuali = new Set(Array.isArray(attivi) ? attivi : [])
+  const data = (s: Visita) => s.data_sopralluogo || s.created_at?.slice(0, 10) || ''
+  return validi.sort((a, b) => Number(attuali.has(b.id)) - Number(attuali.has(a.id)) ||
+    data(b).localeCompare(data(a)) || (b.created_at || '').localeCompare(a.created_at || '') ||
+    a.id!.localeCompare(b.id!))[0]
 }

@@ -39,9 +39,10 @@ const sezioni: Array<{ id: SezioneFascicolo; etichetta: string }> = [
 ]
 export default function SopralluogoDettaglio(props: Props) {
   const { sopralluogoAperto, buttonPrimary, buttonSecondary, supabase } = props
-  const [sezioneAttiva, setSezioneAttiva] = useState<SezioneFascicolo>('informazioni')
+  const diretto = !!sopralluogoAperto?.id && !!props.apriQuadernoDirettamente && !props.focusDaNotifica
+  const [sezioneAttiva, setSezioneAttiva] = useState<SezioneFascicolo>(diretto ? 'quaderno' : 'informazioni')
   const [analisiDocumentoAperta, setAnalisiDocumentoAperta] = useState(false)
-  const [quadernoAperto, setQuadernoAperto] = useState(false)
+  const [quadernoAperto, setQuadernoAperto] = useState(diretto)
   const primaDiUscireRef = useRef<(() => Promise<boolean>) | null>(null)
   const dopoSalvataggioQuaderno = async (azione: () => void) => {
     if (primaDiUscireRef.current && !await primaDiUscireRef.current()) {
@@ -294,6 +295,13 @@ useEffect(() => {
               <QuadernoCollegatoFocus aperto={quadernoAperto} contesto={sopralluogoAperto.cliente || 'Sopralluogo'}
                 etichettaRitorno={props.tornaAlCantiere ? '← Torna al cantiere' : '← Torna al sopralluogo'}
                 onChiudi={() => { void dopoSalvataggioQuaderno(props.tornaAlCantiere || (() => setQuadernoAperto(false))) }}>
+              {props.altriQuaderni && <div style={{ marginBottom: 12 }}>
+                <p>{[sopralluogoAperto.data_sopralluogo?.split('-').reverse().join('/'), sopralluogoAperto.tipo_lavoro].filter(Boolean).join(' · ')}</p>
+                <button type="button" style={buttonSecondary}
+                  onClick={() => { void dopoSalvataggioQuaderno(() => props.setSopralluogoAperto(null)) }}>
+                  Altri sopralluoghi del cantiere
+                </button>
+              </div>}
               <SopralluogoAppunti
                 mostraAppuntiSopralluogo={props.mostraAppuntiSopralluogo}
                 setMostraAppuntiSopralluogo={props.setMostraAppuntiSopralluogo}
