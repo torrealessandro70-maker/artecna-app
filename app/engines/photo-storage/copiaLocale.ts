@@ -1,0 +1,174 @@
+export type VoceFoto = {
+  id: string
+  cantiere_id?: string | null
+  cantiere: string
+  data_foto?: string | null
+  created_at?: string | null
+}
+
+const massimo = 50 * 1024 * 1024
+const nomeFile = /^(?:\d{4}-\d{2}-\d{2}|senza-data)_([a-f0-9]{32})_([1-9]\d{0,7})_([a-f0-9]{64})(?:-\d+)?\.(jpg|png|gif|webp|heic|heif)$/
+const conflitto = () => new Error('Copia locale non coerente. Controlla la cartella di backup.')
+
+function identificativo(id: string) {
+  if (!/^[\da-f]{8}-(?:[\da-f]{4}-){3}[\da-f]{12}$/i.test(id)) throw new Error('Identificativo foto o cantiere non valido.')
+  return id.toLowerCase().replaceAll('-', '')
+}
+
+async function sha256(bytes: ArrayBuffer) {
+  const hash = await crypto.subtle.digest('SHA-256', bytes)
+  return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('')
+}
+
+// Controlli del contenitore senza ricodificare la foto o usare l'estensione inviata dal telefono.
+export function estensioneFoto(buffer: ArrayBuffer, tipo: string) {
+  const b = new Uint8Array(buffer), view = new DataView(buffer)
+  const testo = (i: number, n: number) => String.fromCharCode(...b.subarray(i, i + n))
+  const mime = tipo.toLowerCase().split(';')[0].trim()
+  let ext = ''
+  if (b.length >= 12 && b[0] === 255 && b[1] === 216 && b[2] === 255 && view.getUint16(b.length - 2) === 0xffd9) {
+    ext = 'jpg'
+  } else if (b.length >= 45 && view.getUint32(0) === 0x89504e47 && view.getUint32(4) === 0x0d0a1a0a
+    && testo(12, 4) === 'IHDR' && testo(b.length - 8, 4) === 'IEND') {
+    ext = 'png'
+  } else if (b.length >= 20 && /^GIF8[79]a$/.test(testo(0, 6)) && b[b.length - 1] === 0x3b) {
+    ext = 'gif'
+  } else if (b.length >= 20 && testo(0, 4) === 'RIFF' && view.getUint32(4, true) + 8 === b.length
+    && testo(8, 4) === 'WEBP' && /^VP8[ LX]$/.test(testo(12, 4))) {
+    ext = 'webp'
+  } else if (b.length >= 24 && testo(4, 4) === 'ftyp') {
+    const fine = view.getUint32(0)
+    if (fine >= 16 && fine <= Math.min(4096, b.length - 8) && fine % 4 === 0) {
+      const marche = [testo(8, 4)]
+      for (let i = 16; i < fine; i += 4) marche.push(testo(i, 4))
+      if (marche.some(m => /^hei[cxms]$|^hev[cxms]$/.test(m))) ext = 'heic'
+      else if (['mif1', 'msf1'].includes(marche[0]) && !marche.some(m => /^avi[fs]$/.test(m))) ext = 'heif'
+    }
+  }
+  const tipi = ['', 'application/octet-stream', 'image/' + ext]
+  if (ext === 'jpg') tipi.push('image/jpeg')
+  if (ext === 'heic' || ext === 'heif') tipi.push('image/heic', 'image/heif')
+  if (!ext || !tipi.includes(mime)) throw new Error('Formato foto non valido.')
+  return ext
+}
+
+// Il progetto include dom.iterable ma non dom.asynciterable.
+function nomi(dir: FileSystemDirectoryHandle) {
+  return (dir as FileSystemDirectoryHandle & { keys(): AsyncIterable<string> }).keys()
+}
+
+async function cartella(root: FileSystemDirectoryHandle, voce: VoceFoto, signal: AbortSignal, crea: boolean) {
+  const nome = voce.cantiere || ''
+  const breve = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-')
+    .slice(0, 24).replace(/^-|-$/g, '') || 'Senza-nome'
+  const id = voce.cantiere_id == null ? null : identificativo(voce.cantiere_id)
+  let esistente: string | undefined
+  if (id) {
+    for await (const voceLocale of nomi(root)) {
+      signal.throwIfAborted()
+      if (!/^C-[a-z0-9-]{1,24}_[a-f0-9]{32}$/i.test(voceLocale) || !voceLocale.toLowerCase().endsWith('_' + id)) continue
+      if (esistente) throw conflitto()
+      esistente = voceLocale
+    }
+  }
+  // Le foto senza ID restano distinte da quelle attribuite con certezza.
+  const nuova = id ? 'C-' + breve + '_' + id : 'Storico-' + breve + '_' + (await sha256(new TextEncoder().encode(nome).buffer)).slice(0, 20)
+  signal.throwIfAborted()
+  return root.getDirectoryHandle(esistente || nuova, { create: crea && !esistente })
+}
+
+type Copia = { file: File; impronta: string; formato: string }
+
+async function cerca(dir: FileSystemDirectoryHandle, id: string, signal: AbortSignal) {
+  const incompleti = new Set<string>()
+  let presente: Copia | undefined
+  for await (const nome of nomi(dir)) {
+    signal.throwIfAborted()
+    if (!nome.toLowerCase().includes('_' + id + '_')) continue
+    const campi = nomeFile.exec(nome)
+    if (!campi || campi[1] !== id) throw conflitto()
+    const file = await (await dir.getFileHandle(nome, { create: false })).getFile()
+    // create:true può lasciare un file vuoto in caso di interruzione. Non sovrascriverlo.
+    if (!file.size) { incompleti.add(nome); continue }
+    if (presente || file.size !== Number(campi[2]) || file.size > massimo) throw conflitto()
+    presente = { file, impronta: campi[3], formato: campi[4] }
+  }
+  signal.throwIfAborted()
+  return { presente, incompleti }
+}
+
+async function verificaCopia({ file, impronta, formato }: Copia, signal: AbortSignal) {
+  const bytes = await file.arrayBuffer()
+  signal.throwIfAborted()
+  if (bytes.byteLength !== file.size || await sha256(bytes) !== impronta) throw conflitto()
+  signal.throwIfAborted()
+  if (estensioneFoto(bytes, file.type) !== formato) throw conflitto()
+  return bytes
+}
+
+/** Nessuna creazione di cartelle o file. Restituisce gli stessi byte verificati. */
+export async function leggiCopiaLocale(
+  root: FileSystemDirectoryHandle, voce: VoceFoto, signal: AbortSignal
+): Promise<Blob> {
+  signal.throwIfAborted()
+  const id = identificativo(voce.id)
+  try {
+    const dir = await cartella(root, voce, signal, false)
+    const { presente } = await cerca(dir, id, signal)
+    if (presente) {
+      const bytes = await verificaCopia(presente, signal)
+      const type = presente.formato === 'jpg' ? 'image/jpeg' : 'image/' + presente.formato
+      return new Blob([bytes], { type })
+    }
+  } catch (errore) {
+    signal.throwIfAborted()
+    if (!(errore instanceof DOMException)) throw errore
+    if (errore.name === 'TypeMismatchError') throw conflitto()
+    if (errore.name !== 'NotFoundError') throw errore
+  }
+  throw new DOMException('Originale assente nella cartella di backup.', 'NotFoundError')
+}
+
+/** Il chiamante serializza le copie nella cartella dell'utente con un Web Lock. */
+export async function copiaLocale(
+  root: FileSystemDirectoryHandle, voce: VoceFoto, leggi: () => Promise<Blob>, signal: AbortSignal, verifica = false
+): Promise<'copiata' | 'presente'> {
+  signal.throwIfAborted()
+  const id = identificativo(voce.id)
+  const dir = await cartella(root, voce, signal, true)
+  const { presente, incompleti } = await cerca(dir, id, signal)
+  if (presente) {
+    if (verifica) await verificaCopia(presente, signal)
+    return 'presente'
+  }
+
+  const foto = await leggi()
+  signal.throwIfAborted()
+  if (!foto.size || foto.size > massimo) throw new Error('Foto vuota o superiore a 50 MiB.')
+  const bytes = await foto.arrayBuffer()
+  const formato = estensioneFoto(bytes, foto.type)
+  const impronta = await sha256(bytes)
+  const data = (voce.data_foto || voce.created_at || '').match(/^\d{4}-\d{2}-\d{2}/)?.[0] || 'senza-data'
+  const base = [data, id, foto.size, impronta].join('_')
+  let nome = base + '.' + formato
+  for (let n = 1; incompleti.has(nome); n++) nome = base + '-' + n + '.' + formato
+
+  signal.throwIfAborted()
+  const destinazione = await dir.getFileHandle(nome, { create: true })
+  if ((await destinazione.getFile()).size !== 0) throw conflitto()
+  signal.throwIfAborted()
+  const flusso = await destinazione.createWritable()
+  try {
+    signal.throwIfAborted()
+    await flusso.write(foto)
+    signal.throwIfAborted()
+    await flusso.close()
+  } catch (errore) {
+    await flusso.abort().catch(() => undefined)
+    throw errore
+  }
+  const copia = await destinazione.getFile()
+  if (copia.size !== foto.size || await sha256(await copia.arrayBuffer()) !== impronta) throw conflitto()
+  signal.throwIfAborted()
+  return 'copiata'
+}

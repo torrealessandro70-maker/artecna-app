@@ -10,6 +10,7 @@ import {
 } from 'react'
 import type { Cantiere, FotoCantiere, Operaio, OperaioRapportinoInput } from '../types'
 import RapportinoOperaiEditor from './RapportinoOperaiEditor'
+import FotoArchivioPrivato from './FotoArchivioPrivato'
 import FotoPrivataDesktopV1 from './FotoPrivataDesktopV1'
 import type { ParsedReport } from '../engines/document-intelligence/report-parser'
 import type { PropostaOperaioRiconosciuto } from '../utils/applicaOperaiRiconosciuti'
@@ -600,7 +601,9 @@ export default function RapportinoForm({
                   cursor: 'pointer',
                 }}
               >
-                <img
+                {(foto.thumbnail_url ?? foto.file_url)?.includes('/storage/v1/object/authenticated/')
+                  ? <FotoArchivioPrivato foto={foto} alt="Foto rapportino" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+                  : <img
                   src={foto.immagine_base64}
                   alt={foto.nota || `Foto rapportino ${indice + 1}`}
                   style={{
@@ -609,7 +612,7 @@ export default function RapportinoForm({
                     height: '100%',
                     objectFit: 'cover',
                   }}
-                />
+                />}
               </button>
             ))}
           </div>

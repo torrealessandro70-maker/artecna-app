@@ -27,7 +27,15 @@ export default function FotoCantiereCategoriaModal({
 }: Props) {
   const [salvataggioInCorso, setSalvataggioInCorso] = useState(false)
 
+
   if (!popupCategoriaFotoCantiere) return null
+
+  const byte = fotoDaCaricare.reduce((totale, foto) => {
+    const lunghezza = foto.length - foto.indexOf(',') - 1
+    const riempimento = foto.endsWith('==') ? 2 : foto.endsWith('=') ? 1 : 0
+    return totale + Math.max(0, Math.floor(lunghezza * 3 / 4) - riempimento)
+  }, 0)
+  const dimensione = (byte / 1000000).toLocaleString('it-IT', { maximumFractionDigits: 2 })
 
   return (
     <div
@@ -48,6 +56,8 @@ export default function FotoCantiereCategoriaModal({
           borderRadius: 'var(--ao-radius)',
           width: '100%',
           maxWidth: 420,
+          maxHeight: '92dvh',
+          overflowY: 'auto',
           padding: 20,
           boxShadow: '0 20px 45px rgba(0,0,0,0.25)',
         }}
@@ -55,10 +65,11 @@ export default function FotoCantiereCategoriaModal({
         <h3 style={{ marginTop: 0 }}>Classifica foto cantiere</h3>
 
         <p style={{ color: 'var(--ao-muted)' }}>
-          Stai per salvare {fotoDaCaricare.length} foto. Scegli dove inserirle.
+          <strong>{fotoDaCaricare.length} foto · {dimensione} MB</strong><br />
+          Gli originali saranno salvati nella cartella collegata. Online invierai solo le anteprime private, fino a 100 KB ciascuna.
         </p>
-
-        <select
+        <p style={{ fontSize: 14 }}>Verifica la destinazione in Impostazioni → Backup foto. Conserva una seconda copia degli originali.</p>
+        <select aria-label="Categoria foto"
           value={categoriaFotoDaSalvare}
           onChange={(e) => setCategoriaFotoDaSalvare(e.target.value)}
           style={{

@@ -38,6 +38,10 @@ export default function FotoCantiereToolbar({
   return (
     <>
       <h3 style={{ marginTop: 0 }}>{contestuale ? 'Foto del cantiere' : <><IconaApp nome="Camera" /> Foto cantiere</>}</h3>
+      <p style={{ fontSize: 14, color: 'var(--ao-muted)', margin: '0 0 14px' }}>
+        Per aggiungere nuove foto o aprire gli originali, usa il PC con la cartella collegata in Impostazioni → Backup foto.
+        Sugli altri dispositivi puoi consultare le anteprime.
+      </p>
 
       <div
         style={{

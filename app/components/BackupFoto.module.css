@@ -1,0 +1,34 @@
+.pannello {
+  box-sizing: border-box;
+  width: min(94vw, 560px);
+  max-height: 90dvh;
+  margin: auto;
+  padding: clamp(16px, 4vw, 26px);
+  overflow: auto;
+  overflow-wrap: anywhere;
+  color: var(--ao-text, #112e48);
+  background: var(--ao-surface, white);
+  border: 1px solid var(--ao-border);
+  border-radius: var(--ao-radius, 16px);
+  font-size: 15px;
+  line-height: 1.5;
+}
+.pannello::backdrop { background: rgb(7 20 34 / 56%); }
+.pannello header, .comandi { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.pannello header { justify-content: space-between; }
+.pannello h2 { font-size: 23px; margin: 0; }
+.pannello button {
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: var(--ao-radius-small, 8px);
+  border: 1px solid var(--ao-border);
+  background: var(--ao-surface, white);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.pannello button:disabled { opacity: .6; cursor: default; }
+.comandi button:first-child { background: #fa801d; color: #14283c; font-weight: 700; }
+.esito { background: var(--ao-soft, #eef5fb); padding: 14px; border-radius: 10px; margin: 14px 0; }
+.esito progress { display: block; width: 100%; margin: 10px 0; }
+.esito summary { cursor: pointer; font-weight: 650; }

@@ -1,0 +1,212 @@
+// File System Access in memoria. I test non richiedono accesso a dischi o rete.
+class Cartella {
+  cartelle = new Map()
+  file = new Map()
+  async *keys() { yield* this.cartelle.keys(); yield* this.file.keys() }
+  async getDirectoryHandle(nome, opzioni) {
+    if (this.solaLettura && opzioni?.create !== false) throw new Error('Creazione cartella non consentita')
+    if (!this.cartelle.has(nome) && opzioni?.create) this.cartelle.set(nome, new Cartella())
+    if (!this.cartelle.has(nome)) throw new DOMException('Assente', 'NotFoundError')
+    return this.cartelle.get(nome)
+  }
+  async getFileHandle(nome, opzioni) {
+    if (this.solaLettura && opzioni?.create !== false) throw new Error('Creazione file non consentita')
+    if (!this.file.has(nome) && opzioni?.create) this.file.set(nome, new Blob())
+    if (!this.file.has(nome)) throw new DOMException('Assente', 'NotFoundError')
+    return {
+      getFile: async () => this.file.get(nome),
+      createWritable: async () => {
+        if (this.solaLettura) throw new Error('Scrittura non consentita')
+        let dato
+        return {
+          write: async blob => { dato = blob; this.inScrittura?.() },
+          close: async () => this.file.set(nome, this.trasforma ? this.trasforma(dato) : dato),
+          abort: async () => { this.annullato = true },
+        }
+      },
+    }
+  }
+}
+
+const voce = {
+  id: '60c27e77-dff0-480e-8dcc-ea23db391622',
+  cantiere_id: 'cf0d074b-38ea-4bc7-bac1-536a9d00b51d',
+  cantiere: 'Càsa / nord',
+  created_at: '2026-12-25T10:01:02Z',
+}
+const pixel = {
+  png: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNgYPgPAAEDAQBdlO9aAAAAAElFTkSuQmCC',
+  jpg: '/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABQj/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCewFIh3//Z',
+  gif: 'R0lGODlhAQABAIAAAExpcQAA/yH5BAUAAAAALAAAAAABAAEAAAICTAEAOw==',
+  webp: 'UklGRjoAAABXRUJQVlA4IC4AAACQAQCdASoBAAEAAUAmJaACdLoAA5gA/vtV4/+lwf/S4P/pcH/pcH8bss4bpAAA',
+}
+function immagine(ext = 'png') {
+  // Per HEIF/HEIC si controllano le firme dei contenitori, senza un decoder di sistema.
+  const contenuto = pixel[ext] ? Buffer.from(pixel[ext], 'base64')
+    : Buffer.concat([Buffer.of(0, 0, 0, 16), Buffer.from('ftyp' + (ext === 'heif' ? 'mif1' : 'heic')), Buffer.alloc(4), Buffer.of(0, 0, 0, 8), Buffer.from('mdat')])
+  return new Blob([contenuto], { type: 'image/' + (ext === 'jpg' ? 'jpeg' : ext) })
+}
+const controller = () => new AbortController().signal
+const mai = async () => { throw new Error('Download non previsto') }
+
+async function suite() {
+  const { test } = await import('node:test')
+  const { default: a } = await import('node:assert/strict')
+  const { readFile } = await import('node:fs/promises')
+  const { createHash } = await import('node:crypto')
+  const { default: ts } = await import('typescript')
+  const codice = await readFile(__dirname + '/copiaLocale.ts', 'utf8')
+  const motore = {}
+  new Function('exports', ts.transpileModule(codice, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText)(motore)
+  const { copiaLocale, leggiCopiaLocale } = motore
+  const cartella = root => [...root.cartelle.values()][0]
+  const jpg = async () => immagine('jpg')
+
+  test('Copie integre, hash da byte originali e nessun nuovo download dopo una rinomina', async () => {
+    for (const ext of ['png', 'jpg', 'gif', 'webp', 'heic', 'heif']) {
+      const root = new Cartella()
+      const foto = immagine(ext)
+      const hash = createHash('sha256').update(Buffer.from(await foto.arrayBuffer())).digest('hex')
+      a.equal(await copiaLocale(root, voce, async () => foto, controller()), 'copiata')
+      const [[nome, file]] = cartella(root).file
+      a.equal(nome, '2026-12-25_' + voce.id.replaceAll('-', '') + '_' + foto.size + '_' + hash + '.' + ext)
+      a.deepEqual(await file.arrayBuffer(), await foto.arrayBuffer())
+      a.equal(await copiaLocale(root, voce, mai, controller()), 'presente')
+      a.equal(await copiaLocale(root, { ...voce, cantiere: 'Altro nome' }, mai, controller(), true), 'presente')
+      a.equal(root.cartelle.size, 1)
+      a.equal(cartella(root).file.size, 1)
+    }
+  })
+
+  test('Recupero in sola lettura dei sei formati per ID anche dopo una rinomina', async () => {
+    for (const ext of ['png', 'jpg', 'gif', 'webp', 'heic', 'heif']) {
+      const root = new Cartella()
+      const foto = immagine(ext)
+      await copiaLocale(root, voce, async () => foto, controller())
+      root.solaLettura = cartella(root).solaLettura = true
+      const letta = await leggiCopiaLocale(root, { ...voce, cantiere: 'Nome variato' }, controller())
+      a.equal(letta.type, foto.type)
+      a.deepEqual(await letta.arrayBuffer(), await foto.arrayBuffer())
+    }
+  })
+
+  test('Originale assente, cantiere omonimo o ID foto diverso, senza creare cartelle e senza ripiego sullo storico', async () => {
+    const root = new Cartella()
+    const storico = { ...voce, cantiere_id: null }
+    await copiaLocale(root, storico, jpg, controller())
+    await copiaLocale(root, voce, jpg, controller())
+    root.solaLettura = true
+    for (const dir of root.cartelle.values()) dir.solaLettura = true
+    for (const dati of [{ ...voce, cantiere_id: voce.id }, { ...voce, id: voce.cantiere_id }]) {
+      await a.rejects(leggiCopiaLocale(root, dati, controller()), { name: 'NotFoundError', message: /Originale assente/ })
+    }
+    a.equal(root.cartelle.size, 2)
+    const c = new AbortController()
+    c.abort()
+    await a.rejects(leggiCopiaLocale(root, voce, c.signal), { name: 'AbortError' })
+  })
+
+  test('Recupero rifiutato per duplicati, dimensione o hash errati, estensione alterata e contenuto non fotografico', async () => {
+    const root = new Cartella()
+    await copiaLocale(root, voce, jpg, controller())
+    const dir = cartella(root)
+    root.solaLettura = dir.solaLettura = true
+    const [[nome, foto]] = dir.file
+    const falso = Buffer.alloc(foto.size)
+    const improntaFalsa = createHash('sha256').update(falso).digest('hex')
+    for (const righe of [
+      [[nome, foto], [nome.replace('.jpg', '-1.jpg'), foto]],
+      [[nome, foto.slice(1)]],
+      [[nome, new Blob([falso])]],
+      [[nome.replace('.jpg', '.png'), foto]],
+      [[nome.replace(/[a-f0-9]{64}/, improntaFalsa), new Blob([falso])]],
+    ]) {
+      dir.file = new Map(righe)
+      await a.rejects(leggiCopiaLocale(root, voce, controller()), /non coerente|Formato foto non valido/)
+      a.deepEqual([...dir.file], righe)
+    }
+  })
+
+  test('Nomi Windows, omonimi e storico separati, UUID errati rifiutati prima della lettura', async () => {
+    const root = new Cartella()
+    const dati = { ...voce, cantiere: '../../CON:<>|*?"Nùovo\\' + 'x'.repeat(100), data_foto: '../foto.jpg' }
+    for (const id of [voce.cantiere_id, voce.id, null]) {
+      await copiaLocale(root, { ...dati, cantiere_id: id }, jpg, controller())
+    }
+    a.equal(root.cartelle.size, 3)
+    for (const [nome, dir] of root.cartelle) {
+      a.match(nome, /^(C|Storico)-CON-Nuovo-x+_[a-f0-9]+$/)
+      a.ok(nome.length <= 60)
+      a.match([...dir.file.keys()][0], /^senza-data_[a-z0-9_]+\.jpg$/)
+    }
+    for (const campo of ['id', 'cantiere_id']) {
+      await a.rejects(copiaLocale(root, { ...voce, [campo]: '../traccia' }, mai, controller()), /Identificativo/)
+    }
+  })
+
+  test('Nessuna scrittura per file vuoti, HTML, SVG, contenuto troncato, tipo alterato o oltre 50 MiB', async () => {
+    const root = new Cartella()
+    for (const falso of [
+      new Blob(), new Blob(['<html>'], { type: 'image/jpeg' }), new Blob(['<svg/>'], { type: 'image/png' }),
+      immagine().slice(0, 32, 'image/png'), immagine().slice(0, undefined, 'image/svg+xml'),
+      { size: 50 * 1024 * 1024 + 1, arrayBuffer: mai },
+    ]) await a.rejects(copiaLocale(root, voce, async () => falso, controller()), /Formato|50 MiB/)
+    a.equal(cartella(root).file.size, 0)
+  })
+
+  test('Verifica locale su richiesta, cambio dei byte e dimensione anomala non sovrascrivono il file', async () => {
+    const root = new Cartella()
+    await copiaLocale(root, voce, jpg, controller())
+    const dir = cartella(root)
+    const [[nome, foto]] = dir.file
+    for (const n of [foto.size, foto.size - 1]) {
+      const manomessa = new Blob([Buffer.alloc(n)])
+      dir.file.set(nome, manomessa)
+      await a.rejects(copiaLocale(root, voce, mai, controller(), n === foto.size), /non coerente/)
+      a.equal(dir.file.get(nome), manomessa)
+    }
+  })
+
+  test('Verifica del file riletto dopo la chiusura anche a parità di lunghezza', async () => {
+    const root = new Cartella()
+    const leggi = async () => {
+      cartella(root).trasforma = blob => new Blob([Buffer.alloc(blob.size)])
+      return immagine()
+    }
+    await a.rejects(copiaLocale(root, voce, leggi, controller()), /non coerente/)
+  })
+
+  test('Annullamento durante la copia e ripresa senza sovrascrivere residui a zero byte', async () => {
+    const root = new Cartella()
+    const c = new AbortController()
+    const leggi = async () => {
+      cartella(root).inScrittura = () => c.abort()
+      return immagine()
+    }
+    await a.rejects(copiaLocale(root, voce, leggi, c.signal), { name: 'AbortError' })
+    const dir = cartella(root)
+    a.ok(dir.annullato)
+    const [[nome, residuo]] = dir.file
+    a.equal(residuo.size, 0)
+    await a.rejects(copiaLocale(root, voce, mai, c.signal), { name: 'AbortError' })
+    a.equal(await copiaLocale(root, voce, leggi, controller()), 'copiata')
+    a.equal(dir.file.get(nome), residuo)
+    a.equal(await copiaLocale(root, voce, mai, controller(), true), 'presente')
+  })
+
+  test('Permessi revocati ed esaurimento spazio propagati al gestore', async () => {
+    for (const nome of ['NotAllowedError', 'QuotaExceededError']) {
+      const root = new Cartella()
+      const leggi = async () => {
+        cartella(root).inScrittura = () => { throw new DOMException('Errore locale', nome) }
+        return immagine()
+      }
+      await a.rejects(copiaLocale(root, voce, leggi, controller()), { name: nome })
+      a.ok(cartella(root).annullato)
+    }
+  })
+}
+
+void suite()

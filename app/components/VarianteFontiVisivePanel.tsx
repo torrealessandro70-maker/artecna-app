@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import FotoCantiereGallery from './FotoCantiereGallery'
 import SopralluogoFotoGallery from './SopralluogoFotoGallery'
 import FotoFullscreenModal from './FotoFullscreenModal'
+import FotoArchivioPrivato from './FotoArchivioPrivato'
 import FotoPrivataDesktopV1 from './FotoPrivataDesktopV1'
 import type { FotoCantiere } from '../types'
 import { chiaveFoto, leggiFotoFonti, leggiOsservatore, type FotoFonte, type LetturaOsservatore } from '../engines/variante-fonti/contratto'
@@ -118,12 +119,14 @@ export default function VarianteFontiVisivePanel({ supabase, varianteId, narrati
     <ul>{foto.map((f, i) => <li key={chiaveFoto(f)}>
       <strong>Foto {i + 1} — {f.origine}</strong> — {f.foto.data_foto || f.foto.created_at || 'Data non disponibile'}
       {f.foto.allegato_v1_id ? <FotoPrivataDesktopV1 allegato={f.foto.allegato_v1_id} rapportino={f.foto.rapportino_id ?? undefined} foto={f.source_id} style={{ width: 120, height: 90, objectFit: 'contain' }} />
+        : (f.foto.thumbnail_url ?? f.foto.file_url)?.includes('/storage/v1/object/authenticated/')
+          ? <FotoArchivioPrivato foto={f.foto} style={{ width: 120, height: 90, objectFit: 'contain' }} />
         // Existing Gallery/Fullscreen use the same physical resource; not copied.
         // eslint-disable-next-line @next/next/no-img-element
         : (f.foto.file_url || f.foto.immagine_base64) ? <img src={f.foto.file_url || f.foto.immagine_base64} alt={f.foto.nota || `Foto ${i + 1}`} style={{ width: 120, height: 90, objectFit: 'contain' }} /> : <p>Risorsa foto non disponibile</p>}
       <p>{f.foto.nota || 'Nessuna descrizione'}</p>
       <p style={{ overflowWrap: 'anywhere' }}>{f.disponibile ? 'Collegata' : 'Foto non più accessibile: riferimento da scollegare'} — ID {f.source_id} — versione non disponibile — impronta {f.impronta}</p>
-      <button type="button" disabled={!f.disponibile || (!f.foto.allegato_v1_id && !f.foto.file_url && !f.foto.immagine_base64)} onClick={() => setFullscreen(f.foto)}>Apri foto {i + 1}</button>{' '}
+      <button type="button" disabled={!f.disponibile || (!f.foto.allegato_v1_id && !f.foto.file_url && !f.foto.thumbnail_url && !f.foto.immagine_base64)} onClick={() => setFullscreen(f.foto)}>Apri foto {i + 1}</button>{' '}
       <button type="button" disabled={busy} onClick={() => void modifica([f], 'scollega')}>Scollega foto {i + 1}</button>
     </li>)}</ul>
     <FotoFullscreenModal fotoFullscreen={fullscreen} setFotoFullscreen={setFullscreen} />

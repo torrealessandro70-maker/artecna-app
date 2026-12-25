@@ -3,6 +3,7 @@
 import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel';
 import type { CSSProperties, Dispatch, SetStateAction } from 'react'
+import FotoArchivioPrivato from './FotoArchivioPrivato'
 import FotoPrivataDesktopV1 from './FotoPrivataDesktopV1'
 
 type Props = {
@@ -79,6 +80,8 @@ export default function PopupFotoRapportinoAperte({
               {foto.allegato_v1_id != null ? (
                 <FotoPrivataDesktopV1 allegato={foto.allegato_v1_id} rapportino={foto.rapportino_id} foto={foto.id}
                   style={{ width: '100%', height: 220, objectFit: 'contain' }} />
+              ) : (foto.thumbnail_url ?? foto.file_url)?.includes('/storage/v1/object/authenticated/') ? (
+                <FotoArchivioPrivato foto={foto} alt="Foto rapportino" style={{ width: '100%', height: 220, objectFit: 'contain' }} />
               ) : <img
                 src={foto.immagine_base64}
                 alt="Foto rapportino"

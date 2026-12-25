@@ -42,6 +42,7 @@ import { saveAs } from 'file-saver'
 import PreventivoManualePanel from './components/PreventivoManualePanel'
 import PreventivoManualeFocus from './components/PreventivoManualeFocus'
 import { supabase } from '../lib/supabaseClient'
+import BackupFoto from './components/BackupFoto'
 import { useFotoCantiere } from './hooks/useFotoCantiere'
 import { StatoElencoFoto } from './components/FotoCantiereDifferita'
 import { useAccontiCantiere } from './hooks/useAccontiCantiere'
@@ -152,7 +153,8 @@ import CantieriAnalisiDocumentoPanel from './components/CantieriAnalisiDocumento
 
 import PagamentiContainer from './components/PagamentiContainer'
 import PresenzeCostiOperaiPanel from './components/PresenzeCostiOperaiPanel'
-import { buildPhotoRecordsWithStorage } from './engines/photo-storage'
+import { salvaPrivate, eliminaPrivata, leggiPrivata, controllaDestinazione } from './engines/photo-storage/privato'
+import { leggiStorico } from './engines/photo-storage/leggiStorico'
 import { contestoUploadFotoCantiere, fotoNelCantiere } from './engines/photo-storage/cantiere-context'
 import PresenzaManualePanel from './components/PresenzaManualePanel'
 import FiltroPresenzeCostiPanel from './components/FiltroPresenzeCostiPanel'
@@ -739,6 +741,7 @@ const [geolocalizzazioneFoto, setGeolocalizzazioneFoto] = useState('')
 
   const [operaiAnagrafica, setOperaiAnagrafica] = useState<Operaio[]>([])
   const [timbrature, setTimbrature] = useState<Timbratura[]>([])
+const [backupFotoAperto, setBackupFotoAperto] = useState(false)
 const idUtenteImpostazioni: string | null = utente?.id ?? null
 const modelloAiInAggiornamento = impostazioniLettePer !== idUtenteImpostazioni || salvataggioModelloAi
 const [accontiCantiere, setAccontiCantiere] = useState<any[]>([])
@@ -7271,6 +7274,15 @@ const salvaRapportino = async () => {
     return
   }
 
+  if (fotoRapportinoTemp.length) {
+    try {
+      await controllaDestinazione(utente.id)
+    } catch {
+      alert('Prima di salvare il rapportino con foto, collega la cartella sul PC da Impostazioni → Backup foto.')
+      return
+    }
+  }
+
   const cantiereSelezionato = corrispondenzeCantiere[0]
 
   const operaiValidi = squadraRapportinoPreparata.filter(
@@ -7615,10 +7627,10 @@ const fotoCollegataAlRapportino = (
   return stessoCantiere && stessaData && categoriaCompatibile
 }
 
-const generaPdfRapportinoFotografico = (r: Rapportino) => {
+const generaPdfRapportinoFotografico = (r: Rapportino, disponibili = fotoCantiere) => {
   const doc = new jsPDF('p', 'mm', 'a4')
 
-  const fotoDelRapportino = fotoCantiere.filter((f) =>
+  const fotoDelRapportino = disponibili.filter((f) =>
     fotoCollegataAlRapportino(f, r)
   )
 
@@ -8029,23 +8041,27 @@ const eliminaFotoCantiere = async (id?: string) => {
     return
   }
 
-  const conferma = confirm(
-    'Eliminare questa foto?'
-  )
+  const conferma = confirm(fotoCantiere.find(f => f.id === id)?.thumbnail_url?.includes('/storage/v1/object/authenticated/')
+    ? 'Rimuovere l’anteprima dalla galleria? L’originale resta sul disco. Per cancellare solo una copia scaricata usa la cartella Download.'
+    : 'Eliminare questa foto?')
 
   if (!conferma) return
 
-  const { error } = await supabase
-    .from('foto_cantiere')
-    .delete()
-    .eq('id', id)
-
-  if (error) {
-    alert(
-      'Errore eliminazione foto: ' +
-        error.message
-    )
-    return
+  const foto = fotoCantiere.find(f => f.id === id)
+  if ((foto?.thumbnail_url ?? foto?.file_url)?.includes('/storage/v1/object/authenticated/')) {
+    try {
+      await eliminaPrivata(supabase, foto)
+    } catch (e) {
+      await caricaFotoCantiere()
+      alert(e instanceof Error ? e.message : 'Verifica la galleria prima di riprovare.')
+      return
+    }
+  } else {
+    const { error } = await supabase.from('foto_cantiere').delete().eq('id', id)
+    if (error) {
+      alert('Errore eliminazione foto: ' + error.message)
+      return
+    }
   }
 
   await caricaFotoCantiere()
@@ -8075,6 +8091,17 @@ const eliminaFotoRapportino = async (foto: any) => {
   )
 
   if (!conferma) return
+
+  if ((foto.thumbnail_url ?? foto.file_url)?.includes('/storage/v1/object/authenticated/')) {
+    try {
+      await eliminaPrivata(supabase, foto)
+      setFotoRapportinoAperte(fotoCorrenti => fotoCorrenti.filter(f => f.id !== foto.id))
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Verifica la galleria prima di riprovare.')
+    }
+    await caricaFotoCantiere()
+    return
+  }
 
   if (foto.file_path) {
     try {
@@ -9274,143 +9301,18 @@ const creaBlobFotoCantiere = (dataUrl: string) => {
   return new Blob([bytes], { type: mimeType })
 }
 
-const estensioneFotoCantiere = (mimeType: string) => {
-  if (mimeType === 'image/png') return 'png'
-  if (mimeType === 'image/webp') return 'webp'
-  if (mimeType === 'image/gif') return 'gif'
-  if (mimeType === 'image/heic') return 'heic'
-  if (mimeType === 'image/heif') return 'heif'
-  return 'jpg'
-}
-
-const pulisciSegmentoStorage = (valore: string) =>
-  valore
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[^a-zA-Z0-9_-]/g, '_')
-    .replace(/_+/g, '_')
-    .replace(/^_+|_+$/g, '') || 'cantiere'
-
 const salvaFotoCantiere = async () => {
-  let contestoFoto: ReturnType<typeof contestoUploadFotoCantiere>
   try {
-    contestoFoto = contestoUploadFotoCantiere(cantiereSelezionatoDaId)
+    const contesto = contestoUploadFotoCantiere(cantiereSelezionatoDaId)
+    await salvaPrivate(supabase, {
+      ...contesto, nota: notaFotoCantiere, categoria: categoriaFotoDaSalvare || categoriaFoto || 'durante',
+      geolocalizzazione: geolocalizzazioneFoto, data_foto: new Date().toISOString().slice(0, 10),
+    }, fotoDaCaricare.map(creaBlobFotoCantiere))
   } catch (errore) {
-    alert(errore instanceof Error ? errore.message : 'Cantiere non disponibile')
+    alert(errore instanceof Error ? errore.message : 'Errore nel salvataggio privato delle foto.')
     return false
   }
-
-  if (fotoDaCaricare.length === 0) {
-    alert('File mancante: carica o scatta almeno una foto')
-    return false
-  }
-
-  let filePreparati: Array<{ blob: Blob; estensione: string }>
-
-  try {
-    filePreparati = fotoDaCaricare.map((foto) => {
-      const blob = creaBlobFotoCantiere(foto)
-      return { blob, estensione: estensioneFotoCantiere(blob.type) }
-    })
-  } catch (errore) {
-    const messaggio = errore instanceof Error ? errore.message : 'foto non valida'
-    alert('File mancante o non valido: ' + messaggio)
-    return false
-  }
-
-  const { data: datiUtente, error: erroreUtente } = await supabase.auth.getUser()
-
-  if (erroreUtente || !datiUtente.user) {
-    alert(
-      'Errore Storage upload: impossibile identificare l’utente. ' +
-        (erroreUtente?.message || 'Sessione non disponibile')
-    )
-    return false
-  }
-
-  const cantierePulito = pulisciSegmentoStorage(contestoFoto.cantiere)
-  const caricamenti: Array<{ path: string; url: string }> = []
-
-  const rimuoviUploadParziali = async () => {
-    if (caricamenti.length === 0) return
-
-    try {
-      const { error } = await supabase.storage
-        .from(FOTO_CANTIERE_BUCKET)
-        .remove(caricamenti.map((file) => file.path))
-
-      if (error) console.error('Errore rollback foto Storage:', error.message)
-    } catch (errore) {
-      console.error('Errore di rete durante il rollback foto Storage:', errore)
-    }
-  }
-
-  try {
-    for (let indice = 0; indice < filePreparati.length; indice += 1) {
-      const file = filePreparati[indice]
-      const path = `utenti/${datiUtente.user.id}/cantieri/${cantierePulito}/foto/${Date.now()}_${indice}.${file.estensione}`
-      const { error: erroreUpload } = await supabase.storage
-        .from(FOTO_CANTIERE_BUCKET)
-        .upload(path, file.blob, {
-          contentType: file.blob.type,
-          upsert: false,
-        })
-
-      if (erroreUpload) {
-        await rimuoviUploadParziali()
-        alert('Errore Storage upload: ' + erroreUpload.message)
-        return false
-      }
-
-      const { data: datiUrl } = supabase.storage
-        .from(FOTO_CANTIERE_BUCKET)
-        .getPublicUrl(path)
-
-      if (!datiUrl.publicUrl) {
-        await rimuoviUploadParziali()
-        alert('Errore Storage upload: URL pubblico della foto non disponibile')
-        return false
-      }
-
-      caricamenti.push({ path, url: datiUrl.publicUrl })
-    }
-  } catch (errore) {
-    await rimuoviUploadParziali()
-    const messaggio = errore instanceof Error ? errore.message : 'errore di rete'
-    alert('Errore Storage upload: connessione non riuscita. ' + messaggio)
-    return false
-  }
-
-const nuoveFoto = caricamenti.map((file) => ({
-  ...contestoFoto,
-  nota: notaFotoCantiere,
-  file_url: file.url,
-  file_path: file.path,
-  immagine_base64: file.url,
-  categoria: categoriaFotoDaSalvare || categoriaFoto || 'durante',
-  geolocalizzazione: geolocalizzazioneFoto,
-  data_foto: new Date().toISOString().slice(0, 10),
-  storage_provider: 'cloud',
-  sync_status: 'not_required',
-}))
-
-  try {
-    const { error: erroreInsert } = await supabase
-      .from('foto_cantiere')
-      .insert(nuoveFoto)
-
-    if (erroreInsert) {
-      await rimuoviUploadParziali()
-      alert('Errore insert database foto_cantiere: ' + erroreInsert.message)
-      return false
-    }
-  } catch (errore) {
-    await rimuoviUploadParziali()
-    const messaggio = errore instanceof Error ? errore.message : 'errore di rete'
-    alert('Errore insert database foto_cantiere: connessione non riuscita. ' + messaggio)
-    return false
-  }
-
+  window.dispatchEvent(new Event('artecna-foto-salvate'))
   setFotoDaCaricare([])
   setNotaFotoCantiere('')
   setGeolocalizzazioneFoto('')
@@ -9431,70 +9333,18 @@ const salvaFotoRapportinoInStorage = async (
   cantiereFoto: string,
   rapportinoId?: string
 ): Promise<SalvataggioFotoRapportinoResult> => {
-  const { data: datiUtente, error: erroreUtente } = await supabase.auth.getUser()
-
-  if (erroreUtente || !datiUtente.user) {
-    return {
-      success: false,
-      error:
-        'Impossibile identificare l’utente. ' +
-        (erroreUtente?.message || 'Sessione non disponibile'),
-    }
-  }
-
-  const dataFoto = data || new Date().toISOString().slice(0, 10)
-  const utenteId = datiUtente.user.id
-  const cantierePulito = pulisciSegmentoStorage(cantiereFoto)
-  const risultato = await buildPhotoRecordsWithStorage(supabase, {
-    cantiere: cantiereFoto,
-    categoria: 'rapportino',
-    nota: notaFotoRapportino,
-    dataFoto,
-    geolocalizzazione: geolocalizzazioneFoto,
-    rapportinoId: rapportinoId ?? null,
-    dataUrls: fotoRapportinoTemp,
-    bucket: FOTO_CANTIERE_BUCKET,
-    folder: `utenti/${utenteId}/cantieri/${cantierePulito}/foto`,
-  })
-
-  if (!risultato.success) {
-    return {
-      success: false,
-      error: risultato.error || 'Errore salvataggio foto rapportino',
-    }
-  }
-
-  const rimuoviUploadParziali = async () => {
-    if (risultato.uploadedPaths.length === 0) return
-
-    try {
-      const { error } = await supabase.storage
-        .from(FOTO_CANTIERE_BUCKET)
-        .remove(risultato.uploadedPaths)
-
-      if (error) console.error('Errore rollback foto Storage:', error.message)
-    } catch (errore) {
-      console.error('Errore di rete durante il rollback foto Storage:', errore)
-    }
-  }
-
   try {
-    const { error } = await supabase
-      .from('foto_cantiere')
-      .insert(risultato.photos)
-
-    if (error) {
-      await rimuoviUploadParziali()
-      return { success: false, error: error.message }
-    }
+    const corrispondenti = cantieri.filter(c => c.nome === cantiereFoto)
+    const contesto = contestoUploadFotoCantiere(corrispondenti.length === 1 ? corrispondenti[0] : null)
+    const numeroFoto = await salvaPrivate(supabase, {
+      ...contesto, categoria: 'rapportino', nota: notaFotoRapportino, data_foto: data || new Date().toISOString().slice(0, 10),
+      geolocalizzazione: geolocalizzazioneFoto, rapportino_id: rapportinoId ?? null,
+    }, fotoRapportinoTemp.map(creaBlobFotoCantiere))
+    window.dispatchEvent(new Event('artecna-foto-salvate'))
+    return { success: true, numeroFoto }
   } catch (errore) {
-    await rimuoviUploadParziali()
-    const messaggio =
-      errore instanceof Error ? errore.message : 'errore di rete'
-    return { success: false, error: messaggio }
+    return { success: false, error: errore instanceof Error ? errore.message : 'Foto non salvate. Verifica la galleria.' }
   }
-
-  return { success: true, numeroFoto: risultato.photos.length }
 }
 
   const salvaPreventivo = async () => {
@@ -11157,8 +11007,30 @@ const elencoFotoPronto = () => {
   return false
 }
 
-const stampaRapportinoConFoto = (r: Rapportino) => {
-  if (elencoFotoPronto()) generaPdfRapportinoFotografico(r)
+const originalePerStampa = async (foto: FotoCantiere) => {
+  const signal = AbortSignal.timeout(60000)
+  const blob = foto.allegato_v1_id === null && (foto.thumbnail_url ?? foto.file_url)?.includes('/storage/v1/object/authenticated/')
+    ? await leggiPrivata(supabase, foto, signal)
+    : await leggiStorico(supabase, foto, utente.id, signal)
+  return new Promise<string>((resolve, reject) => {
+    const lettore = new FileReader()
+    lettore.onload = () => typeof lettore.result === 'string' ? resolve(lettore.result) : reject()
+    lettore.onerror = () => reject()
+    lettore.readAsDataURL(blob)
+  })
+}
+
+const stampaRapportinoConFoto = async (r: Rapportino) => {
+  if (!elencoFotoPronto()) return
+  const disponibili: FotoCantiere[] = []
+  try {
+    for (const foto of fotoCantiere.filter(f => fotoCollegataAlRapportino(f, r))) {
+      disponibili.push({ ...foto, immagine_base64: await originalePerStampa(foto) })
+    }
+    generaPdfRapportinoFotografico(r, disponibili)
+  } catch {
+    alert('Una foto non è disponibile. Verifica le foto del rapportino prima di stampare.')
+  }
 }
 
 const esportaPdfFotoCantiere = async () => {
@@ -11220,10 +11092,11 @@ for (const foto of fotoDelCantiere) {
 )
 
   const img = new Image()
-  const caricata = foto.immagine_base64 && await new Promise<boolean>((resolve) => {
+  const originale = await originalePerStampa(foto).catch(() => '')
+  const caricata = originale && await new Promise<boolean>((resolve) => {
     img.onload = () => resolve(true)
     img.onerror = () => resolve(false)
-    img.src = foto.immagine_base64
+    img.src = originale
   })
   if (!caricata) {
     alert('Una foto non è disponibile per la stampa. Esportazione interrotta per evitare un report incompleto.')
@@ -11241,7 +11114,7 @@ if (imgHeight > maxImageHeight) {
 const imgX = x + 5 + (imageWidth - imgWidth) / 2
 
 pdf.addImage(
-  foto.immagine_base64,
+  originale,
   'JPEG',
   imgX,
   y + 18,
@@ -11536,6 +11409,7 @@ textarea:not(.impostazioni-input) {
     </label>
 
     <AppearanceLauncher />
+    <button type="button" style={buttonSecondary} onClick={() => setBackupFotoAperto(true)}>Backup foto</button>
 <label style={{ color: 'white' }}>
   Intestazione:
   <input
@@ -11909,6 +11783,7 @@ textarea:not(.impostazioni-input) {
     </label>
 
     <AppearanceLauncher />
+    <button type="button" style={buttonSecondary} onClick={() => setBackupFotoAperto(true)}>Backup foto</button>
     <label style={{ color: '#f3f4f6', fontSize: 13 }}>
       Nome intestazione:
       <input
@@ -12926,6 +12801,8 @@ onDocumentAction={gestisciAzioneDocumento}
   setSezioneAttiva={setSezioneAttiva}
 />
 )}
+
+<BackupFoto utente={utente.id} aperto={backupFotoAperto} chiudi={() => setBackupFotoAperto(false)} />
 
 <FotoFullscreenModal
   fotoFullscreen={fotoFullscreen}

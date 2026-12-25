@@ -5,6 +5,8 @@ import type { CSSProperties, Dispatch, SetStateAction } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { FotoCantiere } from '../types'
 import { AnteprimaInVista, FotoStorica } from './FotoCantiereDifferita'
+import { eliminaPrivata } from '../engines/photo-storage/privato'
+import FotoArchivioPrivato from './FotoArchivioPrivato'
 import FotoPrivataDesktopV1 from './FotoPrivataDesktopV1'
 
 type Props = {
@@ -64,13 +66,21 @@ export default function FotoCantiereGallery({
       return
     }
 
-    const conferma = confirm(`Eliminare ${totale} foto selezionate?`)
+    const conferma = confirm(`Rimuovere ${totale} foto dalla galleria? Gli originali già copiati sul disco restano nella cartella. Per eliminare solo i download usa la cartella Download.`)
 
     if (!conferma) return
 
     const errori: string[] = []
 
     for (const foto of fotoDaEliminare) {
+      if ((foto.thumbnail_url ?? foto.file_url)?.includes('/storage/v1/object/authenticated/')) {
+        try {
+          await eliminaPrivata(supabase, foto)
+        } catch {
+          errori.push('Foto privata non rimossa completamente')
+        }
+        continue
+      }
       const filePath = (foto as FotoCantiere & { file_path?: string }).file_path
 
       if (filePath) {
@@ -224,6 +234,9 @@ export default function FotoCantiereGallery({
               {foto.allegato_v1_id != null ? (
                 <FotoPrivataDesktopV1 allegato={foto.allegato_v1_id} rapportino={(foto as FotoCantiere & { rapportino_id?: string }).rapportino_id} foto={foto.id}
                   onClick={() => setFotoFullscreen(foto)} style={{ width: '100%', height: 180, objectFit: 'contain', cursor: 'pointer' }} />
+              ) : (foto.thumbnail_url ?? foto.file_url)?.includes('/storage/v1/object/authenticated/') ? (
+                <FotoArchivioPrivato foto={foto} onClick={() => setFotoFullscreen(foto)}
+                  style={{ width: '100%', height: 180, objectFit: 'contain', cursor: 'pointer' }} />
               ) : srcFoto ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
@@ -243,6 +256,12 @@ export default function FotoCantiereGallery({
                 <FotoStorica client={supabase} id={foto.id} apri={src => setFotoFullscreen({ ...foto, immagine_base64: src })} />
               ) : null}
             </AnteprimaInVista>
+            {foto.allegato_v1_id === null && foto.thumbnail_url?.includes('/storage/v1/object/authenticated/') && (
+              <div style={{ padding: '8px 10px 0' }}>
+                <button type="button" style={buttonSecondary} onClick={() => setFotoFullscreen(foto)}>Apri originale</button>
+                <small style={{display: 'block', marginTop: 4}}>Originale su disco</small>
+              </div>
+            )}
 
             <div style={{ padding: 10, ...(contestuale ? { overflowWrap: 'anywhere' as const } : {}) }}>
               <div style={{ fontSize: 12, color: 'var(--ao-muted)' }}>

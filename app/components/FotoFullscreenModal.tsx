@@ -1,4 +1,5 @@
 'use client'
+import FotoArchivioPrivato from './FotoArchivioPrivato'
 import FotoPrivataDesktopV1 from './FotoPrivataDesktopV1'
 
 type Props = {
@@ -30,6 +31,9 @@ export default function FotoFullscreenModal({
       {fotoFullscreen.allegato_v1_id != null ? (
         <FotoPrivataDesktopV1 allegato={fotoFullscreen.allegato_v1_id} rapportino={fotoFullscreen.rapportino_id} foto={fotoFullscreen.id}
           style={{ maxWidth: '95vw', maxHeight: '95vh', borderRadius: 12 }} />
+      ) : (fotoFullscreen.thumbnail_url ?? fotoFullscreen.file_url)?.includes('/storage/v1/object/authenticated/') ? (
+        <FotoArchivioPrivato foto={fotoFullscreen} originale alt="Fullscreen"
+          style={{ maxWidth: '94vw', maxHeight: '74dvh', objectFit: 'contain', borderRadius: 12 }} />
       ) : <img
         src={
   (fotoFullscreen as any).file_url ||

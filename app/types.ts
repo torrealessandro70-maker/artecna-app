@@ -31,6 +31,10 @@ export type Rapportino = {
 }
 
 export type FotoCantiere = {
+  file_url?: string | null
+  file_path?: string | null
+  thumbnail_url?: string | null
+  rapportino_id?: string | null
   id?: string
   cantiere_id?: string
   allegato_v1_id?: string | null

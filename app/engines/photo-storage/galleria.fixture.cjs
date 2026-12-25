@@ -1,20 +1,87 @@
-// Real upload handler from app/page.tsx; Supabase/Storage transport is controlled, never Production.
+// Handler reale della galleria con Supabase, Web Locks e cartella locale simulati.
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Fixture CommonJS per i test Node
 const fs=require('node:fs'),path=require('node:path'),ts=require('typescript')
 const root=path.resolve(__dirname,'../../..')
 const source=ts.createSourceFile('page.tsx',fs.readFileSync(path.join(root,'app/page.tsx'),'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX)
 let handler
 function visit(n){if(ts.isVariableDeclaration(n)&&n.name.getText(source)==='salvaFotoCantiere')handler=n.initializer.getText(source);ts.forEachChild(n,visit)}visit(source)
 if(!handler)throw Error('Upload handler not found')
-const contextModule={exports:{}}
-new Function('exports',ts.transpileModule(fs.readFileSync(path.join(__dirname,'cantiere-context.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText)(contextModule.exports)
+function compila(nome) {
+ const codice = ts.transpileModule(fs.readFileSync(path.join(__dirname, nome + '.ts'), 'utf8'),
+   {compilerOptions: {module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022}}).outputText
+ const factory = new Function('exports', 'require', 'navigator', codice)
+ return (dipendenze = {}, navigator = {}) => {
+   const modulo = {}
+   factory(modulo, chiave => dipendenze[chiave], navigator)
+   return modulo
+ }
+}
+const contextModule = compila('cantiere-context')()
+const disco = compila('copiaLocale')()
+const caricaPrivato = compila('privato')
+const jpeg = new Blob([Buffer.from('/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAj/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFQEBAQAAAAAAAAAAAAAAAAAABQj/xAAUEQEAAAAAAAAAAAAAAAAAAAAA/9oADAMBAAIRAxEAPwCewFIh3//Z', 'base64')], { type: 'image/jpeg' })
+// Directory, lock e copie in memoria. La validazione del contenitore resta quella dell'app.
+function archivioDiProva(utente, opzioni = {}) {
+ const copie = new Map(), azioni = []
+ let bloccata = false
+ const root = { isSameEntry: async altra => !opzioni.cambiata && altra === root }
+ const cartella = {
+   queryPermission: async () => opzioni.negata ? 'denied' : 'granted',
+   async getDirectoryHandle(nome) {
+     if (nome !== 'ARTECNA-Foto-' + utente.replaceAll('-', '')) throw Error('Cartella utente errata')
+     return root
+   },
+ }
+ const locks = { async request(nome, esegui) {
+   if (nome !== 'artecna-backup-foto-' + utente || bloccata) throw Error('Lock errato')
+   bloccata = true
+   try { return await esegui() } finally { bloccata = false }
+ } }
+ const funzioni = caricaPrivato({
+   './destinazione': {
+     supportaCartelle: () => !opzioni.senzaPc,
+     destinazione: async id => id === utente ? { cartella } : null,
+   },
+   './anteprima': { async creaAnteprima(blob) {
+     if (opzioni.erroreMiniatura || blob.type !== 'image/png') throw Error('Miniatura non creabile')
+     return opzioni.anteprima ?? jpeg
+   } },
+   './copiaLocale': {
+     ...disco,
+     async copiaLocale(dir, voce, leggi, signal, verifica) {
+       signal.throwIfAborted()
+       if (dir !== root || !bloccata || !verifica || opzioni.discoPieno) throw Error('Copia non confermata')
+       const dato = await leggi()
+       copie.set(voce.id, { voce, dato })
+       azioni.push('copia')
+       return 'copiata'
+     },
+     async leggiCopiaLocale(dir, voce, signal) {
+       signal.throwIfAborted()
+       const copia = copie.get(voce.id)
+       if (dir !== root || !copia || copia.voce.cantiere_id !== voce.cantiere_id)
+         throw new DOMException('Originale assente', 'NotFoundError')
+       azioni.push('lettura locale')
+       return copia.dato
+     },
+   },
+ }, { locks })
+ return { ...funzioni, copie, azioni, jpeg }
+}
+const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNgYPgPAAEDAQBdlO9aAAAAAElFTkSuQmCC','base64')
 function uploadHarness(cantiere,options={}){
  const uploads=[],rows=[],removed=[],alerts=[],clears=[]
- const supabase={auth:{getUser:async()=>{options.duringAuth?.();return{data:{user:{id:'00000001-1111-4111-8111-111111111111'}},error:null}}},storage:{from:bucket=>({upload:async(p,b)=>{uploads.push({bucket,path:p,bytes:await b.text()});return{error:null}},getPublicUrl:p=>({data:{publicUrl:'https://storage.invalid/'+p}}),remove:async p=>{removed.push(...p);return{error:null}}})},from:table=>({insert:async values=>{if(table!=='foto_cantiere')throw Error('Unexpected write');if(options.insertError)return{error:{message:'fixture failure'}};rows.push(...values);return{error:null}}})}
- const env={contestoUploadFotoCantiere:contextModule.exports.contestoUploadFotoCantiere,cantiereSelezionatoDaId:cantiere,
- fotoDaCaricare:['synthetic'],creaBlobFotoCantiere:()=>new Blob(['synthetic-image'],{type:'image/png'}),estensioneFotoCantiere:()=> 'png',supabase,alert:x=>alerts.push(x),
- pulisciSegmentoStorage:s=>s.replaceAll(' ','_'),FOTO_CANTIERE_BUCKET:'preventivi',notaFotoCantiere:'SMOKE synthetic',categoriaFotoDaSalvare:'durante',categoriaFoto:'prima',geolocalizzazioneFoto:'',
+ const user={id:'00000001-1111-4111-8111-111111111111'}
+ const {salvaPrivate,copie,azioni}=archivioDiProva(user.id,options)
+ const supabase={auth:{getUser:async()=>{options.duringAuth?.();return{data:{user},error:null}},getSession:async()=>({data:{session:{user}}})},
+ storage:{from:bucket=>({upload:async(p,b)=>{azioni.push('mini');uploads.push({bucket,path:p,bytes:Buffer.from(await b.arrayBuffer())});return{error:null}},
+ remove:async p=>{removed.push(...p);return{data:p,error:null}}})},
+ from:table=>({insert:async values=>{if(table!=='foto_cantiere')throw Error('Unexpected write');if(options.insertError)return{status:403,error:{message:'fixture failure'}};rows.push(...values);return{error:null}}})}
+ const env={contestoUploadFotoCantiere:contextModule.contestoUploadFotoCantiere,cantiereSelezionatoDaId:cantiere,
+ fotoDaCaricare:['synthetic'],creaBlobFotoCantiere:()=>new Blob([png],{type:'image/png'}),supabase,alert:x=>alerts.push(x),
+ salvaPrivate,window:new EventTarget(),notaFotoCantiere:'SMOKE synthetic',categoriaFotoDaSalvare:'durante',categoriaFoto:'prima',geolocalizzazioneFoto:'',
  setFotoDaCaricare:x=>clears.push(x),setNotaFotoCantiere:()=>{},setGeolocalizzazioneFoto:()=>{},setCategoriaFoto:()=>{},setPopupCategoriaFotoCantiere:()=>{},caricaFotoCantiere:async()=>{}}
  const js=ts.transpileModule('return '+handler,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
- return{run:new Function(...Object.keys(env),js)(...Object.values(env)),uploads,rows,removed,alerts,clears}
+ return{png,jpeg,copie,azioni,run:new Function(...Object.keys(env),js)(...Object.values(env)),uploads,rows,removed,alerts,clears}
 }
-module.exports={uploadHarness,...contextModule.exports}
+module.exports={uploadHarness,archivioDiProva,...contextModule}

@@ -1,4 +1,5 @@
 import 'server-only'
+import { percorsoPrivato } from '../photo-storage/privato'
 import { createHash } from 'node:crypto'
 import type { FotoFonte } from './contratto'
 import { ErroreOsservatore, type FotoLettaOsservatore } from './servizio'
@@ -42,6 +43,17 @@ export async function leggiFotoOsservatore(f: FotoFonte, token: string, fetcher:
     const blob = await leggiBlobFotoDesktop({ allegato: f.foto.allegato_v1_id, rapportino: f.foto.rapportino_id ?? '', foto: f.source_id },
       token, AbortSignal.timeout(15000), async (input, init) => read(new Request(new URL(String(input), 'https://internal.invalid'), init)))
     return risultato(new Uint8Array(await blob.arrayBuffer()), blob.type)
+  }
+  if (f.foto.thumbnail_url?.includes('/storage/v1/object/authenticated/')) {
+    const base = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    if (!base || !key || !token || f.source_type !== 'foto_cantiere' || f.foto.id !== f.source_id)
+      throw new ErroreOsservatore(409, 'Foto privata non disponibile')
+    try { percorsoPrivato(f.foto) } catch { throw new ErroreOsservatore(409, 'Riferimento foto non valido') }
+    const url = new URL(f.foto.thumbnail_url)
+    if (url.origin !== new URL(base).origin) throw new ErroreOsservatore(409, 'Progetto non corrispondente')
+    const response = await fetcher(url, { headers: { apikey: key, Authorization: 'Bearer ' + token },
+      cache: 'no-store', credentials: 'omit', redirect: 'error', signal: AbortSignal.timeout(15000) })
+    return risultato(await bytesLimitati(response), response.headers.get('content-type')?.split(';')[0] ?? '')
   }
   const value = f.foto.file_url || f.foto.immagine_base64
   const inline = value.match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/]+={0,2})$/)
