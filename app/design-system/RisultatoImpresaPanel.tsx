@@ -1,0 +1,223 @@
+'use client'
+import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { ArrowUpRight, Calculator, ChevronDown, Landmark, TrendingUp, Wallet } from 'lucide-react'
+import type { ExtraM1 } from '../engines/contabilita-ditta/contabilitaGenerale'
+import DateLabel from '../design/final/DateLabel'
+import { xmlFattura } from '../engines/fatture/documento-fiscale'
+import { testo } from '../engines/contabilita-ditta/riepilogo'
+import type { ArchivioIva } from '../engines/contabilita-ditta/prospettoIva'
+import type { Periodo } from '../engines/contabilita-ditta/riepilogo'
+import type { saldoCassa } from './saldoCassa'
+import { baseRisultato, calcolaScenario, leggiEuro, utileRettificato } from './risultatoImpresa'
+import { euro, type Modello } from './contratti'
+import type { QuotaGestione } from './totaliGestionali'
+
+const vuoto = { iva: '', altre: '', misti: '', detrazioni: '', dichiarato: '', irpef: '' }
+type Valori = typeof vuoto
+const valore = (n: number | null) => n === null ? '—' : euro(n)
+const decimale = (n: number) => (n / 100).toFixed(2).replace('.', ',')
+function confronto(stima: number | null, definitivo: number | null) {
+  if (stima === null || definitivo === null) return '—'
+  return (definitivo > stima ? '+' : '') + euro(definitivo - stima)
+}
+
+// Il registro storico può mostrare solo il nome del professionista. Usiamo
+// l’anagrafica dello stesso XML già verificato per l’IVA, senza cambiare la scheda.
+function datiProfessionista(originale: string) {
+  try {
+    const xml = xmlFattura(originale)
+    const cedente = xml.getElementsByTagNameNS('*', 'CedentePrestatore')[0]
+    const anagrafica = cedente?.getElementsByTagNameNS('*', 'Anagrafica')[0]
+    const campo = (el: Element | undefined, k: string) => el?.getElementsByTagNameNS('*', k)[0]?.textContent?.trim() || ''
+    const nome = campo(anagrafica, 'Denominazione') || [campo(anagrafica, 'Cognome'), campo(anagrafica, 'Nome')].filter(Boolean).join(' ')
+    const codici = Array.from(xml.getElementsByTagNameNS('*', 'DatiRiepilogo'), r => campo(r, 'Natura'))
+    return { nome, natura: [...new Set(codici.filter(Boolean))].join(', ') }
+  } catch { return { nome: '', natura: '' } }
+}
+
+function CostiSenzaIva({ modello, iva }: { modello: Modello; iva: ArchivioIva }) {
+  const righe = useMemo(() => {
+    const ids = new Set(iva.documenti.filter(d => d.fonte === 'fatture_fornitori' && d.iva === 0).map(d => d.id))
+    return modello.fornitori.righe.flatMap(r => {
+      const id = testo(r.fattura.id)
+      if (!ids.has(id) || r.totale === null || r.totale <= 0) return []
+      const dati = datiProfessionista(testo(r.fattura.xml_testo))
+      return [{ id, nome: dati.nome || testo(r.fattura.fornitore), natura: dati.natura,
+        numero: testo(r.fattura.numero_fattura), data: testo(r.fattura.data_fattura), totale: r.totale, pagato: r.pagato }]
+    })
+  }, [modello.fornitori, iva])
+  if (!righe.length) return null
+  const incluso = righe.reduce((n, r) => n + (r.pagato ?? 0), 0)
+  return <details className="ds-costi-senza-iva">
+    <summary>Fatture senza IVA esposta · {righe.length}</summary>
+    <p>Di cui già inclusi nei fornitori pagati <strong>{euro(incluso)}</strong>. La destinazione al cantiere o alle spese generali non aggiunge un secondo costo.</p>
+    <ul>{righe.map(r => <li key={r.id}>
+      <strong>{r.nome}</strong>
+      <span>N. {r.numero} · <DateLabel value={r.data}/> · IVA 0,00 €{r.natura && ' · Natura ' + r.natura}</span>
+      <span>Totale {euro(r.totale)} · {r.pagato === null ? 'Pagamento da verificare' : 'Già incluso ' + euro(r.pagato)}</span>
+    </li>)}</ul>
+    <p>Verifica la quota deducibile e l’anno di competenza con il commercialista.</p>
+  </details>
+}
+
+type Props = {
+  modello: Modello; periodo: Periodo; extra: ExtraM1; cassa: ReturnType<typeof saldoCassa>
+  iva: ArchivioIva | null; messaggio: string; autore?: string; apri: (quota: QuotaGestione) => void
+  apriFornitori: () => void
+}
+
+export default function RisultatoImpresaPanel({ modello, periodo, extra, cassa, iva, autore, messaggio, apri, apriFornitori }: Props) {
+  const g = modello.gestione
+  const base = useMemo(() => baseRisultato(modello, extra, cassa, iva), [modello, extra, cassa, iva])
+  const annuale = periodo.da === '2026-01-01' && periodo.a === '2026-12-31'
+  const impresa = extra.spese?.archivio?.impresa
+  const chiave = annuale && impresa && autore ? 'artecna.simulazione.v1.' + autore + '.' + impresa + '.2026' : null
+  const [v, setV] = useState<Valori>(() => {
+    if (!chiave) return vuoto
+    try {
+      const dati = JSON.parse(window.localStorage.getItem(chiave) ?? 'null')
+      if (dati && Object.keys(vuoto).every(k => typeof dati[k] === 'string' && dati[k].length <= 18))
+        return Object.fromEntries(Object.keys(vuoto).map(k => [k, dati[k]])) as Valori
+    } catch { /* Il salvataggio locale è facoltativo. */ }
+    return vuoto
+  })
+  const [esito, setEsito] = useState('')
+  const [aperto, setAperto] = useState(false)
+  const pannello = useRef<HTMLDetailsElement>(null)
+  const misti = base?.incerto ? leggiEuro(v.misti) : 0
+  const mistiValidi = misti !== null && misti <= (base?.incerto ?? 0)
+  const ivaStimata = v.iva ? leggiEuro(v.iva, true) : base?.ivaDocumento ?? null
+  const altre = leggiEuro(v.altre || '0', true)
+  const lordo = utileRettificato(base, misti, ivaStimata, altre)
+  const detrazioni = leggiEuro(v.detrazioni || '0')
+  const stima = calcolaScenario(annuale ? lordo : null, detrazioni)
+  const { imponibile } = stima
+  const dichiarato = leggiEuro(v.dichiarato)
+  const imposta = leggiEuro(v.irpef)
+  const f = modello.fornitori
+  const problemi = (cassa?.speseDaControllare ?? 0) + (cassa?.operaiSenzaData ?? 0)
+  const modifica = (k: keyof Valori, s: string) => {
+    setV(prima => ({ ...prima, [k]: s }))
+    setEsito('')
+  }
+  function salva() {
+    if (!chiave) return
+    try {
+      window.localStorage.setItem(chiave, JSON.stringify(v))
+      setEsito('Salvato su questo dispositivo per il 2026.')
+    } catch { setEsito('Salvataggio locale non disponibile. I valori sono temporanei.') }
+  }
+  function azzera() {
+    try {
+      if (chiave) window.localStorage.removeItem(chiave)
+      setV(vuoto)
+      setEsito('Simulazione azzerata. Registri aziendali invariati.')
+    } catch { setEsito('Impossibile rimuovere i dati locali.') }
+  }
+  function campo(k: keyof Valori, titolo: string, esempio = '0,00') {
+    const errato = !!v[k] && (leggiEuro(v[k], k === 'iva' || k === 'altre') === null || (k === 'misti' && !mistiValidi))
+    return <label>{titolo}
+      <input type="text" inputMode="decimal" autoComplete="off" maxLength={18} placeholder={esempio} value={v[k]}
+        aria-invalid={errato} onChange={e => modifica(k, e.currentTarget.value)}/>
+      {errato && <small role="alert">{k === 'misti' ? 'Verifica il limite della quota.' : 'Inserisci un importo valido, ad esempio 1250,50.'}</small>}
+    </label>
+  }
+  function espandi() {
+    setAperto(true)
+    requestAnimationFrame(() => {
+      pannello.current?.scrollIntoView({ block: 'start' })
+      pannello.current?.querySelector('summary')?.focus({ preventScroll: true })
+    })
+  }
+  function scheda(titolo: string, n: number | null, nota: string, icona: ReactNode, totale = false) {
+    return <button type="button" onClick={totale && g ? () => apri('totale') : espandi} aria-label={titolo + ' · ' + valore(n)}>
+      <span>{icona}{titolo}<ArrowUpRight size={14} aria-hidden="true"/></span>
+      <strong>{valore(n)}</strong><small>{nota}</small>
+    </button>
+  }
+  const notaLordo = !base ? 'In attesa delle fonti' : !mistiValidi ? 'Ripartisci le spese miste' :
+    ivaStimata === null ? 'Indica la quota IVA' : lordo === null ? 'Controlla le rettifiche' :
+      v.iva ? 'IVA inserita a mano' : base.ivaLimitata ? 'IVA stimata da verificare' : 'Al netto dell’IVA stimata'
+  const inputErrato = (Object.keys(v) as (keyof Valori)[]).some(k => v[k] && leggiEuro(v[k], k === 'iva' || k === 'altre') === null)
+  return <section className="ds-risultato" aria-label="Risultato gestionale">
+    <div className="ds-sintesi">
+      {scheda('Totale incassi', g?.totale ?? null, g ? g.numeroFatture + ' fatture · ' + g.numeroAcconti + ' acconti extra' : 'Fatture e acconti', <Wallet size={17}/>, true)}
+      {scheda('Utile lordo fatturato', lordo, notaLordo, <TrendingUp size={17}/>)}
+      {scheda('IRPEF simulata', stima.netta, !annuale ? 'Seleziona tutto il 2026' : imponibile === null ? 'Completa il calcolo' : 'Solo su ' + euro(imponibile), <Landmark size={17}/>)}
+      {scheda('Utile netto presunto', stima.utile, 'Sulle fatture dopo l’IRPEF', <Calculator size={17}/>)}
+    </div>
+    {messaggio && <p role="status">{messaggio}</p>}
+    {g && <div className="ds-composizione">
+      <button type="button" onClick={() => apri('fatture')}>Incassato con fattura <b>{euro(g.incassato)}</b></button>
+      <span aria-hidden="true">+</span>
+      <button type="button" onClick={() => apri('extra')}>Altri incassi <b>{euro(g.contante + g.bonifici)}</b></button>
+    </div>}
+    {g && !base && <p role="status">Utile sospeso. Verifica le fonti di fornitori, personale e spese nel dettaglio dei pagamenti.</p>}
+    {base && <p className="ds-note-risultato">Stima provvisoria sui pagamenti noti.
+      {!!(f.daVerificare || f.orfani.length) && <> <button type="button" onClick={apriFornitori}>Fornitori da verificare · {f.daVerificare + f.orfani.length}</button></>}
+      {cassa?.rimborsi !== modello.quadratura.rimborsiConsolidati && <> Rimborsi clienti da riconciliare.</>}
+      {!!problemi && <> Altre posizioni da controllare · {problemi}.</>}
+      {!!base.incerto && !mistiValidi && <> Quota di spese da classificare · {euro(base.incerto)}.</>}
+    </p>}
+    <details ref={pannello} open={aperto} onToggle={e => setAperto(e.currentTarget.open)}>
+      <summary><ChevronDown size={17} aria-hidden="true"/> Calcolo dell’utile e simulazione IRPEF</summary>
+      <div className="ds-due-colonne">
+        <div>
+          <h3>Utile sulle fatture incassate</h3>
+          {base && g ? <>
+            <dl className="ds-righe-utile">
+              <div><dt>Incassi sulle fatture</dt><dd>{euro(g.incassato)}</dd></div>
+              <div><dt>Fornitori pagati sulle fatture del periodo</dt><dd>− {euro(base.fornitori)}</dd></div>
+              <div><dt>Personale pagato</dt><dd>− {euro(base.personale)}</dd></div>
+              <div><dt>Spese e contributi classificati</dt><dd>− {euro(base.speseNette)}</dd></div>
+              {!!base.incerto && <div><dt>Quota di costo confermata</dt><dd>{misti === null ? '—' : euro(-misti)}</dd></div>}
+              <div><dt>Rettifica IVA</dt><dd>{ivaStimata === null ? '—' : euro(ivaStimata ? -ivaStimata : 0)}</dd></div>
+              {!!v.altre && <div><dt>Altre rettifiche</dt><dd>{valore(altre)}</dd></div>}
+              <div><dt>Utile lordo fatturato</dt><dd>{valore(lordo)}</dd></div>
+            </dl>
+            {iva && <CostiSenzaIva modello={modello} iva={iva}/>}
+            <p>Altri incassi esclusi dalla simulazione · {euro(g.contante)} in contanti e {euro(g.bonifici)} con bonifico. I versamenti IVA e IRPEF identificati ({euro(base.imposte)}) restano fuori dai costi.</p>
+            {!!base.incerto && campo('misti', 'Spese da classificare · quota da sottrarre, massimo ' + euro(base.incerto), 'Indica anche lo zero')}
+            {campo('iva', 'IVA sugli incassi meno IVA sui costi (€)', base.ivaDocumento === null ? 'Indica anche lo zero' : decimale(base.ivaDocumento))}
+            <p>{base.ivaDocumento === null ? 'IVA da completare. Inserisci il valore netto da sottrarre.' :
+              <>Stima automatica · {euro(base.ivaDocumento)}. Considera l’IVA leggibile in proporzione alle fatture incassate e pagate.{base.ivaLimitata && ' Copertura parziale o da verificare.'} Per sostituirla, inserisci l’importo netto.</>}</p>
+            {campo('altre', 'Altre rettifiche dell’utile (+/− €)')}
+            <p>La stima attribuisce alle fatture tutti i costi indicati. Aggiungi i costi da escludere o sottrai quelli mancanti.</p>
+          </> : <p>In attesa di dati completi sulle entrate e sulle spese.</p>}
+        </div>
+        <div>
+          <h3>IRPEF ordinaria 2026</h3>
+          {!annuale ? <p>Per simulare l’imposta annua seleziona il periodo dal 1° gennaio al 31 dicembre 2026.</p> : <>
+            <p>La simulazione usa solo l’utile positivo sulle fatture incassate. Con una perdita, l’imposta simulata è zero.</p>
+            <dl className="ds-righe-utile">
+              <div><dt>Base IRPEF simulata</dt><dd>{valore(imponibile)}</dd></div>
+            </dl>
+            {campo('detrazioni', 'Detrazioni IRPEF stimate (€)')}
+            <dl className="ds-righe-utile">
+              <div><dt>IRPEF lorda</dt><dd>{valore(stima.lorda)}</dd></div>
+              <div><dt>IRPEF dopo le detrazioni</dt><dd>{valore(stima.netta)}</dd></div>
+              <div><dt>Utile lordo meno IRPEF simulata</dt><dd>{valore(stima.utile)}</dd></div>
+            </dl>
+            <p>23% fino a 28.000 €, 33% sulla parte fino a 50.000 € e 43% oltre. Sono esclusi addizionali, altri redditi, crediti e conguagli. L’imponibile effettivo e il trattamento degli altri incassi vanno verificati con il commercialista.</p>
+          </>}
+        </div>
+      </div>
+      {annuale && <section className="ds-dichiarazione" aria-label="Confronto con la dichiarazione">
+        <h3>Confronto con la dichiarazione · redditi 2026</h3>
+        <p>Quando ricevi il prospetto del commercialista, riporta i due importi. Le differenze si aggiornano senza cambiare la simulazione. La dichiarazione può includere altri redditi e deduzioni. Per l’IRPEF usa l’imposta netta annua, prima di ritenute e acconti.</p>
+        <div className="ds-due-colonne">
+          <div>{campo('dichiarato', 'Imponibile dichiarato (€)', 'Dal commercialista')}<p>Scostamento imponibile <strong>{confronto(imponibile, dichiarato)}</strong></p></div>
+          <div>{campo('irpef', 'IRPEF netta dichiarata (€)', 'Dal commercialista')}<p>Scostamento IRPEF <strong>{confronto(stima.netta, imposta)}</strong></p></div>
+        </div>
+        {chiave && <>
+          <p>Il salvataggio è facoltativo e vale solo per questo account su questo browser. I registri rimangono invariati.</p>
+          <div className="ds-salva-scenario">
+            <button type="button" disabled={inputErrato || (!!v.misti && !mistiValidi)} onClick={salva}>Salva su questo dispositivo</button>
+            <button type="button" onClick={azzera}>Azzera simulazione</button>
+          </div>
+          {esito && <p role="status">{esito}</p>}
+        </>}
+      </section>}
+    </details>
+  </section>
+}

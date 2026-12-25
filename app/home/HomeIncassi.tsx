@@ -12,7 +12,7 @@ import styles from './HomeIncassi.module.css'
 
 type Props = Pick<HomeViewProps, 'snapshot' | 'periodo' | 'onPeriodo'> & { model: Modello; contesto?: HomeViewProps }
 const voci = [
-  ['totale', 'Totale incassato'], ['collegato', 'Con fattura collegata'],
+  ['totale', 'Incassi con data verificata'], ['collegato', 'Con fattura collegata'],
   ['senzaFattura', 'Senza fattura'], ['residuo', 'Da riconciliare'],
 ] as const
 type Voce = typeof voci[number][0]

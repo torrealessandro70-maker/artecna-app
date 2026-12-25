@@ -5,10 +5,10 @@ import { incassiPeriodo } from '../home/incassiHome'
 import { finanziario } from '../home/prospettoIncassi'
 
 export const serieIncassi = [
-  { quotaIncasso: 'totale', titolo: 'Totale incassato', nota: 'Pagamenti verificati per data di incasso.' },
-  { quotaIncasso: 'collegato', titolo: 'Incassato con fattura', nota: 'Quote collegate a fatture, anche in attesa di verifica fiscale.' },
-  { quotaIncasso: 'senzaFattura', titolo: 'Incassato senza fattura', nota: 'Pagamenti per cui è stata verificata l’assenza di fatture collegate.' },
-  { quotaIncasso: 'residuo', titolo: 'Da riconciliare', nota: 'Quote per cui il collegamento alla fattura è ancora da definire.' },
+  { quotaIncasso: 'totale', titolo: 'Incassi con data verificata', nota: 'Pagamenti verificati per data di incasso.' },
+  { quotaIncasso: 'collegato', titolo: 'Datati con fattura', nota: 'Quote collegate a fatture, anche in attesa di verifica fiscale.' },
+  { quotaIncasso: 'senzaFattura', titolo: 'Datati senza fattura', nota: 'Pagamenti per cui è stata verificata l’assenza di fatture collegate.' },
+  { quotaIncasso: 'residuo', titolo: 'Datati da riconciliare', nota: 'Quote per cui il collegamento alla fattura è ancora da definire.' },
 ] as const
 
 export type QuotaIncasso = typeof serieIncassi[number]['quotaIncasso']

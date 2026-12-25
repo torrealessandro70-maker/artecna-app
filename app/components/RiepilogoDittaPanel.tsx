@@ -26,7 +26,7 @@ const colori = { Disponibile: '#166534', Limitato: '#92400e', 'Non calcolabile':
 import VistaOperativa from './VistaOperativa'
 
 export type DestinazioneEconomia = 'fatture-emesse' | 'fatture-fornitori' | 'pagamenti-operai'
-type NavigazioneEconomia = { letturaClient?: ClientLettura; onPeriodo?: (p: Periodo) => void; riconciliazioneClient?: ClientRiconciliazione; importazioneMassiva?: ReactNode; contiIncassi?: LetturaContiIncassi | null; correzioneAperta?: boolean; onVerificaAcconto?: (id: string, autore: string) => void; onApri?: (destinazione: DestinazioneEconomia) => void; onApriScadenziario?: () => void; rigaCostiGenerali?: ReactNode }
+type NavigazioneEconomia = { aggiornaDitta?: () => void; letturaClient?: ClientLettura; onPeriodo?: (p: Periodo) => void; riconciliazioneClient?: ClientRiconciliazione; importazioneMassiva?: ReactNode; contiIncassi?: LetturaContiIncassi | null; correzioneAperta?: boolean; onVerificaAcconto?: (id: string, autore: string) => void; onApri?: (destinazione: DestinazioneEconomia) => void; onApriScadenziario?: () => void; rigaCostiGenerali?: ReactNode }
 const destinazioni: Record<string, { destinazione: DestinazioneEconomia; etichetta: string }> = {
   emesse: { destinazione: 'fatture-emesse', etichetta: 'Apri fatture emesse' },
   ricevute: { destinazione: 'fatture-fornitori', etichetta: 'Apri fatture ricevute' },
@@ -36,7 +36,7 @@ const destinazioni: Record<string, { destinazione: DestinazioneEconomia; etichet
 const ambito = (i: { ambito: string }) => i.ambito === 'progressivo' ? 'Progressivo complessivo dichiarato oggi — non filtrato per periodo' : i.ambito === 'riferimento' ? 'Alla data di riferimento — storico richiesto' : 'Documenti / movimenti nel periodo'
 
 /** Vista pura rispetto al DB: periodo e dettagli cambiano soltanto stato React. */
-export function RiepilogoDittaVista({ fonti, fotografia, onCollega, onApri, onApriScadenziario, rigaCostiGenerali, contiIncassi, correzioneAperta, onVerificaAcconto, riconciliazioneClient, importazioneMassiva, onPeriodo, letturaClient }: { fonti: Fonti; fotografia: string; onCollega?: (id: string) => void } & NavigazioneEconomia) {
+export function RiepilogoDittaVista({ fonti, fotografia, onCollega, onApri, onApriScadenziario, rigaCostiGenerali, contiIncassi, correzioneAperta, onVerificaAcconto, riconciliazioneClient, importazioneMassiva, onPeriodo, letturaClient, aggiornaDitta }: { fonti: Fonti; fotografia: string; onCollega?: (id: string) => void } & NavigazioneEconomia) {
   const [tipo, setTipo] = useState<'mese' | 'trimestre' | 'anno' | 'personalizzato'>('anno')
   const [riferimento, setRiferimento] = useState(oggiLocale)
   const [manuale, setManuale] = useState<Periodo>(() => periodoPreset('trimestre', oggiLocale()))
@@ -47,7 +47,9 @@ export function RiepilogoDittaVista({ fonti, fotografia, onCollega, onApri, onAp
   const ritornoFocusRef = useRef<HTMLButtonElement | null>(null)
   const i = indicatori.find(indicatore => indicatore.id === dettaglioId)
   return <section aria-label="Riepilogo ditta" className="ds-economia-shell">
+    <ContabilitaGeneralePanel dashboard fonti={fonti} periodo={periodo} onPeriodo={p => { setManuale(p); setTipo('personalizzato') }} client={letturaClient} incassi={contiIncassi} />
     <details><summary>Periodo avanzato e fotografia delle fonti</summary>
+    {aggiornaDitta && <button type="button" onClick={aggiornaDitta}>Aggiorna letture ditta</button>}
     <fieldset className={styles.periodo}>
       <legend>Periodo di consultazione</legend>
       <label>Periodo <select value={tipo} onChange={e => setTipo(e.target.value as typeof tipo)}><option value="mese">Mese</option><option value="trimestre">Trimestre</option><option value="anno">Anno</option><option value="personalizzato">Intervallo personalizzato</option></select></label>
@@ -58,7 +60,6 @@ export function RiepilogoDittaVista({ fonti, fotografia, onCollega, onApri, onAp
     </fieldset>
     <p className={styles.fotografia} aria-live="polite">Documenti e movimenti: <DateLabel value={periodo.da}/> → <DateLabel value={periodo.a}/>. Residui richiesti al <DateLabel value={periodo.a}/>. Fotografia delle letture: {fotografia || 'in caricamento'}.</p>
     </details>
-    <ContabilitaGeneralePanel dashboard fonti={fonti} periodo={periodo} onPeriodo={p => { setManuale(p); setTipo('personalizzato') }} client={letturaClient} incassi={contiIncassi} />
     <details><summary>Quadratura clienti e riconciliazioni</summary><QuadraturaContabilePanel fonti={fonti} periodo={periodo} incassi={contiIncassi ?? null} client={riconciliazioneClient} /></details>
     <details><summary>Fornitori e pagamenti gestionali</summary><PagamentiFornitoriSemplici fonti={fonti} periodo={periodo} client={riconciliazioneClient} /></details>
     {importazioneMassiva && <details><summary>Importazione e riconciliazione massiva Bluenext</summary>{importazioneMassiva}</details>}
@@ -131,8 +132,7 @@ export default function RiepilogoDittaPanel({ client, onApri, onApriScadenziario
   }, [client])
   const valido = risultato?.client === client && risultato.richiesta === richiesta
   return <>
-    <button type="button" onClick={() => setRichiesta(r => r + 1)}>Aggiorna letture ditta</button>
-    <RiepilogoDittaVista letturaClient={client} onPeriodo={onPeriodo} riconciliazioneClient={client} importazioneMassiva={importazioneMassiva} contiIncassi={contiIncassi} correzioneAperta={!!verificaAcconto} onVerificaAcconto={(id, autore) => setVerificaAcconto({ id, autore })} onApri={onApri} onApriScadenziario={onApriScadenziario} rigaCostiGenerali={rigaCostiGenerali} onCollega={setCollegaId} fonti={valido ? risultato.fonti : fontiInCaricamento()} fotografia={valido ? risultato.fotografia : ''} />
+    <RiepilogoDittaVista aggiornaDitta={() => setRichiesta(r => r + 1)} letturaClient={client} onPeriodo={onPeriodo} riconciliazioneClient={client} importazioneMassiva={importazioneMassiva} contiIncassi={contiIncassi} correzioneAperta={!!verificaAcconto} onVerificaAcconto={(id, autore) => setVerificaAcconto({ id, autore })} onApri={onApri} onApriScadenziario={onApriScadenziario} rigaCostiGenerali={rigaCostiGenerali} onCollega={setCollegaId} fonti={valido ? risultato.fonti : fontiInCaricamento()} fotografia={valido ? risultato.fotografia : ''} />
     {verificaAcconto && <AccontoCompilazioneVista key={verificaAcconto.id} id={verificaAcconto.id} utenteId={verificaAcconto.autore} onChiudi={() => { setVerificaAcconto(null); setRichiesta(r => r + 1); window.dispatchEvent(new Event('artecna-incassi-lordi-aggiornati')) }} onPersistito={async () => { setRichiesta(r => r + 1); window.dispatchEvent(new Event('artecna-incassi-lordi-aggiornati')) }} />}
     {collegaId && <CollegaIncassoPanel key={collegaId} client={client} fatturaId={collegaId} cantiereId={valido ? cantiereDocumento(risultato.fonti.fatture_emesse.righe, collegaId) : undefined} onChiudi={() => setCollegaId(null)} />}
   </>

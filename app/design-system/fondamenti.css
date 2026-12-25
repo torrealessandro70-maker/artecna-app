@@ -135,7 +135,7 @@
 .artecna-ds .ds-cassa summary { display: flex; gap: 6px; align-items: center; min-height: 42px; cursor: pointer; color: var(--ao-text); font-weight: 650; font-size: .875rem; padding: 12px 0 2px; }
 .artecna-ds .ds-cassa details[open] > summary svg { transform: rotate(180deg); }
 .artecna-ds .ds-cassa-righe > div { display: flex; align-items: center; justify-content: space-between; gap: 9px; padding: 7px 0; border-bottom: 1px solid var(--ao-divider); font-size: .9rem; }
-.artecna-ds .ds-cassa-righe dd { text-align: right; }
+.artecna-ds .ds-cassa-righe dd { text-align: right; margin:0; white-space:nowrap; flex-shrink:0; }
 @media (max-width: 760px) {
   .artecna-ds .ds-filtri[aria-label="Filtri della dashboard"] > label:is(:first-child,:last-child) { flex-basis: 100%; }
   .artecna-ds .ds-totale-anello small { display: none; }
@@ -147,3 +147,99 @@
   .artecna-ds .ds-cassa-valori { grid-template-columns: minmax(0,1fr); }
   .artecna-ds .ds-legenda { grid-template-columns: repeat(2, minmax(0,1fr)); }
 }
+
+/* Riepilogo gestionale e confronto annuale */
+.artecna-ds.ds-economia { padding-top: 6px; }
+.artecna-ds.ds-economia .ds-filtri > label:last-child { flex-grow: 1.65; }
+.ds-economia .ds-risultato { margin-bottom: 14px; }
+.ds-economia .ds-sintesi {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.ds-economia .ds-sintesi button {
+  display: grid;
+  gap: 8px;
+  align-content: space-between;
+  padding: clamp(10px,1vw,17px);
+  text-align: left;
+  background: var(--ao-surface);
+  color: var(--ao-text);
+  border: 1px solid var(--ao-divider);
+  border-radius: var(--ao-radius);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ds-economia .ds-sintesi button:is(:first-child,:last-child) { background: var(--ao-soft); }
+.ds-economia .ds-sintesi button:hover { border-color: var(--ao-action); }
+.ds-economia .ds-sintesi span { display: flex; align-items:center; gap: 6px; font-size: .88rem; font-weight: 650; }
+.ds-economia .ds-sintesi svg { flex: none; color: var(--ao-action); }
+.ds-economia .ds-sintesi svg:last-child { margin-left: auto; }
+.ds-economia .ds-sintesi strong { font-size: clamp(1.23rem, 2vw, 1.8rem); letter-spacing: -.025em; font-variant-numeric: tabular-nums; }
+.ds-economia .ds-sintesi small { font-size:.8rem; color:var(--ao-muted); }
+.ds-economia .ds-composizione { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; padding-top: 5px; }
+.ds-economia .ds-composizione button, .ds-economia .ds-note-risultato button {
+  min-height: 34px; padding: 2px 0; background: none; border: 0; color: var(--ao-text); font-size:.875rem;
+}
+.ds-economia .ds-composizione b { margin-left: 4px; font-variant-numeric:tabular-nums; }
+.ds-economia .ds-risultato button:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ds-economia .ds-risultato p { font-size:.85rem; line-height:1.5; margin:4px 0 10px; color:var(--ao-muted); }
+.ds-economia .ds-risultato .ds-note-risultato { margin: 0 0 6px; }
+.ds-economia .ds-note-risultato button { color:var(--ao-warning); font-weight: 650; }
+.ds-economia .ds-risultato > details { scroll-margin-top: 90px; border:1px solid var(--ao-divider); border-radius: var(--ao-radius-small); background:var(--ao-surface); padding:0 14px; }
+.ds-economia .ds-risultato > details > summary {
+  display:flex; align-items:center; justify-content:flex-start; gap:8px;
+  cursor:pointer; font-weight:650; font-size:.94rem; min-height:46px; padding: 8px 0;
+}
+.ds-economia .ds-risultato > details[open] > summary svg { transform:rotate(180deg); }
+.ds-economia .ds-risultato h3 { margin:10px 0; font-size:1.06rem; }
+.ds-economia .ds-due-colonne { display:grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 24px; }
+.ds-economia .ds-righe-utile { margin:8px 0; }
+.ds-economia .ds-righe-utile>div { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; padding:7px 0; font-size:.875rem; border-bottom:1px solid var(--ao-divider); }
+.ds-economia .ds-righe-utile>div:last-child { font-weight:700; }
+.ds-economia .ds-righe-utile dd { margin:0; white-space:nowrap; max-width:100%; font-variant-numeric:tabular-nums; text-align:right; overflow-wrap:anywhere; }
+.ds-economia .ds-risultato label { display:grid; gap:5px; margin-top:10px; font-size:.875rem; font-weight:600; }
+.ds-economia .ds-risultato input { width:100%; min-width:0; padding: 8px 10px; font-size:1rem; }
+.ds-economia .ds-risultato input[aria-invalid=true] { border-color:var(--ao-negative); }
+.ds-economia .ds-risultato [role=alert] { color:var(--ao-negative); }
+.ds-economia .ds-dichiarazione { margin-top:14px; padding:8px 0 16px; border-top:1px solid var(--ao-divider); }
+.ds-economia .ds-salva-scenario { display:flex; flex-wrap: wrap; gap:8px; }
+.ds-economia .ds-salva-scenario button {
+  border-radius:var(--ao-radius-small); padding:6px 12px; font-size:.875rem; font-weight:650;
+  background:var(--ao-soft); border:1px solid var(--ao-divider); color:var(--ao-text);
+}
+.ds-economia .ds-salva-scenario button:last-child { background:transparent; }
+.ds-economia .ds-risultato button:disabled { opacity:.58; cursor:default; }
+@media (max-width: 1160px) {
+  .ds-economia .ds-sintesi { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 850px) {
+  .ds-economia .ds-due-colonne { grid-template-columns:minmax(0,1fr); }
+}
+@media (max-width: 600px) {
+  .ds-economia .ds-sintesi { gap:6px; }
+  .ds-economia .ds-sintesi button { padding:9px; gap:6px; }
+  .ds-economia .ds-sintesi span { font-size:.83rem; }
+  .ds-economia .ds-sintesi strong { font-size:1.12rem; }
+  .ds-economia .ds-sintesi small { font-size:.75rem; }
+  .ds-economia .ds-sintesi span svg:last-child,.ds-economia .ds-composizione span { display:none; }
+  .ds-economia .ds-composizione button { display:flex; justify-content:space-between; align-items:center; width:100%; text-align:left; }
+  .ds-economia .ds-risultato > details { padding:0 9px; }
+}
+@media (max-width: 600px) {
+  .artecna-ds .ds-cassa .ds-link { white-space:normal; max-width:100%; }
+  .artecna-ds .ds-cassa-fornitori > div { min-width:0; }
+}
+@media (max-width: 360px) {
+  .ds-economia .ds-sintesi span svg { display:none; }
+  .ds-economia .ds-sintesi strong { font-size:1rem; }
+}
+
+.ds-economia .ds-costi-senza-iva { background:var(--ao-soft); border-radius:var(--ao-radius-small); padding:0 10px; font-size:.875rem; }
+.ds-economia .ds-costi-senza-iva summary { cursor:pointer; padding:10px 0; font-weight:650; }
+.ds-economia .ds-costi-senza-iva ul { margin:0; padding:0; }
+.ds-economia .ds-costi-senza-iva li { display:grid; overflow-wrap:anywhere; gap:4px; padding:8px 0; border-top:1px solid var(--ao-divider); }
+.ds-economia .ds-costi-senza-iva p:last-child { padding-bottom:12px; }
+.artecna-ds.ds-economia .ds-ciambella { container-type:size; }
+.artecna-ds.ds-economia .ds-totale-anello strong { font-size:clamp(.65rem, 9cqmin, .95rem); }
+.artecna-ds.ds-economia .ds-totale-anello small { font-size:.64rem; }

@@ -1,7 +1,7 @@
 'use client'
 
-import { IconaApp } from '../design/IconaApp'
-import { useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
+import { CantieriGestione } from '../design-system/useGestione'
+import { useMemo, useRef, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 
 import CostiFornitoriRettificati from './CostiFornitoriRettificati'
 import RiepilogoDittaPanel, { type DestinazioneEconomia } from './RiepilogoDittaPanel'
@@ -73,19 +73,20 @@ export default function EconomiaGeneralePanel({
   const [scadenziarioAperto, setScadenziarioAperto] = useState(false)
   const [contiIncassi, setContiIncassi] = useState<LetturaContiIncassi | null>(null)
   const [periodoComune, setPeriodoComune] = useState(() => periodoPreset('anno', new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Rome', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date())))
+  const listaCantieri = useMemo(() => cantieri.flatMap(c => {
+    if (!c || typeof c !== 'object' || !('id' in c) || !('nome' in c) || typeof c.id !== 'string' || typeof c.nome !== 'string') return []
+    return [{ id: c.id, nome: c.nome }]
+  }), [cantieri])
   const ritornoCostiRef = useRef<HTMLButtonElement | null>(null)
   return (
     <div style={cardStyle}>
-      <h2><IconaApp nome="ChartNoAxesCombined" /> Economia generale</h2>
-      <IncassiFatturazionePanel client={client} onConti={setContiIncassi} periodoComune={periodoComune} compatta />
-
-      <RiepilogoDittaPanel client={client} onPeriodo={setPeriodoComune} importazioneMassiva={<BluenextIntegrato client={client} cantieri={Object.fromEntries(cantieri.flatMap(c => {
-        if (!c || typeof c !== 'object' || !('id' in c) || !('nome' in c) || typeof c.id !== 'string' || typeof c.nome !== 'string') return []
-        return [[c.id, c.nome]]
-      }))} onAggiorna={() => { window.dispatchEvent(new Event('artecna-fatture-emesse-aggiornate')); window.dispatchEvent(new Event('artecna-incassi-lordi-aggiornati')) }} />} contiIncassi={contiIncassi?.origine === client ? contiIncassi : null} onApri={onApri} onApriScadenziario={() => setScadenziarioAperto(true)} rigaCostiGenerali={
+      <CantieriGestione.Provider value={listaCantieri}>
+      <RiepilogoDittaPanel client={client} onPeriodo={setPeriodoComune} importazioneMassiva={<BluenextIntegrato client={client} cantieri={Object.fromEntries(listaCantieri.map(c => [c.id, c.nome]))} onAggiorna={() => { window.dispatchEvent(new Event('artecna-fatture-emesse-aggiornate')); window.dispatchEvent(new Event('artecna-incassi-lordi-aggiornati')) }} />} contiIncassi={contiIncassi?.origine === client ? contiIncassi : null} onApri={onApri} onApriScadenziario={() => setScadenziarioAperto(true)} rigaCostiGenerali={
         <CostiGeneraliImpresaSummary speseImpresa={speseImpresa} formatMoney={formatMoney} comeRiga
           onMostraDettaglio={event => { ritornoCostiRef.current = event.currentTarget; setCostiAperti(true) }} />
       } />
+      </CantieriGestione.Provider>
+      <IncassiFatturazionePanel client={client} onConti={setContiIncassi} periodoComune={periodoComune} compatta />
       <ScadenziarioPersistentePanel client={client} aperto={scadenziarioAperto || Boolean(scadenzaDaNotifica)}
         scadenzaDaNotifica={scadenzaDaNotifica} onDestinazioneNotificaAssente={onDestinazioneNotificaAssente} badgeScadenziario={badgeScadenziario}
         onChiudi={() => { setScadenziarioAperto(false); onChiudiScadenzaDaNotifica?.() }} />

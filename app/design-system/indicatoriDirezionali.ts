@@ -6,7 +6,7 @@ export const usciteAziendali:Metrica={id:'usciteSpese',categoria:'Spese autonome
 export function indicatoriDirezionali(d:Modello,spese:Modello,iva:ReturnType<typeof costruisciProspettoIva>){
  return [
  {id:'fatturato',nome:'Fatturato lordo',valore:d.quadratura.lordo,nota:'Documenti nel periodo · non incasso.',motivo:'Copertura documentale o importi incompleti.'},
- {id:'incassato',nome:'Incassato gestionale',valore:d.quadratura.consolidato,nota:'Quote e dichiarazioni · anche senza data.',motivo:'Quote o dichiarazioni con copertura incompleta.'},
+ {id:'incassato',nome:'Incassato sulle fatture registrate',valore:d.quadratura.consolidato,nota:'Quote e dichiarazioni · anche senza data.',motivo:'Quote o dichiarazioni con copertura incompleta.'},
  {id:'residuo',nome:'Residuo gestionale clienti',valore:d.quadratura.residuoGestionale,nota:'Residuo documenti · non saldo banca.',motivo:'Copertura documentale o pagamenti incompleti.'},
  {id:'acquisti',nome:'Acquisti documentati',valore:d.quadratura.ricevuteConSegno,nota:'Lordo documentale · non pagamento.',motivo:'Copertura fatture, date o importi incompleta.'},
  {id:'fornitori',nome:'Pagamenti fornitori',valore:d.fornitoriCompleti?d.fornitori.pagato:null,nota:`Subtotale noto · ${d.fornitori.daVerificare} posizioni da verificare.`,motivo:'Letture fatture o pagamenti incomplete.'},
