@@ -22,6 +22,7 @@ export type ContestoTecnicoDocumento = {
   quantitaOriginale?: string
   totaleDocumento?: number
   quantitaConfermata?: boolean
+  daScansione?: boolean
 }
 
 export type DocumentRow = {

@@ -7,7 +7,7 @@ import { candidatiLocali, creaIndiceRiferimentiLocali, type OrigineLocale } from
 import type { PriceKnowledgeItem, PriceResolutionInput } from './types'
 import type { StimaApplicata } from './stima-documento-ai'
 
-export type StatoPrezzoDocumento = 'prezzo_documento' | 'prezzo_affidabile' | 'proposta_locale' | 'stima_ai_supportata' | 'stima_ai_da_controllare' | 'astensione_ai' | 'batch_identity_invalid' | 'stima_ai_sospesa' | 'stima_ai_scartata' | 'prezzo_non_determinabile' | 'modificato_utente'
+export type StatoPrezzoDocumento = 'prezzo_documento' | 'prezzo_affidabile' | 'da_confrontare' | 'proposta_locale' | 'stima_ai_supportata' | 'stima_ai_da_controllare' | 'astensione_ai' | 'batch_identity_invalid' | 'stima_ai_sospesa' | 'stima_ai_scartata' | 'prezzo_non_determinabile' | 'modificato_utente'
 export type PropostaPrezzoDocumento = {
   prezzo_proposto: number
   prezzo_base?: number
@@ -28,7 +28,7 @@ type VoceDocumento = {
   diagnosticaStimaDocumento?: { motivo: string }
   stimaPrezzoArtecna?: StimaApplicata
   priceResolutionInvalidated?: boolean; fonte_prezzo?: string
-  priceResolution?: { status?: string; reasons?: string[]; matched?: boolean; strategy?: string; confidence?: number; prezzoUnitarioRisolto?: number }
+  priceResolution?: { alternative?: readonly unknown[]; status?: string; reasons?: string[]; matched?: boolean; strategy?: string; confidence?: number; prezzoUnitarioRisolto?: number }
 }
 export const prestazioneComposita = (descrizione: string) =>
   /facciat|impianto|fotovoltaic|fossa.*imhoff|apertura.*muratura portante|copertura|tetto|ripristino scala|muro di confine|vespaio/.test(normalizePriceDescription(descrizione))
@@ -152,10 +152,11 @@ export function statoPrezzoDocumento(voce: VoceDocumento): StatoPrezzoDocumento 
       voce.prezzo_unitario === atteso ? 'proposta_locale' : 'modificato_utente'
   }
   if (Number(voce.prezzo_unitario) > 0) return esitoDiagnosticaVoce(voce) === 'resolved' ? 'prezzo_affidabile' : 'proposta_locale'
+  if (voce.priceResolution?.status === 'suggested' && voce.priceResolution.alternative?.length) return 'da_confrontare'
   return 'prezzo_non_determinabile'
 }
 export function riepilogoPrezziDocumento(voci: readonly VoceDocumento[]) {
-  const stats = { prezzo_documento: 0, prezzo_affidabile: 0, proposta_locale: 0, stima_ai_supportata: 0, stima_ai_da_controllare: 0, astensione_ai: 0, batch_identity_invalid: 0, stima_ai_sospesa: 0, stima_ai_scartata: 0, prezzo_non_determinabile: 0, modificato_utente: 0 }
+  const stats = { prezzo_documento: 0, prezzo_affidabile: 0, da_confrontare: 0, proposta_locale: 0, stima_ai_supportata: 0, stima_ai_da_controllare: 0, astensione_ai: 0, batch_identity_invalid: 0, stima_ai_sospesa: 0, stima_ai_scartata: 0, prezzo_non_determinabile: 0, modificato_utente: 0 }
   for (const voce of voci) stats[statoPrezzoDocumento(voce)]++
   return stats
 }

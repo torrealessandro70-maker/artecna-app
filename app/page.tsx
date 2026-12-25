@@ -27,7 +27,8 @@ import type { EsitoArchiviazionePreventivo } from './components/DocumentiCantier
 
 import { eliminaPreventivoConFile, eliminaFilePreventivi, messaggioEliminazione } from './utils/eliminazionePreventivo'
 
-import { confermaMisura, controlloRichiesto, fogliRipetuti, sommaComputo, totaleFogliComputo } from './engines/document-parser/controllo-computo'
+import { leggiComputoPdf } from './engines/document-intelligence/computo-ocr'
+import { confermaMisura, segnalaScansione, type CorrezioneScansione, controlloRichiesto, fogliRipetuti, sommaComputo, totaleFogliComputo } from './engines/document-parser/controllo-computo'
 import { useFogliComputo } from './components/useFogliComputo'
 import { parsePreventivoItems, type VoceAnalizzata } from './engines/document-intelligence/preventivo-items'
 import { creaVoceAnalizzataExcel, totaleVoceAnalizzata } from './engines/document-parser/voci-analizzate'
@@ -208,7 +209,7 @@ PieChart,
 Pie,
  Legend,
 } from 'recharts'
-let pdfjsLib: typeof import('pdfjs-dist') | null = null
+
 
 
 
@@ -7889,34 +7890,33 @@ const leggiExcelMateriale = async (file: File) => {
   }
 }
 
-const leggiPdfTesto = async (file: File, perComputo = false) => {
-  if (!pdfjsLib) {
-    pdfjsLib = await import('pdfjs-dist/build/pdf.min.mjs')
-  }
-
+const leggiPdfTesto = async (file: File, computo?: {
+  attiva: () => boolean
+  avanzamento: (pagina: number, totale: number) => void
+  pagineOcr: number[]
+}) => {
+  // Anche il rendering delle scansioni richiede le API compatibili,
+  // non solo il worker. Il browser conserva i moduli già caricati.
+  const pdfjsLib: typeof import('pdfjs-dist') = computo
+    ? await import('pdfjs-dist/legacy/build/pdf.mjs')
+    : await import('pdfjs-dist/build/pdf.min.mjs')
   const arrayBuffer = await file.arrayBuffer()
-  // I browser senza Uint8Array.toHex richiedono il worker compatibile della stessa versione.
-  pdfjsLib.GlobalWorkerOptions.workerSrc = perComputo && !('toHex' in Uint8Array.prototype)
+  pdfjsLib.GlobalWorkerOptions.workerSrc = computo
     ? new URL('pdfjs-dist/legacy/build/pdf.worker.min.mjs', import.meta.url).href
     : '/pdf.worker.min.mjs'
   const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise
   let testoCompleto = ''
 
   try {
+    if (computo) {
+      const risultato = await leggiComputoPdf(pdf, computo)
+      computo.pagineOcr.push(...risultato.pagineOcr)
+      return risultato.testo
+    }
     for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
       const page = await pdf.getPage(pageNum)
       const textContent = await page.getTextContent()
-      if (perComputo) {
-        if (pageNum > 1) testoCompleto += '\f'
-        for (const item of textContent.items) {
-          if ('str' in item) testoCompleto += item.str + (item.hasEOL ? '\n' : ' ')
-        }
-      } else {
-        const pageText = textContent.items
-          .map((item: any) => ('str' in item ? item.str : ''))
-          .join(' ')
-        testoCompleto += ' ' + pageText
-      }
+      testoCompleto += ' ' + textContent.items.map(item => 'str' in item ? item.str : '').join(' ')
     }
     return testoCompleto
   } finally {
@@ -8186,14 +8186,14 @@ const strutturaPreventivoEsistente = async (
   }
 }
 
-const onConfermaVoce = (indice: number, quantita: number, unita: string) => {
+const onConfermaVoce = (indice: number, quantita: number, unita: string, correzione?: CorrezioneScansione) => {
   const analisi = analisiPreventivoRef.current
   if (!analisi?.pronta || analisi.file !== fileAnalisiDocumento || archiviazioneAnalisiRef.current) return
   if (analisi.archiviazioneKey || analisi.salvato) {
     alert('Verifica l’esito dell’archiviazione prima di avviare una nuova analisi.')
     return
   }
-  const aggiornate = vociAnalizzate.map((v, i) => i === indice ? confermaMisura(v, quantita, unita) : v)
+  const aggiornate = vociAnalizzate.map((v, i) => i === indice ? confermaMisura(v, quantita, unita, correzione) : v)
   setVociAnalizzate(aggiornate)
   const precedente = sommaComputo(vociAnalizzate)
   if (!importoRilevatoDocumento || Math.abs(parseImporto(importoRilevatoDocumento) - precedente) < 0.005001) {
@@ -8290,6 +8290,7 @@ const { data: urlData } = supabase.storage
   .from('preventivi')
   .getPublicUrl(fileName)
 
+if (analisiPreventivoRef.current !== sessioneAnalisi) return
 setFileUrlAnalisi(urlData.publicUrl)
 setFilePathAnalisi(fileName)
 
@@ -8315,9 +8316,19 @@ setFileTipoAnalisi(tipo)
     setAnalisiInCorso(true)
 
     let testo = ''
+const pagineOcr: number[] = []
 let vociExcelStrutturate: VoceAnalizzata[] | null = null
    if (nome.endsWith('.pdf')) {
-  testo = await leggiPdfTesto(file, true)
+  testo = await leggiPdfTesto(file, {
+    pagineOcr,
+    attiva: () => analisiPreventivoRef.current === sessioneAnalisi,
+    avanzamento: (pagina, totale) => {
+      if (analisiPreventivoRef.current === sessioneAnalisi) setProgressoAnalisiDocumento({
+        stato: 'in_corso', testo: 'Lettura della scansione sul dispositivo · pagina ' + pagina + ' di ' + totale,
+        completati: pagina - 1, totale,
+      })
+    },
+  })
   if (!testo.trim()) {
     throw new Error('PDF senza testo leggibile. Usa il computo Excel o un PDF con testo selezionabile.')
   }
@@ -8352,7 +8363,13 @@ const pdfComputo = nome.endsWith('.pdf')
 const testoPulito = pdfComputo || vociExcelStrutturate ? testo : testo.replace(/\|+/g, '|').replace(/\n\s*\n/g, '\n')
 if (analisiPreventivoRef.current !== sessioneAnalisi) return
 setTestoEstrattoDocumento(testoPulito || 'Nessun testo estratto')
-const vociDocumento = vociExcelStrutturate ?? parsePreventivoItems(testoPulito, parseImporto, pdfComputo)
+const lette = vociExcelStrutturate ?? parsePreventivoItems(testoPulito, parseImporto, pdfComputo, pagineOcr)
+// Una lavorazione può attraversare più pagine. Verificare anche la parte testuale dei PDF misti.
+const vociDocumento = pagineOcr.length ? lette.map(segnalaScansione) : lette
+if (pagineOcr.length) {
+  setWarningsAnalisiExcel(['Pagine lette da scansione: ' + pagineOcr.join(', ') +
+    '. Confronta il numero delle voci con il PDF. Puoi correggere codice, testo, quantità, unità e prezzo prima di confermare.'])
+}
 if (pdfComputo && !vociDocumento.length) {
   setWarningsAnalisiExcel(['Nessuna lavorazione riconosciuta. Verifica la tabella o carica il computo Excel.'])
 }
@@ -8385,7 +8402,7 @@ if (testoPulito.trim()) {
   setVociAnalizzate(vociDocumento)
 
   const totaleDocumento =
-    documentProfile.total?.value ??
+    (pagineOcr.length ? undefined : documentProfile.total?.value) ??
     (
       typeof sommaVociDocumento === 'number' &&
       Number.isFinite(sommaVociDocumento) &&
@@ -8404,8 +8421,8 @@ if (testoPulito.trim()) {
     if (sessioneAnalisi && analisiPreventivoRef.current === sessioneAnalisi) sessioneAnalisi.pronta = true
 
   } catch (error) {
-    console.error('ERRORE ANALISI DOCUMENTO:', error)
-    setWarningsAnalisiExcel([error instanceof Error && error.message.startsWith('PDF senza testo')
+    if (analisiPreventivoRef.current !== sessioneAnalisi) return
+    setWarningsAnalisiExcel([error instanceof Error && /^(?:PDF senza testo|OCR|Scansione|Impossibile leggere la scansione|Nessun testo leggibile)/.test(error.message)
       ? error.message : 'Lettura non riuscita. Controlla il formato del documento e riprova.'])
   } finally {
     setAnalisiInCorso(false)
@@ -11080,9 +11097,17 @@ textarea:not(.impostazioni-input) {
 
 <span className="ao-nav-area">Strumenti e pianificazione</span>
 <button onClick={() => setMenuAperto(menuAperto === 'strumenti' ? null : 'strumenti')}
-  style={menuButtonStyle(sezioneAttiva === 'quaderno' || sezioneAttiva === 'prezzari')} type="button" data-nav-item="strumenti" title="Strumenti" data-nav-group="strumenti" aria-expanded={menuAperto === 'strumenti'} aria-controls="ao-group-strumenti" data-active={sezioneAttiva === 'quaderno' || sezioneAttiva === 'prezzari'}>
+  style={menuButtonStyle(sezioneAttiva === 'quaderno' || sezioneAttiva === 'prezzari' || sezioneAttiva === 'creaPreventivo')} type="button" data-nav-item="strumenti" title="Strumenti" data-nav-group="strumenti" aria-expanded={menuAperto === 'strumenti'} aria-controls="ao-group-strumenti" data-active={sezioneAttiva === 'quaderno' || sezioneAttiva === 'prezzari' || sezioneAttiva === 'creaPreventivo'}>
  <NavIcon name="strumenti"/><span className="ao-nav-text">Strumenti</span> <NavChevron/></button>
-<div id="ao-group-strumenti" className="ao-nav-submenu">{menuAperto === 'strumenti' && <button onClick={() => { setSezioneAttiva('quaderno'); setMenuAperto(null) }}
+<div id="ao-group-strumenti" className="ao-nav-submenu">
+{menuAperto === 'strumenti' && <button
+  type="button" onClick={() => { setSezioneAttiva('creaPreventivo'); setMenuAperto(null) }}
+  style={{ ...menuButtonStyle(sezioneAttiva === 'creaPreventivo'), paddingLeft: 28 }}
+  data-nav-item="creaPreventivo" title="Crea preventivo" data-nav-leaf="true"
+  aria-current={sezioneAttiva === 'creaPreventivo' ? 'page' : undefined}>
+  <NavIcon name="creaPreventivo"/><span className="ao-nav-text">Crea preventivo</span>
+</button>}
+{menuAperto === 'strumenti' && <button onClick={() => { setSezioneAttiva('quaderno'); setMenuAperto(null) }}
  style={{ ...menuButtonStyle(sezioneAttiva === 'quaderno'), paddingLeft: 28 }} type="button" data-nav-item="quaderno" title="Quaderno" data-nav-leaf="true" aria-current={(sezioneAttiva === 'quaderno') ? 'page' : undefined}>
  <NavIcon name="quaderno"/><span className="ao-nav-text">Quaderno</span> </button>}
 
@@ -12255,6 +12280,15 @@ onDocumentAction={gestisciAzioneDocumento}
   setFotoFullscreen={setFotoFullscreen}
 />
 
+{/* ================= CREA PREVENTIVO ================= */}
+{sezioneAttiva === 'creaPreventivo' && (
+  <PreventivoManualeFocus titolo="Crea preventivo" contesto="Strumenti"
+    etichettaRitorno="← Torna alla Home" onChiudi={() => setSezioneAttiva('home')}>
+    <PreventivoManualePanel db={supabase} cantieri={cantieri}
+      chiudi={() => setSezioneAttiva('home')} salvato={caricaEconomia} excel={generaExcelDaPreventivoAi} />
+  </PreventivoManualeFocus>
+)}
+
 {/* ================= PREZZARI ================= */}
 {(
   pagineAperte.includes('prezzari') ||
@@ -12520,7 +12554,7 @@ documentIntelligence={{
   verificaRichiesta: vociAnalizzate.some(controlloRichiesto),
   onConfermaVoce,
   progressoAnalisiDocumento: !analisiDiQuestoSopralluogo ? null : progressoAnalisiDocumento?.stato === 'in_corso' && analisiInCorso
-    ? { ...progressoAnalisiDocumento, testo: 'Lettura e analisi delle lavorazioni...' }
+    ? progressoAnalisiDocumento.totale ? progressoAnalisiDocumento : { ...progressoAnalisiDocumento, testo: 'Lettura e analisi delle lavorazioni...' }
     : progressoAnalisiDocumento?.stato === 'completata'
       ? { ...progressoAnalisiDocumento, testo: 'Analisi completata — Voci individuate: ' + vociAnalizzate.length }
       : progressoAnalisiDocumento,

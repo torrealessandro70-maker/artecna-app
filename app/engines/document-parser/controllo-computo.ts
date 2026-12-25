@@ -12,6 +12,7 @@ export function origineComputo(c?: ContestoTecnicoDocumento): string {
 }
 
 export function controlloRichiesto(v: VoceAnalizzata): boolean {
+  if (v.contestoTecnicoDocumento?.daScansione && !v.contestoTecnicoDocumento.quantitaConfermata) return true
   if (!Number.isFinite(v.quantita) || !v.unita?.trim() || v.contestoTecnicoDocumento?.avvisoQuantita) return true
   if (v.quantita! <= 0 && !v.contestoTecnicoDocumento?.quantitaConfermata) return true
   return v.totale != null && v.prezzo != null &&
@@ -25,13 +26,29 @@ export function quantitaInserita(valore: string): number | undefined {
   return Number.isFinite(n) ? n : undefined
 }
 
-export function confermaMisura(v: VoceAnalizzata, quantita: number, unita: string) {
+export type CorrezioneScansione = Pick<VoceAnalizzata, 'codice' | 'descrizione' | 'prezzo'>
+
+export function segnalaScansione(v: VoceAnalizzata): VoceAnalizzata {
+  const contesto = v.contestoTecnicoDocumento
+  return { ...v, contestoTecnicoDocumento: {
+    ...contesto, daScansione: true, quantitaConfermata: false,
+    avvisoQuantita: contesto?.avvisoQuantita || 'Verifica i dati letti dalla scansione sul documento originale.',
+  } }
+}
+
+export function confermaMisura(v: VoceAnalizzata, quantita: number, unita: string, correzione?: CorrezioneScansione) {
+  const contesto = v.contestoTecnicoDocumento
+  if (contesto?.daScansione) {
+    if (!correzione?.descrizione.trim() || (correzione.prezzo != null && !Number.isFinite(correzione.prezzo))) {
+      throw new Error('Verifica descrizione e prezzo della riga scansionata.')
+    }
+    v = { ...v, codice: correzione.codice?.trim() || undefined, descrizione: correzione.descrizione.trim(), prezzo: correzione.prezzo }
+  }
   const um = unita.trim()
   const totale = v.prezzo == null ? undefined : quantita * v.prezzo
   if (!um || !Number.isFinite(quantita) || (totale != null && !Number.isFinite(totale))) {
     throw new Error('Verifica la quantità e l’unità di misura.')
   }
-  const contesto = v.contestoTecnicoDocumento
   return {
     ...v, quantita, unita: um, unita_misura: um, totale, importoCoerente: undefined,
     contestoTecnicoDocumento: {

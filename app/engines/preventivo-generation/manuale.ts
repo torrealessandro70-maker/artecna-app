@@ -119,6 +119,25 @@ export function prezzoManuale(r: PriceKnowledgeItem, fonte: FonteManuale) {
   return fonte === 'storico' || fonte === 'memoria' ? { base, prezzo: base, ricarico: 0 } : prezzoListino(r)
 }
 
+// Il computista ha già scelto la provenienza. Per le righe identiche nelle
+// due fonti conserviamo la sua scelta e mostriamo anche l'altra tariffa.
+function confrontaManuale(r: PriceKnowledgeItem, fonte: FonteManuale, prezzi: readonly PriceKnowledgeItem[]) {
+  if (fonte !== 'azienda' && fonte !== 'regione') return
+  const sicilia = (v: PriceKnowledgeItem) => fonteListino(v) === 'regione' && /^SIC24_/.test(normalizePriceCode(v.codice))
+  if (fonte === 'regione' && !sicilia(r)) return
+  const testo = (s: string) => s.trim().toLowerCase().replace(/’/g, "'").replace(/\s+/g, ' ')
+  const chiave = testo(r.descrizione), um = normalizeUnitOfMeasure(r.unita_misura)
+  const altre = prezzi.filter(v => (fonte === 'azienda' ? sicilia(v) : fonteListino(v) === 'azienda') &&
+    valido(v, fonteListino(v)) && Number(v.prezzo_unitario) !== Number(r.prezzo_unitario) &&
+    normalizeUnitOfMeasure(v.unita_misura) === um && testo(v.descrizione) === chiave)
+  if (!altre.length) return
+  const alternative = [r, ...altre.slice(0, 4)].map(v => ({
+    codice: v.codice || undefined, descrizione: v.descrizione, unita: v.unita_misura!, prezzo: Number(v.prezzo_unitario),
+    fonte: v.fonte?.trim() || fontiManuali[fonteListino(v)], sic24Completo: sicilia(v) && sic24Completo(v),
+  }))
+  return { confrontoFonti: true, alternative }
+}
+
 export function voceDaRiferimento(r: PriceKnowledgeItem, prezzi: readonly PriceKnowledgeItem[], memoria: readonly PriceKnowledgeItem[], storico: readonly PriceKnowledgeItem[]) {
   const fonte = storico.includes(r) ? 'storico' : !prezzi.includes(r) && memoria.includes(r) ? 'memoria' : fonteListino(r)
   if (!valido(r, fonte)) throw Error('Scegli un riferimento con prezzo, unità e provenienza verificabili.')
@@ -127,7 +146,9 @@ export function voceDaRiferimento(r: PriceKnowledgeItem, prezzi: readonly PriceK
   return { ...voceLibera(), descrizione: r.descrizione, unita_misura: r.unita_misura!, prezzo_unitario: prezzo,
     fonte_prezzo: provenienza, riferimento_scelto: { ...r },
     priceResolution: {
+      ...confrontaManuale(r, fonte, prezzi),
       matched: true, strategy: 'selezione_manuale', confidence: 1,
+      descrizioneRisolta: r.descrizione, unitaMisuraRisolta: r.unita_misura ?? undefined,
       codiceRisolto: r.codice || undefined, prezzoUnitarioRisolto: prezzo,
       prezzoBase: base, ricaricoPercentuale: ricarico, sic24Completo: fonte === 'regione' && sic24Completo(r),
       reasons: ['Riferimento scelto manualmente da ' + provenienza + (ricarico ? ' con ricarico del ' + ricarico + '%.' : '.')],

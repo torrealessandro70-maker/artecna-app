@@ -1,3 +1,4 @@
+import { righeScansione, type RigaScansione } from './righe-scansione'
 import type { ContestoTecnicoDocumento } from '../document-parser/types'
 import { leggiQuantitaComputo, numeroComputo } from '../document-parser/numeri-computo'
 
@@ -72,7 +73,7 @@ function separaDescrizione(testo: string, precedente: number) {
 
 // Firma compatibile anche con le varianti. Il convertitore del computo è
 // condiviso con Excel per non trasformare testi o quantità mancanti in zero.
-export function parsePreventivoItems(text: string, _parseNumero: (value: string) => number, pdf = false): VoceAnalizzata[] {
+export function parsePreventivoItems(text: string, _parseNumero: (value: string) => number, pdf = false, pagineOcr: readonly number[] = []): VoceAnalizzata[] {
   const voci: VoceAnalizzata[] = []
   let precedente = 0
   let tabella = false
@@ -80,20 +81,21 @@ export function parsePreventivoItems(text: string, _parseNumero: (value: string)
   let descrizioneSospesa = ''
   let misure: string[] = []
   const pagine = text.split('\f')
+  const scansioni = pagineOcr.length ? righeScansione(pagine, pagineOcr) : undefined
   pagine.forEach((pagina, paginaIndex) => {
-    const aggiungi = (campi: Campi, origine: string) => {
+    const aggiungi = (campi: Campi, origine: string, scansione?: RigaScansione) => {
       const riepilogo = sommano.test(campi.descrizione)
       const prefisso = campi.descrizione.replace(sommano, '').trim()
-      const sospesa = inizioVoce.test(prefisso) ? '' : descrizioneSospesa
+      const sospesa = scansione || inizioVoce.test(prefisso) ? '' : descrizioneSospesa
       const testo = [sospesa, prefisso].filter(Boolean).join(' ')
       if (!testo || metadato.test(testo)) return
-      const { numeroVoce, codice, descrizione } = separaDescrizione(testo, precedente)
+      const { numeroVoce, codice, descrizione } = scansione ?? separaDescrizione(testo, precedente)
       if (!descrizione || metadato.test(descrizione) || intestazione.test(descrizione)) return
-      if (!numeroVoce && !codice && !tabella && !origine.includes('|') && !riepilogo) return
+      if (!scansione && !numeroVoce && !codice && !tabella && !origine.includes('|') && !riepilogo) return
       const totale = numeroComputo(campi.totale)
       // Un PDF appiattito può aver perso una cella vuota senza indicarne
       // la posizione. Non trasferire un possibile totale nel prezzo unitario.
-      const incompleta = prevedeTotale && !origine.includes('|') && campi.prezzo != null && totale === undefined
+      const incompleta = !scansione && prevedeTotale && !origine.includes('|') && campi.prezzo != null && totale === undefined
       const { quantita, avvisoQuantita } = incompleta
         ? { quantita: undefined, avvisoQuantita: 'Colonna mancante. Controlla la riga originale, inserisci la quantità e verifica il prezzo in bozza.' }
         : leggiQuantitaComputo(campi.q)
@@ -119,6 +121,11 @@ export function parsePreventivoItems(text: string, _parseNumero: (value: string)
       })
       descrizioneSospesa = ''
       misure = []
+    }
+    const scansionate = scansioni?.get(paginaIndex)
+    if (scansionate) {
+      for (const riga of scansionate) aggiungi(riga, riga.origine, riga)
+      return
     }
     const righe = pagina.split(/\r?\n/).map(x => x.trim().replace(/\s+/g, ' ').replace(/(\d)€/g, '$1 €')).filter(Boolean)
     // Una serie di misure prima di SOMMANO appartiene alla stessa voce,
