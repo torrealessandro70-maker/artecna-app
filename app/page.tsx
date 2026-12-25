@@ -39,6 +39,8 @@ import type { RigaAttrezzaturaFatturaStorico } from './utils/suggerimentiAttrezz
 import Webcam from 'react-webcam'
 import SignatureCanvas from 'react-signature-canvas'
 import ExcelJS from 'exceljs'
+import { compilaVociExcelPreventivo, totaleVociExcel } from './engines/preventivo/excel-layout'
+import { salvaVersione, leggiConfermato, verificaImporto, registraEsportazione, numeroRevisione, approvazioneInCorso, approvaConCantiere } from './engines/preventivo/salvataggio'
 import { saveAs } from 'file-saver'
 import PreventivoManualePanel from './components/PreventivoManualePanel'
 import PreventivoManualeFocus from './components/PreventivoManualeFocus'
@@ -1522,6 +1524,7 @@ const response = await fetch('/api/genera-preventivo-ai', {
 
   setPreventivoAiGenerato(preventivoAiCreato)
   setVociPreventivoAi(vociAi)
+  setVociPreventivoAiOriginali(vociAi)
   setDescrizionePreventivoAi(risultato.descrizione_intervento || '')
   setMostraRevisionePreventivoAi(true)
 
@@ -1834,291 +1837,68 @@ console.log('CLICK AI', index)
 }
 }
 
-const salvaRevisionePreventivoAi = async () => {
-  if (!preventivoAiGenerato?.id) {
-    alert('Preventivo AI non disponibile')
-    return
-  }
+const operazionePreventivo = useRef(false)
+const [preventivoOccupato, setPreventivoOccupato] = useState(false)
 
-  const importoTotale = vociPreventivoAi.reduce((totale: number, voce: any) => {
-    const quantita = Number(voce.quantita || 0)
-    const prezzo = Number(voce.prezzo_unitario || 0)
-
-    return totale + quantita * prezzo
-  }, 0)
-
-  const { error } = await supabase
-    .from('preventivi_cantiere')
-    .update({
-  descrizione_ai: descrizionePreventivoAi,
-  json_voci_ai: vociPreventivoAi,
-  importo_totale: importoTotale,
-  stato_preventivo: 'revisionato',
-  approvato: false,
-})
-    .eq('id', preventivoAiGenerato.id)
-
-  if (error) {
-    alert('Errore salvataggio revisione: ' + error.message)
-    return
-  }
-
-  setPreventivoAiGenerato({
-  ...preventivoAiGenerato,
-  descrizione_ai: descrizionePreventivoAi,
-  json_voci_ai: vociPreventivoAi,
-  importo_totale: importoTotale,
-  stato_preventivo: 'revisionato',
-  approvato: false,
-})
-
-  await caricaEconomia()
-
-  alert('Revisione preventivo salvata')
-}
-const generaExcelDefinitivoPreventivoAi = async () => {
-  if (vociPreventivoAi.length === 0) {
-    alert('Nessuna voce da esportare')
-    return
-  }
-
-  if (!preventivoAiGenerato) {
-    alert('Preventivo AI non disponibile')
-    return
-  }
-
-  const esportato = await generaExcelDaPreventivoAi(
-    preventivoAiGenerato,
-    vociPreventivoAi,
-    descrizionePreventivoAi
-  )
-
-  if (esportato && preventivoAiGenerato.id) {
-    await supabase
-      .from('preventivi_cantiere')
-      .update({
-        stato_preventivo: 'definitivo_excel_generato',
-        approvato: false,
-      })
-      .eq('id', preventivoAiGenerato.id)
-
-    await caricaEconomia()
-  }
-  return
-
-  /* Vecchio generatore definitivo disattivato: l'export usa il generatore comune. */
-  /*
-  const workbook = new ExcelJS.Workbook()
-workbook.calcProperties.fullCalcOnLoad = true
-
-  const templateResponse = await fetch('/templates/preventivo-template.xlsx')
-
-  if (!templateResponse.ok) {
-    alert('Template Excel non trovato')
-    return
-  }
-
-  const arrayBuffer = await templateResponse.arrayBuffer()
-  await workbook.xlsx.load(arrayBuffer)
-
- const worksheet = workbook.getWorksheet(1)
-
-if (!worksheet) {
-  alert('Foglio Excel non trovato')
-  return
-}
-
-const ws = worksheet
-
-ws.getCell('B10').value =
-  preventivoAiGenerato?.cliente_ai ||
-  preventivoAiGenerato?.cantiere ||
-  ''
-
-ws.getCell('E10').value =
-  preventivoAiGenerato?.telefono_ai || ''
-
-ws.getCell('B11').value =
-  preventivoAiGenerato?.indirizzo_ai || ''
-
-ws.getCell('E11').value =
-  preventivoAiGenerato?.data_preventivo ||
-  new Date().toLocaleDateString('it-IT')
-
-ws.getCell('A15').value =
-  `DESCRIZIONE INTERVENTO\n\n${descrizionePreventivoAi || ''}`
-  let rigaExcel = 22
-  let totalePreventivo = 0
-
-const rigaFinePrimaPagina = 45
-const righePerPaginaSuccessiva = 24
-const distanzaTraPagine = 4
-
-const creaIntestazioneComputo = (riga: number) => {
-  ws.getCell(`A${riga}`).value = 'N'
-  ws.getCell(`B${riga}`).value = 'Voce di capitolato'
-  ws.getCell(`C${riga}`).value = 'UM'
-  ws.getCell(`D${riga}`).value = 'Quantità'
-  ws.getCell(`E${riga}`).value = 'Prezzo unitario'
-  ws.getCell(`F${riga}`).value = 'Importo'
-
-  for (const col of ['A', 'B', 'C', 'D', 'E', 'F']) {
-    const cell = ws.getCell(`${col}${riga}`)
-    cell.font = { bold: true, color: { argb: 'FFFFFFFF' } }
-    cell.fill = {
-      type: 'pattern',
-      pattern: 'solid',
-      fgColor: { argb: 'FF1F4E79' },
-    }
-    cell.alignment = {
-      vertical: 'middle',
-      horizontal: 'center',
-      wrapText: true,
-    }
-    cell.border = {
-      top: { style: 'thin' },
-      left: { style: 'thin' },
-      bottom: { style: 'thin' },
-      right: { style: 'thin' },
-    }
-  }
-
-  ws.getRow(riga).height = 22
-}
-
-  vociPreventivoAi.forEach((voce: any, index: number) => {
-    const quantita = Number(voce.quantita || 0)
-    const prezzo = Number(voce.prezzo_unitario || 0)
-    const totale = quantita * prezzo
-
-   const umOriginale = String(voce.unita_misura || '').toLowerCase()
-
-let um = 'a.c.'
-
-if (
-  umOriginale.includes('metro quadrato') ||
-  umOriginale.includes('mq')
-) {
-  um = 'mq'
-} else if (
-  umOriginale.includes('metro lineare') ||
-  umOriginale.includes('ml')
-) {
-  um = 'ml'
-} else if (
-  umOriginale.includes('metro cubo') ||
-  umOriginale.includes('mc')
-) {
-  um = 'mc'
-} else if (
-  umOriginale.includes('pezzo') ||
-  umOriginale.includes('pz')
-) {
-  um = 'pz'
-} else if (
-  umOriginale.includes('corpo') ||
-  umOriginale.includes('intervento')
-) {
-  um = 'a.c.'
-}
-
-    totalePreventivo += totale
-
-if (
-  rigaExcel > rigaFinePrimaPagina &&
-  (rigaExcel - rigaFinePrimaPagina - 1) %
-    (righePerPaginaSuccessiva + distanzaTraPagine) ===
-    0
-) {
-  rigaExcel += distanzaTraPagine
-  creaIntestazioneComputo(rigaExcel)
-  rigaExcel++
-}
-
-    ws.getCell(`A${rigaExcel}`).value = index + 1
-    ws.getCell(`B${rigaExcel}`).value = voce.descrizione || ''
-    ws.getCell(`C${rigaExcel}`).value = um
-    ws.getCell(`D${rigaExcel}`).value = quantita
-    ws.getCell(`E${rigaExcel}`).value = prezzo
-   ws.getCell(`F${rigaExcel}`).value = {
-  formula: `D${rigaExcel}*E${rigaExcel}`,
-  result: totale,
-}
-ws.getCell(`F${rigaExcel}`).numFmt = '#,##0.00 €'
-    ws.getRow(rigaExcel).height = Math.max(
-      25,
-      String(voce.descrizione || '').length * 0.35
-    )
-
-    rigaExcel++
-  })
-
-const rigaTotale = rigaExcel + 2
-
-ws.getCell(`E${rigaTotale}`).value = 'TOTALE'
-ws.getCell(`F${rigaTotale}`).value = {
-  formula: `SUM(F22:F${rigaExcel - 1})`,
-  result: totalePreventivo,
-}
-
-ws.getCell(`E${rigaTotale}`).font = { bold: true }
-ws.getCell(`F${rigaTotale}`).font = { bold: true }
-
-ws.getCell(`F${rigaTotale}`).numFmt = '#,##0.00 €'
-
-
-
-
-  const buffer = await workbook.xlsx.writeBuffer()
-
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  })
-
-const nomeFile = String(
-  preventivoAiGenerato?.cliente_ai ||
-  preventivoAiGenerato?.nome_file ||
-  preventivoAiGenerato?.cantiere ||
-  'Cliente'
-)
-  .replace('Preventivo_AI_', '')
-  .replace('Preventivo_', '')
-  .split(' - ')[0]
-  .replace(/[\\/:*?"<>|]/g, '')
-  .trim()
-
-saveAs(blob, `${nomeFile}.xlsx`)
-
-if (preventivoAiGenerato?.id) {
-  await supabase
-    .from('preventivi_cantiere')
-    .update({
-      stato_preventivo: 'definitivo_excel_generato',
-      approvato: false,
-    })
-    .eq('id', preventivoAiGenerato.id)
-
-  await caricaEconomia()
-}
-}
-  */
-}
-
-const generaExcelDaPreventivoAi = async (
-  p: any,
-  vociRevisionate?: any[],
-  descrizioneRevisionata?: string
-) => {
+const eseguiOperazionePreventivo = async (azione: () => Promise<boolean>) => {
+  if (operazionePreventivo.current) return false
+  operazionePreventivo.current = true
+  setPreventivoOccupato(true)
   try {
-    const vociAi = vociRevisionate || p.json_voci_ai || []
+    return await azione()
+  } catch (e) {
+    alert(e instanceof Error ? e.message : 'Operazione non confermata. Verifica il Registro.')
+    return false
+  } finally {
+    operazionePreventivo.current = false
+    setPreventivoOccupato(false)
+  }
+}
 
-    if (!vociAi.length) {
-      alert('Nessuna voce AI trovata in questo preventivo')
-      return false
-    }
+const aggiornaRevisioneVisibile = (p: PreventivoCantiere) => {
+  setPreventivi(elenco => elenco.map(r => r.id === p.id ? p : r))
+  setPreventivoAiGenerato((attuale: PreventivoCantiere | null) => attuale?.id === p.id ? p : attuale)
+}
 
+const salvaBozzaCorrente = async () => {
+  if (!preventivoAiGenerato?.id) throw Error('Preventivo non disponibile.')
+  const p = await salvaVersione(supabase, preventivoAiGenerato, {
+    descrizione_ai: descrizionePreventivoAi, json_voci_ai: vociPreventivoAi,
+  })
+  aggiornaRevisioneVisibile(p)
+  return p
+}
+
+const salvaRevisionePreventivoAi = async () => {
+  await eseguiOperazionePreventivo(async () => {
+    const p = await salvaBozzaCorrente()
+    alert('Revisione ' + numeroRevisione(p) + ' salvata nel Registro.')
+    return true
+  })
+}
+
+const generaExcelDefinitivoPreventivoAi = () => eseguiOperazionePreventivo(async () => {
+  const p = await salvaBozzaCorrente()
+  if (!await scaricaExcelSalvato(p)) return false
+  // Una ristampa non rinnova lo stato e non alimenta di nuovo la memoria prezzi.
+  if (p.stato_preventivo === 'definitivo_excel_generato') return false
+  try {
+    aggiornaRevisioneVisibile(await registraEsportazione(supabase, p))
+    return true
+  } catch {
+    alert('Excel generato dalla revisione salvata. Stato di esportazione non confermato, verifica il Registro.')
+    return false
+  }
+})
+
+const generaExcelDaPreventivoAi = (p: PreventivoCantiere & { id: string }) =>
+  eseguiOperazionePreventivo(async () => scaricaExcelSalvato(await leggiConfermato(supabase, p)))
+
+const scaricaExcelSalvato = async (p: PreventivoCantiere) => {
+  verificaImporto(p)
+  const vociAi = p.json_voci_ai!
+  try {
     const workbook = new ExcelJS.Workbook()
-    workbook.calcProperties.fullCalcOnLoad = true
 
     const templateResponse = await fetch('/templates/preventivo-template.xlsx')
 
@@ -2131,6 +1911,7 @@ const generaExcelDaPreventivoAi = async (
 
     const arrayBuffer = await templateResponse.arrayBuffer()
     await workbook.xlsx.load(arrayBuffer)
+    workbook.calcProperties.fullCalcOnLoad = true
 
     const worksheet = workbook.getWorksheet(1)
 
@@ -2141,145 +1922,24 @@ const generaExcelDaPreventivoAi = async (
 
     const ws = worksheet
 
-    // Il template prevede Cliente, Telefono, Indirizzo, Data e Tipo lavoro.
-    // Usa il documento corrente, senza richiedere nuovamente i dati della testata.
-    const testataManuale = p.origine_ai === false && p.natura !== 'integrativo'
-    ws.getCell('B10').value = testataManuale ? p.cliente_ai || '' : ''
-    ws.getCell('E10').value = testataManuale ? p.telefono_ai || '' : ''
-    ws.getCell('B11').value = testataManuale ? p.indirizzo_ai || '' : ''
+    const integrativo = p.natura === 'integrativo'
+    ws.getCell('B10').value = p.cliente_ai || ''
+    ws.getCell('E10').value = p.telefono_ai || ''
+    ws.getCell('B11').value = p.indirizzo_ai || ''
     const dataTestata = String(p.data_preventivo || '')
-    ws.getCell('E11').value = testataManuale ? (/^\d{4}-\d{2}-\d{2}$/.test(dataTestata)
-      ? dataTestata.split('-').reverse().join('/') : dataTestata) : ''
-    if (testataManuale) ws.getCell('B12').value = [p.nome_file, p.cantiere].filter(Boolean).join(' — ')
+    ws.getCell('E11').value = /^\d{4}-\d{2}-\d{2}$/.test(dataTestata)
+      ? dataTestata.split('-').reverse().join('/') : dataTestata
+    const rapido = !p.origine_ai && !integrativo && vociAi[0]?.origine_documento === 'rapido'
+    if (!integrativo) ws.getCell('B12').value = p.origine_ai ? p.cantiere : [p.nome_file, p.cantiere].filter(Boolean).join(' — ')
+    ws.getCell('A15').value = integrativo
+      ? `PREVENTIVO INTEGRATIVO — sole variazioni\nVariante: ${p.variante_id}\nContratto: ${p.preventivo_contrattuale_id}\n\n${p.descrizione_ai ?? ''}`
+      : `DESCRIZIONE INTERVENTO\n\n${p.descrizione_ai ?? p.note ?? ''}`
 
-    ws.getCell('A15').value =
-      `DESCRIZIONE INTERVENTO\n\n${
-        descrizioneRevisionata ?? p.descrizione_ai ?? p.note ?? ''
-      }`
-
-    if (p.natura === 'integrativo') ws.getCell('A15').value =
-      `PREVENTIVO INTEGRATIVO — sole variazioni\nVariante: ${p.variante_id}\nContratto: ${p.preventivo_contrattuale_id}\n\n${descrizioneRevisionata ?? p.descrizione_ai ?? ''}`
-
-    let rigaExcel = 22
-    let totalePreventivo = 0
-
-    vociAi.forEach((voce: any, index: number) => {
-      const quantita = Number(voce.quantita || 0)
-      const prezzo = Number(voce.prezzo_unitario || 0)
-      const totale = quantita * prezzo
-
-      const um =
-        !voce.unita_misura ||
-        String(voce.unita_misura).toLowerCase().includes('intervento')
-          ? 'a corpo'
-          : voce.unita_misura
-
-      totalePreventivo += totale
-
-      ws.getCell(`A${rigaExcel}`).value = index + 1
-      ws.getCell(`B${rigaExcel}`).value = p.natura === 'integrativo'
-        ? `[${voce.operazione || 'da verificare'}]${voce.riferimento_preventivo_lavorazione_id ? ' Rif. contratto #' + voce.riferimento_preventivo_lavorazione_id : ''} ${voce.descrizione || ''}`
-        : voce.descrizione || ''
-      ws.getCell(`C${rigaExcel}`).value = um
-      ws.getCell(`D${rigaExcel}`).value = quantita
-      ws.getCell(`E${rigaExcel}`).value = prezzo
-
-      ws.getCell(`F${rigaExcel}`).value = {
-        formula: `D${rigaExcel}*E${rigaExcel}`,
-        result: totale,
-      }
-      ws.getCell(`F${rigaExcel}`).numFmt = '#,##0.00 €'
-
-      ws.getRow(rigaExcel).height = Math.max(
-        25,
-        String(voce.descrizione || '').length * 0.35
-      )
-
-      rigaExcel++
-    })
-
-    for (let r = rigaExcel; r <= 45; r++) {
-      ws.getRow(r).hidden = true
+    if (rapido) {
+      ws.getCell('B12').value = p.cantiere
+      ws.getCell('A15').value = `DESCRIZIONE INTERVENTO / NOTE SOPRALLUOGO\n\n${p.descrizione_ai || ''}`
     }
-
-    ws.getCell('F48').value = {
-      formula: `SUM(F22:F${rigaExcel - 1})`,
-      result: totalePreventivo,
-    }
-    ws.getCell('F48').numFmt = '#,##0.00 €'
-
-    const giorniStimati = Math.max(2, Math.ceil(vociAi.length * 1.5))
-
-    const testoCronoprogramma =
-      `Durata stimata lavori: circa ${giorniStimati} giorni lavorativi.
-
-Le lavorazioni verranno eseguite secondo la seguente sequenza operativa:
-- preparazione e protezione delle aree interessate
-- eventuali demolizioni, rimozioni o saggi
-- preparazione dei supporti
-- posa dei materiali e realizzazione delle lavorazioni previste
-- finiture, controllo finale e pulizia dell’area di lavoro.`
-
-    const testoGaranzia =
-      `ARTECNA garantisce le lavorazioni eseguite a regola d’arte e secondo le normative vigenti.
-
-La garanzia copre esclusivamente eventuali difetti derivanti dall’esecuzione delle opere indicate nel presente preventivo.
-
-Restano escluse problematiche dovute a supporti preesistenti, infiltrazioni pregresse, movimenti strutturali, materiali forniti dal committente o cause non rilevabili in fase di sopralluogo.`
-
-    ws.getCell('A53').value = testoCronoprogramma
-
-    // SCHEMA PAGAMENTI DINAMICO
-    // Sblocca le celle unite del template, così gli importi possono diventare formule vere
-    try {
-      ws.unMergeCells('A59:F59')
-      ws.unMergeCells('A60:F60')
-      ws.unMergeCells('A61:F61')
-      ws.unMergeCells('A62:F62')
-      ws.unMergeCells('A63:F63')
-    } catch (e) {
-      console.warn('Alcune celle pagamenti non erano unite')
-    }
-
-    ws.getCell('A59').value = 'Acconto iniziale 30%'
-    ws.getCell('F59').value = {
-      formula: 'F48*0.30',
-      result: totalePreventivo * 0.30,
-    }
-    ws.getCell('F59').numFmt = '#,##0.00 €'
-
-    ws.getCell('A60').value = 'Stato avanzamento lavori 65%'
-    ws.getCell('F60').value = {
-      formula: 'F48*0.65',
-      result: totalePreventivo * 0.65,
-    }
-    ws.getCell('F60').numFmt = '#,##0.00 €'
-
-    ws.getCell('A61').value = 'Saldo finale 5% a fine lavori'
-    ws.getCell('F61').value = {
-      formula: 'F48*0.05',
-      result: totalePreventivo * 0.05,
-    }
-    ws.getCell('F61').numFmt = '#,##0.00 €'
-
-    ws.getCell('A63').value =
-      'Pagamenti tramite bonifico bancario o modalità concordata.'
-
-    ws.getCell('A65').value = testoGaranzia
-
-    if (p.natura === 'integrativo') {
-      ws.getCell('A53').value = 'Durata da definire. Documento delle sole variazioni; il contratto resta il riferimento separato.'
-      ws.getCell('A59').value = 'Pagamenti: da definire.'
-      for (const cella of ['F59','A60','F60','A61','F61','A63']) ws.getCell(cella).value = null
-      ws.getCell('A65').value = 'Garanzia: da definire.'
-    }
-
-    ws.getRow(53).height = Math.max(45, testoCronoprogramma.length * 0.35)
-    ws.getRow(59).height = 24
-    ws.getRow(60).height = 24
-    ws.getRow(61).height = 24
-    ws.getRow(63).height = 30
-    ws.getRow(65).height = Math.max(45, testoGaranzia.length * 0.35)
+    compilaVociExcelPreventivo(ws, vociAi, integrativo, rapido)
 
     const buffer = await workbook.xlsx.writeBuffer()
 
@@ -2299,13 +1959,11 @@ Restano escluse problematiche dovute a supporti preesistenti, infiltrazioni preg
       .replace(/[\\/:*?"<>|]/g, '')
       .trim()
 
-    saveAs(blob, `${nomeFile}.xlsx`)
+    const revisione = numeroRevisione(p)
+    saveAs(blob, `${nomeFile}${revisione ? '_R' + revisione : ''}.xlsx`)
     return true
-  } catch (errore: any) {
-    console.error('Errore generazione Excel AI:', errore)
-    alert(
-      'Errore generazione Excel AI. Controlla che il file preventivo-template.xlsx sia dentro public/templates.'
-    )
+  } catch {
+    alert('Il preventivo è salvato. Excel non generato, riprova dal Registro.')
     return false
   }
 }
@@ -2317,17 +1975,19 @@ const generaPreventivoDaSopralluogo = async (s: Sopralluogo) => {
   }
 
   const nomeCantiere = `${s.cliente} - ${s.tipo_lavoro || 'Lavoro'}`
-  const vociGenerate = generaVociAutomatiche(s)
+  const vociGenerate = generaVociAutomatiche(s).map((v, i) => ({
+    ...v, unita_misura: 'cad', origine_documento: 'rapido', ...(i === 0 ? { revisione_artecna: 1 } : {}),
+  }))
+  if (!vociGenerate.length) {
+    alert('Nessuna lavorazione trovata. Completa il sopralluogo o crea il preventivo manualmente.')
+    return
+  }
 
   const descrizione = [s.tipo_lavoro, s.note, s.indirizzo]
     .filter(Boolean)
     .join('\n\n')
 
-  const totalePreventivo = vociGenerate.reduce(
-    (tot, voce) =>
-      tot + Number(voce.quantita || 0) * Number(voce.prezzo_unitario || 0),
-    0
-  )
+  const totalePreventivo = totaleVociExcel(vociGenerate)
 
   const { data, error } = await supabase
     .from('preventivi_cantiere')
@@ -2335,6 +1995,9 @@ const generaPreventivoDaSopralluogo = async (s: Sopralluogo) => {
       {
         cantiere: nomeCantiere,
         importo_totale: totalePreventivo,
+        json_voci_ai: vociGenerate,
+        cliente_ai: s.cliente || '', telefono_ai: s.telefono || '', indirizzo_ai: s.indirizzo || '',
+        data_preventivo: s.data_sopralluogo || null, descrizione_ai: s.note || '',
         note: descrizione,
         sopralluogo_id: s.id,
         nome_file: `Preventivo_${s.cliente}`,
@@ -2348,107 +2011,29 @@ const generaPreventivoDaSopralluogo = async (s: Sopralluogo) => {
     return
   }
 
-  setPreventivoGeneratoId(data?.id || null)
-
-  for (const voce of vociGenerate) {
-    await supabase.from('preventivo_lavorazioni').insert({
-      cantiere: nomeCantiere,
-      descrizione: voce.descrizione,
-      quantita: voce.quantita,
-      prezzo_unitario: voce.prezzo_unitario,
-      importo_previsto:
-        Number(voce.quantita || 0) *
-        Number(voce.prezzo_unitario || 0),
-    })
+  if (!data?.id || !Array.isArray(data.json_voci_ai) || data.json_voci_ai.length !== vociGenerate.length ||
+      Number(data.importo_totale) !== totalePreventivo || totaleVociExcel(data.json_voci_ai) !== totalePreventivo) {
+    alert('Salvataggio non confermato. Controlla il Registro prima di riprovare.')
+    return
   }
-
-  const workbook = new ExcelJS.Workbook()
-workbook.calcProperties.fullCalcOnLoad = true
-
-
-  const response = await fetch('/templates/preventivo-template.xlsx')
-
-  if (!response.ok) {
-    alert('Template Excel non trovato in /public/templates/preventivo-template.xlsx')
+  setPreventivoGeneratoId(data.id)
+  const { error: erroreRighe } = await supabase.from('preventivo_lavorazioni').insert(
+    (data.json_voci_ai as typeof vociGenerate).map(voce => ({
+      cantiere: nomeCantiere, descrizione: voce.descrizione, quantita: voce.quantita,
+      prezzo_unitario: voce.prezzo_unitario, importo_previsto: voce.quantita * voce.prezzo_unitario,
+    }))
+  )
+  if (erroreRighe) {
+    await caricaEconomia()
+    alert('Preventivo salvato nel Registro. Registrazione delle lavorazioni non confermata. Verifica prima di riprovare.')
     return
   }
 
-  const arrayBuffer = await response.arrayBuffer()
-
-  await workbook.xlsx.load(arrayBuffer)
-
-  const worksheet = workbook.getWorksheet(1)
-
-if (!worksheet) {
-  alert('Foglio Excel non trovato')
-  return
-}
-
-const ws = worksheet
-
- // DATI CLIENTE
-
-ws.getCell('B10').value = s.cliente || ''
-
-ws.getCell('E10').value = s.telefono || ''
-
-ws.getCell('B11').value = s.indirizzo || ''
-
-ws.getCell('E11').value =
-  s.data_sopralluogo || ''
-
-ws.getCell('B12').value =
-  s.tipo_lavoro || ''
-
-
-// NOTE SOPRALLUOGO
-
-ws.getCell('A15').value =
-  `DESCRIZIONE INTERVENTO / NOTE SOPRALLUOGO\n\n${s.note || ''}`
-
-
-// RIGHE COMPUTO
-
-let rigaExcel = 22
-
-  vociGenerate.forEach((voce, index) => {
-    const quantita = Number(voce.quantita || 0)
-    const prezzo = Number(voce.prezzo_unitario || 0)
-    const totale = quantita * prezzo
-
-    ws.getCell(`A${rigaExcel}`).value = index + 1
-    ws.getCell(`B${rigaExcel}`).value = voce.descrizione
-    ws.getCell(`C${rigaExcel}`).value = 'cad'
-    ws.getCell(`D${rigaExcel}`).value = quantita
-    ws.getCell(`E${rigaExcel}`).value = prezzo
-   ws.getCell(`F${rigaExcel}`).value = {
-  formula: `D${rigaExcel}*E${rigaExcel}`,
-  result: totale,
-}
-ws.getCell(`F${rigaExcel}`).numFmt = '#,##0.00 €'
-    rigaExcel++
-  })
-
-  ws.getCell('F48').value = {
-  formula: `SUM(F22:F${rigaExcel - 1})`,
-  result: totalePreventivo,
-}
-
-  const buffer = await workbook.xlsx.writeBuffer()
-
-  const blob = new Blob([buffer], {
-    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-  })
-
-  saveAs(
-    blob,
-    `Preventivo_${s.cliente || 'sopralluogo'}_${s.tipo_lavoro || 'lavoro'}.xlsx`
-  )
-
+  const esportato = await scaricaExcelSalvato(data)
   await caricaEconomia()
   await caricaPreventivoLavorazioni()
 
-  await supabase
+  const { error: erroreStato } = await supabase
     .from('sopralluoghi')
     .update({
       stato: 'preventivo_creato',
@@ -2457,7 +2042,8 @@ ws.getCell(`F${rigaExcel}`).numFmt = '#,##0.00 €'
 
   await caricaSopralluoghi()
 
-  alert('Preventivo creato')
+  if (erroreStato) alert('Preventivo salvato. Stato del sopralluogo non aggiornato.')
+  else if (esportato) alert('Preventivo creato')
 }
 
 
@@ -3494,47 +3080,21 @@ alert('PDF letto: ' + file.name + '\nNumero estratto: ' + numeroEstratto)
   }
 }
 
-const approvaPreventivoAiECreaCantiere = async (p: any) => {
-  if (p?.natura === 'integrativo') { alert('Il Preventivo Integrativo resta nella Variante: non crea un altro cantiere o contratto.'); return }
-  const oggi = new Date().toISOString().slice(0, 10)
-
-  const { error: errorePreventivo } = await supabase
-    .from('preventivi_cantiere')
-    .update({
-      approvato: true,
-      stato_preventivo: 'approvato',
-      data_approvazione: oggi,
-    })
-    .eq('id', p.id)
-
-  if (errorePreventivo) {
-    alert('Errore approvazione preventivo: ' + errorePreventivo.message)
-    return
-  }
-
-  const { error: erroreCantiere } = await supabase
-    .from('cantieri')
-    .insert([
-      {
-        nome: p.cantiere,
-        preventivo: p.importo_totale || 0,
-        data_inizio_lavori: oggi,
-        origine_preventivo_id: p.id,
-        lavori_conclusi: false,
-      },
-    ])
-
-  if (erroreCantiere) {
-    alert('Errore creazione cantiere: ' + erroreCantiere.message)
-    return
-  }
-
-  await caricaCantieri()
-  await caricaEconomia()
-
-  alert('Preventivo approvato e cantiere creato')
+const approvaPreventivoAiECreaCantiere = async (p: PreventivoCantiere & { id: string }, dallaRevisione = false) => {
+  await eseguiOperazionePreventivo(async () => {
+    if (dallaRevisione && preventivoAiGenerato?.id !== p.id) throw Error('Riapri la revisione dal Registro.')
+    const salvato = dallaRevisione ? await salvaBozzaCorrente() : p
+    try {
+      const confermato = await approvaConCantiere(supabase, salvato, new Date().toISOString().slice(0, 10))
+      aggiornaRevisioneVisibile(confermato)
+      if (dallaRevisione) setMostraRevisionePreventivoAi(false)
+      alert('Preventivo approvato e cantiere creato.')
+      return true
+    } finally {
+      await Promise.all([caricaCantieri(), caricaEconomia()])
+    }
+  })
 }
-
 
 const apriPreventivoAiGeneratoInModifica = () => {
   if (!preventivoAiGenerato) return
@@ -7059,21 +6619,27 @@ const salvaModificaRegistroCantiere = async (id?: string) => {
 const salvaModificaRegistroPreventivo = async (id?: string) => {
   if (!id) return
 
-  const { error } = await supabase
-    .from('preventivi_cantiere')
-    .update({
-      cantiere: preventivoRegistroCantiere,
-      nome_file: preventivoRegistroNomeFile,
-      importo_totale: parseImporto(preventivoRegistroImporto),
-      note: preventivoRegistroNote,
-    })
-    .eq('id', id)
-
-  if (error) {
-    alert('Errore modifica preventivo: ' + error.message)
+  const preventivo = preventivi.find(p => p.id === id)
+  if (!preventivo || approvazioneInCorso(preventivo)) {
+    alert('Verifica lo stato del preventivo nel Registro.')
     return
   }
-
+  const haVoci = Array.isArray(preventivo.json_voci_ai) && preventivo.json_voci_ai.length > 0
+  const testata = { cantiere: preventivoRegistroCantiere, nome_file: preventivoRegistroNomeFile, note: preventivoRegistroNote }
+  const ok = await eseguiOperazionePreventivo(async () => {
+    if (haVoci) {
+      verificaImporto(preventivo)
+      const p = await salvaVersione(supabase, { ...preventivo, id }, { ...testata, json_voci_ai: preventivo.json_voci_ai })
+      aggiornaRevisioneVisibile(p)
+    } else {
+      const { data, error } = await supabase.from('preventivi_cantiere')
+        .update({ ...testata, importo_totale: parseImporto(preventivoRegistroImporto) })
+        .eq('id', id).is('json_voci_ai->0', null).select('id').single()
+      if (error || data?.id !== id) throw Error(error?.message || 'Modifica non confermata. Riapri il Registro.')
+    }
+    return true
+  })
+  if (!ok) return
   setPreventivoRegistroEdit(null)
   setPreventivoRegistroCantiere('')
   setPreventivoRegistroNomeFile('')
@@ -13212,6 +12778,7 @@ onDocumentAction: gestisciAzioneDocumento,
     apriElencoCantieri={() => { setSezioneAttiva('cantieri'); setSottoSezioneCantieri('elenco') }}
     setSezioneAttiva={setSezioneAttiva}
     ricaricaPreventivi={caricaEconomia}
+    preventivoOccupato={preventivoOccupato}
   sezioneAttiva={preventivoSopralluogoId ? 'registro' : sezioneAttiva}
   registroTab={preventivoSopralluogoId ? 'preventivi' : registroTab}
   setRegistroTab={setRegistroTab}

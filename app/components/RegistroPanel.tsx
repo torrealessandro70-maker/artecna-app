@@ -1,5 +1,6 @@
 'use client'
 
+import { approvazioneInCorso, numeroRevisione } from '../engines/preventivo/salvataggio'
 import { IconaApp } from '../design/IconaApp'
 import { useEffect, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
@@ -40,6 +41,8 @@ export default function RegistroPanel(props: any) {
 
   const preventivoRevisione = (p.preventivi || []).find((documento: { id: string }) => String(documento.id) === String(p.preventivoAiGenerato?.id))
 
+  const bloccato = preventivoRevisione && (preventivoRevisione.approvato || approvazioneInCorso(preventivoRevisione))
+  const revisione = preventivoRevisione && numeroRevisione(preventivoRevisione)
   if (p.sezioneAttiva !== 'registro') return null
 
   const fornitori = p.registroTab === 'fatture-fornitori'
@@ -73,8 +76,17 @@ export default function RegistroPanel(props: any) {
      {p.registroTab === 'preventivi' && <>
        {!ingresso && <button type="button" disabled={manuale !== undefined} onClick={() => setNuovo(v => !v)}><IconaApp nome="Plus" /> Nuovo preventivo</button>}
        {nuovo && <div aria-label="Modalità nuovo preventivo"><button type="button" onClick={() => { p.setSezioneAttiva('sopralluoghi'); setNuovo(false) }}>Genera con AI</button><button type="button" onClick={() => { setManuale(null); setNuovo(false) }}>Compila manualmente</button></div>}
-       {manuale !== undefined && <PreventivoManualeFocus contesto="Registro · Preventivi" etichettaRitorno={ingresso ? "← Torna al preventivo" : "← Torna al Registro"} onChiudi={() => { if (window.confirm('Chiudere il preventivo? Le modifiche non salvate saranno perse.')) setManuale(undefined) }}><PreventivoManualePanel key={manuale?.id || 'nuovo'} db={supabase} cantieri={p.cantieri} iniziale={manuale || undefined} chiudi={() => setManuale(undefined)} salvato={p.ricaricaPreventivi} excel={p.generaExcelDaPreventivoAi} /></PreventivoManualeFocus>}
+       {manuale !== undefined && <PreventivoManualeFocus contesto="Registro · Preventivi" etichettaRitorno={ingresso ? "← Torna al preventivo" : "← Torna al Registro"} onChiudi={() => { if (window.confirm('Chiudere il preventivo? Le modifiche non salvate saranno perse.')) setManuale(undefined) }}><PreventivoManualePanel key={manuale?.id || 'nuovo'} db={supabase} cantieri={p.cantieri} iniziale={manuale || undefined} chiudi={() => setManuale(undefined)} salvato={async documento => {
+         if (documento?.id && p.preventivoRegistroEdit === documento.id) {
+           setPreventivoRegistroCantiere(documento.cantiere)
+           setPreventivoRegistroNomeFile(documento.nome_file || '')
+           setPreventivoRegistroNote(documento.note || '')
+           setPreventivoRegistroImporto(String(documento.importo_totale ?? ''))
+         }
+         await p.ricaricaPreventivi()
+       }} excel={p.generaExcelDaPreventivoAi} /></PreventivoManualeFocus>}
   <RegistroPreventiviPanel
+    occupato={p.preventivoOccupato}
     apriManuale={documento => { if (manuale === undefined || window.confirm("Scartare le modifiche non salvate e aprire questo preventivo?")) setManuale(documento) }}
     preventivi={p.preventivi}
     registroCerca={p.registroCerca}
@@ -109,9 +121,12 @@ export default function RegistroPanel(props: any) {
     mostraRevisionePreventivoAi={revisioneVisibile}
     preventivoAiGenerato={p.preventivoAiGenerato}
     pannelloRevisione={revisioneVisibile ? (
-      <PreventivoManualeFocus titolo="Revisione AI" contesto={preventivoRevisione?.nome_file || 'Registro · Preventivi'} etichettaRitorno={ingresso ? "← Torna al preventivo" : "← Torna al Registro"} onChiudi={() => p.setMostraRevisionePreventivoAi(false)}>
-      {preventivoRevisione?.natura !== 'integrativo' && preventivoRevisione?.origine_ai && !preventivoRevisione.approvato && p.preventivoRegistroEdit === String(preventivoRevisione.id) && <button data-visual-action="primary" type="button" onClick={() => p.approvaPreventivoAiECreaCantiere(preventivoRevisione)} style={{ ...p.buttonPrimary, backgroundColor: 'var(--ao-emphasis)', marginBottom: 16 }}><IconaApp nome="CircleCheck" /> Approva e crea cantiere</button>}
-      <RevisionePreventivoAiPanel
+      <PreventivoManualeFocus occupata={p.preventivoOccupato} titolo="Revisione AI" contesto={preventivoRevisione?.nome_file || 'Registro · Preventivi'} etichettaRitorno={ingresso ? "← Torna al preventivo" : "← Torna al Registro"} onChiudi={() => p.setMostraRevisionePreventivoAi(false)}>
+      {revisione > 0 && <p>Revisione {revisione} nel Registro</p>}
+      {bloccato && <p>Revisione bloccata. Puoi generare il file salvato dal Registro.</p>}
+      <fieldset disabled={p.preventivoOccupato || bloccato} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+      {preventivoRevisione?.natura !== 'integrativo' && preventivoRevisione?.origine_ai && !preventivoRevisione.approvato && p.preventivoRegistroEdit === String(preventivoRevisione.id) && <button data-visual-action="primary" type="button" onClick={() => p.approvaPreventivoAiECreaCantiere(preventivoRevisione, true)} style={{ ...p.buttonPrimary, backgroundColor: 'var(--ao-emphasis)', marginBottom: 16 }}><IconaApp nome="CircleCheck" /> Salva, approva e crea cantiere</button>}
+      <RevisionePreventivoAiPanel confermaInCorso={p.preventivoOccupato || bloccato} key={preventivoRevisione?.id}
     prezziRiferimento={p.prezziRiferimento}
     memoriaRiferimento={p.memoriaRiferimento}
         messaggioAi={p.messaggioAi}
@@ -135,6 +150,7 @@ salvaRevisionePreventivoAi={p.salvaRevisionePreventivoAi}
         buttonPrimary={p.buttonPrimary}
         buttonSecondary={p.buttonSecondary}
       />
+      </fieldset>
       </PreventivoManualeFocus>
     ) : null}
     excelBox={p.excelBox}

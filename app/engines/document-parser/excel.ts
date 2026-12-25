@@ -20,6 +20,8 @@ const normalizzaValoreCella = (value: unknown): string => {
 const convertiNumeroExcel = (
   value: unknown,
 ): number | undefined => {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+
   const testo = normalizzaValoreCella(value)
 
   if (!testo) {
@@ -212,9 +214,21 @@ export const parseExcelDocument = async (
   }
 
 
+  // Solo per il nostro modello, conserva i valori numerici originali anche
+  // quando il formato valuta nasconde decimali. Il totale serve al cantiere,
+  // mentre le rate e le condizioni successive non sono lavorazioni.
+  const fineOfferta = sheet.A1?.v === 'ARTECNA - OFFERTA TECNICO ECONOMICA' &&
+    sheet.B21?.v === 'Voce di capitolato' && sheet.F21?.v === 'Importo'
+    ? Object.keys(sheet).find(indirizzo =>
+        /^A\d+$/.test(indirizzo) && Number(indirizzo.slice(1)) > 21 &&
+        sheet[indirizzo].v === 'TOTALE OFFERTA IVA ESCLUSA',
+      )?.slice(1)
+    : undefined
+
   const excelRows = XLSX.utils.sheet_to_json<unknown[]>(sheet, {
     header: 1,
-    raw: false,
+    raw: Boolean(fineOfferta),
+    ...(fineOfferta ? { range: `A1:F${fineOfferta}` } : {}),
     defval: '',
   })
 
@@ -280,11 +294,9 @@ export const parseExcelDocument = async (
           ? normalizzaValoreCella(row[columns.codice])
           : ''
 
-const datiVoce = estraiCodiceEDescrizioneVoce(
-  row,
-  codice,
-  descrizione,
-)
+      const datiVoce = fineOfferta
+        ? { codice: codice || undefined, descrizione }
+        : estraiCodiceEDescrizioneVoce(row, codice, descrizione)
 
       const unitaMisura =
         columns.unitaMisura !== undefined

@@ -1,5 +1,6 @@
 'use client'
 
+import { approvazioneInCorso } from '../engines/preventivo/salvataggio'
 import { eliminaPreventivoConFile } from '../utils/eliminazionePreventivo'
 import { importoContrattoPreventivo } from '../engines/economia/accordiContrattuali'
 
@@ -102,7 +103,8 @@ export default function PreventiviEconomiaPanel({
                 (p.file_tipo === 'pdf' && p.file_url) ||
                   (p.file_tipo === 'excel' && p.anteprima_testo)
               )
-              const importoEffettivo = importoUsato(p)
+              const haVoci = Array.isArray(p.json_voci_ai) && p.json_voci_ai.length > 0
+              const importoEffettivo = haVoci ? Number(p.importo_totale) : importoUsato(p)
               const importoCorretto = String(p.importo_corretto ?? '').trim()
 
               return (
@@ -140,7 +142,7 @@ export default function PreventiviEconomiaPanel({
                     </div>
                   )}
 
-                  {importoEffettivo <= 0 && (
+                  {!haVoci && importoEffettivo <= 0 && (
                     <div
                       role="alert"
                       style={{
@@ -157,6 +159,7 @@ export default function PreventiviEconomiaPanel({
                     </div>
                   )}
 
+                  {haVoci ? <p>Totale calcolato dalle lavorazioni del preventivo.</p> : <>
                   <label style={{ display: 'block', marginTop: 8 }}>
                     <strong>Correggi importo:</strong>
 
@@ -204,13 +207,13 @@ export default function PreventiviEconomiaPanel({
                         return
                       }
 
-                      const { error } = await supabase
+                      const { data, error } = await supabase
                         .from('preventivi_cantiere')
                         .update({ importo_totale: importo })
-                        .eq('id', p.id)
+                        .eq('id', p.id).is('json_voci_ai->0', null).select('id').single()
 
-                      if (error) {
-                        alert('Errore salvataggio importo: ' + error.message)
+                      if (error || data?.id !== p.id) {
+                        alert('Correzione non confermata. Riapri il preventivo.')
                         return
                       }
 
@@ -221,6 +224,7 @@ export default function PreventiviEconomiaPanel({
                   >
                     Salva correzione
                   </button>
+                  </>}
 
                   <br />
                   Note: {p.note || '-'}
@@ -358,7 +362,7 @@ export default function PreventiviEconomiaPanel({
                   )}
 
                   <div style={{ marginTop: 10 }}>
-                    <button
+                    <button disabled={approvazioneInCorso(p)}
                       onClick={async () => {
                         if (!p.id) return
 

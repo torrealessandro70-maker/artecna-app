@@ -123,7 +123,7 @@ type Props = {
   formatMoney: (v: any) => string
   miglioraVocePreventivoAi: (index: number) => void | Promise<void>
   salvaInMemoriaPrezzi: (voce: any) => void | Promise<void>
-  generaExcelDefinitivoPreventivoAi: () => void | Promise<void>
+  generaExcelDefinitivoPreventivoAi: () => void | Promise<void | boolean>
 salvaRevisionePreventivoAi: () => void | Promise<void>
 
   preventivoRegistroCantiere: string
@@ -172,34 +172,6 @@ salvaRevisionePreventivoAi,
   const [webPerVoce, setWebPerVoce] = useState<Record<string, EsitoWeb | null>>({})
   const indiceCalcolatrice = calcolatrice?.indice
 
-
-useEffect(() => {
-  const onKeyDown = (event: KeyboardEvent) => {
-    const isCtrl = event.ctrlKey || event.metaKey
-
-    if (!isCtrl) return
-
-    if (event.key.toLowerCase() === 'z' && !event.shiftKey) {
-      event.preventDefault()
-      annullaModifica()
-      return
-    }
-
-    if (
-      event.key.toLowerCase() === 'y' ||
-      (event.key.toLowerCase() === 'z' && event.shiftKey)
-    ) {
-      event.preventDefault()
-      ripristinaModifica()
-    }
-  }
-
-  window.addEventListener('keydown', onKeyDown)
-
-  return () => {
-    window.removeEventListener('keydown', onKeyDown)
-  }
-}, [])
 
   useEffect(() => {
     if (indiceCalcolatrice === undefined) return
@@ -257,6 +229,35 @@ useEffect(() => {
     vociCorrentiRef.current = copiaStatoSuccessivo
     setVociPreventivoAi(copiaStatoSuccessivo)
   }
+
+useEffect(() => {
+  if (confermaInCorso) return
+  const onKeyDown = (event: KeyboardEvent) => {
+    const isCtrl = event.ctrlKey || event.metaKey
+
+    if (!isCtrl) return
+
+    if (event.key.toLowerCase() === 'z' && !event.shiftKey) {
+      event.preventDefault()
+      annullaModifica()
+      return
+    }
+
+    if (
+      event.key.toLowerCase() === 'y' ||
+      (event.key.toLowerCase() === 'z' && event.shiftKey)
+    ) {
+      event.preventDefault()
+      ripristinaModifica()
+    }
+  }
+
+  window.addEventListener('keydown', onKeyDown)
+
+  return () => {
+    window.removeEventListener('keydown', onKeyDown)
+  }
+})
 
    const subTotale = vociPreventivoAi.reduce(
     (tot, voce) =>
@@ -996,8 +997,11 @@ aggiornaVociConCronologia(nuove)
 </button>
 
 {!integrativo && <button data-visual-action="primary"
+  disabled={confermaInCorso}
   onClick={async () => {
-    for (const voce of manuale ? [] : vociPreventivoAi) {
+    const primaEsportazione = await generaExcelDefinitivoPreventivoAi()
+    if (!primaEsportazione || manuale) return
+    for (const voce of vociPreventivoAi) {
       if ((voce.propostaPrezzoDocumento || voce.stimaPrezzoArtecna) && !voce.priceResolutionInvalidated) continue
       if (!puoSalvarePrezzoInMemoria(voce)) continue
       await salvaInMemoriaPrezzi({
@@ -1010,20 +1014,19 @@ aggiornaVociConCronologia(nuove)
           Number(voce.quantita || 0) *
           Number(voce.prezzo_unitario || 0),
         cantiere: preventivoRegistroCantiere || '',
-        fonte: voce.webPriceApplied ? 'Web confermato dall’utente' : 'preventivo AI approvato',
+        fonte: voce.webPriceApplied ? 'Web confermato dall’utente' : 'Preventivo AI esportato',
         note: voce.webPriceApplied ? JSON.stringify({ area: voce.webPrice.area, data_ricerca: voce.webPrice.data_ricerca, fonti: voce.webPrice.fonti.map((f: {url:string})=>f.url) }) : undefined,
         provincia: 'Catania',
       })
     }
 
-    await generaExcelDefinitivoPreventivoAi()
   }}
   style={{
     ...buttonPrimary,
     backgroundColor: 'var(--ao-emphasis)',
   }}
 >
-  Genera Excel definitivo
+  Salva e genera Excel definitivo
 </button>}
         <button
           onClick={() => setMostraRevisionePreventivoAi(false)}

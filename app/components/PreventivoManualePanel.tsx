@@ -7,13 +7,15 @@ import RevisionePreventivoAiPanel from './RevisionePreventivoAiPanel'
 import { leggiMemoriaPrezziPreventivo } from '../engines/preventivo-generation/memoria-prezzi'
 import { leggiStoricoPrezzi } from '../engines/price-resolution/storico-prezzi'
 import type { PriceKnowledgeItem } from '../engines/price-resolution/types'
-import { totaleManuale, validaManuale, type VoceManuale } from '../engines/preventivo-generation/manuale'
+import { numeroRevisione, salvaVersione } from '../engines/preventivo/salvataggio'
+import type { PreventivoCantiere } from '../types'
+import { validaManuale, type VoceManuale } from '../engines/preventivo-generation/manuale'
 
 export type DocumentoManuale = { id: string; cliente_ai?: string; cantiere: string; cantiere_id?: string | null; nome_file: string
-  data_preventivo: string; descrizione_ai: string; json_voci_ai: VoceManuale[]; origine_ai: false; natura?: string | null; approvato?: boolean }
+  data_preventivo: string; descrizione_ai: string; json_voci_ai: VoceManuale[]; origine_ai: false; natura?: PreventivoCantiere['natura']; approvato?: boolean }
 type Cantiere = { id?: string; nome: string; cliente?: string | null }
 type Props = { db: SupabaseClient; cantieri: readonly Cantiere[]; iniziale?: DocumentoManuale; cantiereId?: string
-  chiudi: () => void; salvato: () => void | Promise<void>; excel: (documento: DocumentoManuale) => unknown | Promise<unknown> }
+  chiudi: () => void; salvato: (documento?: PreventivoCantiere) => void | Promise<void>; excel: (documento: PreventivoCantiere & { id: string }) => unknown | Promise<unknown> }
 export default function PreventivoManualePanel({ db, cantieri, iniziale, cantiereId, chiudi, salvato, excel }: Props) {
   const [tipo, setTipo] = useState<'contrattuale' | 'integrativo'>('contrattuale')
   const [varianti, setVarianti] = useState<{ id: string; titolo: string }[]>([])
@@ -28,7 +30,8 @@ export default function PreventivoManualePanel({ db, cantieri, iniziale, cantier
   const [voci, setVoci] = useState<VoceManuale[]>(iniziale?.json_voci_ai || [])
   const [prezzi, setPrezzi] = useState<PriceKnowledgeItem[]>([]), [memoria, setMemoria] = useState<PriceKnowledgeItem[]>([]), [storico, setStorico] = useState<PriceKnowledgeItem[]>([])
   const [errore, setErrore] = useState(''), [pronto, setPronto] = useState(false), [busy, setBusy] = useState(false)
-  const [persistito, setPersistito] = useState(!!iniziale), [incerto, setIncerto] = useState(false)
+  const persistito = useRef<(PreventivoCantiere & { id: string }) | null>(iniziale || null)
+  const [incerto, setIncerto] = useState(false)
   const inCorso = useRef(false)
   useEffect(() => {
     let attivo = true
@@ -67,17 +70,25 @@ export default function PreventivoManualePanel({ db, cantieri, iniziale, cantier
       cantiere: cantieri.find(c => c.id === cantiere)?.nome || cliente.trim(), nome_file: titolo.trim(),
       data_preventivo: data, descrizione_ai: descrizione, json_voci_ai: voci, origine_ai: false }
   }
-  async function salva() {
+  async function salva(esporta = false) {
     if (inCorso.current || incerto) return
     try { validaManuale(voci); if (!cliente.trim() || !titolo.trim() || !/^\d{4}-\d{2}-\d{2}$/.test(data)) throw Error('Completa Cliente, Titolo e Data') }
     catch (e) { setErrore(e instanceof Error ? e.message : 'Dati incompleti'); return }
     inCorso.current = true; setBusy(true); setErrore('')
     try {
-      const record = { ...documento(), note: descrizione, importo_totale: totaleManuale(voci), stato_preventivo: 'revisionato' }
-      const r = persistito ? await db.from('preventivi_cantiere').update(record).eq('id', id).eq('origine_ai', false).select('id').single()
-        : await db.from('preventivi_cantiere').insert({ ...record, approvato: false }).select('id').single()
-      if (r.error || r.data?.id !== id) throw Error('Salvataggio non confermato. Verifica il Registro prima di ulteriori azioni; nessun retry automatico.')
-      setPersistito(true); await salvato(); setErrore('Preventivo manuale salvato nel Registro')
+      const { cliente_ai, cantiere, cantiere_id, nome_file, data_preventivo, descrizione_ai, json_voci_ai } = documento()
+      const confermato = await salvaVersione(db, persistito.current, {
+        cliente_ai, cantiere, cantiere_id, nome_file, data_preventivo, descrizione_ai, json_voci_ai, note: descrizione,
+      }, id)
+      persistito.current = confermato
+      const messaggio = 'Revisione ' + numeroRevisione(confermato) + ' salvata nel Registro.'
+      setErrore(messaggio)
+      try {
+        if (esporta && !await excel(confermato)) setErrore(messaggio + ' Excel non generato.')
+        await salvato(confermato)
+      } catch {
+        setErrore(messaggio + ' Verifica il file e aggiorna il Registro.')
+      }
     } catch (e) { setIncerto(true); setErrore(e instanceof Error ? e.message : 'Salvataggio non confermato') }
     finally { inCorso.current = false; setBusy(false) }
   }
@@ -101,7 +112,7 @@ export default function PreventivoManualePanel({ db, cantieri, iniziale, cantier
         vociPreventivoAi={voci} setVociPreventivoAi={setVoci} vociPreventivoAiOriginali={iniziale?.json_voci_ai || []}
         prezziRiferimento={prezzi} memoriaRiferimento={memoria} storicoRiferimento={storico} calcolaMediaPrezziSimili={() => null} verificaPrezzoAnomalo={() => ''}
         formatMoney={v => Number(v).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })} miglioraVocePreventivoAi={() => {}} salvaInMemoriaPrezzi={() => {}}
-        salvaRevisionePreventivoAi={salva} generaExcelDefinitivoPreventivoAi={async () => { try { validaManuale(voci); await excel({ ...iniziale, ...documento() }) } catch (e) { setErrore(e instanceof Error ? e.message : 'Excel non generato') } }}
+        salvaRevisionePreventivoAi={() => salva()} generaExcelDefinitivoPreventivoAi={() => salva(true)}
         preventivoRegistroCantiere={documento().cantiere} setMostraRevisionePreventivoAi={v => { if (!v && window.confirm('Chiudere il preventivo? Le modifiche non salvate saranno perse.')) chiudi() }}
         excelTable={{ borderCollapse: 'collapse' }} excelTh={{ padding: 8 }} excelTd={{ padding: 8 }} buttonPrimary={{ padding: 8 }} buttonSecondary={{ padding: 8 }} />}
     </fieldset>
