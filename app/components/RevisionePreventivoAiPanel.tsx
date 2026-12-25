@@ -9,6 +9,8 @@ import { creaIndiceRiferimentiLocali, riferimentiLocaliDaVerificare } from '../e
 import { riepilogoPrezziDocumento, statoPrezzoDocumento } from '../engines/price-resolution/proposte-documento'
 import RicercaPrezziPreventivo from './RicercaPrezziPreventivo'
 import { voceLibera } from '../engines/preventivo-generation/manuale'
+import SceltaPrezzo from './SceltaPrezzo'
+import { verificaRipetizioni } from '../engines/price-resolution/scelta-prezzo'
 import PriceResolutionSummary from './PriceResolutionSummary'
 import { modificaVoceDiagnostica, esitoDiagnosticaVoce } from '../engines/price-resolution/diagnostica-voce'
 import PrezzoWebVoce from './PrezzoWebVoce'
@@ -103,6 +105,8 @@ function calcolaEspressione(input: string): EsitoCalcolo {
   }
 }
 
+const storicoVuoto: readonly PriceKnowledgeItem[] = []
+
 type Props = {
   manuale?: boolean
   storicoRiferimento?: readonly PriceKnowledgeItem[]
@@ -119,7 +123,7 @@ type Props = {
   prezziRiferimento: readonly PriceKnowledgeItem[]
   memoriaRiferimento: readonly PriceKnowledgeItem[]
   calcolaMediaPrezziSimili: (descrizione: string, unitaMisura?: string) => number | null
-  verificaPrezzoAnomalo: (descrizione: string, prezzo: number, unitaMisura?: string) => string
+  verificaPrezzoAnomalo: (descrizione: string, prezzo: number, unitaMisura?: string, media?: number | null) => string
 
   formatMoney: (v: any) => string
   miglioraVocePreventivoAi: (index: number) => void | Promise<void>
@@ -139,7 +143,7 @@ salvaRevisionePreventivoAi: () => void | Promise<void>
 
 export default function RevisionePreventivoAiPanel({
   manuale = false,
-  storicoRiferimento = [],
+  storicoRiferimento = storicoVuoto,
   integrativo,
   confermaInCorso = false,
   messaggioAi,
@@ -276,7 +280,9 @@ useEffect(() => {
   const mostraPriceResolutionSummary = vociPreventivoAi.length > 0
   const bozzaDocumento = vociPreventivoAi.some(voce => voce.bozzaDocumento)
   const riepilogoBozza = bozzaDocumento ? riepilogoPrezziDocumento(vociPreventivoAi) : undefined
-  const indiceRiferimentiLocali = useMemo(() => creaIndiceRiferimentiLocali(prezziRiferimento), [prezziRiferimento])
+  const ripetizioni = useMemo(() => verificaRipetizioni(vociPreventivoAi), [vociPreventivoAi])
+  const indiceRiferimentiLocali = useMemo(() => creaIndiceRiferimentiLocali(prezziRiferimento, storicoRiferimento, memoriaRiferimento),
+    [prezziRiferimento, storicoRiferimento, memoriaRiferimento])
   const riferimentiLocali = useMemo(() => vociPreventivoAi.map(voce =>
     riferimentiLocaliDaVerificare(voce, indiceRiferimentiLocali)), [vociPreventivoAi, indiceRiferimentiLocali])
   const vociConRiferimenti = riferimentiLocali.filter(r => r.length > 0).length
@@ -353,7 +359,8 @@ useEffect(() => {
             statistics={priceResolutionStatistics}
             bozza={riepilogoBozza}
           />
-          {vociConRiferimenti > 0 && <p>Riferimenti disponibili da verificare: {vociConRiferimenti} lavorazioni. {bozzaDocumento ? 'Le proposte restano distinte dai prezzi affidabili.' : 'Restano incluse tra le non risolte.'}</p>}
+          {vociConRiferimenti > 0 && <p>Voci con riferimenti da confrontare in «Analisi prezzo» · {vociConRiferimenti}</p>}
+          {ripetizioni.some(Boolean) && <p role="status">Possibili ripetizioni · {ripetizioni.filter(Boolean).length}. Verifica le righe segnalate prima di confermare.</p>}
         </div>
       )}
 
@@ -457,23 +464,12 @@ useEffect(() => {
 
               const avviso = verificaPrezzoAnomalo(
                 voce.descrizione || '',
-                Number(voce.prezzo_unitario || 0), voce.unita_misura
+                Number(voce.prezzo_unitario || 0), voce.unita_misura, media
               )
 
             const totale =
   Number(voce.quantita || 0) *
   Number(voce.prezzo_unitario || 0)
-
-console.log('CALCOLO VOCE PREVENTIVO', {
-  index,
-  descrizione: voce.descrizione,
-  quantitaOriginale: voce.quantita,
-  quantitaNumero: Number(voce.quantita || 0),
-  prezzoOriginale: voce.prezzo_unitario,
-  prezzoNumero: Number(voce.prezzo_unitario || 0),
-  totale,
-})
-console.log("PRICE RESOLUTION", voce.priceResolution)
 
 const confidencePercent =
   Number(voce.priceResolution?.confidence || 0) * 100
@@ -620,7 +616,7 @@ aggiornaVociConCronologia(nuove)
                 <td style={excelTd}>{formatMoney(totale)}</td>
                 {bozzaDocumento && <td style={{ ...excelTd, minWidth: 220, verticalAlign: 'top' }}>
                   <strong style={{ color: statoPrezzoDocumento(voce) === 'prezzo_affidabile' ? 'var(--ao-positive)' : ['prezzo_non_determinabile', 'stima_ai_sospesa', 'stima_ai_scartata', 'astensione_ai', 'batch_identity_invalid'].includes(statoPrezzoDocumento(voce)) ? 'var(--ao-negative)' : statoPrezzoDocumento(voce) === 'stima_ai_da_controllare' ? 'var(--ao-warning)' : 'var(--ao-warning)' }}>
-                    {{ prezzo_affidabile: 'Prezzo affidabile', proposta_locale: 'Proposta locale — controllare', stima_ai_supportata: 'Stima AI supportata — proposta', stima_ai_da_controllare: 'Stima AI — controllare', astensione_ai: 'Astensione AI', batch_identity_invalid: 'Identità batch non valida', stima_ai_sospesa: 'Stima ARTECNA — sospesa da verificare', stima_ai_scartata: 'Stima ARTECNA — scartata', prezzo_non_determinabile: 'Prezzo non determinabile', modificato_utente: 'Modificato dall’utente' }[statoPrezzoDocumento(voce)]}
+                    {{ prezzo_documento: 'Prezzo del documento', prezzo_affidabile: 'Prezzo verificato', proposta_locale: 'Proposta locale — controllare', stima_ai_supportata: 'Stima AI supportata — proposta', stima_ai_da_controllare: 'Stima AI — controllare', astensione_ai: 'Astensione AI', batch_identity_invalid: 'Identità batch non valida', stima_ai_sospesa: 'Stima ARTECNA — sospesa da verificare', stima_ai_scartata: 'Stima ARTECNA — scartata', prezzo_non_determinabile: 'Prezzo non determinabile', modificato_utente: 'Modificato dall’utente' }[statoPrezzoDocumento(voce)]}
                   </strong>
                   {voce.erroreStimaDocumento && <p role="status">{voce.erroreStimaDocumento}</p>}
                   {voce.stimaPrezzoArtecna && <div style={{ fontSize: 13, overflowWrap: 'anywhere' }}>
@@ -748,6 +744,13 @@ aggiornaVociConCronologia(nuove)
               </tr>
               <tr>
                 <td colSpan={bozzaDocumento ? 7 : 6} style={excelTd}>
+  {(!integrativo || voce.operazione === 'nuova') && <SceltaPrezzo
+    key={JSON.stringify([voce.descrizione, voce.unita_misura, voce.codice])}
+    voce={voce} ripetizione={ripetizioni[index]}
+    aggiorna={aggiornata => aggiornaVociConCronologia(vociPreventivoAi.map((v, i) => i === index ? aggiornata : v))} />}
+  {avviso.startsWith('⚠') && <div style={{ color: 'var(--ao-warning)', fontWeight: 600, overflowWrap: 'anywhere' }}>
+    <IconaApp nome="TriangleAlert" /> {avviso.replace(/^(?:⚠️?)\s*/, '')}
+  </div>}
   <details className="analisi-prezzo-voce" style={{ marginTop: 8 }}>
     <summary style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', listStyle: 'none', padding: '6px 10px', border: '1px solid var(--ao-border)', borderRadius: 6, background: 'var(--ao-soft)', color: 'var(--ao-text)', fontSize: 14, fontWeight: 600 }}>
       <span><IconaApp nome="Search" /> Analisi prezzo</span>
@@ -794,11 +797,11 @@ aggiornaVociConCronologia(nuove)
                     Incidenza manodopera: {voce.priceResolution.manodoperaSic24.percentualeManodopera}% · Quota manodopera: {voce.priceResolution.manodoperaSic24.prezzoManodopera} €/{voce.priceResolution.manodoperaSic24.unitaMisura}<br />
                     Metodo: {voce.priceResolution.manodoperaSic24.metodo}. Nessuna maggiorazione.
                   </p>}
-                  {!manuale && (!integrativo || voce.operazione === 'nuova') && (!voce.priceResolution?.matched || voce.priceResolution?.strategy === 'similarity') && <AnalisiPrezzoVoce
+                  {!manuale && voce.priceResolution?.status !== 'documento' && (!integrativo || voce.operazione === 'nuova') && (!voce.priceResolution?.matched || voce.priceResolution?.strategy === 'similarity') && <AnalisiPrezzoVoce
                     descrizione={voce.descrizione || ''} um={voce.unita_misura || ''} quantita={Number(voce.quantita || 0)} prezzo={Number(voce.prezzo_unitario || 0)}
                     prezzi={prezziRiferimento} memoria={memoriaRiferimento} webVerificato={webPerVoce[JSON.stringify([voce.descrizione,voce.unita_misura])]}
                     onUsa={(input,result)=>aggiornaVociConCronologia(vociCorrentiRef.current.map((v,i)=>i===index?applicaAnalisiPrezzo(v,input,result):v))} />}
-                  {!manuale && (!integrativo || voce.operazione === 'nuova') && !voce.priceResolution?.matched && <PrezzoWebVoce descrizione={voce.descrizione || ''} um={voce.unita_misura || ''} prezzi={prezziRiferimento} memoria={memoriaRiferimento}
+                  {!manuale && voce.priceResolution?.status !== 'documento' && (!integrativo || voce.operazione === 'nuova') && !voce.priceResolution?.matched && <PrezzoWebVoce descrizione={voce.descrizione || ''} um={voce.unita_misura || ''} prezzi={prezziRiferimento} memoria={memoriaRiferimento}
                     onVerificato={result=>setWebPerVoce(correnti=>({...correnti,[JSON.stringify([voce.descrizione,voce.unita_misura])]:result}))}
                     onInterno={r => aggiornaVociConCronologia(vociCorrentiRef.current.map((v,i)=>i===index?{...v,...r,priceResolutionInvalidated:false}:v))}
                     onUsa={r => aggiornaVociConCronologia(vociCorrentiRef.current.map((v,i)=>i===index?applicaPrezzoWeb(v,r):v))} />}
@@ -807,14 +810,15 @@ aggiornaVociConCronologia(nuove)
                       if(e.target.checked && !window.confirm('Confermare questo prezzo Web come riferimento da salvare nella memoria ARTECNA?'))return
                       aggiornaVociConCronologia(vociCorrentiRef.current.map((v,i)=>i===index?{...v,webMemoryConfirmed:e.target.checked}:v))
                     }} /> Conferma esplicita per salvare il prezzo Web in memoria ARTECNA</label></div>}
-                  {media && (
-  <button
+                  {media && voce.priceResolution?.status !== 'documento' && (!integrativo || voce.operazione === 'nuova') && (
+  <button type="button"
     onClick={() => {
       const nuove = vociPreventivoAi.map((voce, i) =>
         i === index
           ? {
-              ...voce,
-              prezzo_unitario: Number(media.toFixed(2)),
+              ...modificaVoceDiagnostica(voce, 'prezzo_unitario', Number(media.toFixed(2))),
+              fonte_prezzo: 'Media memoria scelta in revisione',
+              priceResolution: undefined, priceResolutionInvalidated: true,
             }
           : voce
       )
@@ -832,7 +836,8 @@ aggiornaVociConCronologia(nuove)
   </button>
 )}
 
-  {voce.priceResolution && !voce.propostaPrezzoDocumento && !voce.stimaPrezzoArtecna && (
+  {voce.priceResolution && voce.priceResolution.status !== 'documento' && voce.priceResolution.status !== 'suggested' &&
+    voce.priceResolution.strategy !== 'selezione_manuale' && !voce.propostaPrezzoDocumento && !voce.stimaPrezzoArtecna && (
     <div
       style={{
         marginTop: 8,
@@ -920,7 +925,7 @@ aggiornaVociConCronologia(nuove)
       )}
     </div>
   )}
-  <RiferimentiLocaliPrezzo riferimenti={riferimentiLocali[index]} propostaInBozza={!!voce.propostaPrezzoDocumento || voce.stimaPrezzoArtecna?.validazione_tecnica?.stato === 'accettata'} />
+  <RiferimentiLocaliPrezzo riferimenti={riferimentiLocali[index]} propostaInBozza={Number(voce.prezzo_unitario) > 0} />
     </div>
   </details>
                 </td>
@@ -1007,6 +1012,8 @@ aggiornaVociConCronologia(nuove)
     const primaEsportazione = await generaExcelDefinitivoPreventivoAi()
     if (!primaEsportazione || manuale) return
     for (const voce of vociPreventivoAi) {
+      if (voce.priceResolution?.status === 'documento' || voce.priceResolution?.ricaricoPercentuale === 25 ||
+          voce.priceResolution?.strategy === 'stima_scelta') continue
       if ((voce.propostaPrezzoDocumento || voce.stimaPrezzoArtecna) && !voce.priceResolutionInvalidated) continue
       if (!puoSalvarePrezzoInMemoria(voce)) continue
       await salvaInMemoriaPrezzi({

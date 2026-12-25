@@ -14,7 +14,7 @@ export type VoceStimabile = {
   contestoTecnicoDocumento?: ContestoTecnicoDocumento
   priceResolutionInvalidated?: boolean; erroreStimaDocumento?: string
   diagnosticaStimaDocumento?: DiagnosticaStimaDocumento
-  priceResolution?: { strategy?: string; matched?: boolean }
+  priceResolution?: { status?: string; strategy?: string; matched?: boolean }
 }
 type Riferimento = RiferimentoTecnico
 type RigaBatch = {
@@ -106,7 +106,7 @@ export function schemaStimeDocumentoPerInput(input: InputStimeDocumento) {
 
 const residua = (v: VoceStimabile) => v.bozzaDocumento === true && !v.priceResolutionInvalidated &&
   !v.propostaPrezzoDocumento && !v.stimaPrezzoArtecna && Number(v.prezzo_unitario) === 0 &&
-  v.priceResolution?.strategy === 'no_match' && v.priceResolution.matched === false &&
+  v.priceResolution?.strategy === 'no_match' && v.priceResolution.matched === false && v.priceResolution.status !== 'suggested' &&
   !!v.descrizione?.trim() && !!v.unita_misura?.trim() && Number.isFinite(v.quantita) && Number(v.quantita) >= 0
 
 export function preparaInputStimeDocumento(voci: readonly VoceStimabile[], prezzi: readonly PriceKnowledgeItem[], contestoDocumento = ''): InputStimeDocumento {
@@ -141,7 +141,13 @@ const oggetto = (v: unknown): v is Record<string, unknown> => !!v && typeof v ==
 const chiavi = (v: Record<string, unknown>, keys: string[]) => Object.keys(v).length === keys.length && keys.every(k => k in v)
 const erroreInput = () => { throw Error('Input batch stime non valido') }
 export function validaInputStimeDocumento(raw: unknown): InputStimeDocumento {
-  if (!oggetto(raw) || !chiavi(raw, ['tipo', 'righe', 'contesto_documento', ...('perimetro_lavorazioni' in raw ? ['perimetro_lavorazioni'] : [])]) || typeof raw.contesto_documento !== 'string' || raw.contesto_documento.length > 80000 || raw.tipo !== 'stima_documento_batch' || !Array.isArray(raw.righe) || !raw.righe.length || raw.righe.length > 50) return erroreInput()
+  return validaLottoStime(raw, 50)
+}
+
+// Solo la preparazione locale aggrega fino a 500 righe. Ogni richiesta viene
+// validata separatamente prima dell'invio e sul server.
+function validaLottoStime(raw: unknown, massimo: number): InputStimeDocumento {
+  if (!oggetto(raw) || !chiavi(raw, ['tipo', 'righe', 'contesto_documento', ...('perimetro_lavorazioni' in raw ? ['perimetro_lavorazioni'] : [])]) || typeof raw.contesto_documento !== 'string' || raw.contesto_documento.length > 80000 || raw.tipo !== 'stima_documento_batch' || !Array.isArray(raw.righe) || !raw.righe.length || raw.righe.length > massimo) return erroreInput()
   if (raw.perimetro_lavorazioni !== undefined) {
     if (!Array.isArray(raw.perimetro_lavorazioni) || raw.perimetro_lavorazioni.length > 500) return erroreInput()
     const ids = new Set<string>()
@@ -149,7 +155,7 @@ export function validaInputStimeDocumento(raw: unknown): InputStimeDocumento {
       if (!oggetto(v) || !['id', 'descrizione', 'unita', 'quantita'].every(k => k in v) ||
           Object.keys(v).some(k => !['id', 'descrizione', 'unita', 'quantita', 'stato_prezzo', 'prezzo_unitario', 'richiami_componenti'].includes(k)) || !testo(v.id, 80) || ids.has(v.id) ||
           typeof v.descrizione !== 'string' || v.descrizione.length > 10000 || typeof v.unita !== 'string' || v.unita.length > 60 ||
-          typeof v.quantita !== 'number' || !Number.isFinite(v.quantita) || v.quantita < 0 ||
+          typeof v.quantita !== 'number' || !Number.isFinite(v.quantita) ||
           (v.stato_prezzo !== undefined && !testo(v.stato_prezzo, 60)) ||
           (v.prezzo_unitario !== undefined && (typeof v.prezzo_unitario !== 'number' || !Number.isFinite(v.prezzo_unitario) || v.prezzo_unitario < 0)) ||
           (v.richiami_componenti !== undefined && (!Array.isArray(v.richiami_componenti) || v.richiami_componenti.length > 3 ||
@@ -411,7 +417,7 @@ export type ChunkStimeDocumento = { id: string; input: InputStimeDocumento }
 
 export function creaChunkStimeDocumento(input: InputStimeDocumento): ChunkStimeDocumento[] {
   if (!input.righe.length) return []
-  input = validaInputStimeDocumento(input)
+  input = validaLottoStime(input, 500)
   const catalogo = (input.perimetro_lavorazioni || input.righe).map(v => ({
     id: v.id, descrizione: v.descrizione.slice(0, 320), unita: v.unita, quantita: v.quantita,
     ...('stato_prezzo' in v ? { stato_prezzo: v.stato_prezzo } : {}),
@@ -482,6 +488,11 @@ export async function orchestraChunkStimeDocumento<T extends VoceStimabile>(voci
 
 // Dependency injection permits offline orchestration tests without DB/auth/persistence.
 export async function completaBozzaConStime<T extends VoceStimabile>(voci: readonly T[], prezzi: readonly PriceKnowledgeItem[], richiedi: (input: InputStimeDocumento) => Promise<EsitoStimeDocumento>, contestoDocumento = '', onProgress?: (p: ProgressoStimeDocumento) => void): Promise<VoceConStima<T>[]> {
-  const input = preparaInputStimeDocumento(voci, prezzi, contestoDocumento)
-  return orchestraChunkStimeDocumento(voci, input, richiedi, onProgress)
+  try {
+    const input = preparaInputStimeDocumento(voci, prezzi, contestoDocumento)
+    return await orchestraChunkStimeDocumento(voci, input, richiedi, onProgress)
+  } catch {
+    return voci.map(v => residua(v) ? { ...v, erroreStimaDocumento:
+      'Stima non eseguita. Verifica le righe o suddividi il computo se supera le 500 lavorazioni.' } : v)
+  }
 }

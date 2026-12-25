@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import type { PriceKnowledgeItem, PriceResolutionInput } from './types'
-import { risolviPrezzoRevisioneAi } from './revisione-ai'
+import type { PriceKnowledgeItem } from './types'
+export { creaMotorePrezzi, risolviPrezzoPrioritario } from './motore-prezzi'
 
 export async function leggiStoricoPrezzi(db: SupabaseClient): Promise<PriceKnowledgeItem[]> {
   // Origine manuale esplicita; la bozza richiede prova di utilizzo della singola riga.
@@ -63,20 +63,4 @@ export async function leggiStoricoPrezzi(db: SupabaseClient): Promise<PriceKnowl
     if((r.data||[]).length<200)break
   }
   return result
-}
-export function risolviPrezzoPrioritario(input:PriceResolutionInput&{prezzoAi?:number},prezzi:readonly PriceKnowledgeItem[],memoria:readonly PriceKnowledgeItem[],storico:readonly PriceKnowledgeItem[]){
-  const storicoRisolto = risolviPrezzoRevisioneAi(input,storico,[])
-  if(storicoRisolto.priceResolution.matched){
-    return { ...storicoRisolto, prezzo_unitario: storicoRisolto.priceResolution.prezzoUnitarioRisolto!,
-      priceResolution: { ...storicoRisolto.priceResolution,
-        reasons: ['Storico ARTECNA affidabile: U.M. compatibile e descrizione pertinente; prezzo aziendale senza maggiorazione.'] } }
-  }
-  const mem=memoria.filter(p=>!(/fallback|da verificare/i.test(p.fonte||''))&&(!/web/i.test(p.fonte||'')||/web confermato/i.test(p.fonte||'')))
-  const groups:[readonly PriceKnowledgeItem[],readonly PriceKnowledgeItem[]][]=[
-    [prezzi.filter(p=>p.tipo_prezzo==='artecna'),[]],
-    [prezzi.filter(p=>p.tipo_prezzo!=='artecna'&&/^SIC24[_.]/i.test(p.codice||'')),[]],
-    [[],mem],
-  ]
-  for(const [list,memory] of groups){const r=risolviPrezzoRevisioneAi(input,list,memory);if(r.priceResolution.matched)return r}
-  return risolviPrezzoRevisioneAi(input,[],[])
 }

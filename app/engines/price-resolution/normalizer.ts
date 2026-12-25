@@ -6,11 +6,12 @@ export const normalizePriceCode = (
 ): string => {
   if (!value) return ''
 
-  return value
-    .toUpperCase()
-    .replace(/\s+/g, '')
-    .replace(/[^\p{L}\p{N}.-]/gu, '')
-    .trim()
+  // Non unire codici separati da punti, barre o trattini. La variante
+  // SIC24.1.2.3 e la forma ufficiale SIC24_1.2.3 designano la stessa voce.
+  return value.trim().toUpperCase()
+    .replace(/\s*([_./-])\s*/g, '$1')
+    .replace(/^(SIC\d{2})(?:[._]|\s+)(?=\d)/, '$1_')
+    .replace(/\s+/g, ' ')
 }
 
 export const normalizePriceDescription = (
@@ -38,6 +39,7 @@ export const normalizeUnitOfMeasure = (
     .trim()
     .replace(/\s+/g, '')
     .replace(/^mâ([²³])$/, 'm$1')
+    .replace(/^m\^([23])$/, 'm$1')
     .replace(/²/g, '2')
     .replace(/³/g, '3')
     .replace(/\./g, '')
@@ -61,6 +63,7 @@ export const normalizeUnitOfMeasure = (
     metrilineari: 'm',
 
     cad: 'cad',
+    cu: 'cad',
     cadauno: 'cad',
     cadauna: 'cad',
     pz: 'cad',
@@ -82,6 +85,7 @@ export const normalizeUnitOfMeasure = (
     giorni: 'giorno',
 
     acorpo: 'a_corpo',
+    ac: 'a_corpo',
     corpo: 'a_corpo',
     forfait: 'a_corpo',
   }

@@ -1,14 +1,18 @@
 import { esitoDiagnosticaVoce } from './diagnostica-voce'
 import { normalizePriceDescription, tokenizePriceDescription } from './normalizer'
-import { analizzaAmbitoPrezzoSic24, confrontaDescrizioniEdilizie } from './descrizione-semantica'
-import { mediaMemoriaCompatibile, risolviPrezzoRevisioneAi, unitaPrezzoCompatibile } from './revisione-ai'
-import { creaIndiceRiferimentiLocali, riferimentiLocaliDaVerificare } from './riferimenti-locali'
+import { analizzaAmbitoPrezzoSic24, confrontaDescrizioniEdilizie, specializzazioniTecnicheNonRichieste } from './descrizione-semantica'
+import type { AlternativaPrezzo } from './motore-prezzi'
+import { prezzoConRicarico, prezzoListino } from './politica-prezzi'
+import { candidatiLocali, creaIndiceRiferimentiLocali, type OrigineLocale } from './riferimenti-locali'
 import type { PriceKnowledgeItem, PriceResolutionInput } from './types'
 import type { StimaApplicata } from './stima-documento-ai'
 
-export type StatoPrezzoDocumento = 'prezzo_affidabile' | 'proposta_locale' | 'stima_ai_supportata' | 'stima_ai_da_controllare' | 'astensione_ai' | 'batch_identity_invalid' | 'stima_ai_sospesa' | 'stima_ai_scartata' | 'prezzo_non_determinabile' | 'modificato_utente'
+export type StatoPrezzoDocumento = 'prezzo_documento' | 'prezzo_affidabile' | 'proposta_locale' | 'stima_ai_supportata' | 'stima_ai_da_controllare' | 'astensione_ai' | 'batch_identity_invalid' | 'stima_ai_sospesa' | 'stima_ai_scartata' | 'prezzo_non_determinabile' | 'modificato_utente'
 export type PropostaPrezzoDocumento = {
   prezzo_proposto: number
+  prezzo_base?: number
+  ricarico?: number
+  sic24Completo?: boolean
   fonte_proposta: string
   codice_riferimento: string | null
   confidence: 'media'
@@ -19,19 +23,18 @@ export type PropostaPrezzoDocumento = {
   unita_misura: string
 }
 type VoceDocumento = {
-  descrizione?: string; unita_misura?: string; quantita?: number; prezzo_unitario?: number
+  codice?: string | null; descrizione?: string; unita_misura?: string; quantita?: number; prezzo_unitario?: number
   bozzaDocumento?: boolean; propostaPrezzoDocumento?: PropostaPrezzoDocumento
   diagnosticaStimaDocumento?: { motivo: string }
   stimaPrezzoArtecna?: StimaApplicata
   priceResolutionInvalidated?: boolean; fonte_prezzo?: string
-  priceResolution?: { matched?: boolean; strategy?: string; confidence?: number; prezzoUnitarioRisolto?: number }
+  priceResolution?: { status?: string; reasons?: string[]; matched?: boolean; strategy?: string; confidence?: number; prezzoUnitarioRisolto?: number }
 }
 export const prestazioneComposita = (descrizione: string) =>
   /facciat|impianto|fotovoltaic|fossa.*imhoff|apertura.*muratura portante|copertura|tetto|ripristino scala|muro di confine|vespaio/.test(normalizePriceDescription(descrizione))
 
 // Selection for an explicitly provisional draft, never a replacement for resolvePrice.
 function riferimentoProponibile(query: PriceResolutionInput, item: PriceKnowledgeItem): string | null {
-  if (!unitaPrezzoCompatibile(query.unitaMisura, item.unita_misura)) return null
   const q = normalizePriceDescription(query.descrizione), c = normalizePriceDescription(item.descrizione)
   const ambitoQ = analizzaAmbitoPrezzoSic24(query.descrizione), ambitoC = analizzaAmbitoPrezzoSic24(item.descrizione)
   if (ambitoQ.tipo === 'ambiguo' || ambitoC.tipo === 'ambiguo') return null
@@ -39,6 +42,8 @@ function riferimentoProponibile(query: PriceResolutionInput, item: PriceKnowledg
   if (solaPosa && (ambitoC.tipo === 'completa' || /fornitur|fornit[oaie]/.test(c))) return null
   if (/trasporto/.test(q) && !/esclus[oaie] (?:il )?trasporto/.test(q) && /esclus[oaie] (?:il )?trasporto/.test(c)) return null
   if (/cementizi|cemento/.test(q) && /\bgesso\b/.test(c)) return null
+  if (specializzazioniTecnicheNonRichieste(query.descrizione, item.descrizione).length ||
+      specializzazioniTecnicheNonRichieste(item.descrizione, query.descrizione).length) return null
   const oggetto = c.split(/\b(?:compres[oaie]|esclus[oaie])\b/)[0]
   if (/ponteggi/.test(q)) {
     if (!/^(?:montaggio(?: e smontaggio)?|approntamento)\b.*ponteggi/.test(oggetto)) return null
@@ -51,20 +56,27 @@ function riferimentoProponibile(query: PriceResolutionInput, item: PriceKnowledg
         !/due mani|due strati/.test(c) || /bitum|asfalt|rinforzo strutturale/.test(c)) return null
     return 'riferimento_tecnico_impermeabilizzazione'
   }
-  // The two explicit cycles above are checked as complete technical profiles:
-  // e.g. "armatura di rinforzo" of the waterproofing mesh is not structural consolidation.
-  // All other references retain the existing generic semantic guard unchanged.
-  if (!confrontaDescrizioniEdilizie(query.descrizione, item.descrizione, tokenizePriceDescription(query.descrizione)).compatibile) return null
-  // Reuse the existing unit/scope/semantic guards, but never its 25% commercial uplift.
-  return risolviPrezzoRevisioneAi(query, [item], []).priceResolution.matched ? 'riferimento_locale_validato' : null
+  // Un confronto per affinità è utile nella ricerca, ma la bozza richiede
+  // equivalenza di numeri, qualificatori ed esclusioni in entrambe le direzioni.
+  const numeri = (s: string) => s.match(/\d+(?:[.,]\d+)?/g)?.map(n => n.replace(',', '.')).join('|')
+  if (numeri(query.descrizione) !== numeri(item.descrizione)) return null
+  if (q === c) return 'riferimento_locale_validato'
+  const confronta = (a: string, b: string) => confrontaDescrizioniEdilizie(a, b, tokenizePriceDescription(a)).score
+  if (confronta(query.descrizione, item.descrizione) < 0.8 || confronta(item.descrizione, query.descrizione) < 0.8) return null
+  return 'riferimento_locale_validato'
 }
 
-export function preparaBozzaDocumento<T extends VoceDocumento>(voci: readonly T[], prezzi: readonly PriceKnowledgeItem[], memoria: readonly PriceKnowledgeItem[] = []) {
-  const indice = creaIndiceRiferimentiLocali(prezzi)
+const ordineFonti: OrigineLocale[] = ['storico', 'azienda', 'regionale', 'memoria']
+
+export function preparaBozzaDocumento<T extends VoceDocumento>(
+  voci: readonly T[], prezzi: readonly PriceKnowledgeItem[], memoria: readonly PriceKnowledgeItem[] = [],
+  storico: readonly PriceKnowledgeItem[] = [],
+) {
+  let indice: ReturnType<typeof creaIndiceRiferimentiLocali> | undefined
   return voci.map(voce => {
     const base = { ...voce, bozzaDocumento: true }
-    // Idempotent: do not overwrite document prices, matches, manual corrections or a prior proposal.
-    if (voce.priceResolutionInvalidated || voce.propostaPrezzoDocumento || voce.stimaPrezzoArtecna) return base
+    if (voce.priceResolutionInvalidated || voce.propostaPrezzoDocumento || voce.stimaPrezzoArtecna ||
+        voce.fonte_prezzo === 'Documento originale') return base
     if (Number(voce.prezzo_unitario) > 0) {
       if (esitoDiagnosticaVoce(voce) === 'resolved') return base
       return { ...base, propostaPrezzoDocumento: {
@@ -76,42 +88,53 @@ export function preparaBozzaDocumento<T extends VoceDocumento>(voci: readonly T[
     }
     if (!Number.isFinite(voce.quantita) || Number(voce.quantita) <= 0 ||
         voce.priceResolution?.strategy !== 'no_match' || voce.priceResolution.matched !== false ||
-        !voce.descrizione || prestazioneComposita(voce.descrizione)) return base
+        voce.priceResolution.status === 'suggested' || !voce.descrizione || prestazioneComposita(voce.descrizione)) return base
     const query = { descrizione: voce.descrizione, unitaMisura: voce.unita_misura, quantita: voce.quantita }
-    const riferimenti = riferimentiLocaliDaVerificare(voce, indice)
-    const validi = riferimenti.flatMap(r => {
-      const item = prezzi.find(p => p.codice === r.codice && p.fonte === r.fonte &&
-        p.descrizione === r.descrizione && Number(p.prezzo_unitario) === r.prezzo && p.unita_misura === r.unitaMisura)
-      const metodo = item && riferimentoProponibile(query, item)
-      return item && metodo ? [{ r, metodo }] : []
-    })
-    let proposta: PropostaPrezzoDocumento | undefined
-    for (const gruppo of [validi.filter(c => c.r.fonte === 'ARTECNA'), validi.filter(c => c.r.fonte !== 'ARTECNA')]) {
-      if (!gruppo.length) continue
-      // Same source tier with differing eligible prices is not an authoritative choice.
-      if (new Set(gruppo.map(c => c.r.prezzo)).size > 1) return base
-      const { r, metodo } = gruppo[0]
-      proposta = { prezzo_proposto: r.prezzo, fonte_proposta: r.fonte, codice_riferimento: r.codice,
-        confidence: 'media', metodo_proposta: metodo,
-        motivazione: 'Riferimento locale con U.M. e prestazione compatibili, proposto per la bozza e da controllare; non è un match affidabile.',
+    indice ??= creaIndiceRiferimentiLocali(prezzi, storico, memoria)
+    const candidati = candidatiLocali(voce, indice)
+    for (const origine of ordineFonti) {
+      const validi = candidati.flatMap(c => {
+        if (c.origine !== origine) return []
+        const metodo = riferimentoProponibile(query, c.item)
+        return metodo ? [{ ...c, metodo }] : []
+      })
+      if (!validi.length) continue
+      // I cinque riferimenti dell'interfaccia non sono il campione su cui
+      // determinare un prezzo. Anche una discordanza oltre quel limite conta.
+      if (new Set(validi.map(c => c.riferimento.prezzo)).size > 1) {
+        const alternative: AlternativaPrezzo[] = []
+        const importi = new Set<number>()
+        for (const { riferimento: r } of validi) {
+          if (importi.has(r.prezzo)) continue
+          importi.add(r.prezzo)
+          alternative.push({ fonte: r.fonte, codice: r.codice || undefined, descrizione: r.descrizione,
+            unita: r.unitaMisura!, prezzo: r.prezzo, sic24Completo: r.sic24Completo === true })
+          if (alternative.length === 5) break
+        }
+        return { ...base, fonte_prezzo: 'Tariffe da confrontare',
+          priceResolution: { ...voce.priceResolution, status: 'suggested' as const, alternative,
+            reasons: ['Prezzi diversi per riferimenti compatibili. Scegli il prezzo da applicare.'] } }
+      }
+      const { riferimento: r, item, metodo } = validi[0]
+      const { prezzo, base: prezzoBase, ricarico } = origine === 'regionale' ? prezzoListino(item)
+        : { prezzo: r.prezzo, base: r.prezzo, ricarico: 0 }
+      const proposta: PropostaPrezzoDocumento = {
+        prezzo_proposto: prezzo, prezzo_base: prezzoBase, ricarico,
+        sic24Completo: r.sic24Completo,
+        fonte_proposta: r.fonte, codice_riferimento: r.codice, confidence: 'media', metodo_proposta: metodo,
+        motivazione: 'Prezzo proposto per unità di misura e prestazione compatibili. Controlla la voce prima di confermare.',
         avvisi: [...r.avvisi, ...(metodo === 'riferimento_tecnico_ponteggio' ? ['Verificare durata del nolo e condizioni del ponteggio'] : [])],
-        descrizione: voce.descrizione, unita_misura: voce.unita_misura || '' }
-      break
+        descrizione: voce.descrizione, unita_misura: voce.unita_misura || '',
+      }
+      return { ...base, prezzo_unitario: prezzo, fonte_prezzo: r.fonte, propostaPrezzoDocumento: proposta }
     }
-    if (!proposta) {
-      const compatibili = memoria.filter(p => !/fallback|da verificare/i.test(p.fonte || '') &&
-        (!/web/i.test(p.fonte || '') || /web confermato/i.test(p.fonte || '')) && riferimentoProponibile(query, p))
-      const media = mediaMemoriaCompatibile(query, compatibili)
-      if (media !== null) proposta = { prezzo_proposto: media, fonte_proposta: 'Memoria prezzi ARTECNA', codice_riferimento: null,
-        confidence: 'media', metodo_proposta: 'media_memoria_compatibile', motivazione: 'Media dei soli prezzi in memoria con U.M. e prestazione compatibili. Nessuna maggiorazione.',
-        avvisi: ['Verificare inclusioni/esclusioni', 'Media memoria, non prezzo contrattuale'], descrizione: voce.descrizione, unita_misura: voce.unita_misura || '' }
-    }
-    return proposta ? { ...base, prezzo_unitario: proposta.prezzo_proposto, propostaPrezzoDocumento: proposta } : base
+    return base
   })
 }
 
 export function statoPrezzoDocumento(voce: VoceDocumento): StatoPrezzoDocumento {
   if (voce.priceResolutionInvalidated) return 'modificato_utente'
+  if (voce.fonte_prezzo === 'Documento originale' && Number(voce.prezzo_unitario) !== 0) return 'prezzo_documento'
   const s = voce.stimaPrezzoArtecna
   if (s) {
     const stato = s.validazione_tecnica?.stato || 'sospesa_da_verificare'
@@ -123,13 +146,16 @@ export function statoPrezzoDocumento(voce: VoceDocumento): StatoPrezzoDocumento 
   const motivo = voce.diagnosticaStimaDocumento?.motivo
   if (['astensione_ai', 'batch_identity_invalid', 'stima_ai_scartata'].includes(motivo || '') && !Number(voce.prezzo_unitario)) return motivo as StatoPrezzoDocumento
   const p = voce.propostaPrezzoDocumento
-  if (p) return voce.descrizione === p.descrizione && voce.unita_misura === p.unita_misura &&
-    voce.prezzo_unitario === p.prezzo_proposto ? 'proposta_locale' : 'modificato_utente'
+  if (p) {
+    const atteso = p.sic24Completo && p.ricarico === 25 ? prezzoConRicarico(p.prezzo_base ?? p.prezzo_proposto) : p.prezzo_proposto
+    return voce.descrizione === p.descrizione && voce.unita_misura === p.unita_misura &&
+      voce.prezzo_unitario === atteso ? 'proposta_locale' : 'modificato_utente'
+  }
   if (Number(voce.prezzo_unitario) > 0) return esitoDiagnosticaVoce(voce) === 'resolved' ? 'prezzo_affidabile' : 'proposta_locale'
   return 'prezzo_non_determinabile'
 }
 export function riepilogoPrezziDocumento(voci: readonly VoceDocumento[]) {
-  const stats = { prezzo_affidabile: 0, proposta_locale: 0, stima_ai_supportata: 0, stima_ai_da_controllare: 0, astensione_ai: 0, batch_identity_invalid: 0, stima_ai_sospesa: 0, stima_ai_scartata: 0, prezzo_non_determinabile: 0, modificato_utente: 0 }
+  const stats = { prezzo_documento: 0, prezzo_affidabile: 0, proposta_locale: 0, stima_ai_supportata: 0, stima_ai_da_controllare: 0, astensione_ai: 0, batch_identity_invalid: 0, stima_ai_sospesa: 0, stima_ai_scartata: 0, prezzo_non_determinabile: 0, modificato_utente: 0 }
   for (const voce of voci) stats[statoPrezzoDocumento(voce)]++
   return stats
 }

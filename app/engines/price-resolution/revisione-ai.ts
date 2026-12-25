@@ -1,6 +1,8 @@
 import { normalizePriceDescription, normalizeUnitOfMeasure, tokenizePriceDescription } from './normalizer'
 import type { PriceKnowledgeItem, PriceResolutionInput } from './types'
 import { analizzaAmbitoPrezzoSic24, confrontaDescrizioniEdilizie, specializzazioniTecnicheNonRichieste } from './descrizione-semantica'
+import { memoriaAmmessa } from './politica-prezzi'
+import { incompatibilitaPrestazione } from './strategies/compatibilita'
 import { quotaUfficialeManodoperaSic24 } from './sic24-manodopera'
 
 // Termini di capitolato troppo generici per identificare da soli una tariffa.
@@ -13,14 +15,17 @@ export const unitaPrezzoCompatibile = (left?: string | null, right?: string | nu
 }
 
 const pertinenza = (input: PriceResolutionInput, item: PriceKnowledgeItem): number => {
+  if (!input.descrizione?.trim() || !item.descrizione?.trim() ||
+      !unitaPrezzoCompatibile(input.unitaMisura, item.unita_misura) ||
+      !Number.isFinite(Number(item.prezzo_unitario)) || Number(item.prezzo_unitario) <= 0) return 0
   const ambito = analizzaAmbitoPrezzoSic24(input.descrizione)
   if (ambito.tipo === 'ambiguo') return 0
   const descrizione = ambito.descrizioneMatching
   const sic24 = item.tipo_prezzo !== 'artecna' && /^SIC24[_.]/i.test(item.codice || '')
-  // Un prezzo aziendale completo non è una tariffa di sola posa.
-  if (ambito.tipo === 'sola_posa' && !sic24 && analizzaAmbitoPrezzoSic24(item.descrizione).tipo === 'completa') return 0
-  if (!unitaPrezzoCompatibile(input.unitaMisura, item.unita_misura) ||
-      !Number.isFinite(Number(item.prezzo_unitario)) || Number(item.prezzo_unitario) <= 0) return 0
+  // Unico scorporo consentito: la quota ufficiale verificata dalla tabella SIC24.
+  const quota = sic24 && ambito.tipo === 'sola_posa' && quotaUfficialeManodoperaSic24(item)
+  const riferimento = quota ? item.descrizione.replace(/fornitura(?:,? trasporto)? (?:e |ed )?(?:posa|collocazione)/i, 'posa') : item.descrizione
+  if (incompatibilitaPrestazione(descrizione, riferimento)) return 0
   if (/^SIC24[_.]/i.test(item.codice || '') &&
     specializzazioniTecnicheNonRichieste(descrizione,item.descrizione).length > 0) return 0
   const query = significativi(descrizione)
@@ -37,10 +42,23 @@ const pertinenza = (input: PriceResolutionInput, item: PriceKnowledgeItem): numb
 }
 
 export const mediaMemoriaCompatibile = (input: PriceResolutionInput, memoria: readonly PriceKnowledgeItem[]): number | null => {
-  const validi = memoria.filter(item => pertinenza(input, item) > 0)
+  const validi = memoria.filter(item => memoriaAmmessa(item) && !incompatibilitaPrestazione(input.descrizione, item.descrizione) && pertinenza(input, item) > 0)
   if (!validi.length) return null
   const media = validi.reduce((sum, item) => sum + Number(item.prezzo_unitario) / validi.length, 0)
   return Number.isFinite(media) && media > 0 ? media : null
+}
+
+export function creaConfrontoMemoria(memoria: readonly PriceKnowledgeItem[]) {
+  const perUnita = new Map<string, PriceKnowledgeItem[]>()
+  for (const voce of memoria) {
+    if (!memoriaAmmessa(voce)) continue
+    const um = normalizeUnitOfMeasure(voce.unita_misura)
+    const gruppo = perUnita.get(um) ?? []
+    gruppo.push(voce)
+    perUnita.set(um, gruppo)
+  }
+  return (descrizione: string, unitaMisura?: string) =>
+    mediaMemoriaCompatibile({ descrizione, unitaMisura }, perUnita.get(normalizeUnitOfMeasure(unitaMisura)) ?? [])
 }
 
 export const risolviPrezzoRevisioneAi = (
@@ -64,8 +82,7 @@ export const risolviPrezzoRevisioneAi = (
   const prezzoBase = candidato ? quota?.prezzoManodopera ?? Number(candidato.item.prezzo_unitario) : media
   const validato = prezzoBase !== null && prezzoBase !== undefined
   const ai = Number(input.prezzoAi)
-  const prezzoAziendale = candidato?.item.tipo_prezzo === 'artecna'
-  const finale = validato ? (prezzoAziendale || quota ? prezzoBase : Number((prezzoBase * 1.25).toFixed(2))) : Number.isFinite(ai) && ai >= 0 ? ai : 0
+  const finale = validato ? prezzoBase : Number.isFinite(ai) && ai >= 0 ? ai : 0
   const prezzoValido = validato && Number.isFinite(finale)
   return {
     prezzo_unitario: Number.isFinite(finale) ? finale : 0,
@@ -78,7 +95,7 @@ export const risolviPrezzoRevisioneAi = (
       prezzoUnitarioRisolto: prezzoValido ? prezzoBase : undefined,
       manodoperaSic24: quota || undefined,
       reasons: [quota ? `${quota.metodo}. Prezzo completo ${quota.prezzoCompleto} €/${quota.unitaMisura}; incidenza ${quota.percentualeManodopera}%; quota ufficiale ${quota.prezzoManodopera} €/${quota.unitaMisura}. Nessuna maggiorazione.`
-        : prezzoValido ? (prezzoAziendale ? 'Listino ARTECNA: prezzo aziendale senza maggiorazione.' : 'U.M. compatibile e descrizione pertinente; maggiorazione 25% applicata.') : 'Prezzo da verificare: nessun riferimento univoco e affidabile con U.M. compatibile.'],
+        : prezzoValido ? 'Unità compatibile e descrizione pertinente. Prezzo base senza ricarico automatico.' : 'Prezzo da verificare: nessun riferimento univoco e affidabile con U.M. compatibile.'],
     },
   }
 }

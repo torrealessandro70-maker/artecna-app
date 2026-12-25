@@ -2,7 +2,7 @@ import { buildMemoryFromSources, buildSopralluogoMemory } from '../sopralluogo-m
 import { buildVarianteMemorySources } from '../sopralluogo-memory/variante'
 import type { BuildSopralluogoMemoryInput, ComposedMemory, SopralluogoMemory, MemorySource } from '../sopralluogo-memory/types'
 import type { FotoFonte, LetturaOsservatore } from '../variante-fonti/contratto'
-import { risolviPrezzoPrioritario } from '../price-resolution/storico-prezzi'
+import { creaMotorePrezzi, type EsitoPrezzo } from '../price-resolution/motore-prezzi'
 import type { PriceKnowledgeItem } from '../price-resolution/types'
 
 export type OperazioneIntegrativa = 'nuova' | 'aumento' | 'riduzione' | 'eliminazione'
@@ -42,13 +42,14 @@ export type VoceIntegrativa = {
   descrizione: string; unita_misura: string; quantita: number; prezzo_unitario: number; note: string
   operazione: OperazioneIntegrativa; riferimento_preventivo_lavorazione_id: string | null
   da_verificare: boolean; revisione_confermata: boolean; fonte_prezzo: string
-  priceResolution?: ReturnType<typeof risolviPrezzoPrioritario>['priceResolution']
+  priceResolution?: EsitoPrezzo['priceResolution']
 }
 const record = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
 const testo = (x: unknown) => typeof x === 'string' ? x : ''
 export function leggiRispostaIntegrativa(data: unknown, contratto: ContrattoContext,
   prezzi: readonly PriceKnowledgeItem[] = [], memoria: readonly PriceKnowledgeItem[] = [], storico: readonly PriceKnowledgeItem[] = []): VoceIntegrativa[] {
   if (!record(data) || !Array.isArray(data.voci) || data.voci.length < 1 || data.voci.length > 1000) throw Error('JSON preventivo non valido')
+  const determinaPrezzo = creaMotorePrezzi(prezzi, memoria, storico)
   return data.voci.map((value): VoceIntegrativa => {
     if (!record(value) || typeof value.quantita !== 'number' || !Number.isFinite(value.quantita) || value.quantita < 0) throw Error('Quantità AI non valida')
     const op = value.operazione
@@ -56,9 +57,9 @@ export function leggiRispostaIntegrativa(data: unknown, contratto: ContrattoCont
     const id = value.riferimento_preventivo_lavorazione_id == null ? null : String(value.riferimento_preventivo_lavorazione_id)
     const ref = op === 'nuova' ? undefined : contratto.voci.find(v => v.id === id)
     const riferimento = op === 'nuova' ? null : ref?.id ?? null
-    const prezzo = risolviPrezzoPrioritario({ descrizione: testo(value.descrizione), unitaMisura: testo(value.unita_misura) }, prezzi, memoria, storico)
+    const prezzo = determinaPrezzo({ descrizione: testo(value.descrizione), unitaMisura: testo(value.unita_misura) })
     const negativa = op === 'riduzione' || op === 'eliminazione'
-    return { ...prezzo, descrizione: testo(value.descrizione), unita_misura: ref?.unita_misura ?? testo(value.unita_misura),
+    return { priceResolution: riferimento ? undefined : prezzo.priceResolution, descrizione: testo(value.descrizione), unita_misura: ref?.unita_misura ?? testo(value.unita_misura),
       quantita: negativa ? -value.quantita : value.quantita,
       prezzo_unitario: riferimento ? Number(ref!.prezzo_unitario) : prezzo.prezzo_unitario,
       fonte_prezzo: riferimento ? 'Prezzo contratto — nessuna nuova risoluzione' : prezzo.fonte_prezzo,

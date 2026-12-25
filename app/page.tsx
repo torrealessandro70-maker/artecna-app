@@ -72,7 +72,6 @@ import ListinoArtecnaPanel from './components/ListinoArtecnaPanel'
 import PrezzarioSic24Panel from './components/PrezzarioSic24Panel'
 import {
   parseExcelDocument,
-  matchDocumentRowPrice,
 } from './engines/document-parser'
 
 import {
@@ -85,9 +84,9 @@ import {
   type DocumentInsights,
   type DocumentKind,
 } from './engines/document-intelligence'
-import { resolvePrice } from './engines/price-resolution'
-import { mediaMemoriaCompatibile } from './engines/price-resolution/revisione-ai'
-import { leggiStoricoPrezzi, risolviPrezzoPrioritario } from './engines/price-resolution/storico-prezzi'
+import { creaMotorePrezzi, riferimentiSopralluogo } from './engines/price-resolution/motore-prezzi'
+import { creaConfrontoMemoria } from './engines/price-resolution/revisione-ai'
+import { leggiStoricoPrezzi } from './engines/price-resolution/storico-prezzi'
 import { preparaBozzaDocumento } from './engines/price-resolution/proposte-documento'
 import type { StatoProgressoOperazione, ProgressoGenerazioneDocumento } from './components/ProgressoOperazione'
 import { completaBozzaConStime } from './engines/price-resolution/stima-documento-ai'
@@ -590,10 +589,10 @@ const [mostraAppuntiSopralluogo, setMostraAppuntiSopralluogo] = useState(false)
 const [pagineAppunti, setPagineAppunti] = useState<string[]>([''])
 const appuntiRefs = useRef<any[]>([])
 const [memoriaPrezzi, setMemoriaPrezzi] = useState<MemoriaPrezzo[]>([])
-const memoriaPrezziValidi = memoriaPrezzi.filter(
+const memoriaPrezziValidi = useMemo(() => memoriaPrezzi.filter(
   (riga): riga is MemoriaPrezzo & { prezzo_unitario: number } =>
     typeof riga.prezzo_unitario === 'number' && Number.isFinite(riga.prezzo_unitario),
-)
+), [memoriaPrezzi])
 const [ricercaMemoriaPrezzi, setRicercaMemoriaPrezzi] = useState('')
 const [suggerimentoPrezzoAI, setSuggerimentoPrezzoAI] = useState('')
 const [utilizzoAi, setUtilizzoAi] = useState<any[]>([])
@@ -1167,6 +1166,7 @@ const caricaPrezziarioSicilia = async () => {
       .from('prezzi_lavorazioni')
       .select('*')
       .order('descrizione', { ascending: true })
+      .order('id', { ascending: true })
       .range(inizio, fine)
 
     if (error) {
@@ -1402,27 +1402,10 @@ console.groupEnd()
     (f) => f.sopralluogo_id === s.id && f.includi_preventivo === true
   )
 
-  const { data: prezziRiferimento, error: errorePrezzi } = await supabase
-  .from('prezzi_lavorazioni')
-  .select(
-    'codice,descrizione,unita_misura,prezzo_unitario,fonte,regione,anno,versione,tipo_prezzo',
+  const prezziRiferimento = riferimentiSopralluogo(
+    [s.tipo_lavoro, memoriaSopralluogo.testoUnificato, ...fotoDelSopralluogo.map(f => f.nota)].join(' '),
+    prezziarioSicilia,
   )
-  .order('codice', { ascending: true })
-
-  if (errorePrezzi) {
-    alert('Errore caricamento prezzi riferimento: ' + errorePrezzi.message)
-    return false
-  }
-
-console.log('PREZZI RIFERIMENTO CARICATI:', {
-  numeroRighe: prezziRiferimento?.length || 0,
-  primiCodici:
-    prezziRiferimento?.slice(0, 10).map((prezzo) => ({
-      codice: prezzo.codice,
-      prezzo: prezzo.prezzo_unitario,
-      fonte: prezzo.fonte,
-    })) || [],
-})
 
 const payloadPreventivoAi = {
   sopralluogo: sopralluogoConMemoria,
@@ -1432,16 +1415,6 @@ const payloadPreventivoAi = {
   })),
   prezzi_riferimento: prezziRiferimento || [],
 }
-
-console.log('PREZZI INVIATI AL PREVENTIVO AI:', {
-  numeroRighe: payloadPreventivoAi.prezzi_riferimento.length,
-  primeRighe: payloadPreventivoAi.prezzi_riferimento.slice(0, 5),
-})
-
-console.log(
-  'PAYLOAD PREVENTIVO AI BYTES:',
-  new Blob([JSON.stringify(payloadPreventivoAi)]).size,
-)
 
 const response = await fetch('/api/genera-preventivo-ai', {
   method: 'POST',
@@ -1470,12 +1443,13 @@ const response = await fetch('/api/genera-preventivo-ai', {
   try { storicoPrezzi = await leggiStoricoPrezzi(supabase) }
   catch { alert("Storico preventivi non verificabile: nessun fallback automatico."); return false }
 
+  const determinaPrezzo = creaMotorePrezzi(prezziarioSicilia, memoriaPrezziValidi, storicoPrezzi)
   const vociAi = vociRispostaAi.map((voce: any, index: number) => {
-    const risoluzione = risolviPrezzoPrioritario({
+    const risoluzione = determinaPrezzo({
       descrizione: voce.descrizione || '',
       unitaMisura: voce.unita_misura,
       prezzoAi: Number(voce.prezzo_unitario || 0),
-    }, prezziarioSicilia, memoriaPrezziValidi, storicoPrezzi)
+    })
     return {
       ...voce,
       ...risoluzione,
@@ -1575,109 +1549,21 @@ const generaPreventivoDaDocumentoAnalizzato = async (s: Sopralluogo, onProgress?
 
 
 
- const statisticheRisoluzione = {
-  exactCode: 0,
-  normalizedCode: 0,
-  descriptionUnit: 0,
-  description: 0,
-  similarity: 0,
-  noMatch: 0,
-}
-
-  const vociRisolte = vociAnalizzate.map((voce) => {
-    const risoluzione = resolvePrice(
-      {
-        codice: voce.codice,
-        descrizione: voce.descrizione,
-        unitaMisura: voce.unita,
-        quantita: voce.quantita,
-      },
-      knowledgeBasePrezzi,
-    )
-
-  switch (risoluzione.strategy) {
-  case 'exact_code':
-    statisticheRisoluzione.exactCode += 1
-    break
-
-  case 'normalized_code':
-    statisticheRisoluzione.normalizedCode += 1
-    break
-
-  case 'description_unit':
-    statisticheRisoluzione.descriptionUnit += 1
-    break
-
-  case 'description':
-    statisticheRisoluzione.description += 1
-    break
-
-  case 'similarity':
-    statisticheRisoluzione.similarity += 1
-    break
-
-  default:
-    statisticheRisoluzione.noMatch += 1
-    break
-}
-
-
-
-
-      const prezzoDocumento = Number(voce.prezzo || 0)
-    const prezzoRisolto = Number(risoluzione.prezzoUnitario || 0)
-    const prezzoApplicato = Number.isFinite(prezzoDocumento) && prezzoDocumento > 0
-      ? prezzoDocumento
-      : Number.isFinite(prezzoRisolto) && prezzoRisolto > 0 ? prezzoRisolto : 0
-
-    return {
-      ...voce,
-
-      prezzo: prezzoApplicato,
-      prezzoUnitario: prezzoApplicato,
-      prezzo_unitario: prezzoApplicato,
-
-      unita: voce.unita,
-      unitaMisura: voce.unita,
-
-      priceResolution: {
-        matched: risoluzione.matched,
-        status: risoluzione.status,
-        strategy: risoluzione.strategy,
-        confidence: risoluzione.confidence,
-        evaluatedStrategies: risoluzione.evaluatedStrategies,
-
-        codiceRisolto: risoluzione.codiceRisolto,
-        descrizioneRisolta: risoluzione.descrizioneRisolta,
-        unitaMisuraRisolta: risoluzione.unitaMisuraRisolta,
-        prezzoUnitarioRisolto: prezzoApplicato,
-        prezzoUnitarioCandidato: risoluzione.prezzoUnitario,
-
-        reasons: risoluzione.reasons,
-      },
-    }
+  let storicoPrezzi
+  try {
+    storicoPrezzi = await leggiStoricoPrezzi(supabase)
+  } catch {
+    alert('Storico prezzi non disponibile. Riprova per confrontare i prezzi prima di creare il preventivo.')
+    return false
+  }
+  const determinaPrezzo = creaMotorePrezzi(knowledgeBasePrezzi, memoriaPrezziValidi, storicoPrezzi)
+  const vociRisolte = vociAnalizzate.map(voce => {
+    const risultato = determinaPrezzo({
+      codice: voce.codice, descrizione: voce.descrizione, unitaMisura: voce.unita,
+      quantita: voce.quantita, prezzoDocumento: voce.prezzo,
+    })
+    return { ...voce, ...risultato, unitaMisura: voce.unita, prezzoUnitario: risultato.prezzo_unitario }
   })
-
-  const prezziRisolti = vociRisolte.filter(
-    (voce) => Number(voce.prezzo || 0) > 0,
-  ).length
-
-  const senzaPrezzo = vociRisolte.filter(
-    (voce) => Number(voce.prezzo || 0) <= 0,
-  ).length
-
-  console.table(statisticheRisoluzione)
-
-  console.log('PRICE RESOLUTION ENGINE — DOCUMENTO:', {
-    totaleVoci: vociRisolte.length,
-    prezziRisolti,
-    senzaPrezzo,
-    statistiche: statisticheRisoluzione,
-  })
-
-
-
-
 
     const preventivoRevision = createPreventivoRevision({
     sourceType: 'document',
@@ -1686,8 +1572,7 @@ const generaPreventivoDaDocumentoAnalizzato = async (s: Sopralluogo, onProgress?
    voci: vociRisolte,
   })
 
-  const vociDocumento = preventivoRevision.voci.map(
-  (voce, index) => ({
+  const vociDocumento = preparaBozzaDocumento(preventivoRevision.voci.map((voce, index) => ({
     descrizione: voce.descrizione,
     codice: voce.codice,
     quantita: voce.quantita,
@@ -1698,14 +1583,11 @@ const generaPreventivoDaDocumentoAnalizzato = async (s: Sopralluogo, onProgress?
     bozzaDocumento: true,
     testoOrigine: voce.testoOrigine,
     contestoTecnicoDocumento: voce.contestoTecnicoDocumento,
+    fonte_prezzo: vociRisolte[index].fonte_prezzo,
+    priceResolution: vociRisolte[index].priceResolution,
+  })), knowledgeBasePrezzi, memoriaPrezziValidi, storicoPrezzi)
 
-    priceResolution:
-      vociRisolte[index]?.priceResolution,
-  }),
-)
-
-  const totalePreventivoDocumento = preventivoRevision.totals.imponibile
-
+  const totalePreventivoDocumento = vociDocumento.reduce((somma, v) => somma + v.quantita * v.prezzo_unitario, 0)
    const descrizioneDocumento =
     `Preventivo generato da documento analizzato: ${
       nomeFileAnalisiDocumento || 'documento'
@@ -1754,7 +1636,7 @@ const generaPreventivoDaDocumentoAnalizzato = async (s: Sopralluogo, onProgress?
  onProgress?.({ fase: 'prezzi' })
  setMessaggioAi('Preparazione della bozza: stime ARTECNA delle voci residue in corso…')
  const vociBozzaDocumento = await completaBozzaConStime(
-   preparaBozzaDocumento(vociDocumento, knowledgeBasePrezzi, memoriaPrezziValidi), knowledgeBasePrezzi,
+   vociDocumento, knowledgeBasePrezzi,
    async input => {
      const { data, error } = await supabase.auth.getSession()
      if (error || !data.session?.access_token) throw Error('Sessione non disponibile')
@@ -3391,12 +3273,10 @@ const salvaInMemoriaPrezzi = async ({
   await caricaMemoriaPrezzi()
 }
 
-const calcolaMediaPrezziSimili = (testo: string, unitaMisura?: string) =>
-  mediaMemoriaCompatibile({ descrizione: testo, unitaMisura }, memoriaPrezziValidi)
+const calcolaMediaPrezziSimili = useMemo(() => creaConfrontoMemoria(memoriaPrezziValidi), [memoriaPrezziValidi])
 
-const verificaPrezzoAnomalo = (descrizione: string, prezzo: number, unitaMisura?: string) => {
-  const media = calcolaMediaPrezziSimili(descrizione, unitaMisura)
-
+const verificaPrezzoAnomalo = (descrizione: string, prezzo: number, unitaMisura?: string,
+  media = calcolaMediaPrezziSimili(descrizione, unitaMisura)) => {
   if (!media || !prezzo) return ''
 
   const differenza = ((prezzo - media) / media) * 100
@@ -8454,65 +8334,13 @@ let vociExcelStrutturate: VoceAnalizzata[] | null = null
   const parsedDocument = excel
   setWarningsAnalisiExcel(parsedDocument.warnings)
 
-const priceReferences = prezziarioSicilia.map((prezzo) => ({
-  codice: prezzo.codice,
-  descrizione: prezzo.descrizione,
-  unitaMisura: prezzo.unita_misura,
-  prezzoUnitario: Number(prezzo.prezzo_unitario || 0),
-  fonte: prezzo.fonte,
-}))
-
-console.log(
-  'PREZZIARIO SICILIA PRIMI CODICI:',
-  prezziarioSicilia.slice(0, 10).map((prezzo) => ({
-    codice: prezzo.codice,
-    descrizione: prezzo.descrizione,
-    prezzo: prezzo.prezzo_unitario,
-  })),
-)
-
-  const righeVoce = parsedDocument.rows.filter(
-  (row) => row.rowType === 'voce',
-)
-
-vociExcelStrutturate = righeVoce.map((row) => {
-  const match = matchDocumentRowPrice(
-    row,
-    priceReferences,
-  )
-
-  if (!match.prezzoUnitario && !row.prezzoUnitario) {
-    console.warn('VOCE SENZA PREZZO:', {
-      codice: row.codice,
-      descrizione: row.descrizione,
-      unitaMisura: row.unitaMisura,
-      metodoMatch: match.metodo,
-    })
-  }
-
-  return { ...creaVoceAnalizzataExcel(row, match.prezzoUnitario), testoOrigine: row.rawText }
-})
+  // Un valore trovato nel listino non è un prezzo scritto nel computo.
+  // La ricerca usa le quantità e le unità già verificate, alla generazione.
+  vociExcelStrutturate = parsedDocument.rows.filter(row => row.rowType === 'voce')
+    .map(row => creaVoceAnalizzataExcel(row))
   testo = parsedDocument.rows
     .map((row) => row.rawText)
     .join('\n')
-
- console.group('=== EXCEL DIRETTO IN VOCI ANALIZZATE ===')
-console.log('DocumentRow totali:', parsedDocument.rows.length)
-console.log('Righe VOCE:', righeVoce.length)
-console.log('Voci create:', vociExcelStrutturate.length)
-console.log('Warnings:', parsedDocument.warnings)
-
-console.table(
-  righeVoce.map((row) => ({
-    codice: row.codice,
-    descrizione: row.descrizione,
-    quantita: row.quantita,
-    unita: row.unitaMisura,
-  })),
-)
-
-console.table(vociExcelStrutturate)
-console.groupEnd()
 }
 
 else {

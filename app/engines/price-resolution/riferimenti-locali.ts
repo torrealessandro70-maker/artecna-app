@@ -1,30 +1,8 @@
-import { normalizePriceDescription, normalizeUnitOfMeasure, tokenizePriceDescription } from './normalizer'
+import { normalizePriceCode, normalizePriceDescription, normalizeUnitOfMeasure, tokenizePriceDescription } from './normalizer'
+import { incompatibilitaPrestazione } from './strategies/compatibilita'
+import { famigliaTecnica } from './validazione-tecnica-stime'
+import { memoriaAmmessa, sic24Completo } from './politica-prezzi'
 import type { PriceKnowledgeItem } from './types'
-
-// Retrieval for human comparison only. These rules never participate in resolvePrice.
-const famiglie = {
-  muratura: /tramezz|muratur/,
-  infissi: /infiss|serrament|controtelai|telaio a scomparsa/,
-  pavimenti: /paviment|piastrell|maiolic|rivestiment/,
-  impermeabilizzazione: /impermeabil/,
-  ponteggio: /ponteggi/,
-  facciata: /facciat|rasatur|intonac|risanament/,
-  ferro: /ringhier|cancellat|opere in ferro/,
-} as const
-type Famiglia = keyof typeof famiglie
-type Operazione = 'rimozione' | 'posa' | 'altro'
-// Ancillary works and exclusions must not redefine the object of the reference.
-const oggettoPrestazione = (testo: string) => testo.split(/\b(?:compres[oaie]|esclus[oaie]|sono compres[ie]|sono esclus[ie]|l applicazione)\b/)[0].slice(0, 600)
-const operazione = (testo: string): Operazione => {
-  const oggetto = oggettoPrestazione(testo)
-  const rimozione = oggetto.search(/demolizion|rimozion|eliminazion|svelliment|dismission/)
-  const posa = oggetto.search(/posa|collocazion|realizzazion|montaggio|approntamento|fornitura|consolidamento|rinforzo|revisione|ripristino|intervento|ciclo|rasatura|intonaco/)
-  return rimozione >= 0 && (posa < 0 || rimozione < posa) ? 'rimozione' : posa >= 0 ? 'posa' : 'altro'
-}
-const paroleGeneriche = new Set('di del della delle degli dei da dal dalla dalle con per in su sul sulla e o il lo la le gli un una compreso compresi compresa compreso onere oneri opera opere posa fornitura realizzazione tutto tutti quanto altro occorre occorrente necessario necessaria regola arte lavoro lavori finito finita esistente esistenti'.split(' '))
-const terminiTecnici = (testo: string) => tokenizePriceDescription(testo).filter(t => !paroleGeneriche.has(t))
-const trovaFamiglie = (testo: string): Famiglia[] =>
-  (Object.keys(famiglie) as Famiglia[]).filter(k => famiglie[k].test(oggettoPrestazione(testo)))
 
 export type RiferimentoLocale = {
   codice: string | null
@@ -33,91 +11,150 @@ export type RiferimentoLocale = {
   prezzo: number
   fonte: string
   somiglianza: number
+  sic24Completo?: boolean
   compatibilitaUm: 'compatibile' | 'incompatibile' | 'non verificabile'
   avvisi: string[]
 }
 type Voce = {
+  codice?: string | null
   descrizione?: string
   unita_misura?: string
+  fonte_prezzo?: string
   priceResolutionInvalidated?: boolean
-  priceResolution?: { strategy?: string; matched?: boolean }
+  priceResolution?: { strategy?: string; matched?: boolean; status?: string }
 }
-export type IndiceRiferimenti = ReturnType<typeof creaIndiceRiferimentiLocali>
 
-export function creaIndiceRiferimentiLocali(prezzi: readonly PriceKnowledgeItem[]) {
-  return prezzi.filter(p => p.descrizione && Number.isFinite(Number(p.prezzo_unitario)) && Number(p.prezzo_unitario) > 0)
-    .map(p => {
-      const testo = normalizePriceDescription(p.descrizione)
-      return {
-        codice: p.codice ?? null, descrizione: p.descrizione,
-        unitaMisura: p.unita_misura ?? null, prezzo: Number(p.prezzo_unitario),
-        fonte: p.fonte?.trim() || 'Fonte non indicata',
-        testo, um: normalizeUnitOfMeasure(p.unita_misura),
-        tokens: new Set(tokenizePriceDescription(p.descrizione)),
-        tecnici: new Set(terminiTecnici(testo)), famiglie: trovaFamiglie(testo),
-        operazione: operazione(testo),
-      }
-    })
+const generici = new Set(('di del della delle degli dei da dal dalla dalle con per in su sul sulla al alla allo alle il lo la le gli un una ' +
+  'compreso compresi compresa comprese onere oneri opera opere posa fornitura realizzazione tutto tutti quanto altro occorre occorrente ' +
+  'necessario necessaria regola arte lavoro lavori finito finita esistente esistenti ogni nuovo nuova rimozione demolizione solo sola ' +
+  'incluso inclusa escluso esclusa materiale materiali esecuzione mediante interno esterno cm mm mq mc ml kg sp').split(' '))
+const terminiTecnici = (testo: string) => {
+  // Le opere accessorie e le esclusioni non identificano la lavorazione principale.
+  const oggetto = testo.split(/\b(?:compres[oaie]|inclus[oaie]|esclus[oaie]|comprendente)\b/)[0]
+  return new Set(tokenizePriceDescription(oggetto).filter(t => !generici.has(t) && /[a-z]/.test(t)))
+}
+
+export type OrigineLocale = 'storico' | 'azienda' | 'regionale' | 'memoria' | 'altra'
+const priorita: Record<OrigineLocale, number> = { storico: 0, azienda: 1, regionale: 2, memoria: 3, altra: 4 }
+function origineListino(item: PriceKnowledgeItem): OrigineLocale {
+  if (item.tipo_prezzo === 'artecna' || /^artecna$/i.test(item.fonte?.trim() || '')) return 'azienda'
+  if (/^SIC24_/.test(normalizePriceCode(item.codice))) return 'regionale'
+  return 'altra'
+}
+
+type Indicizzato = {
+  item: PriceKnowledgeItem
+  origine: OrigineLocale
+  fonte: string
+  codice: string
+  testo: string
+  tecnici: Set<string>
+  tokens: Set<string>
+  famiglia: string
+}
+
+export type IndiceRiferimenti = Map<string, Indicizzato[]>
+export function creaIndiceRiferimentiLocali(prezzi: readonly PriceKnowledgeItem[],
+  storico: readonly PriceKnowledgeItem[] = [], memoria: readonly PriceKnowledgeItem[] = []): IndiceRiferimenti {
+  const indice: IndiceRiferimenti = new Map()
+  function aggiungi(item: PriceKnowledgeItem, origine: OrigineLocale) {
+    const um = normalizeUnitOfMeasure(item.unita_misura)
+    if (!um || !memoriaAmmessa(item)) return
+    const testo = normalizePriceDescription(item.descrizione)
+    const fonte = origine === 'memoria' ? 'Memoria prezzi ARTECNA' : item.fonte?.trim() ||
+      ({ storico: 'Storico ARTECNA', azienda: 'ARTECNA', regionale: 'Regione Sicilia', altra: 'Fonte non indicata' })[origine]
+    const gruppo = indice.get(um) ?? []
+    gruppo.push({ item, origine, fonte, testo, codice: normalizePriceCode(item.codice),
+      tecnici: terminiTecnici(testo), tokens: new Set(tokenizePriceDescription(testo)), famiglia: famigliaTecnica(testo) })
+    indice.set(um, gruppo)
+  }
+  for (const p of storico) aggiungi(p, 'storico')
+  for (const p of prezzi) aggiungi(p, origineListino(p))
+  for (const p of memoria) aggiungi(p, 'memoria')
+  return indice
+}
+
+type CandidatoLocale = {
+  riferimento: RiferimentoLocale
+  item: PriceKnowledgeItem
+  origine: OrigineLocale
+  pertinenza: number
+}
+export function candidatiLocali(voce: Voce, indice: IndiceRiferimenti): CandidatoLocale[] {
+  const esito = voce.priceResolution
+  if (voce.priceResolutionInvalidated || esito?.strategy === 'stima_scelta' || voce.fonte_prezzo === 'Documento originale' || esito?.matched !== false ||
+      (esito.strategy !== 'no_match' && esito.status !== 'suggested' && esito.strategy !== 'suggested')) return []
+  const testo = normalizePriceDescription(voce.descrizione)
+  const um = normalizeUnitOfMeasure(voce.unita_misura)
+  if (!testo || !um) return []
+  const tecnici = terminiTecnici(testo)
+  if (!tecnici.size) return []
+  const tokens = tokenizePriceDescription(testo)
+  const famiglia = famigliaTecnica(testo)
+  const codice = normalizePriceCode(voce.codice)
+  const codicePrivato = /^\d+(?:[./-]\d+)*$/.test(codice)
+  const candidati: CandidatoLocale[] = []
+  for (const p of indice.get(um) ?? []) {
+    // Un progressivo interno, es. 38.1, non identifica una tariffa regionale.
+    // Confrontarlo con SIC24 per prestazione, mai come equivalenza di codice.
+    const confrontoDescrittivo = codicePrivato && /^SIC24_/.test(p.codice)
+    if (codice && p.codice && codice !== p.codice && !confrontoDescrittivo) continue
+    const esatto = testo === p.testo
+    const stessaFamiglia = famiglia !== 'non_identificata' && famiglia === p.famiglia
+    if (!esatto && !stessaFamiglia && famiglia !== 'non_identificata' && p.famiglia !== 'non_identificata') continue
+    let comuni = 0
+    for (const t of tecnici) if (p.tecnici.has(t)) comuni++
+    if (!esatto && (!stessaFamiglia || confrontoDescrittivo) && comuni < 2) continue
+    if (incompatibilitaPrestazione(voce.descrizione!, p.item.descrizione)) continue
+    const somiglianza = tokens.filter(t => p.tokens.has(t)).length / Math.max(1, tokens.length, p.tokens.size)
+    const copertura = 2 * comuni / (tecnici.size + p.tecnici.size)
+    const pertinenza = (esatto ? 4 : 0) + (codice && codice === p.codice ? 2 : 0) +
+      (stessaFamiglia ? 1 : 0) + copertura
+    const avvisi = ['Verificare inclusioni ed esclusioni']
+    if (confrontoDescrittivo) avvisi.push('Confronto per descrizione. Il numero interno del computo non identifica la tariffa SIC24.')
+    if (/facciat|impianto|fossa.*imhoff|apertura.*muratura portante|revisione.*copertura|ripristino scala|muro di confine/.test(testo)) {
+      avvisi.push('Prestazione composita. Verificare che il riferimento copra tutte le opere.')
+    }
+    const riferimento: RiferimentoLocale = {
+      codice: p.item.codice?.trim() || null, descrizione: p.item.descrizione, unitaMisura: p.item.unita_misura!,
+      prezzo: Number(p.item.prezzo_unitario), fonte: p.fonte, somiglianza, compatibilitaUm: 'compatibile', avvisi,
+      sic24Completo: p.origine === 'regionale' && sic24Completo(p.item),
+    }
+    candidati.push({ riferimento, item: p.item, origine: p.origine, pertinenza })
+  }
+  // Ordine indipendente dalla paginazione. Conservare i prezzi discordanti per
+  // verificare l'ambiguità sull'intero insieme, prima del limite di visualizzazione.
+  candidati.sort((a, b) => b.pertinenza - a.pertinenza ||
+    b.riferimento.somiglianza - a.riferimento.somiglianza || priorita[a.origine] - priorita[b.origine] ||
+    a.riferimento.fonte.localeCompare(b.riferimento.fonte) ||
+    String(a.item.codice).localeCompare(String(b.item.codice)) ||
+    a.item.descrizione.localeCompare(b.item.descrizione) ||
+    String(a.item.unita_misura).localeCompare(String(b.item.unita_misura)) ||
+    a.riferimento.prezzo - b.riferimento.prezzo)
+  const visti = new Set<string>()
+  return candidati.filter(({ riferimento: r, origine }) => {
+    const chiave = JSON.stringify([origine, r.fonte.toLowerCase(), normalizePriceCode(r.codice),
+      r.descrizione.trim().toLowerCase().replace(/\s+/g, ' '), r.prezzo])
+    if (visti.has(chiave)) return false
+    visti.add(chiave)
+    return true
+  })
 }
 
 export function riferimentiLocaliDaVerificare(voce: Voce, indice: IndiceRiferimenti): RiferimentoLocale[] {
-  if (voce.priceResolutionInvalidated || voce.priceResolution?.strategy !== 'no_match' ||
-      voce.priceResolution.matched !== false) return []
-  const testo = normalizePriceDescription(voce.descrizione)
-  if (!testo) return []
-  const famiglieInput = trovaFamiglie(testo)
-  const op = operazione(testo)
-  const tokens = tokenizePriceDescription(testo)
-  const tecnici = terminiTecnici(testo)
-  const um = normalizeUnitOfMeasure(voce.unita_misura)
-  const composita = /facciat|impianto|fossa.*imhoff|apertura.*muratura portante|revisione.*copertura|ripristino scala|muro di confine/.test(testo)
-  const solaPosa = /posa/.test(testo) && !/fornitur/.test(testo)
-  const dettagli = [
-    /malta/, /cementizi|cemento/, /rete/, /bicomponente/, /due (?:mani|strati)/,
-    /lateriz/, /forat/, /taglio termico/, /alluminio/, /telaio/,
-  ].filter(re => re.test(testo))
-  const candidati = indice.flatMap(p => {
-    const comune = p.famiglie.some(f => famiglieInput.includes(f))
-    const condivisi = tecnici.filter(t => p.tecnici.has(t)).length
-    // Boilerplate alone is not enough; unknown families require two technical terms.
-    if (famiglieInput.length ? !comune : condivisi < 2) return []
-    if (op === 'rimozione' && p.operazione !== 'rimozione') return []
-    if (op === 'posa' && p.operazione === 'rimozione') return []
-    const compatibilitaUm = !um || !p.um ? 'non verificabile' as const :
-      um === p.um ? 'compatibile' as const : 'incompatibile' as const
-    const somiglianza = tokens.filter(t => p.tokens.has(t)).length / Math.max(tokens.length, p.tokens.size)
-    // Rank technical facets separately from the displayed lexical similarity.
-    const pertinenza = dettagli.filter(re => re.test(p.testo)).length * 4 +
-      (op !== 'altro' && op === p.operazione ? 3 : 0) +
-      (compatibilitaUm === 'compatibile' ? 3 : 0) +
-      condivisi / Math.max(1, tecnici.length)
-    const avvisi = ['Verificare inclusioni/esclusioni']
-    if (compatibilitaUm === 'incompatibile') avvisi.unshift('U.M. incompatibile')
-    if (compatibilitaUm === 'non verificabile') avvisi.unshift('U.M. non verificabile')
-    if (composita) avvisi.push('Prestazione composita: il riferimento può coprire solo una parte')
-    if (solaPosa && /fornitur|fornito/.test(p.testo)) avvisi.push('Il riferimento comprende fornitura: non equivale alla sola posa')
-    const riferimento: RiferimentoLocale = {
-      codice: p.codice, descrizione: p.descrizione, unitaMisura: p.unitaMisura,
-      prezzo: p.prezzo, fonte: p.fonte, somiglianza, compatibilitaUm, avvisi,
-    }
-    return [{ riferimento, pertinenza }]
-  }).sort((a, b) => b.pertinenza - a.pertinenza || b.riferimento.somiglianza - a.riferimento.somiglianza ||
-    String(a.riferimento.codice).localeCompare(String(b.riferimento.codice)))
-
-  // Preserve both local sources when plausible, without declaring either authoritative.
-  const scelti: typeof candidati = []
-  for (const fonte of ['ARTECNA', 'Regione Sicilia']) {
-    const candidato = candidati.find(c => c.riferimento.fonte === fonte)
-    if (candidato) scelti.push(candidato)
+  const candidati = candidatiLocali(voce, indice)
+  // Se più codici equivalgono allo stesso prezzo, mostra prima i diversi
+  // importi con la stessa pertinenza. Una tariffa in conflitto resta visibile.
+  const visti = new Set<string>()
+  const distinti: CandidatoLocale[] = []
+  const ripetuti: CandidatoLocale[] = []
+  for (const c of candidati) {
+    const chiave = JSON.stringify([c.pertinenza, c.riferimento.somiglianza, c.origine, c.riferimento.prezzo])
+    if (visti.has(chiave)) ripetuti.push(c)
+    else distinti.push(c)
+    visti.add(chiave)
   }
-  for (const candidato of candidati) {
-    if (scelti.length >= 5) break
-    if (!scelti.some(c => c.riferimento.codice === candidato.riferimento.codice &&
-      c.riferimento.descrizione === candidato.riferimento.descrizione &&
-      c.riferimento.fonte === candidato.riferimento.fonte && c.riferimento.prezzo === candidato.riferimento.prezzo &&
-      c.riferimento.unitaMisura === candidato.riferimento.unitaMisura)) scelti.push(candidato)
-  }
-  return scelti.sort((a, b) => b.pertinenza - a.pertinenza || b.riferimento.somiglianza - a.riferimento.somiglianza ||
-    String(a.riferimento.codice).localeCompare(String(b.riferimento.codice)))
-    .map(c => c.riferimento)
+  return [...distinti, ...ripetuti]
+    .sort((a, b) => b.pertinenza - a.pertinenza || b.riferimento.somiglianza - a.riferimento.somiglianza)
+    .slice(0, 5).map(c => c.riferimento)
 }

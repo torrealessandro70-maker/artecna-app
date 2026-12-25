@@ -1,5 +1,6 @@
 import type { PriceKnowledgeItem, PriceResolutionInput } from './types'
 import { normalizeUnitOfMeasure } from './normalizer'
+import { memoriaAmmessa, sic24Completo } from './politica-prezzi'
 import { risolviPrezzoRevisioneAi } from './revisione-ai'
 import { risolviPrezzoPrioritario } from './storico-prezzi'
 import type { EsitoWeb } from './web-fallback'
@@ -38,8 +39,7 @@ export function preparaAnalisiPrezzo(
   const gruppi: [FonteAnalisi, readonly PriceKnowledgeItem[]][] = [
     ['storicoArtecna', storico], ['listinoArtecna', prezzi.filter(p => p.tipo_prezzo === 'artecna')],
     ['sic24', prezzi.filter(p => p.tipo_prezzo !== 'artecna' && /^SIC24[_.]/i.test(p.codice || ''))],
-    ['memoria', memoria.filter(p => !/fallback|da verificare/i.test(p.fonte || '') &&
-      (!/web/i.test(p.fonte || '') || /web confermato/i.test(p.fonte || '')))],
+    ['memoria', memoria.filter(memoriaAmmessa)],
   ]
   let risoltoDaFonteForte = false
   for (const [fonte, items] of gruppi) {
@@ -63,7 +63,7 @@ export function preparaAnalisiPrezzo(
         data: metadata.updated_at || (item.anno ? String(item.anno) : null) }]
     }).sort((a, b) => b.score - a.score || a.prezzo - b.prezzo).slice(0, 3)
   }
-  // La memoria resta una media calcolata dal resolver, senza duplicarne la maggiorazione.
+  // La memoria conserva i prezzi effettivi senza ricarichi automatici.
   const mem = gruppi.find(([f]) => f === 'memoria')![1]
   const media = risolviPrezzoRevisioneAi(query, [], mem)
   if (media.priceResolution.matched && input.memoria.length) {
@@ -178,7 +178,20 @@ export async function eseguiAnalisiPrezzo(input: AiPriceAnalysisInput, genera: (
 export function applicaAnalisiPrezzo<T extends {descrizione?: string;unita_misura?: string;quantita?: number;prezzo_unitario?: number}>(voce:T, input:AiPriceAnalysisInput, output:unknown):T {
   const result=validaOutputAnalisi(output,input)
   if (result.esito !== 'proposta' || voce.descrizione !== input.lavorazione.descrizione || normalizeUnitOfMeasure(voce.unita_misura) !== input.lavorazione.unita_misura || Number(voce.quantita) !== input.lavorazione.quantita) throw Error('Analisi scaduta o proposta non applicabile.')
-  return {...voce,prezzo_unitario:result.prezzo_proposto!}
+  const ref = riferimentiAnalisi(input).find(c => c.id === result.fonte_principale)!
+  const completo = ref.fonte === 'sic24' && !ref.manodopera_sic24 && sic24Completo({
+    codice: ref.codice, descrizione: ref.descrizione, unita_misura: ref.unita_misura,
+    prezzo_unitario: ref.prezzo, fonte: ref.etichetta,
+  })
+  return { ...voce, prezzo_unitario: ref.prezzo, fonte_prezzo: 'Proposta AI scelta in revisione · ' + ref.etichetta,
+    priceResolutionInvalidated: false, webPriceApplied: false, webMemoryConfirmed: false,
+    priceResolution: {
+      status: 'suggested', matched: false, strategy: 'stima_scelta', confidence: 0,
+      prezzoBase: ref.prezzo, prezzoUnitarioRisolto: ref.prezzo, codiceRisolto: ref.codice || undefined,
+      ricaricoPercentuale: 0, sic24Completo: completo, manodoperaSic24: ref.manodopera_sic24,
+      reasons: [result.motivazione],
+    } }
+
 }
 
 export const schemaAnalisiPrezzo = {

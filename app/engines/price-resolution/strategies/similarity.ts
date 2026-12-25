@@ -1,48 +1,31 @@
 import { calculateDescriptionSimilarity } from '../similarity'
 import { normalizeUnitOfMeasure } from '../normalizer'
-
 import type {
   PriceKnowledgeItem,
   PriceResolutionCandidate,
   PriceResolutionInput,
+  PriceResolutionOptions,
 } from '../types'
 
 export const resolveBySimilarity = (
   input: PriceResolutionInput,
   knowledgeBase: PriceKnowledgeItem[],
+  { similarityThreshold = 0.6 }: PriceResolutionOptions = {},
 ): PriceResolutionCandidate[] => {
-  const unitaInput = normalizeUnitOfMeasure(input.unitaMisura)
-
-  return knowledgeBase
-    .map((item) => {
-      const similarity = calculateDescriptionSimilarity(
-        input.descrizione,
-        item.descrizione,
-      )
-
-      const unitaItem = normalizeUnitOfMeasure(item.unita_misura)
-
-      const unitaCompatibile =
-        !unitaInput ||
-        !unitaItem ||
-        unitaInput === unitaItem
-
-      const confidence = unitaCompatibile
-        ? similarity
-        : similarity * 0.75
-
-      return {
-        item,
-        strategy: 'similarity' as const,
-        confidence,
-        reasons: [
-          unitaCompatibile
-            ? 'Descrizione simile con unità di misura compatibile.'
-            : 'Descrizione simile, ma unità di misura differente.',
-        ],
-      }
+  const unita = normalizeUnitOfMeasure(input.unitaMisura)
+  const candidati: PriceResolutionCandidate[] = []
+  for (const item of knowledgeBase) {
+    const um = normalizeUnitOfMeasure(item.unita_misura)
+    if (um && unita && um !== unita) continue
+    const score = calculateDescriptionSimilarity(input.descrizione, item.descrizione)
+    if (score <= 0 || score < similarityThreshold) continue
+    candidati.push({
+      item,
+      strategy: 'similarity',
+      confidence: score,
+      reasons: ['Somiglianza del testo ' + Math.round(score * 100) + '%. Verificare la prestazione.'],
     })
-    .filter((candidate) => candidate.confidence >= 0.6)
-    .sort((a, b) => b.confidence - a.confidence)
-    .slice(0, 5)
+  }
+  // Il limite si applica dopo la verifica dei conflitti, su tutte le strategie.
+  return candidati
 }
