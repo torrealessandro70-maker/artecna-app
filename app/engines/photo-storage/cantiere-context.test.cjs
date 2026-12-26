@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Test CommonJS */
 const {test}=require('node:test'),a=require('node:assert/strict')
-const {uploadHarness,contestoUploadFotoCantiere,fotoNelCantiere}=require('./galleria.fixture.cjs')
+const {uploadHarness,contestoUploadFotoCantiere,fotoNelCantiere,selezione}=require('./galleria.fixture.cjs')
 /* eslint-enable @typescript-eslint/no-require-imports */
 const A={id:'00000003-1111-4111-8111-111111111111',nome:'SMOKE comune'},B={id:'00000004-1111-4111-8111-111111111111',nome:'SMOKE comune'}
 
@@ -52,4 +52,46 @@ test('legacy: visibile con nome univoco, esclusa su omonimia; nessuna associazio
 test('ID autorevole dopo rinomina e nome omonimo su ID estraneo',()=>{
  const f={cantiere:'Nome precedente',cantiere_id:A.id};a.equal(fotoNelCantiere(f,A,[A,B]),true);a.equal(fotoNelCantiere({...f,cantiere:A.nome},B,[A,B]),false)
  const snap=contestoUploadFotoCantiere(A);a.deepEqual(snap,{cantiere_id:A.id,cantiere:A.nome})
+})
+
+test('Galleria: confermare due copie identiche produce un solo originale, una miniatura e una voce',async()=>{
+ const {png}=uploadHarness(A)
+ const h=uploadHarness(A,{foto:[png,Buffer.from(png)]})
+ a.equal(await h.run(),true)
+ a.deepEqual(h.azioni,['copia','mini'])
+ a.equal(h.rows.length,1)
+ a.equal(h.copie.size,1)
+ a.match(h.alerts[0],/Doppioni scartati: 1/)
+})
+test('Galleria: se manca l’indice al controllo finale la selezione resta disponibile e non ci sono scritture',async()=>{
+ const h=uploadHarness(A,{erroreIndice:true})
+ a.equal(await h.run(),false)
+ a.deepEqual([h.azioni,h.clears,h.rows],[[],[],[]])
+ a.match(h.alerts[0],/Elenco foto non disponibile/)
+})
+
+test('Selezione da clic o trascinamento: copie rinominate, stessi nomi con byte diversi, file non validi',async()=>{
+ const {png,jpeg}=uploadHarness(A)
+ const foto=new File([png],'prima.png',{type:'image/png'})
+ const copia=new File([png],'rinominata.png',{type:'image/png'})
+ const omonima=new File([jpeg],'prima.png',{type:'image/jpeg'})
+ const falso=new File(['testo'],'vuota.jpg',{type:'image/jpeg'})
+ const {nuove,nonValide}=await selezione.preparaSelezioneFoto([foto,copia,falso,omonima],async()=>new Set())
+ a.equal(nonValide,1)
+ a.equal(nuove.length,2)
+ a.match(nuove[0],/^data:image\/png/)
+ a.match(nuove[1],/^data:image\/jpeg/)
+ const precedenti=[nuove[0]]
+ a.deepEqual(selezione.unisciFoto(precedenti,nuove),nuove)
+ a.equal(selezione.unisciFoto(nuove,nuove),nuove)
+ a.deepEqual(precedenti,[nuove[0]])
+})
+test('Selezione: esclude i riscontri verificati e conserva le foto se la cartella è scollegata',async()=>{
+ const {png}=uploadHarness(A)
+ const foto=new File([png],'cantiere.png',{type:'image/png'})
+ const presenti=await selezione.preparaSelezioneFoto([foto],async impronte=>impronte)
+ a.deepEqual(presenti,{nuove:[],nonValide:0,daVerificare:false})
+ const attesa=await selezione.preparaSelezioneFoto([foto,foto],async()=>{throw Error('Permesso non concesso')})
+ a.equal(attesa.daVerificare,true)
+ a.equal(attesa.nuove.length,1)
 })

@@ -60,9 +60,96 @@ async function suite() {
   new Function('exports', ts.transpileModule(codice, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText)(motore)
-  const { copiaLocale, leggiCopiaLocale } = motore
+  const { copiaLocale, leggiCopiaLocale, doppioniArchivio, sha256 } = motore
   const cartella = root => [...root.cartelle.values()][0]
   const jpg = async () => immagine('jpg')
+  const impronta = async ext => sha256(await immagine(ext).arrayBuffer())
+
+  test('Doppioni: un solo elenco anche dopo rinomina, ignorati altri cantieri, orfani e impronte estranee', async () => {
+    const root = new Cartella()
+    const altra = { ...voce, id: voce.cantiere_id }
+    const orfana = { ...voce, id: '00000000-0000-4000-8000-000000000001' }
+    const omonimo = { ...orfana, cantiere_id: voce.id }
+    await copiaLocale(root, voce, jpg, controller())
+    await copiaLocale(root, altra, async () => immagine('gif'), controller())
+    await copiaLocale(root, orfana, async () => immagine('png'), controller())
+    await copiaLocale(root, omonimo, async () => immagine('webp'), controller())
+    const [dir, estranea] = root.cartelle.values()
+    root.solaLettura = dir.solaLettura = true
+    let elenchi = 0
+    dir.keys = function* () { elenchi++; yield* this.file.keys() }
+    estranea.keys = () => a.fail('Accesso ad altro cantiere')
+    const aperti = []
+    const apri = dir.getFileHandle.bind(dir)
+    dir.getFileHandle = (nome, opzioni) => { aperti.push(nome); return apri(nome, opzioni) }
+    const hash = await impronta('jpg')
+    const richieste = new Set([hash, await impronta('png'), await impronta('webp')])
+    const elenco = [voce, altra, omonimo, { ...voce, id: '../' }, { ...voce, id: undefined }]
+    const trovate = await doppioniArchivio(root, { ...voce, cantiere: 'Rinominato' }, elenco, richieste, controller())
+    a.deepEqual(trovate, new Set([hash]))
+    a.equal(elenchi, 1)
+    a.deepEqual(aperti, [[...dir.file.keys()][0]])
+    a.equal(dir.file.size, 3)
+  })
+
+  test('Doppioni: storico solo se indicato e con nome esatto, mai scambiato con la cartella per ID', async () => {
+    const root = new Cartella()
+    const storica = { ...voce, cantiere_id: null }
+    const j = await impronta('jpg'), p = await impronta('png')
+    const cerca = elenco => doppioniArchivio(root, voce, elenco, new Set([j, p]), controller())
+    root.solaLettura = true
+    a.deepEqual(await cerca([voce, storica]), new Set())
+    a.equal(root.cartelle.size, 0)
+    root.solaLettura = false
+    await copiaLocale(root, storica, jpg, controller())
+    a.deepEqual(await cerca([voce]), new Set())
+    a.deepEqual(await cerca([voce, storica]), new Set([j]))
+    await copiaLocale(root, voce, async () => immagine(), controller())
+    root.solaLettura = true
+    for (const dir of root.cartelle.values()) dir.solaLettura = true
+    a.deepEqual(await cerca([voce, { ...storica, cantiere: 'Diverso' }]), new Set([p]))
+    a.deepEqual(await cerca([storica]), new Set([j]))
+    a.deepEqual(await cerca([voce, storica]), new Set([p, j]))
+  })
+
+  test('Doppioni: hash solo nel nome, byte alterati, incompleti o ambigui non fanno scartare la foto', async () => {
+    const root = new Cartella()
+    await copiaLocale(root, voce, jpg, controller())
+    const dir = cartella(root)
+    root.solaLettura = dir.solaLettura = true
+    const [[nome, originale]] = dir.file
+    const secondo = nome.replace('.jpg', '-1.jpg')
+    const dati = new Uint8Array(await originale.arrayBuffer())
+    dati[50] ^= 1
+    const hash = await impronta('jpg')
+    const cerca = () => doppioniArchivio(root, voce, [voce], new Set([hash]), controller())
+    for (const file of [
+      [[nome, new Blob([dati], { type: 'image/jpeg' })]],
+      [[nome, new Blob()]], [[nome, originale.slice(1)]], [[nome + '.tmp', originale]],
+      [[nome.replace('.jpg', '.png'), originale]], [[nome, originale], [secondo, originale]],
+    ]) {
+      dir.file = new Map(file)
+      a.deepEqual(await cerca(), new Set())
+      a.deepEqual([...dir.file], file)
+    }
+    dir.file = new Map([[nome, new Blob()], [secondo, originale]])
+    a.deepEqual(await cerca(), new Set([hash]))
+  })
+
+  test('Doppioni: propaga revoca permesso e annullamento anche durante la verifica', async () => {
+    const root = new Cartella()
+    await copiaLocale(root, voce, jpg, controller())
+    const dir = cartella(root)
+    const hash = await impronta('jpg')
+    const cerca = signal => doppioniArchivio(root, voce, [voce], new Set([hash]), signal)
+    const c = new AbortController()
+    const [[nome, originale]] = dir.file
+    dir.file.set(nome, { size: originale.size, arrayBuffer() { c.abort(); return originale.arrayBuffer() } })
+    await a.rejects(cerca(c.signal), { name: 'AbortError' })
+    await a.rejects(cerca(c.signal), { name: 'AbortError' })
+    dir.getFileHandle = async () => { throw new DOMException('Permesso revocato', 'NotAllowedError') }
+    await a.rejects(cerca(controller()), { name: 'NotAllowedError' })
+  })
 
   test('Copie integre, hash da byte originali e nessun nuovo download dopo una rinomina', async () => {
     for (const ext of ['png', 'jpg', 'gif', 'webp', 'heic', 'heif']) {

@@ -19,7 +19,7 @@ function identificativo(id: string) {
   return id.toLowerCase().replaceAll('-', '')
 }
 
-async function sha256(bytes: ArrayBuffer) {
+export async function sha256(bytes: ArrayBuffer) {
   const hash = await crypto.subtle.digest('SHA-256', bytes)
   return Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, '0')).join('')
 }
@@ -61,7 +61,7 @@ function nomi(dir: FileSystemDirectoryHandle) {
   return (dir as FileSystemDirectoryHandle & { keys(): AsyncIterable<string> }).keys()
 }
 
-async function cartella(root: FileSystemDirectoryHandle, voce: VoceFoto, signal: AbortSignal, crea: boolean) {
+async function cartella(root: FileSystemDirectoryHandle, voce: Pick<VoceFoto, 'cantiere_id' | 'cantiere'>, signal: AbortSignal, crea: boolean) {
   const nome = voce.cantiere || ''
   const breve = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-')
     .slice(0, 24).replace(/^-|-$/g, '') || 'Senza-nome'
@@ -83,10 +83,11 @@ async function cartella(root: FileSystemDirectoryHandle, voce: VoceFoto, signal:
 
 type Copia = { file: File; impronta: string; formato: string }
 
-async function cerca(dir: FileSystemDirectoryHandle, id: string, signal: AbortSignal) {
+async function cerca(dir: FileSystemDirectoryHandle, id: string, signal: AbortSignal,
+  elenco: AsyncIterable<string> | Iterable<string> = nomi(dir)) {
   const incompleti = new Set<string>()
   let presente: Copia | undefined
-  for await (const nome of nomi(dir)) {
+  for await (const nome of elenco) {
     signal.throwIfAborted()
     if (!nome.toLowerCase().includes('_' + id + '_')) continue
     const campi = nomeFile.exec(nome)
@@ -108,6 +109,67 @@ async function verificaCopia({ file, impronta, formato }: Copia, signal: AbortSi
   signal.throwIfAborted()
   if (estensioneFoto(bytes, file.type) !== formato) throw conflitto()
   return bytes
+}
+
+/** Solo lettura. Il chiamante include nello storico solo foto assegnabili per nome univoco. */
+export async function doppioniArchivio(
+  root: FileSystemDirectoryHandle, cantiere: { cantiere_id: string; cantiere: string },
+  foto: readonly { id?: string; cantiere_id?: string | null; cantiere: string }[],
+  impronte: ReadonlySet<string>, signal: AbortSignal
+): Promise<Set<string>> {
+  signal.throwIfAborted()
+  const trovate = new Set<string>()
+  if (!impronte.size) return trovate
+  identificativo(cantiere.cantiere_id)
+  const attuali = new Set<string>(), storiche = new Set<string>()
+  for (const f of foto) {
+    if (!f.id) continue
+    const gruppo = f.cantiere_id === cantiere.cantiere_id ? attuali
+      : f.cantiere_id == null && f.cantiere === cantiere.cantiere ? storiche : null
+    if (!gruppo) continue
+    try { gruppo.add(identificativo(f.id)) } catch { continue }
+  }
+  for (const gruppo of [attuali, storiche]) {
+    if (!gruppo.size || trovate.size === impronte.size) continue
+    let dir: FileSystemDirectoryHandle
+    try {
+      dir = await cartella(root, gruppo === attuali ? cantiere : { cantiere: cantiere.cantiere }, signal, false)
+    } catch (errore) {
+      signal.throwIfAborted()
+      if (errore instanceof DOMException && errore.name === 'NotFoundError') continue
+      throw errore
+    }
+
+    // Un solo elenco per cartella. Conserva anche eventuali residui dello stesso ID
+    // per applicare le stesse regole usate all'apertura di un originale.
+    const perId = new Map<string, string[]>()
+    const candidati = new Set<string>()
+    for await (const nome of nomi(dir)) {
+      signal.throwIfAborted()
+      const campi = nomeFile.exec(nome)
+      const id = campi?.[1] ?? /_([a-f0-9]{32})_/.exec(nome.toLowerCase())?.[1]
+      if (!id || !gruppo.has(id)) continue
+      if (!perId.has(id)) perId.set(id, [])
+      perId.get(id)!.push(nome)
+      if (campi && impronte.has(campi[3])) candidati.add(id)
+    }
+    for (const id of candidati) {
+      signal.throwIfAborted()
+      try {
+        const { presente } = await cerca(dir, id, signal, perId.get(id)!)
+        if (!presente || !impronte.has(presente.impronta) || trovate.has(presente.impronta)) continue
+        await verificaCopia(presente, signal)
+        trovate.add(presente.impronta)
+        if (trovate.size === impronte.size) break
+      } catch (errore) {
+        signal.throwIfAborted()
+        // Una copia mancante, incompleta o non integra non giustifica uno scarto.
+        if (errore instanceof DOMException && !['NotFoundError', 'TypeMismatchError', 'NotReadableError'].includes(errore.name)) throw errore
+      }
+    }
+  }
+  signal.throwIfAborted()
+  return trovate
 }
 
 /** Nessuna creazione di cartelle o file. Restituisce gli stessi byte verificati. */

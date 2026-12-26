@@ -161,6 +161,7 @@ import PagamentiContainer from './components/PagamentiContainer'
 import PresenzeCostiOperaiPanel from './components/PresenzeCostiOperaiPanel'
 import { salvaPrivate, eliminaPrivata, leggiPrivata, controllaDestinazione } from './engines/photo-storage/privato'
 import { leggiStorico } from './engines/photo-storage/leggiStorico'
+import { preparaSelezioneFoto, unisciFoto, confrontaArchivio, salvaFotoGalleria } from './engines/photo-storage/selezione'
 import { contestoUploadFotoCantiere, fotoNelCantiere } from './engines/photo-storage/cantiere-context'
 import PresenzaManualePanel from './components/PresenzaManualePanel'
 import FiltroPresenzeCostiPanel from './components/FiltroPresenzeCostiPanel'
@@ -4357,10 +4358,11 @@ const focusSopralluogoDaNotifica = !!sopralluogoAperto && !!sopralluogoDaNotific
 const vistaCantieriAttiva = sezioneAttiva === 'cantieri' ? sottoSezioneCantieri : null
 const sitoFoto = vistaCantieriAttiva === 'scheda' || vistaCantieriAttiva === 'economia'
   ? cantiereSelezionatoDaId : null
+const nomeUnivocoFoto = sitoFoto?.nome && cantieri.filter(c => c.nome === sitoFoto.nome).length === 1 ? sitoFoto.nome : undefined
 const { fotoCantiere, setFotoCantiere, caricaFotoCantiere, statoFoto } = useFotoCantiere(
   sezioneAttiva === 'rapportini',
   sitoFoto?.id,
-  sitoFoto?.nome && cantieri.filter(c => c.nome === sitoFoto.nome).length === 1 ? sitoFoto.nome : undefined
+  nomeUnivocoFoto
 )
 
 const [vociPreventivoAi, setVociPreventivoAi] =
@@ -4984,41 +4986,34 @@ const scattaFotoRapportino = () => {
 }
 
 
-const caricaFotoDaInput = (e: ChangeEvent<HTMLInputElement>) => {
-  const files = Array.from(e.target.files || [])
-  if (files.length === 0) {
-    alert('File mancante: seleziona almeno una foto')
-    return
-  }
+const ambitoFoto = useRef({ utente: idUtenteImpostazioni, cantiere: cantiereSelezionatoDaId?.id, foto: fotoDaCaricare })
+useEffect(() => {
+  ambitoFoto.current = { utente: idUtenteImpostazioni, cantiere: cantiereSelezionatoDaId?.id, foto: fotoDaCaricare }
+}, [idUtenteImpostazioni, cantiereSelezionatoDaId?.id, fotoDaCaricare])
 
-  files.forEach((file) => {
-    if (!file.type.startsWith('image/')) {
-      alert(`File non valido: ${file.name} non è un'immagine`)
-      return
-    }
-
-    const reader = new FileReader()
-
-    reader.onload = () => {
-      if (typeof reader.result !== 'string' || !reader.result.startsWith('data:image/')) {
-        alert(`File non leggibile: ${file.name}`)
-        return
-      }
-
-      setFotoDaCaricare((foto) => [
-        ...foto,
-        reader.result as string,
-      ])
-    }
-
-    reader.onerror = () => {
-      alert(`Errore lettura file: ${file.name}`)
-    }
-
-    reader.readAsDataURL(file)
+const caricaFotoDaInput = async (files: File[]) => {
+  const { nuove, nonValide, daVerificare } = await preparaSelezioneFoto(files, impronte => {
+    if (statoFoto !== 'pronto' || !idUtenteImpostazioni) throw new Error('Galleria non pronta')
+    return confrontaArchivio(idUtenteImpostazioni, contestoUploadFotoCantiere(cantiereSelezionatoDaId), fotoCantiere, impronte)
   })
-
-  e.target.value = ''
+  const corrente = ambitoFoto.current
+  if (corrente.utente !== idUtenteImpostazioni || corrente.cantiere !== cantiereSelezionatoDaId?.id) {
+    return 'Cantiere o accesso cambiato. Seleziona di nuovo le foto.'
+  }
+  const unite = unisciFoto(corrente.foto, nuove)
+  const aggiunte = unite.length - corrente.foto.length
+  const doppioni = files.length - nonValide - aggiunte
+  if (aggiunte) {
+    const precedenti = corrente.foto
+    corrente.foto = unite
+    setFotoDaCaricare(attuali => attuali === precedenti ? unite : unisciFoto(attuali, nuove))
+  }
+  return [
+    aggiunte === 1 ? '1 foto aggiunta' : aggiunte && `${aggiunte} foto aggiunte`,
+    doppioni === 1 ? '1 doppione scartato' : doppioni && `${doppioni} doppioni scartati`,
+    nonValide && `File non validi o oltre 50 MB esclusi: ${nonValide}`,
+    daVerificare && 'Confronto con l’archivio rinviato al salvataggio',
+  ].filter(Boolean).join(' · ')
 }
 
 
@@ -8763,17 +8758,18 @@ const creaBlobFotoCantiere = (dataUrl: string) => {
 }
 
 const salvaFotoCantiere = async () => {
+  let salvate: number
   try {
     const contesto = contestoUploadFotoCantiere(cantiereSelezionatoDaId)
-    await salvaPrivate(supabase, {
+    salvate = await salvaFotoGalleria(supabase, {
       ...contesto, nota: notaFotoCantiere, categoria: categoriaFotoDaSalvare || categoriaFoto || 'durante',
       geolocalizzazione: geolocalizzazioneFoto, data_foto: new Date().toISOString().slice(0, 10),
-    }, fotoDaCaricare.map(creaBlobFotoCantiere))
+    }, fotoDaCaricare.map(creaBlobFotoCantiere), nomeUnivocoFoto)
   } catch (errore) {
     alert(errore instanceof Error ? errore.message : 'Errore nel salvataggio privato delle foto.')
     return false
   }
-  window.dispatchEvent(new Event('artecna-foto-salvate'))
+  if (salvate) window.dispatchEvent(new Event('artecna-foto-salvate'))
   setFotoDaCaricare([])
   setNotaFotoCantiere('')
   setGeolocalizzazioneFoto('')
@@ -8782,7 +8778,8 @@ const salvaFotoCantiere = async () => {
 
   await caricaFotoCantiere()
 
-  alert('Foto cantiere salvate')
+  const doppioni = fotoDaCaricare.length - salvate
+  alert(doppioni ? `Foto salvate: ${salvate} · Doppioni scartati: ${doppioni}` : 'Foto cantiere salvate')
   return true
 }
 
