@@ -7,7 +7,8 @@ const integrato=window.parent!==window
 const avvisa=tipo=>{if(integrato)window.parent.postMessage({tipo},location.origin)}
 const termina=()=>{dirty.clear();avvisa('quaderno3d:chiuso')}
 function esci(){
-  if(q('#modal').open){q('#modal').close();return}
+  const dialog=q('dialog[open]')
+  if(dialog){if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();return}
   if(q('#lab').classList.contains('expanded')){q('#expand').click();return}
   if(!dirty.size)return termina()
   modal('Chiudere il 3D?','<p>Ci sono modifiche non salvate. Usa <strong>Salva</strong> per conservare il progetto sul dispositivo prima di uscire. Il Quaderno originale resterà invariato.</p>','Esci senza salvare',termina)
@@ -17,10 +18,12 @@ q('#esci').innerHTML=icon('x',17)+'Chiudi 3D'
 q('#esci').onclick=esci
 q('#help').innerHTML=icon('circle-question-mark')
 q('#help').onclick=()=>modal('Quaderno 3D · Strumenti',
-  '<h3>Inizia dalla pianta</h3><p>Scegli Nuovo, poi Stanza. Indica un angolo e quello opposto, oppure digita 4,20 × 3,50 e premi Invio. Sono misure interne in metri. Muro traccia invece l’asse della parete. Termina con Esc. Con Aggancio i punti si allineano a vertici e griglia da 5 cm. Tieni premuto Alt per liberare il puntatore, Maiusc per gli assi.</p>'+
-  '<h3>Modella</h3><p>Porta e Finestra aprono la pianta. Tocca il muro per inserire il vano e trascinalo per spostarlo. Con Forma disegna il perimetro di un solido e chiudilo toccando il primo vertice. Con Estrudi trascina il muro o il solido in verticale, oppure selezionalo e digita l’altezza. Sposta accetta anche due distanze, ad esempio 1 × -0,5.</p>'+
-  '<h3>Esplora</h3><p>Usa Orbita e Sposta vista, la rotella o due dita. Misura legge le distanze sul piano orizzontale. Sezione abbassa le pareti davanti a te. La vista arredata riguarda una singola stanza rettangolare.</p>'+
-  '<h3>Apri e salva</h3><p>Apri un modello JSON o un Quaderno .artecna con una pianta rettangolare chiusa e calibrata. Salva scarica il modello sul dispositivo. PNG esporta la vista. Le modifiche restano separate dal Quaderno originale. Ctrl+Z annulla, Ctrl+Y ripete.</p>')
+  '<h3>Disegno in metri</h3><p>Apri Nuovo disegno in alto e scegli Stanza. Tocca due angoli opposti o digita 4,20 × 3,50 e premi Invio per indicare le misure interne. Per tracciare un muro usa il suo asse. Tieni premuto Maiusc per bloccare la direzione e Alt per sospendere l’aggancio. Nella scheda Misura puoi orientare gli assi e cambiare il passo della griglia.</p>'+
+  '<h3>Modellazione</h3><p>Disegna un rettangolo o chiudi una linea sul primo punto. Con Spingi/Tira alza la faccia trascinando o digita la misura. Con Su faccia indica due angoli e scegli la profondità dello scavo o lo spessore del rilievo. Usa Foro muro per disegnare una porta o finestra in 3D. Per uno zoccolino traccia una Linea, premi Termina e scegli Modifica → Seguimi. Offset crea un contorno parallelo o una cornice.</p>'+
+  '<h3>Seleziona e trasforma</h3><p>Con Multipla o Maiusc seleziona più oggetti. Sottrai scava il primo solido con il secondo. Sposta accetta anche tre distanze come 1 × -0,5 × 0,2. Ruota usa i gradi e Scala un fattore. Con la matita in Struttura modifica un componente, poi premi Aggiorna istanze per riportare le modifiche sulle copie.</p>'+
+  '<h3>Esplora</h3><p>Usa la rotella o due dita per lo zoom. Trascina sullo sfondo per orbitare o spostarti in pianta. Cammina ti porta dentro il modello. In Visualizza trovi ombre, sezione orizzontale, scene e rendering. La Vista arredata è dedicata alla singola stanza rettangolare.</p>'+
+  '<h3>Computo e salvataggio</h3><p>Il computo considera gli oggetti visibili. Controlla eventuali sovrapposizioni e inserisci i prezzi da usare. Apri importa un modello JSON o una stanza rettangolare calibrata da un file .artecna. Salva scarica il modello con le quote, le scene del disegno e i prezzi sul dispositivo. Il Quaderno originale resta separato. Per le fotocamere del visore usa la sua esportazione.</p>'+
+  '<h3>Tastiera</h3><p>V seleziona, L traccia, Q crea un rettangolo, E attiva Spingi/Tira, Esc interrompe. Usa le frecce destra e sinistra per bloccare X e Y. Con Sposta, la freccia su blocca Z. Freccia giù libera gli assi. Ctrl+Z annulla, Ctrl+Y ripete, Ctrl+D duplica e Ctrl+S salva. Il tasto Tutti mostra gli altri strumenti.</p>')
 let original=null,hasPage=false,loading=false
 function choose(data){
   scegliStanza(data,r=>{

@@ -1,8 +1,12 @@
 // Orthographic solid modelling on Canvas 2D. Geometry is in metres, picking in CSS pixels.
+import { convexParts, faceNormal } from './kernel.js'
+import { ShapeUtils, Vector2 } from '../vendor/three.core.min.js'
+
 const EPS = 1e-7
 const point = (x, y, z = 0, edge = true) => ({x, y, z, edge})
 const bound = (x, a, b) => Math.min(b, Math.max(a, x))
 const dot = (a, b) => a.x*b.x + a.y*b.y
+const planeDot = (a,b) => dot(a,b)+(a.z||0)*(b.z||0)
 const eye = c => ({x: Math.sin(c.az), y: Math.cos(c.az)})
 const cross = (a, b) => a.x*b.y - a.y*b.x
 const sub = (a, b) => ({x: a.x - b.x, y: a.y - b.y})
@@ -62,13 +66,14 @@ function bounds(items) {
   let x=Infinity,y=Infinity,X=-Infinity,Y=-Infinity
   const ends=[]
   for(const item of items) {
-    const pts=item.kind==='wall'?[item.a,item.b]:item.points||[]
+    const pts=item.kind==='wall'?[item.a,item.b]:item.vertices||item.points||[]
     if(item.kind==='wall')ends.push(item.a,item.b)
     for(const p of pts){x=Math.min(x,p.x);y=Math.min(y,p.y);X=Math.max(X,p.x);Y=Math.max(Y,p.y)}
   }
   return {x:(x+X)/2,y:(y+Y)/2,ends}
 }
 function height(w,c,opts,center) {
+  if(Number.isFinite(opts.section))return Math.min(w.h,Math.max(0,opts.section))
   if(!opts.cut || c.plan) return w.h
   const n=normal(vector(w.a,w.b)), front=dot(n,eye(c))
   // Internal partitions have other walls on both sides. Retain them.
@@ -81,10 +86,10 @@ export function wallHeight(wall, scene, camera, opts={}) {
   return height(wall,camera,opts,bounds(scene.items))
 }
 
-// Vertical partition planes split intersecting faces in model space. Generated
+// Camera-facing planes split intersecting faces in model space. Generated
 // edges remain unstroked. Horizontal fragments at a leaf are ordered by height.
 function side(p,n,d) {
-  const t = dot(p,n)-d
+  const t = planeDot(p,n)-d
   return t>EPS?1:t<-EPS?-1:0
 }
 function split(face,n,d,front,back,on) {
@@ -101,7 +106,7 @@ function split(face,n,d,front,back,on) {
     if(a>=0) f.push(a===0 && z<0?{...p,edge:false}:p)
     if(a<=0) b.push(a===0 && z>0?{...p,edge:false}:p)
     if(a*z<0){
-      const t=(d-dot(n,p))/dot(n,sub(q,p))
+      const t=(d-planeDot(n,p))/(planeDot(n,q)-planeDot(n,p))
       const v=point(p.x+(q.x-p.x)*t,p.y+(q.y-p.y)*t,p.z+(q.z-p.z)*t)
       f.push({...v,edge:z>0&&p.edge}); b.push({...v,edge:z<0&&p.edge})
     }
@@ -150,11 +155,12 @@ function inside(x,y,pts) {
   return hit
 }
 function plank(ctx,c,face) {
-  const o=c.project(0,0),a=sub(c.project(1,0),o),b=sub(c.project(0,1),o)
+  const z=face.v[0].z
+  const o=c.project(0,0,z),a=sub(c.project(1,0,z),o),b=sub(c.project(0,1,z),o)
   ctx.transform(a.x,a.y,b.x,b.y,o.x,o.y)
   const xs=face.v.map(p=>p.x),ys=face.v.map(p=>p.y)
   const lo=Math.min(...xs),hi=Math.max(...xs),low=Math.min(...ys),high=Math.max(...ys)
-  if(face.fill.toLowerCase()==='#c9c8c3') {
+  if(face.material==='pietra'||face.fill.toLowerCase()==='#c9c8c3') {
     const size=.6*Math.max(1,Math.ceil(Math.max(hi-lo,high-low)/48))
     ctx.fillStyle='#41474c3d'
     for(let i=0,x=Math.floor(lo/size)*size;i<82&&x<hi;i++,x+=size)ctx.fillRect(x,low,.008,high-low)
@@ -237,9 +243,11 @@ function geometry(c,scene,opts) {
   const view=eye(c),faces=[],floors=[],shadows=[],symbols=[]
   const center=bounds(scene.items)
   const walls=scene.items.filter(i=>i.kind==='wall'),join=wallJoins(walls)
-  let group=faces
+  let group=faces,material,faceIndex=null
+  const angle=Number.isFinite(opts.sun)?opts.sun:2.56
+  const limit=Number.isFinite(opts.section)?opts.section:Infinity
   function top(v,id,fill,detail) {
-    if(v.length>=3)group.push({v,id,fill,detail})
+    if(v.length>=3)group.push({v,id,fill,detail,material,faceIndex})
   }
   function vertical(a,b,z0,z1,id,color,edges=[true,true,true,true],detail=null,base=z0,top=z1,darken=1) {
     if(c.plan || z1-z0<EPS || norm(sub(a,b))<EPS)return
@@ -253,36 +261,50 @@ function geometry(c,scene,opts) {
     ]
     // In screen space, the lighting gradient must be perpendicular to
     // horizontal edges, or lintels and jambs would acquire visible seams.
-    const light=bound(.91-.093*n.x+.07*n.y,.76,1.03)*darken
+    const light=bound(.91+.116*(Math.cos(angle)*n.x+Math.sin(angle)*n.y),.76,1.03)*darken
     const low=c.project(a.x,a.y,base),e=normal(vector(low,c.project(b.x,b.y,base)))
     const dz=dot(sub(c.project(a.x,a.y,top),low),e)
     const high={x:low.x+dz*e.x,y:low.y+dz*e.y}
-    group.push({v,n,d:dot(n,a),id,fill:tint(color,light),detail,
+    group.push({v,n,d:dot(n,a),id,fill:tint(color,light),detail,material:detail?null:material,faceIndex,
       shade:{low,high,color,light}})
   }
   for(const item of scene.items) {
+    if(item.kind==='mesh'){
+      meshGeometry(item,c,opts,angle,limit,faces,shadows)
+      continue
+    }
     const floor=item.kind==='floor'
     if(!floor&&item.kind!=='solid')continue
     const {points:ps,id}=item
     if(!Array.isArray(ps)||ps.length<3)continue
     const col=item.color||(floor?'#dfc39f':'#a7c3d6')
-    group=floor?floors:faces
-    const z0=floor?-item.h:0,z1=floor?0:item.h
+    material=item.material
+    const base=item.z??0
+    const z0=base-(floor?item.h:0),z1=Math.min(limit,base+(floor?0:item.h))
+    const flat=!floor&&item.h===0&&z0<=limit
+    if(!flat&&z1<=z0+EPS)continue
+    group=floor&&base<=0?floors:faces
     const sign=Math.sign(ps.reduce((s,p,i)=>s+cross(p,ps[(i+1)%ps.length]),0))
     if(!sign)continue
     for(let i=0;i<ps.length;i++){
       const a=ps[i],b=ps[(i+1)%ps.length]
+      faceIndex=i+2
       if(sign*cross(sub(b,a),view)<0)vertical(a,b,z0,z1,id,col)
     }
     const vertices=ps.map(p=>point(p.x,p.y,z1))
-    top(vertices,id,floor?col:tint(col,.85,38),floor?'plank':null)
-    if(!floor)shadows.push({v:ps,h:z1})
+    faceIndex=z1<base+(floor?0:item.h)-EPS?null:1
+    const wood=floor&&!material
+    top(vertices,id,floor?col:flat?tint(col,.63,81):tint(col,.85,38),wood?'plank':null)
+    if(flat)group.at(-1).flat=true
+    if(!floor&&!flat&&z1>0)shadows.push({v:ps,h:z1,z:z0})
   }
-  group=faces
+  group=faces;faceIndex=null
   for(const w of walls) {
+    material=w.material
     const {a,b,id}=w,L=norm(sub(b,a))
     if(!(L>EPS))continue
     const u=vector(a,b),n=normal(u),H=height(w,c,opts,center),T=w.t/2
+    if(H<=EPS)continue
     const front=dot(n,view)>=0?1:-1, end=dot(u,view)>0?1:-1
     const col=w.color||'#efede4',cap=c.plan?tint(col,.64,26):tint(col,.56,112)
     const cuts=[...(w.openings||[])].sort((a,b)=>a.at-b.at)
@@ -308,7 +330,7 @@ function geometry(c,scene,opts) {
     for(const o of cuts) {
       const i=bound(o.at-o.w/2,0,L),j=bound(o.at+o.w/2,0,L)
       const low=o.sill||0,high=low+o.h
-      if(j<=i || (!c.plan&&low>=H))continue
+      if(j<=i || ((!c.plan||Number.isFinite(limit))&&low>=H))continue
       panel(from,i,0,H,from===0,false)
       if(c.plan || high>=H-EPS){lid(lastTop,i);lastTop=j}
       if(c.plan) {
@@ -346,17 +368,59 @@ function geometry(c,scene,opts) {
   return {faces,floors,shadows,symbols}
 }
 
-function shade(ctx,c,polys) {
-  if(c.plan)return
+function shade(ctx,c,polys,opts) {
+  if(c.plan||opts.shadows===false)return
+  const sun=Number.isFinite(opts.sun)
+  const dx=sun?-.57*Math.cos(opts.sun):.04
+  const dy=sun?-.57*Math.sin(opts.sun):.032
   ctx.save()
   ctx.lineJoin='round'
-  for(const {v,h} of polys) {
+  for(const {v,h,z=0,mesh} of polys) {
     const width=bound(h*c.unit*.034,1.5,20)
-    const shadow=v.map(p=>c.project(p.x+.04*h,p.y+.032*h,0))
+    const cast=(p,height)=>c.project(p.x+dx*height,p.y+dy*height,0)
+    if(mesh){
+      // Project each patch, keeping a single winding. One fill gives the union
+      // of the shadows without covering a through hole or an empty recess.
+      ctx.beginPath()
+      for(const patch of mesh){
+        const ps=patch.map(p=>cast(p,Math.max(0,p.z)))
+        const area=ps.reduce((s,p,i)=>s+cross(p,ps[(i+1)%ps.length]),0)
+        if(Math.abs(area)<EPS)continue
+        if(area<0)ps.reverse()
+        ctx.moveTo(ps[0].x,ps[0].y)
+        for(const p of ps.slice(1))ctx.lineTo(p.x,p.y)
+        ctx.closePath()
+      }
+      ctx.fillStyle='rgba(33,50,73,.135)';ctx.fill()
+      continue
+    }
+    if(v.length<3)continue
+    const shadow=v.map(p=>cast(p,h))
+    if(shadow.length<3)continue
+    if(sun){
+      // Project each side as well as the top. Non-zero winding avoids
+      // accumulating opacity where adjacent projected faces overlap.
+      ctx.beginPath()
+      const lower=v.map(p=>cast(p,Math.max(0,z)))
+      const sign=Math.sign(lower.reduce((sum,p,i)=>sum+cross(p,lower[(i+1)%lower.length]),0))
+      function contour(ps){
+        ctx.moveTo(ps[0].x,ps[0].y)
+        for(const p of ps.slice(1))ctx.lineTo(p.x,p.y)
+        ctx.closePath()
+      }
+      contour(shadow)
+      for(let i=0;i<v.length;i++){
+        const j=(i+1)%v.length
+        if(sign*cross(sub(lower[j],lower[i]),sub(shadow[i],lower[i]))>0)
+          contour([lower[i],lower[j],shadow[j],shadow[i]])
+      }
+      ctx.fillStyle='rgba(33,50,73,.135)';ctx.fill()
+    }
     path(ctx,shadow)
-    ctx.fillStyle='rgba(29,48,66,0.12)';ctx.fill()
+    if(!sun){ctx.fillStyle='rgba(29,48,66,0.12)';ctx.fill()}
     ctx.strokeStyle='rgba(29,48,66,0.045)';ctx.lineWidth=width;ctx.stroke()
-    path(ctx,v.map(p=>P(c,p)))
+    if(z>.1)continue
+    path(ctx,v.map(p=>c.project(p.x,p.y,0)))
     for(const factor of [2,1,.4]){
       ctx.lineWidth=width*factor
       ctx.strokeStyle='rgba(34,44,55,'+(.045/factor)+')';ctx.stroke()
@@ -375,8 +439,8 @@ export function render(ctx,scene,camera,opts={}) {
     const {v,detail,id,shade}=face
     const vs=v.map(p=>P(c,p))
     if(vs.every(p=>p.x<0)||vs.every(p=>p.y<0)||vs.every(p=>p.x>c.w)||vs.every(p=>p.y>c.h))return
-    const sel=opts.selected===id,over=opts.hover===id
-    const edge=sel?'#0476dd':over?'#3095dd':c.plan?'#33495a':'#344658b5'
+    const sel=opts.selected===id||opts.selection?.has(id),over=opts.hover===id
+    const edge=sel?'#0476dd':over?'#3095dd':face.flat?'#39728e':c.plan?'#33495a':'#344658b5'
     path(ctx,vs)
     let fill=face.fill
     if(shade) {
@@ -395,21 +459,32 @@ export function render(ctx,scene,camera,opts={}) {
       else frame(ctx,c,detail.A,detail.B,detail.o.h,detail.o)
       ctx.restore()
     }
-    if(sel||over){ctx.fillStyle=sel?'#0c85ff30':'#31b8ff1b';ctx.fill()}
+    if(face.material&&!detail){
+      ctx.save();ctx.clip();surface(ctx,c,face);ctx.restore()
+      path(ctx,vs)
+    }
+    if(sel||over){
+      path(ctx,vs)
+      const chosen=sel&&opts.face!=null&&opts.face===face.faceIndex
+      ctx.fillStyle=chosen?'#f884244d':sel?'#0c85ff30':'#31b8ff1b'
+      ctx.fill()
+    }
     ctx.beginPath()
     for(let i=0;i<v.length;i++) {
       if(!v[i].edge)continue
       const a=vs[i],b=vs[(i+1)%vs.length]
       ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y)
     }
-    ctx.strokeStyle=edge;ctx.lineWidth=sel?2.1:over?1.55:c.plan?1.05:.75;ctx.stroke()
-    hits.push({id,vs})
+    if(face.flat)ctx.setLineDash([6,3])
+    ctx.strokeStyle=edge;ctx.lineWidth=sel?2.1:over||face.flat?1.55:c.plan?1.05:.75;ctx.stroke()
+    if(face.flat)ctx.setLineDash([])
+    hits.push({id,vs,faceIndex:face.faceIndex??null})
   }
   painter(floors,paint)
-  shade(ctx,c,shadows)
+  shade(ctx,c,shadows,opts)
   painter(faces,paint)
   for(const {o,i,j,base,u,n,s,T,pt} of symbols) {
-    const sel=opts.selected===o.id,over=opts.hover===o.id
+    const sel=opts.selected===o.id||opts.selection?.has(o.id),over=opts.hover===o.id
     const edge=sel?'#006cdd':over?'#278dcf':'#344f61'
     const vs=[pt(i,-1),pt(j,-1),pt(j,1),pt(i,1)].map(p=>P(c,p))
     const A=P(c,base)
@@ -440,8 +515,169 @@ export function render(ctx,scene,camera,opts={}) {
     hits.push({id:o.id,vs:[pt(i,-tol),pt(j,-tol),pt(j,tol),pt(i,tol)].map(p=>P(c,p))})
   }
   ctx.restore()
-  return function pick(x,y) {
-    for(let k=hits.length-1;k>=0;k--)if(inside(x,y,hits[k].vs))return hits[k].id
-    return null
+  function hit(x,y) {
+    for(let k=hits.length-1;k>=0;k--)if(inside(x,y,hits[k].vs))return hits[k]
+  }
+  const pick=(x,y)=>hit(x,y)?.id??null
+  pick.face=(x,y)=>hit(x,y)?.faceIndex??null
+  return pick
+}
+
+// Clip one convex face. The section joins the two crossings of each patch.
+// Edges interior to the triangulation of a concave face remain hidden.
+function clipped(poly,z,segments){
+  if(poly.every(p=>p.z<=z+EPS)){
+    if(poly.some(p=>p.z<z-EPS)){
+      for(let i=0;i<poly.length;i++){
+        const a=poly[i],b=poly[(i+1)%poly.length]
+        if(Math.abs(a.z-z)<EPS&&Math.abs(b.z-z)<EPS)segments.push([a,b])
+      }
+    }
+    return poly
+  }
+  if(poly.every(p=>p.z>=z-EPS))return []
+  const out=[]
+  for(let i=0;i<poly.length;i++){
+    const a=poly[i],b=poly[(i+1)%poly.length]
+    if(a.z<=z+EPS)out.push(a.z>z-EPS&&b.z>z+EPS?{...a,edge:true}:a)
+    if((a.z<z-EPS&&b.z>z+EPS)||(a.z>z+EPS&&b.z<z-EPS)){
+      const f=(z-a.z)/(b.z-a.z)
+      out.push(point(a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,z,a.z<z||a.edge))
+    }
+  }
+  const ends=out.filter(p=>Math.abs(p.z-z)<EPS)
+  if(ends.length>=2)segments.push([ends[0],ends.at(-1)])
+  return out
+}
+
+function sectionLoops(segments){
+  const k=p=>Math.round(p.x*1e6)+':'+Math.round(p.y*1e6)
+  const links=new Map(),edges=new Map()
+  for(const [a,b] of segments){
+    const x=k(a),y=k(b),code=x<y?x+'|'+y:y+'|'+x
+    if(x===y)continue
+    if(edges.has(code))edges.delete(code)
+    else edges.set(code,[a,b])
+  }
+  for(const [a,b] of edges.values())for(const [p,q] of [[a,b],[b,a]]){
+    if(!links.has(k(p)))links.set(k(p),new Map())
+    links.get(k(p)).set(k(q),q)
+  }
+  const loops=[]
+  for(const [from,neighbours] of links)while(neighbours.size){
+    const loop=[]
+    let cursor=from
+    do{
+      const map=links.get(cursor),p=map.values().next().value
+      if(!p)break
+      loop.push(p)
+      map.delete(k(p));links.get(k(p)).delete(cursor)
+      cursor=k(p)
+    }while(cursor!==from)
+    if(loop.length>=3&&cursor===from)loops.push(loop)
+  }
+  return loops
+}
+
+function meshGeometry(item,c,opts,angle,limit,faces,shadows){
+  const {vertices,faces:polys,id,color,material}=item
+  if(Number.isFinite(limit)&&vertices.every(p=>p.z<=limit+EPS))limit=Infinity
+  const direction=eye(c),view={x:direction.x*Math.cos(c.el),y:direction.y*Math.cos(c.el),z:Math.sin(c.el)}
+  const segments=[]
+  let highest=-Infinity
+  const silhouette=[]
+  for(let ix=0;ix<polys.length;ix++){
+    const ids=polys[ix],loop=ids.map(i=>vertices[i])
+    let pieces,n
+    try{n=faceNormal(loop);pieces=convexParts(loop)}catch{continue}
+    const facing=planeDot(view,n)
+    const illumination=Math.cos(angle)*n.x+Math.sin(angle)*n.y
+    const light=bound(.87+.16*illumination+.17*n.z,.61,1.08)
+    const edges=new Map(loop.map((p,i)=>[p,loop[(i+1)%loop.length]]))
+    for(const part of pieces){
+      const ps=part.map((p,i)=>point(p.x,p.y,p.z,edges.get(p)===part[(i+1)%part.length]))
+      const v=clipped(ps,limit,segments)
+      if(v.length<3)continue
+      for(const p of v)highest=Math.max(highest,p.z)
+      silhouette.push(v)
+      if(facing<=EPS)continue
+      const plane=n.z>1-EPS?{}:{n,d:planeDot(n,loop[0])}
+      faces.push({id,v,...plane,fill:tint(color,light),material,faceIndex:ix})
+    }
+  }
+  if(highest>EPS&&silhouette.length)shadows.push({h:highest,mesh:silhouette})
+  if(!segments.length)return
+  const loops=sectionLoops(segments)
+  const depth=loops.map(p=>loops.filter(q=>q!==p&&inside(p[0].x,p[0].y,q)).length)
+  const convert=p=>new Vector2(p.x,p.y)
+  for(const [i,ring] of loops.entries()){
+    if(depth[i]%2)continue
+    const holes=loops.filter((q,j)=>depth[j]===depth[i]+1&&inside(q[0].x,q[0].y,ring))
+    const all=[ring,...holes],ps=all.flat(),edges=new Map()
+    for(const r of all)r.forEach((p,k)=>edges.set(p,r[(k+1)%r.length]))
+    for(const tri of ShapeUtils.triangulateShape(ring.map(convert),holes.map(r=>r.map(convert)))){
+      const v=tri.map((index,j)=>{
+        const a=ps[index],b=ps[tri[(j+1)%3]]
+        return point(a.x,a.y,limit,edges.get(a)===b||edges.get(b)===a)
+      })
+      silhouette.push(v)
+      faces.push({id,v,fill:tint(color,.73,45),faceIndex:null})
+    }
+  }
+}
+
+// Planar procedural textures. Coordinates are expressed in world metres
+// rather than canvas pixels, so masonry courses match across wall fragments.
+function surface(ctx,c,face){
+  const {material:m,v,n}=face
+  const nz=n?.z||0,vertical=n&&Math.abs(nz)<.98
+  const transparent=m==='vetro', metal=m==='metallo'
+  if(transparent||metal){
+    const pts=v.map(p=>P(c,p)),x=pts.map(p=>p.x),y=pts.map(p=>p.y)
+    const grad=ctx.createLinearGradient(Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y))
+    for(const [f,k] of [[0,'#27475b44'],[.36,'#efffff33'],[.39,'#ffffffaa'],[.425,'#ffffff33'],[1,'#425c7a55']])grad.addColorStop(f,k)
+    ctx.fillStyle=grad;ctx.fill()
+    return
+  }
+  if(c.unit<10)return
+  const u=vertical?normal(n):{x:1,y:0}
+  const size=norm(u)||1
+  u.x/=size;u.y/=size
+  const w=vertical?{x:-n.x*nz/size,y:-n.y*nz/size,z:size}:{x:0,y:1,z:0}
+  const xs=v.map(p=>dot(p,u)),ys=v.map(p=>planeDot(p,w))
+  const a=v[0]
+  const origin=point(a.x-xs[0]*u.x-ys[0]*w.x,a.y-xs[0]*u.y-ys[0]*w.y,a.z-ys[0]*w.z)
+  const o=P(c,origin),dx=sub(c.project(origin.x+u.x,origin.y+u.y,origin.z),o)
+  const dy=sub(c.project(origin.x+w.x,origin.y+w.y,origin.z+w.z),o)
+  if(Math.abs(cross(dx,dy))<.001)return
+  ctx.transform(dx.x,dx.y,dy.x,dy.y,o.x,o.y)
+  const lo=Math.min(...xs),hi=Math.max(...xs),bottom=Math.min(...ys),top=Math.max(...ys)
+  const dims={mattone:[.32,.105],tegole:[.19,.33],rovere:[1.32,.18],noce:[1.52,.2],
+    pietra:[.6,.6],marmo:[.84,.84],cemento:[1.5,.75]}[m]
+  if(!dims){
+    if(m==='erba'||m==='intonaco'){
+      const step=Math.max(3/c.unit,(hi-lo)/25,(top-bottom)/25)
+      ctx.fillStyle=m==='erba'?'#29472442':'#52473320'
+      for(let y=Math.floor(bottom/step);y*step<top;y++)for(let x=Math.floor(lo/step);x*step<hi;x++){
+        const r=Math.sin(x*11+y*32)
+        ctx.fillRect((x+.38*r)*step,(y+.46*Math.cos(x*7-y))*step,step*.17,step*(m==='erba'?.4:.13))
+      }
+    }
+    return
+  }
+  const stone=['pietra','marmo','cemento'].includes(m)
+  const width=Math.max(dims[0],(hi-lo)/55),h=Math.max(dims[1],(top-bottom)/55)
+  const joint=Math.max(.65/c.unit,m==='mattone'?.008:.004)
+  const line=m==='mattone'?'#fff5cd9a':'#52352144'
+  for(let row=Math.floor(bottom/h);row*h<top;row++){
+    const y=row*h,shift=stone?0:m==='mattone'?Math.abs(row%2)*.5:m==='tegole'?0:Math.abs(row*23%11)/11
+    ctx.fillStyle=line;ctx.fillRect(lo,y,hi-lo,joint)
+    for(let i=Math.floor(lo/width-shift);(i+shift)*width<hi;i++){
+      const x=(i+shift)*width
+      ctx.fillStyle=(i+row)%3===0?'#37261c0f':'#faf2df09';ctx.fillRect(x,y,width,h)
+      ctx.fillStyle=line;ctx.fillRect(x,y,joint,h)
+      if(m==='tegole'){ctx.fillStyle='#ffdfb032';ctx.fillRect(x+width*.12,y,width*.28,h)}
+      if(m==='marmo'){ctx.fillStyle='#ffffff42';ctx.fillRect(x,y+h*(.5+.2*Math.sin(i+row)),width,joint*.75)}
+    }
   }
 }

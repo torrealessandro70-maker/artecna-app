@@ -1,45 +1,78 @@
 import {q,qa,esc,save,toast,modal,dirty} from '../ui.js'
-import {id,dist,along,projectWall,makeWall,makeRoom,validate,fromRoom,toRoom} from './geometry.js'
-import {camera,fit,overlays,snap,clamp,fmt,clean,vertices} from './view.js'
-import {tools,markup,properties,layers,extent} from './panel.js'
+import {id,dist,along,projectWall,makeWall,makeRoom,fromRoom} from './geometry.js'
+import {camera,fit,overlays,snap,clamp,fmt,clean,vertices,linePick,wallPoint} from './view.js'
+import {tools,markup,properties,layers,extent,side,paletteMenu,action} from './panel.js'
+import {pianoFaccia} from './faccia.js'
 import {render,wallHeight} from './render.js'
 import {leggiStanze} from '../import-stanza.js'
+import {boolean,offset,follow,asMesh,push,faceNormal,convexParts} from './kernel.js'
+import {finishes,copy,meta,cleanup,check,classic,visible,center,transform,fresh,group,symbol,replacePart,surface,path,rectify,circle,arc,number} from './project.js'
 
-const point = p=>({x:p.x,y:p.y})
-const clone = x=>structuredClone(x)
-const dec = x=>Number(String(x).trim().replace(',','.'))
-const action = a=>q('#studio [data-act="'+a+'"]')
-const inRange = (v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max
-const drawing = k=>['room','wall','solid','measure'].includes(k)
-const opening = i=>i && ['door','window'].includes(i.kind)
-const owner = (s,key)=>s.items.find(i=>i.id===key||i.openings?.some(o=>o.id===key))
-const find = (s,key)=>{
- const i=owner(s,key)
- return i?.id===key?i:i?.openings?.find(o=>o.id===key)
+const point=p=>({x:p.x,y:p.y})
+const dec=x=>Number(String(x).trim().replace(',','.'))
+const actEl=a=>q('#studio [data-act="'+a+'"]')
+const drawing=k=>['wall','room','line','free','rect','rotated','circle','poly','arc','solid','measure','dim','guide','angle','axes'].includes(k)
+const open=i=>i&&['window','door'].includes(i.kind)
+const body=i=>i&&['solid','floor','mesh'].includes(i.kind)
+const owner=(s,key)=>s.items.find(i=>i.id===key||i.openings?.some(o=>o.id===key))
+const find=(s,key)=>{const i=owner(s,key);return i?.id===key?i:i?.openings?.find(o=>o.id===key)}
+const fail=msg=>{throw Error(msg)}
+const protect=fn=>(...args)=>{try{return fn(...args)}catch(e){toast(e.message);return false}}
+function askForm(title,html,fn,ok='Applica'){
+ const node=modal(title,html+'<p class="error" id="workError" role="alert"></p>',ok,()=>{
+   try{return fn()}catch(e){q('#workError').textContent=e.message;return false}
+ })
+ node.querySelector('input')?.select()
+ return node
 }
-function shift(i,x,y){
- for(const p of vertices(i)){p.x=clean(p.x+x); p.y=clean(p.y+y)}
+const val=(k,min=-200,max=200)=>{
+ const e=q('#'+k),n=dec(e.value)
+ if(!e.value.trim()||!number(n,min,max))fail('Inserisci un valore compreso fra '+min+' e '+max+'.')
+ return n
 }
-function updateRoom(scene,r){
- const floor=scene.items.find(i=>i.kind==='floor')
+const field=(k,title,n)=>'<label>'+title+'<input autocomplete="off" id="'+k+'" inputmode="decimal" value="'+String(n).replace('.',',')+'"></label>'
+const nameBox=(t,n,fn)=>askForm(t,'<label>Nome<input id="cadNewName" maxlength="70" value="'+esc(n)+'"></label>',()=>{
+ const value=q('#cadNewName').value.trim()
+ if(!value)fail('Inserisci un nome.')
+ return fn(value)
+})
+function updateRoom(s,r){
+ const floor=s.items.find(i=>i.kind==='floor')
  const x=Math.min(...floor.points.map(p=>p.x)),y=Math.min(...floor.points.map(p=>p.y))
  const next=fromRoom(r)
- for(const i of next.items) for(const p of vertices(i)){p.x+=x;p.y+=y}
+ transform(next.items,{x,y})
+ for(const i of next.items){
+   const old=i.kind==='floor'?floor:s.items.find(w=>w.kind==='wall'&&
+     ((i.a.x===i.b.x&&w.a.x===w.b.x&&(i.a.x<x)===(w.a.x<x))||
+      (i.a.y===i.b.y&&w.a.y===w.b.y&&(i.a.y<y)===(w.a.y<y))))
+   if(!old)continue
+   i.id=old.id
+   if(old.kind==='floor')i.h=old.h
+   if(old.material&&old.color===i.color)i.material=old.material
+   if(old.label)i.label=old.label
+ }
+ if(s.meta)next.meta=copy(s.meta)
  return next
 }
-
 export function studio({initial,preview,choose,validRoom}){
  const root=q('#studio')
  root.innerHTML=markup()
  const canvas=q('#cadCanvas'),ctx=canvas.getContext('2d'),input=q('#cadValue')
- const defaults={h:2.8,t:.15,solidHeight:.3,door:{w:.9,h:2.1,sill:0},window:{w:1.4,h:1.3,sill:.9}}
+ const defaults={h:2.8,t:.15,solidHeight:.3,sides:6,distance:0,door:{w:.9,h:2.1,sill:0},window:{w:1.4,h:1.3,sill:.9}}
  const v={plan:false,az:.59,el:.55,dx:0,dy:0,unit:90,center:{x:0,y:0,z:0}}
- const opts={grid:true,snap:true,ortho:false,cut:true}
- let scene=fromRoom(initial),saved=scene,history=[],future=[],demo=true,selected=null,hover=null
+ const opts={grid:true,snap:true,ortho:false,cut:true,sun:null,section:null,multi:false,material:'mattone',color:null,step:.05}
+ let scene=fromRoom(initial),saved=scene,history=[],future=[],demo=true,keys=[],hover=null,face=null
  let tool='select',draft=[],cursor=null,ruler=null,drag=null,ghost=null,reading='',pick=()=>null
- let cam,frame=0,lastSize='',gesture=null
+ let lock=null,cam,frame=0,lastSize='',gesture=null,tab='info',sceneKey={},axes=null,edit=null,placeable=null,corner=null,faceRect=null,pathPreview=null
  const fingers=new Map()
- const active=()=>find(scene,selected)
+ const current=()=>keys.at(-1), active=()=>find(scene,current())
+ const groupOf=key=>scene.meta?.groups.find(g=>g.ids.includes(key))
+ const selectedItems=(s=scene)=>keys.map(k=>s.items.find(i=>i.id===k)).filter(Boolean)
+ const drawScene=()=>visible(ghost||scene)
+ const getHit=p=>linePick(cam,drawScene(),p)||pick(p.x,p.y)
+ const measureType=()=>lock?'Asse '+lock+' (m)':tool==='move'?(open(active())?'Δ (m)':'ΔX × Y × Z (m)'):tool==='rotate'?'Gradi (°)':tool==='scale'?'Fattore':
+   tool==='room'||tool==='rect'?'L × P (m)':tool==='pull'?(active()?.kind==='mesh'||face>=2?'Spinta (m)':'Altezza (m)'):
+   ['circle','poly'].includes(tool)?'Raggio (m)':draft.length?'Lunghezza (m)':active()?.kind==='wall'?'Asse (m)':open(active())?'Centro (m)':'Misura (m)'
  function paint(){
    frame=0
    if(root.hidden)return
@@ -48,109 +81,147 @@ export function studio({initial,preview,choose,validRoom}){
    const ratio=Math.min(2,window.devicePixelRatio||1,3000/Math.max(w,h))
    if(lastSize!==w+'x'+h){
      lastSize=w+'x'+h;canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio)
-     ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);fit(v,scene,w,h)
+     ctx.setTransform(canvas.width/w,0,0,canvas.height/h,0,0);fit(v,visible(scene),w,h)
    }
    cam=camera(w,h,v)
    ctx.clearRect(0,0,w,h)
-   const state=ghost||scene
-   pick=render(ctx,state,cam,{...opts,selected,hover})
+   const state=drawScene(),selected=current()
+   pick=render(ctx,state,cam,{...opts,selected,hover,selection:new Set(keys),face})
    const sel=find(state,selected)
    const visibleH=sel?.kind==='wall'?wallHeight(sel,state,cam,opts):sel?.h
-   overlays(ctx,cam,{draft,cursor,tool,ruler,selected,dims:true,scene:state,reading,visibleH,dragging:!!drag&&!!ghost})
-   action('reset').textContent=Math.round(100*v.unit/v.fit)+'%'
+   overlays(ctx,cam,{draft,cursor,tool,ruler,selected:keys.length===1?selected:null,dims:!keys.length,scene:state,reading,visibleH,dragging:!!drag&&!!ghost,sides:defaults.sides,axes,faceRect,pathPreview})
+   actEl('reset').textContent=Math.round(100*v.unit/v.fit)+'%'
  }
  function draw(){if(!frame)frame=requestAnimationFrame(paint)}
  function reframe(){lastSize='';draw()}
  function cancel(){
-   draft=[];ruler=null;cursor=null;hover=null;drag=null;ghost=null;reading='';input.value=''
+   lock=null;draft=[];ruler=null;cursor=null;hover=null;drag=null;ghost=null;reading='';input.value='';corner=null;faceRect=null;pathPreview=null;placeable=null
  }
  function tips(){
    const i=active(),start=!!draft.length
-   q('#cadTip').textContent=start?({
-    room:'Tocca l’angolo opposto oppure scrivi le misure interne, es. 4 × 3.',
+   q('#cadTip').textContent=corner?'Tocca l’angolo opposto sulla stessa superficie.':start?({
+    room:'Tocca l’angolo opposto o scrivi le misure interne, es. 4 × 3.',
     wall:'Indica il punto successivo oppure punta e digita la lunghezza in metri.',
     solid:'Continua il profilo. Chiudi sul punto di partenza o con Invio.',
+    line:'Tocca il primo vertice per creare una faccia. Termina per conservare la linea.',
     measure:'Tocca il secondo punto per leggere la distanza sul piano.'
-   })[tool]:tools[tool][3]
-   q('#cadActive').textContent=tools[tool][1]
-   q('#cadComplete').hidden=!start
-   q('#cadComplete').textContent=tool==='solid'?'Chiudi':'Termina'
-   q('#cadLabel').textContent=tool==='room'?'Interno (m)':tool==='move'?(opening(i)?'Distanza (m)':'ΔX × ΔY (m)'):tool==='pull'?'Altezza (m)':start?'Lunghezza (m)':i?.kind==='wall'?'Lunghezza (m)':opening(i)?'Centro (m)':i?'Altezza (m)':'Misura (m)'
-   input.placeholder=tool==='room'?'4 × 3':tool==='move'?(opening(i)?'0,20':'1 × 0,5'):tool==='pull'?'2,80':start?'es. 3,50':i?fmt(i.kind==='wall'?dist(i.a,i.b):opening(i)?i.at:i.h):'es. 3,50'
+   })[tool]||tools[tool][3]:tools[tool][3]
+   q('#cadActive').textContent=tools[tool][1]+(lock?' · '+lock:'')
+   q('#cadComplete').hidden=!start&&!corner
+   q('#cadComplete').textContent=tool==='solid'?'Chiudi':corner?'Annulla':'Termina'
+   q('#cadLabel').textContent=measureType()
+   input.placeholder=({room:'4 × 3',rect:'4 × 3',scale:'1,25',rotate:'45',move:open(i)?'0,20':'1 × 0,5 × 0',pull:'2,80'})[tool]||'es. 3,50'
+ }
+ function setMenu(k){
+   qa('#studio [data-menu]').forEach(b=>b.classList.toggle('active',b.dataset.menu===k))
+   qa('[data-ribbon]').forEach(b=>{b.hidden=b.dataset.ribbon!==k})
+   q('.ribbonScroll').scrollLeft=0
+ }
+ function showTab(k,scroll=false){
+   tab=k
+   if(scroll){root.classList.remove('noSide','wide')}
+   if(scroll&&window.innerWidth<=800)q('#cadPanel').scrollIntoView({block:'start'})
+   sync()
  }
  function sync(){
-   const i=active()
-   if(!i)selected=null
+   const state=visible(scene)
+   keys=keys.filter(k=>find(state,k))
+   if(edit&&!scene.meta?.groups.some(g=>g.id===edit))edit=null
    if(scene===saved&&draft.length<2)dirty.delete('cad');else dirty.add('cad')
    q('#cadName').textContent=scene.name
-   q('#cadState').textContent=scene!==saved?'Modificato':demo?'Esempio':'Modello locale'
-   action('undo').disabled=!history.length&&!draft.length
-   action('redo').disabled=!future.length
-   for(const k of ['snap','ortho','grid','cut','plan','iso'])
-     action(k).setAttribute('aria-pressed',String(k==='plan'?v.plan:k==='iso'?!v.plan:opts[k]))
-   action('cut').disabled=v.plan
-   qa('#cadTools [data-tool]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tool===tool)))
+   q('#cadState').textContent=scene!==saved?'Modificato':demo?'Esempio':'Locale'
+   actEl('undo').disabled=!history.length&&!draft.length
+   actEl('redo').disabled=!future.length
+   for(const k of ['snap','ortho','grid','cut','plan','iso','multi','wide','shadow','section'])
+     qa('#studio [data-act="'+k+'"]').forEach(b=>b.setAttribute('aria-pressed',String(k==='plan'?v.plan:k==='iso'?!v.plan:k==='wide'?root.classList.contains('wide'):k==='shadow'?opts.sun!==null:k==='section'?opts.section!==null:opts[k])))
+   actEl('cut').disabled=v.plan
+   qa('#studio [data-tool]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tool===tool)))
+   qa('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)))
    canvas.style.cursor=tool==='select'?'default':['orbit','pan'].includes(tool)?'grab':tool==='move'?'move':tool==='pull'?'ns-resize':'crosshair'
-   q('#cadProps').innerHTML=properties(i,defaults,scene,tool)
+   q('#cadInfo').hidden=tab!=='info'
+   const more=q('#cadMore');more.hidden=tab==='info'
+   const editGroup=scene.meta?.groups.find(g=>g.id===edit)
+   const exitEdit=editGroup?'<div class="cadOptions">'+action('endEdit','Check','Fine modifica','Fine modifica')+(editGroup.component?action('updatePart','Copy','Aggiorna istanze','Aggiorna istanze'):'')+'</div>':''
+   if(!more.hidden)more.innerHTML=exitEdit+side(tab,scene,keys,opts)
+   const g=groupOf(current())
+   q('#cadProps').innerHTML=exitEdit+(keys.length>1||(g&&g.id!==edit)?'<h2>'+esc(g&&g.ids.length===keys.length?g.name:'Selezione')+'</h2><p>'+keys.length+' elementi selezionati</p><div class="cadOptions">'+(g?action('editGroup','Pencil','Modifica gruppo','Modifica gruppo'):action('group','Group','Crea gruppo','Raggruppa'))+action('duplicate','Copy','Duplica','Duplica')+action('remove','Trash2','Rimuovi','Elimina')+'</div>':properties(active(),defaults,state,tool))
    const offset=q('.cadRows')?.scrollTop||0
-   q('#cadList').innerHTML=layers(scene,selected)
+   q('#cadList').innerHTML=layers(state,new Set(keys))
    q('.cadRows').scrollTop=offset
+   q('#cadScenes').innerHTML=(scene.meta?.scenes||[]).map((s,i)=>'<button data-org="scene" data-key="'+s.id+'" title="'+esc(s.name)+'">'+(i+1)+'</button>').join('')
    tips();draw()
  }
- function commit(next,key=selected){
-   const issue=validate(next)
+ function select(key,multiple=false,faceIndex=null){
+   const parent=owner(scene,key)
+   if(parent&&groupOf(parent.id)?.id!==edit&&groupOf(parent.id))key=parent.id
+   const g=groupOf(key),picked=!key?[]:g&&g.id!==edit?g.ids:[key]
+   if(!multiple)keys=[]
+   if(picked.length&&picked.every(k=>keys.includes(k)))keys=keys.filter(k=>!picked.includes(k))
+   else keys=[...new Set([...keys,...picked])]
+   face=keys.length===1?faceIndex:null
+   if(tab!=='colors'&&tab!=='list')tab='info'
+   sync()
+ }
+ function commit(next,key=keys){
+   const issue=check(next)
    if(issue){toast(issue);draw();return false}
    if(JSON.stringify(scene)!==JSON.stringify(next)){
-     history.push(scene);if(history.length>80)history.shift()
+     history.push(scene);if(history.length>60)history.shift()
      scene=next;future=[]
    }
-   selected=key;input.value='';sync()
+   keys=Array.isArray(key)?key:key?[key]:[]
+   input.value='';sync()
    return true
  }
  function change(key,fn){
-   const s=clone(scene),i=find(s,key)
+   const s=copy(scene),i=find(s,key)
    if(!i)return false
-   fn(i,s)
-   return commit(s,key)
+   fn(i,s);return commit(s,key)
  }
  function replace(next,{modified=false,plan=false}={}){
-   const msg=validate(next);if(msg){toast(msg);return}
-   cancel();history=[];future=[];selected=null;demo=false
-   scene=next;saved=modified?null:scene;v.plan=plan;v.az=.59;v.el=.55;opts.cut=true
-   tool=plan?'room':'select';reframe();sync()
+   const msg=check(next);if(msg){toast(msg);return false}
+   cancel();history=[];future=[];keys=[];face=null;edit=null;demo=false;axes=null;tab='info'
+   sceneKey={};scene=next;saved=modified?null:scene;v.plan=plan;v.az=.59;v.el=.55;opts.cut=true;opts.section=null;opts.multi=false
+   tool=plan?'room':'select';setMenu('Disegna');reframe();sync()
  }
  function chooseTool(k){
    cancel()
-   if(!['pull','move','select'].includes(k))selected=null
+   if(!['pull','move','select','rotate','scale','paint'].includes(k)){keys=[];face=null}
    tool=k
-   if((k==='pull'||k==='orbit')&&v.plan){v.plan=false;reframe()}
-   if(k==='pull'){opts.cut=false;if(!['solid','wall'].includes(active()?.kind))selected=null}
+   if(['pull','orbit','opening','relief'].includes(k)&&v.plan){v.plan=false;reframe()}
+   if(k==='pull'||k==='opening'||k==='relief'){opts.cut=false;opts.section=null}
+   if(k==='pull'&&!body(active())&&active()?.kind!=='wall')keys=[]
    if(['door','window'].includes(k)&&!v.plan){v.plan=true;reframe()}
+   if(k==='paint'){tab='colors';root.classList.remove('noSide','wide')}
+   else if(k!=='select')tab='info'
+   if(k!=='select')opts.multi=false
    sync()
  }
- function remove(key){
-   const s=clone(scene),parent=owner(s,key)
-   if(!parent)return
-   if(parent.id===key)s.items=s.items.filter(i=>i!==parent)
-   else parent.openings=parent.openings.filter(o=>o.id!==key)
-   commit(s,null)
- }
- function setDimension(i,k,n){
-   if(k==='length')i.b=point(along(i,n))
-   else if(k==='sizeX'||k==='sizeY'){
-     const axis=k==='sizeX'?'x':'y',anchor=Math.min(...i.points.map(p=>p[axis])),scale=n/extent(i,axis)
-     for(const p of i.points)p[axis]=clean(anchor+(p[axis]-anchor)*scale)
-   }else i[k]=n
+ function remove(ids){
+   const s=copy(scene)
+   for(const key of ids){
+     const parent=owner(s,key)
+     if(!parent)continue
+     if(parent.id===key)s.items=s.items.filter(i=>i!==parent)
+     else parent.openings=parent.openings.filter(o=>o.id!==key)
+   }
+   commit(cleanup(s),null)
  }
  function prop(el){
    const k=el.dataset.prop,n=dec(el.value)
-   if(!el.value.trim()||!inRange(n,k==='sill'?0:.001,400)){toast('Controlla la misura in metri.');sync();return}
+   if(!el.value.trim()||!number(n,['z','distance'].includes(k)?-100:k==='sill'?0:.001,400)){toast('Controlla la misura in metri.');sync();return}
    if(active()){
-     if(!change(selected,i=>setDimension(i,k,n)))sync()
+     if(!change(current(),i=>{
+       if(k==='length')i.b=point(along(i,n))
+       else if(k==='sizeX'||k==='sizeY'){
+         const axis=k==='sizeX'?'x':'y',anchor=Math.min(...i.points.map(p=>p[axis])),scale=n/extent(i,axis)
+         for(const p of i.points)p[axis]=clean(anchor+(p[axis]-anchor)*scale)
+       }else i[k]=n
+     }))sync()
      return
    }
    if(['L','P','H','S'].includes(k)){
-     const r=toRoom(scene)
+     const r=classic(scene)
      if(!r)return
      r[k]=n
      try{
@@ -160,47 +231,90 @@ export function studio({initial,preview,choose,validRoom}){
      return
    }
    const d=['door','window'].includes(tool)?defaults[tool]:defaults
-   const range={h:[.1,20],t:[.04,.8],w:[.1,20],sill:[0,20],solidHeight:[.02,20]}[k]
-   if(!range||!inRange(n,...range)){toast('Misura fuori intervallo.');sync();return}
+   const range={h:[.1,20],t:[.04,.8],w:[.1,20],sill:[0,20],solidHeight:[.02,20],sides:[3,60],distance:[-100,100]}[k]
+   if(!range||!number(n,...range)||(k==='sides'&&!Number.isInteger(n))){toast('Misura fuori intervallo.');sync();return}
    d[k]=n;el.value=fmt(n)
  }
  function add(items,key=null){
-   return commit({...scene,items:[...scene.items,...items]},key)
+   const s={...scene,items:[...scene.items,...items]}
+   if(edit){
+     s.meta=copy(scene.meta)
+     s.meta.groups.find(g=>g.id===edit).ids.push(...items.map(i=>i.id))
+   }
+   return commit(s,key)
  }
- function finish(){
-   if(tool==='solid'&&draft.length){
-     if(draft.length<3)return toast('Indica almeno tre vertici del contorno.')
-     const i={id:id(),kind:'solid',points:draft.map(point),h:defaults.solidHeight,color:'#a1bbd3'}
+ function done(){
+   cancel();tool='select';face=null;sync()
+ }
+ function finish(close=false){
+   if(['solid','line','free'].includes(tool)&&draft.length>1){
+     let pts=draft.map(point)
+     if(close&&pts.length>60)pts=Array.from({length:60},(_,j)=>pts[Math.floor(j*pts.length/60)])
+     const i=tool==='solid'||close?surface(pts,tool==='solid'?defaults.solidHeight:0):path(pts)
      if(!add([i],i.id))return
    }
-   cancel();tool='select';sync()
+   done()
  }
  function pointAt(raw){
    const p=point(raw),a=draft.at(-1)
-   if(!a){draft=[p];selected=null;ruler=null;cursor=null;sync();return}
-   if(tool==='solid'&&draft.length>=3&&dist(draft[0],p)*cam.unit<10)return finish()
+   if(!a){draft=[p];keys=[];ruler=null;cursor=null;sync();return}
+   if(['line','solid','free'].includes(tool)&&draft.length>=3&&dist(draft[0],p)*cam.unit<10)return finish(true)
    if(dist(a,p)<.005)return
    if(tool==='room'){
      if(Math.min(Math.abs(a.x-p.x),Math.abs(a.y-p.y))<.2)return toast('Ogni lato della stanza deve misurare almeno 20 cm.')
      const wasEmpty=scene.items.length===0
      if(!add(makeRoom(a,p,defaults.h,defaults.t)))return
-     cancel();tool='select';if(wasEmpty)reframe()
+     done();if(wasEmpty)reframe();return
    }else if(tool==='wall'){
      if(!add([makeWall(a,p,defaults.h,defaults.t)]))return
      draft=[p]
-   }else if(tool==='solid'){
-     if(draft.length>=60)return toast('Raggiunto il limite di 60 vertici. Chiudi il profilo.')
+   }else if(['solid','line','free'].includes(tool)){
+     if(draft.length>=(tool==='solid'?60:512))return toast('Chiudi la traccia prima di aggiungere altri vertici.')
      draft.push(p)
    }else if(tool==='measure'){ruler=[a,p];draft=[]}
+   else if(tool==='axes'){axes={x:a.x,y:a.y,angle:Math.atan2(p.y-a.y,p.x-a.x)};done();return}
+   else if(['angle','arc','rotated'].includes(tool)&&draft.length===1)draft.push(p)
+   else if(['dim','guide','angle'].includes(tool)){
+     const s=copy(scene)
+     meta(s).marks.push({id:id(),type:tool,points:[...draft,p],offset:tool==='guide'?defaults.distance:28})
+     if(commit(s,null))draft=[]
+   }else{
+     let i
+     if(tool==='arc')i=path(arc(draft[0],a,p))
+     if(tool==='circle'||tool==='poly')i=surface(circle(a,p,tool==='poly'?defaults.sides:48))
+     if(tool==='rect')i=surface(rectify(a,p))
+     if(tool==='rotated')i=surface(rectify(draft[0],a,p))
+     if(i&&add([i],i.id))done()
+     return
+   }
    cursor=null;input.value='';sync()
+ }
+
+ function transformed(spec){
+   const s=copy(scene),items=selectedItems(s)
+   if(!items.length)fail('Scegli un elemento oppure un gruppo.')
+   transform(items,spec)
+   for(const g of s.meta?.groups||[])if(g.ids.every(k=>keys.includes(k))){
+     g.angle+=spec.angle||0;g.scale*=spec.scale||1
+   }
+   return s
+ }
+ function extrusion(i,fi,d){
+   if(i.kind==='wall'||(i.kind==='solid'&&(!i.h||fi===1||fi==null))){
+     i.h=d;return
+   }
+   if(!body(i)||fi==null)fail('Seleziona la faccia da spingere.')
+   const next=push(i,fi,d)
+   for(const k of Object.keys(i))delete i[k]
+   Object.assign(i,next)
  }
  function precise(){
    const values=input.value.trim().split(/\s*[x×;*]\s*/i)
-   const [x,y]=values.map(dec)
-   if(!input.value.trim()||values.some(n=>!n)||!Number.isFinite(x)||values.length>2||(values.length>1&&!Number.isFinite(y)))return toast('Scrivi la quota in metri, per esempio 2,75.')
+   const [x,y,z]=values.map(dec)
+   if(!input.value.trim()||values.some(n=>!n||!Number.isFinite(dec(n)))||values.length>3)return toast('Scrivi la quota in metri, per esempio 2,75.')
    const a=draft.at(-1),i=active()
-   if(tool==='room'){
-     if(!(x>0&&y>0))return toast('Scrivi larghezza × profondità, per esempio 4,20 × 3,50.')
+   if(tool==='room'||tool==='rect'){
+     if(!(x>0&&y>0)||values.length!==2)return toast('Scrivi larghezza × profondità, per esempio 4,20 × 3,50.')
      const start=a||{x:0,y:0}
      if(!a)draft=[start]
      pointAt({x:start.x+(cursor&&cursor.x<start.x?-x:x),y:start.y+(cursor&&cursor.y<start.y?-y:y)})
@@ -208,26 +322,39 @@ export function studio({initial,preview,choose,validRoom}){
    }
    if(a){
      if(x<=0||values.length>1)return toast('Indica la lunghezza positiva del segmento.')
-     const end=cursor&&dist(a,cursor)>.001?cursor:{x:a.x+1,y:a.y}
+     if(tool==='rotated'&&draft.length===2){
+       const u=(a.x-draft[0].x)/dist(a,draft[0]),w=(a.y-draft[0].y)/dist(a,draft[0])
+       pointAt({x:a.x-w*x,y:a.y+u*x});return
+     }
+     const direction=axisVector(1)
+     const end=cursor&&dist(a,cursor)>.001?cursor:{x:a.x+direction.x,y:a.y+direction.y}
      pointAt(along({a,b:end},x));return
    }
    if(!i)return toast('Scegli un elemento oppure indica il primo punto sul disegno.')
-   if(tool==='pull'&&!['wall','solid'].includes(i.kind))return toast('Per estrudere seleziona un muro o un solido.')
    if(tool==='move'){
-     if(opening(i)&&values.length>1)return toast('Inserisci la distanza di spostamento lungo il muro.')
-     if(opening(i))change(i.id,o=>{o.at=clean(o.at+x)})
-     else change(i.id,o=>shift(o,x,y??0))
-   }else if(values.length===1&&x>0){
-     const key=tool==='pull'?'h':opening(i)?'at':i.kind==='wall'?'length':'h'
-     change(i.id,o=>setDimension(o,key,x))
-   }else toast('Inserisci una sola misura positiva.')
+     if(open(i)&&values.length>1)return toast('Indica lo spostamento lungo il muro.')
+     if(open(i))change(i.id,o=>{o.at=clean(o.at+x)})
+     else commit(transformed(lock&&values.length===1?axisVector(x):{x,y:y||0,z:z||0}))
+   }else if(values.length!==1)toast('Inserisci un solo valore.')
+   else if(tool==='scale'||tool==='rotate'){
+     if(tool==='scale'&&!number(x,.001,100))fail('Fattore di scala compreso fra 0,001 e 100.')
+     commit(transformed(tool==='rotate'?{angle:x*Math.PI/180}:{scale:x}))
+   }else if(tool==='pull'){
+     if(keys.length!==1||groupOf(i.id)&&groupOf(i.id).id!==edit)fail('Apri il gruppo con la matita, poi scegli la faccia.')
+     if(change(i.id,o=>extrusion(o,face,x)))face=null
+   }else if(keys.length===1&&x>0&&!['mesh','path'].includes(i.kind))change(i.id,o=>{
+     if(o.kind==='wall')o.b=along(o,x)
+     else if(open(o))o.at=x
+     else o.h=x
+   })
+   else toast('Seleziona il comando con cui vuoi applicare la misura.')
  }
  function place(p,key){
    const pos=cam.ground(p)
    let w=owner(scene,key)
    if(w?.kind!=='wall'){
      let best=14
-     for(const wall of scene.items.filter(i=>i.kind==='wall')){
+     for(const wall of visible(scene).items.filter(i=>i.kind==='wall')){
        const a=projectWall(wall,pos),delta=dist(p,cam.project(a.x,a.y))
        if(delta<best){best=delta;w=wall}
      }
@@ -236,11 +363,78 @@ export function studio({initial,preview,choose,validRoom}){
    const o={id:id(),kind:tool,...defaults[tool]}
    const len=dist(w.a,w.b)
    o.at=clamp(Math.round(projectWall(w,pos).at*100)/100,o.w/2,len-o.w/2)
-   const next=clone(scene)
+   const next=copy(scene)
    find(next,w.id).openings.push(o)
-   if(commit(next,o.id)){tool='select';sync()}
+   if(commit(next,o.id))done()
  }
-
+ function reliefAt(p,key,previewOnly){
+   const item=find(scene,corner?.key||key)
+   if(!body(item))fail('Scegli una faccia di un solido. Per una parete usa Foro muro.')
+   if(groupOf(item.id)&&groupOf(item.id).id!==edit)fail('Apri prima il gruppo con la matita in Struttura.')
+   const index=corner?.index??pick.face(p.x,p.y)
+   const plane=pianoFaccia(item,index,cam),raw=plane.local(p)
+   const step=opts.snap?opts.step:.001,round=n=>clean(step*Math.round(n/step))
+   const b={x:round(raw.x),y:round(raw.y)}
+   if(!corner){corner={index,key:item.id,a:b};faceRect=[plane.world(b)];tips();draw();return}
+   const {a}=corner
+   const w=clean(Math.abs(a.x-b.x)),h=clean(Math.abs(a.y-b.y))
+   faceRect=rectify(a,b).map(plane.world)
+   reading=fmt(w)+' × '+fmt(h)+' m'
+   draw()
+   if(previewOnly)return
+   if(!w||!h)fail('Indica due angoli opposti.')
+   askForm('Disegna sulla faccia',
+    '<label>Operazione<select id="reliefMode"><option value="cut">Scavo</option><option value="add">Rilievo</option></select></label>'+
+    '<label>Profilo<select id="reliefForm"><option>Rettangolo</option><option>Cerchio inscritto</option></select></label>'+
+    '<div class="measure">'+field('reliefW','Larghezza (m)',w)+field('reliefH','Altezza (m)',h)+field('reliefD','Profondità (m)',.1)+'</div>',()=>{
+     const end={x:a.x+Math.sign(b.x-a.x)*val('reliefW',.001),y:a.y+Math.sign(b.y-a.y)*val('reliefH',.001)}
+     const d=val('reliefD',.001)*(q('#reliefMode').value==='cut'?-1:1)
+     const result=plane.estrudi(a,end,d,q('#reliefForm').selectedIndex===1)
+     const s={...scene,items:scene.items.map(i=>i===item?result:i)}
+     const error=check(s);if(error)fail(error)
+     commit(s,result.id);done()
+   },'Applica').addEventListener('close',()=>{corner=null;faceRect=null;reading='';sync()},{once:true})
+ }
+ function openingAt(p,k,previewOnly=false){
+   if(tool==='relief')return reliefAt(p,k,previewOnly)
+   const w=owner(scene,corner?.key||k)
+   if(w?.kind!=='wall')fail('Scegli la superficie di una parete.')
+   const at=wallPoint(cam,w,p)
+   if(!corner){corner={...at,key:w.id};tips();return}
+   const x0=Math.min(corner.at,at.at),x1=Math.max(corner.at,at.at)
+   const z0=Math.min(corner.z,at.z),z1=Math.max(corner.z,at.z)
+   faceRect=[at.pos(x0,z0),at.pos(x1,z0),at.pos(x1,z1),at.pos(x0,z1)]
+   reading=fmt(x1-x0)+' × '+fmt(z1-z0)+' m'
+   draw()
+   if(previewOnly)return
+   if(x1-x0<.1||z1-z0<.1)fail('Disegna una luce più ampia sulla parete.')
+   const opts=['Finestra','Porta']
+   askForm('Apri il vano','<label>Tipo<select id="holeType">'+opts.map((t,j)=>'<option '+((z0<.18)===!!j?'selected':'')+'>'+t+'</option>').join('')+'</select></label><div class="measure">'+field('holeW','Larghezza (m)',clean(x1-x0))+field('holeH','Altezza (m)',clean(z1-z0))+field('holeS','Davanzale finestra (m)',z0)+field('holeX','Centro da inizio (m)',clean((x0+x1)/2))+'</div>',()=>{
+     const door=q('#holeType').value==='Porta'
+     const o={id:id(),kind:door?'door':'window',w:val('holeW',.1),h:val('holeH',.1),sill:door?0:val('holeS',0),at:val('holeX',0)}
+     const next=copy(scene)
+     find(next,w.id).openings.push(o)
+     const issue=check(next);if(issue)fail(issue)
+     commit(next,o.id);done()
+   },'Apri nel muro').addEventListener('close',()=>{corner=null;faceRect=null;reading='';sync()},{once:true})
+ }
+ function insertAt(p){
+   if(!placeable)return
+   const s=copy(scene),items=fresh(placeable.items),c=center(items)
+   transform(items,{x:p.x-c.x,y:p.y-c.y})
+   s.items.push(...items)
+   const g=group(s,items.map(i=>i.id),placeable.name,placeable.component||null)
+   if(commit(s,g.ids)){done();tab='info';reframe();sync()}
+ }
+ function paintKeys(ids){
+   const s=copy(scene)
+   for(const i of s.items.filter(i=>ids.includes(i.id))){
+     if(opts.color){i.color=opts.color;delete i.material}
+     else{i.material=opts.material;i.color=finishes[opts.material][1]}
+   }
+   if(!s.items.some(i=>ids.includes(i.id)))fail('Seleziona gli elementi da rivestire.')
+   commit(s,ids)
+ }
  const local=e=>{
    const r=canvas.getBoundingClientRect()
    return {x:e.clientX-r.left,y:e.clientY-r.top}
@@ -251,29 +445,94 @@ export function studio({initial,preview,choose,validRoom}){
    const b=camera(old.w,old.h,v).project(a.x,a.y)
    v.dx+=p.x-b.x;v.dy+=p.y-b.y;draw()
  }
- const cursorAt=(p,e)=>snap(p,cam,scene,draft.at(-1),opts.snap&&!e.altKey,opts.ortho||e.shiftKey)
+ function axisVector(d){
+   if(lock==='Z')return {x:0,y:0,z:d}
+   const r=(axes?.angle||0)+(lock==='Y'?Math.PI/2:0)
+   return {x:clean(d*Math.cos(r)),y:clean(d*Math.sin(r))}
+ }
+ function cursorAt(p,e){
+   const a=draft.at(-1)
+   const pos=snap(p,cam,visible(scene),a,opts.snap&&!e.altKey&&tool!=='free',opts.ortho||e.shiftKey,opts.step,axes)
+   if(!a||!lock||lock==='Z')return pos
+   const dir=axisVector(1),d=axisVector((pos.x-a.x)*dir.x+(pos.y-a.y)*dir.y)
+   return {x:a.x+d.x,y:a.y+d.y,hint:'Asse '+lock}
+ }
  function gestureInfo(){
    const [a,b]=Array.from(fingers.values())
    return {length:Math.max(1,dist(a,b)),x:(a.x+b.x)/2,y:(a.y+b.y)/2}
  }
  canvas.oncontextmenu=e=>e.preventDefault()
- canvas.onpointerdown=e=>{
+ canvas.onpointerdown=protect(e=>{
    if(!cam||fingers.size>=2)return
    if(e.button===2&&draft.length){cancel();sync();return}
    canvas.setPointerCapture(e.pointerId)
    const p=local(e)
    fingers.set(e.pointerId,p)
    if(fingers.size===2){
+     if(drag?.created)draft=[]
      gesture=gestureInfo();ghost=null;drag=null;reading='';cursor=null;draw();return
    }
-   const key=pick(p.x,p.y),i=find(scene,key)
+   const key=getHit(p),i=find(scene,key)
    let k=e.button===1||e.button===2?(e.shiftKey||v.plan?'pan':'orbit'):tool
-   if(k==='select'&&opening(i))k='move'
-   if(k==='pull'&&i?.kind!=='solid'&&i?.kind!=='wall')k='badPull'
-   drag={k,p,key,anchor:cursorAt(p,e),world:cam.ground(p),moved:false,dx:v.dx,dy:v.dy,az:v.az,el:v.el}
-   if(['move','pull'].includes(k)){selected=key;sync()}
+   if(k==='select'&&open(i)&&!opts.multi&&!e.shiftKey)k='move'
+   if(k==='pull'&&(!body(i)&&i?.kind!=='wall'||groupOf(key)&&groupOf(key).id!==edit))k='badPull'
+   drag={k,p,key,anchor:cursorAt(p,e),world:cam.ground(p),moved:false,dx:v.dx,dy:v.dy,az:v.az,el:v.el,fi:pick.face?.(p.x,p.y)??null}
+   if(['move','rotate','scale','pull'].includes(k)){
+     if(k==='pull'||!keys.includes(key))select(key,false,drag.fi)
+     if(k!=='pull'&&keys.length)drag.pivot=center(selectedItems())
+   }
    if(drawing(k))cursor=drag.anchor
    draw()
+ })
+ function previewMove(d,p,e,dx,dy){
+   const step=opts.snap&&!e.altKey ? opts.step : .001,round=n=>clean(step*Math.round(n/step))
+   const world=cam.ground(p)
+   if(d.k==='pull'){
+     const next=copy(scene),i=find(next,d.key)
+     if(!i)return
+     if(i.kind==='wall'||(i.kind==='solid'&&(!i.h||d.fi===1||d.fi===null))){
+       const change=-dy/(cam.unit*Math.max(.2,Math.cos(cam.el)))
+       i.h=clamp(round(i.h+change),i.kind==='wall'?.1:.02,20)
+       reading='Altezza '+fmt(i.h)+' m'
+     }else{
+       const m=asMesh(i),f=m.faces[d.fi]
+       if(!f)fail('Scegli una faccia visibile.')
+       const n=faceNormal(f.map(j=>m.vertices[j]))
+       const a=cam.project(0,0),b=cam.project(n.x,n.y,n.z)
+       const t=dist(a,b)<cam.unit*.15?-dy/cam.unit:((b.x-a.x)*dx+(b.y-a.y)*dy)/dist(a,b)**2
+       const x=round(t);reading='Spinta '+fmt(x)+' m'
+       if(!x)return next
+       extrusion(i,d.fi,x)
+     }
+     return next
+   }
+   if(d.k==='rotate'||d.k==='scale'){
+     const c=d.pivot,a=dist(c,d.world)
+     if(a<.03)fail('Inizia a trascinare lontano dal centro.')
+     if(d.k==='scale'){
+       const x=clamp(Math.round(dist(c,world)/a*100)/100,.01,100)
+       reading='Scala × '+fmt(x);return transformed({scale:x})
+     }
+     const angle=Math.atan2(world.y-c.y,world.x-c.x)-Math.atan2(d.world.y-c.y,d.world.x-c.x)
+     const deg=Math.round(angle*180/Math.PI/(e.shiftKey?15:1))*(e.shiftKey?15:1)
+     reading=deg+'°';return transformed({angle:deg*Math.PI/180})
+   }
+   let x=round(world.x-d.world.x),y=round(world.y-d.world.y)
+   if(open(active())){
+     const next=copy(scene),i=find(next,current()),w=owner(next,current()),a=along(w,i.at)
+     i.at=clamp(round(projectWall(w,{x:a.x+x,y:a.y+y}).at),i.w/2,dist(w.a,w.b)-i.w/2)
+     reading='Centro '+fmt(i.at)+' m';return next
+   }
+   if(lock){
+     const dir=axisVector(1)
+     if(lock==='Z'&&cam.plan)fail('Scegli Vista 3D per trascinare in verticale.')
+     const d=round(lock==='Z'?-dy/(cam.unit*Math.cos(cam.el)):x*dir.x+y*dir.y)
+     reading=lock+' '+fmt(d)+' m'
+     return transformed(axisVector(d))
+   }
+   if(opts.ortho||e.shiftKey){if(Math.abs(x)>Math.abs(y))y=0;else x=0}
+   reading='X '+fmt(x)+' m   Y '+fmt(y)+' m'
+   return transformed({x,y})
  }
  canvas.onpointermove=e=>{
    if(!cam)return
@@ -286,8 +545,13 @@ export function studio({initial,preview,choose,validRoom}){
      v.dx+=g.x-gesture.x;v.dy+=g.y-gesture.y;gesture=g;return
    }
    if(!drag){
-     if(drawing(tool))cursor=cursorAt(p,e)
-     const hit=drawing(tool)?null:pick(p.x,p.y)
+     if(drawing(tool)||tool==='place')cursor=cursorAt(p,e)
+     if(tool==='place'&&placeable){
+       const c=center(placeable.items)
+       pathPreview=placeable.items.slice(0,36).map(i=>vertices(i).slice(0,36).map(a=>({x:a.x+cursor.x-c.x,y:a.y+cursor.y-c.y})))
+     }
+     const hit=drawing(tool)?null:getHit(p)
+     if(corner&&!q('#modal').open){try{openingAt(p,null,true)}catch{/* la parete è di taglio */}}
      if(cursor||hover!==hit){hover=hit;draw()}
      return
    }
@@ -295,34 +559,20 @@ export function studio({initial,preview,choose,validRoom}){
    if(!d.moved&&Math.hypot(dx,dy)<4)return
    d.moved=true
    if(drawing(d.k)){
-     if(!draft.length){draft=[point(d.anchor)];d.created=true;selected=null;ruler=null;tips()}
+     if(!draft.length){draft=[point(d.anchor)];d.created=true;keys=[];ruler=null;tips()}
      cursor=cursorAt(p,e)
+     if(d.k==='free'&&draft.length<510&&dist(draft.at(-1),cursor)*cam.unit>5)draft.push(point(cursor))
+   }else if((d.k==='opening'||d.k==='relief')){
+     try{if(!corner)openingAt(d.p,d.key);openingAt(p,d.key,true)}catch{/* nessun muro puntato */}
    }else if(d.k==='pan'||(d.k==='select'&&v.plan)){
      v.dx=d.dx+dx;v.dy=d.dy+dy
    }else if(d.k==='orbit'||d.k==='select'){
      v.az=d.az-dx*.008;v.el=clamp(d.el+dy*.007,.115,1.52)
-   }else if(d.key&&(d.k==='move'||d.k==='pull')){
-     const next=clone(scene),i=find(next,d.key)
-     if(!i)return
-     const step=(opts.snap&&!e.altKey) ? .05 : .001
-     const round=n=>clean(step*Math.round(n/step))
-     if(d.k==='pull'){
-       i.h=clamp(round(i.h-dy/(cam.unit*Math.max(.2,Math.cos(cam.el)))),i.kind==='wall'?.1:.02,20)
-       reading='Altezza '+fmt(i.h)+' m'
-     }else{
-       const world=cam.ground(p)
-       let x=round(world.x-d.world.x),y=round(world.y-d.world.y)
-       if(opening(i)){
-         const w=owner(next,i.id),a=along(w,i.at)
-         i.at=clamp(round(projectWall(w,{x:a.x+x,y:a.y+y}).at),i.w/2,dist(w.a,w.b)-i.w/2)
-         reading='Centro '+fmt(i.at)+' m'
-       }else{
-         if(opts.ortho||e.shiftKey){if(Math.abs(x)>Math.abs(y))y=0;else x=0}
-         shift(i,x,y)
-         reading='X '+fmt(x)+' m   Y '+fmt(y)+' m'
-       }
-     }
-     d.issue=validate(next);ghost=d.issue?null:next
+   }else if(d.key&&['move','rotate','scale','pull'].includes(d.k)){
+     try{
+       const next=previewMove(d,p,e,dx,dy)
+       d.issue=check(next);ghost=d.issue?null:next
+     }catch(error){d.issue=error.message;ghost=null}
      if(d.issue)reading=d.issue
    }
    draw()
@@ -332,40 +582,54 @@ export function studio({initial,preview,choose,validRoom}){
    fingers.delete(e.pointerId)
    if(gesture){if(!fingers.size)gesture=null;return}
    if(!drag)return
-   const d=drag, next=ghost
+   const d=drag,next=ghost,p=local(e)
    ghost=null;drag=null;reading=''
    if(e.type!=='pointerup'){
      if(d.created)draft=[]
      cursor=null;sync();return
    }
-   if(drawing(d.k))pointAt(cursorAt(local(e),e))
-   else if(d.k==='badPull')toast('Per estrudere seleziona un muro o un solido.')
-   else if(d.k==='window'||d.k==='door')place(local(e),d.key)
-   else if(d.k==='erase'&&!d.moved)remove(d.key)
-   else if(d.k==='select'&&!d.moved){selected=d.key;sync()}
-   else if(next)commit(next,d.key)
+   if(d.k==='free'&&d.moved){
+     const close=dist(draft[0],cursorAt(p,e))*cam.unit<=12
+     if(!close&&dist(draft.at(-1),cursorAt(p,e))>.001)draft.push(point(cursorAt(p,e)))
+     finish(close)
+   }else if(drawing(d.k))pointAt(cursorAt(p,e))
+   else if(d.k==='badPull')toast('Scegli una faccia o un muro. Apri prima il gruppo, se presente.')
+   else if(d.k==='window'||d.k==='door')place(p,d.key)
+   else if((d.k==='opening'||d.k==='relief'))openingAt(p,d.key)
+   else if(d.k==='place')insertAt(cursorAt(p,e))
+   else if(d.k==='paint'&&d.key){select(owner(scene,d.key).id);paintKeys(keys)}
+   else if(d.k==='erase'&&!d.moved&&d.key){select(d.key);remove(keys)}
+   else if(d.k==='select'&&!d.moved)select(d.key,e.shiftKey||opts.multi,d.fi)
+   else if(next){if(commit(next))face=null}
    else if(d.issue)toast(d.issue)
    else if(d.k==='move'&&!d.key)toast('Trascina un elemento della scena.')
    draw()
  }
- canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=pointerEnd
+ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=protect(pointerEnd)
  canvas.onpointerleave=()=>{if(!drag){hover=null;if(!draft.length)cursor=null;draw()}}
  canvas.addEventListener('wheel',e=>{
    e.preventDefault();zoom(Math.exp(clamp(-e.deltaY*.0017,-.45,.45)),local(e))
  },{passive:false})
 
  function ask(next,modified=false){
-   const issue=validate(next)
+   const issue=check(next)
    if(issue)throw Error(issue)
+   // I file importati possono contenere indici validi ma facce aperte o non planari.
+   for(const set of [next,...(next.meta?.parts||[])]){
+     for(const i of set.items)if(i.kind==='mesh'){
+       const mesh=asMesh(i)
+       for(const face of mesh.faces)convexParts(face.map(k=>mesh.vertices[k]))
+     }
+   }
    modal('Apri modello','<p>Aprire <strong>'+esc(next.name)+'</strong> al posto del disegno attuale?'+(scene!==saved?' Le modifiche non salvate andranno perse.':'')+'</p>','Apri',()=>replace(next,{modified}))
  }
  async function fileRead(file){
    if(!file)return
    try{
      if(file.name.toLowerCase().endsWith('.artecna')){choose(await leggiStanze(file));return}
-     if(file.size>2e6)throw Error('Modello troppo grande.')
+     if(file.size>16e6)throw Error('Modello troppo grande.')
      const obj=JSON.parse(await file.text())
-     if(obj?.formato==='ARTECNA-MODELLO-2')ask(obj.scene)
+     if(['ARTECNA-MODELLO-2','ARTECNA-MODELLO-3'].includes(obj?.formato))ask(obj.scene)
      else if(obj?.formato==='ARTECNA-STANZA-1'&&validRoom(obj.stanza))ask(fromRoom(obj.stanza),true)
      else throw Error('Scegli un file .artecna o un modello JSON del Quaderno 3D.')
    }catch(e){modal('File non aperto','<p>'+esc(e instanceof SyntaxError?'JSON non valido.':e.message)+'</p>')}
@@ -376,8 +640,8 @@ export function studio({initial,preview,choose,validRoom}){
    const context=exportCanvas.getContext('2d')
    context.scale(s,s);context.fillStyle='#fff';context.fillRect(0,0,cam.w,cam.h+40)
    context.save();context.beginPath();context.rect(0,0,cam.w,cam.h);context.clip()
-   render(context,scene,cam,{...opts,grid:false})
-   overlays(context,cam,{draft:[],ruler,selected:null,scene,dims:true})
+   render(context,visible(scene),cam,{...opts,grid:false})
+   overlays(context,cam,{draft:[],ruler,selected:null,scene:visible(scene),dims:true,showAxis:false})
    context.restore()
    context.fillStyle='#122f50';context.font='600 15px Inter, Arial'
    context.fillText('ARTECNA   /   '+scene.name+'    ·    '+(cam.plan?'Pianta':'Vista 3D'),14,cam.h+25,cam.w-28)
@@ -387,70 +651,283 @@ export function studio({initial,preview,choose,validRoom}){
    if(!redo&&draft.length){draft.pop();cursor=null;sync();return}
    const pop=redo?future:history
    if(!pop.length)return
-   cancel();(redo?history:future).push(scene);scene=pop.pop();selected=null;sync()
+   cancel();(redo?history:future).push(scene);scene=pop.pop()
+   keys=[];edit=null;face=null;tool='select';sync()
+ }
+ function requireItems(){
+   const items=selectedItems()
+   if(!items.length||keys.length!==items.length)fail('Seleziona prima gli elementi. Per i vani scegli il muro che li contiene.')
+   return items
+ }
+ function offsetTool(){
+   const i=active(),wall=i?.kind==='wall'
+   if(keys.length!==1||(!wall&&!['solid','floor'].includes(i?.kind)))fail('Scegli un muro o una superficie con un contorno chiuso.')
+   askForm('Offset',field('parallel','Distanza in metri',.1)+(wall?'<p>Usa il segno meno per cambiare lato.</p>':
+    '<p>Valore positivo verso l’interno, negativo verso l’esterno.</p><label>Genera<select id="outline"><option value="path">Contorno parallelo</option><option value="wall">Muri lungo il contorno</option><option value="ring">Cornice 3D</option><option value="resize">Ridimensiona la base</option></select></label>'+field('border','Altezza cornice o muri (m)',i.h||defaults.h)),()=>{
+     const d=val('parallel')
+     if(!d)fail('Scrivi una distanza diversa da zero.')
+     let out
+     if(wall){
+       const f=d/dist(i.a,i.b)
+       out=transform(fresh([i]),{x:(i.a.y-i.b.y)*f,y:(i.b.x-i.a.x)*f})
+     }else{
+       const pts=offset(i.points,d),mode=q('#outline').value
+       if(mode==='resize')return change(i.id,item=>{item.points=pts})
+       if(mode==='path')out=[path([...pts,pts[0]])]
+       else{
+         const h=val('border',.02,100)
+         if(mode==='wall')out=pts.map((p,j)=>makeWall(p,pts[(j+1)%pts.length],h,defaults.t))
+         else{
+           const outer=surface(d>0?i.points:pts,h),inner=surface(d>0?pts:i.points,h)
+           out=transform([boolean(outer,inner,'subtract')],{z:(i.z||0)+(i.kind==='floor'?0:i.h)})
+         }
+       }
+     }
+     if(!add(out,out.map(a=>a.id)))fail('Verifica la distanza e le dimensioni risultanti.')
+     done()
+   })
+ }
+ function followTool(){
+   const items=selectedItems(),track=items.find(i=>i.kind==='path'),profile=items.find(i=>i.kind==='solid')
+   if(!track||items.length!==(profile?2:1))fail('Seleziona una linea. Puoi aggiungere una faccia come profilo con Maiusc o Multipla.')
+   askForm('Seguimi',(profile?'<p>Uso il contorno della faccia selezionata come sezione verticale.</p>':
+     field('followW','Larghezza del profilo (m)',.1)+field('followH','Altezza del profilo (m)',.08))+field('followZ','Quota di partenza (m)',0),()=>{
+     let pts
+     if(profile){
+       const cx=center([profile]).x,y0=Math.min(...profile.points.map(p=>p.y))
+       pts=profile.points.map(p=>({x:p.x-cx,y:p.y-y0}))
+     }else{
+       const w=val('followW',.001)/2
+       pts=rectify({x:-w,y:0},{x:w,y:val('followH',.001)})
+     }
+     const i=follow(track.points,pts)
+     transform([i],{z:val('followZ')})
+     if(!add([i],i.id))fail('Controlla il profilo e il percorso.')
+     done()
+   },'Crea solido')
+ }
+ function organize(k,key){
+   const s=copy(scene),m=meta(s),get=list=>list.find(t=>t.id===key)
+   const g=get(m.groups),t=get(m.tags),f=get(m.scenes),a=get(m.marks)
+   if(k==='insert'){
+     chooseTool('place');placeable={...get(m.parts),component:key};return
+   }
+   if(k==='group'||k==='editGroup'||k==='tag'){
+     if(!g&&!t)return
+     done();edit=k==='editGroup'?key:null
+     keys=edit?[]:[...(g||t).ids]
+     if(t?.hidden){t.hidden=false;commit(s)}
+     if(edit)tab='info'
+     sync();return
+   }
+   if(k==='mark'){
+     const p=a.points[1]
+     v.center={...p,z:0};v.dx=v.dy=0;draw();return
+   }
+   if(k==='ungroup')m.groups=m.groups.filter(i=>i!==g)
+   if(k==='dropPart'){m.parts=m.parts.filter(i=>i.id!==key);for(const h of m.groups)if(h.component===key)h.component=null}
+   if(k==='toggle')t.hidden=!t.hidden
+   if(k==='assign')t.ids=[...new Set([...t.ids,...requireItems().map(i=>i.id)])]
+   if(k==='dropTag')m.tags=m.tags.filter(i=>i!==t)
+   if(k==='dropScene')m.scenes=m.scenes.filter(i=>i!==f)
+   if(k==='dropMark')m.marks=m.marks.filter(i=>i!==a)
+   if(k==='scene'){
+     done()
+     for(const a of m.tags)a.hidden=f.hidden.includes(a.id)
+     const scale=Math.min(cam.w/f.width,cam.h/f.height)
+     Object.assign(v,{center:{...f.center},unit:clamp(f.unit*scale,.1,2000),dx:f.dx*scale,dy:f.dy*scale,plan:f.plan,az:f.az,el:f.el})
+     Object.assign(opts,{section:f.section,sun:f.sun,cut:f.cut})
+   }
+   commit(s)
+ }
+ function createOrganization(k){
+   const names={tag:'Tag',group:'Gruppo',component:'Componente',scene:'Scena'}
+   const items=k!=='scene'?requireItems():[]
+   const n=scene.meta?.[({tag:'tags',group:'groups',component:'parts',scene:'scenes'})[k]]?.length||0
+   nameBox(names[k],names[k]+' '+(n+1),name=>{
+     const s=copy(scene),m=meta(s)
+     if(k==='scene'){
+       const {az,el,center,dx,dy,plan,unit}=v
+       m.scenes.push({id:id(),name,plan,az,el,center:{...center},dx,dy,unit,width:cam.w,height:cam.h,
+         hidden:m.tags.filter(t=>t.hidden).map(t=>t.id),cut:opts.cut,section:opts.section,sun:opts.sun})
+     }else if(k==='tag')m.tags.push({id:id(),name,ids:[...keys],hidden:false})
+     else{
+       const part=k==='component'?symbol(items,name):null
+       if(part)m.parts.push(part)
+       group(s,keys,name,part?.id)
+     }
+     const issue=check(s);if(issue)fail(issue)
+     edit=null;tab=k==='scene'?'views':'list';commit(s)
+   })
+ }
+ function duplicate(){
+   const items=transform(fresh(requireItems()),{x:.35,y:.35})
+   const s=copy(scene),ids=items.map(i=>i.id)
+   s.items.push(...items)
+   const m=meta(s)
+   for(const g of [...m.groups]){
+     if(!g.ids.every(k=>keys.includes(k)))continue
+     const next=group(s,g.ids.map(k=>ids[keys.indexOf(k)]),g.name,g.component)
+     next.angle=g.angle;next.scale=g.scale
+   }
+   for(const t of m.tags)t.ids.push(...keys.flatMap((k,j)=>t.ids.includes(k)?[ids[j]]:[]))
+   if(commit(s,ids))chooseTool('move')
+ }
+ async function launch(k){
+   try{
+     if(k==='catalog'){
+       const {apriCatalogo}=await import('./catalogo.js')
+       return apriCatalogo(data=>{chooseTool('place');placeable=data;window.scrollTo(0,0)})
+     }
+     if(!visible(scene).items.length)fail('Inserisci prima un elemento visibile nel progetto.')
+     if(k==='bill'){
+       const {apriComputo}=await import('./computo.js')
+       return apriComputo(visible(scene),{prices:scene.meta?.prices||{},onPrices:p=>{
+         const s=copy(scene);meta(s).prices={...p};return commit(s)
+       }})
+     }
+     const {apriVisore}=await import('./visore.js')
+     apriVisore(visible(scene),{mode:k,sceneKey,sun:opts.sun,az:v.az,el:v.el,cut:opts.cut,section:opts.section})
+   }catch(e){toast(e.message)}
  }
  function act(k){
    if(k==='undo'||k==='redo')return undo(k==='redo')
    if(k==='done')return finish()
    if(k==='apply')return precise()
    if(k==='open')return q('#cadFile').click()
-   if(k==='rename')return modal('Rinomina disegno','<label>Nome<input id="cadNewName" maxlength="90" value="'+esc(scene.name)+'"></label>','Rinomina',()=>commit({...scene,name:q('#cadNewName').value.trim()}))
+   if(k==='rename')return nameBox('Rinomina disegno',scene.name,name=>commit({...scene,name}))
    if(k==='new')return modal('Nuovo disegno','<p>Inizia su una pianta vuota.'+(scene!==saved?' Le modifiche non salvate al disegno attuale andranno perse.':'')+'</p><label>Nome<input id="cadNewName" maxlength="90" value="Nuovo progetto"></label>','Crea disegno',()=>replace({name:q('#cadNewName').value.trim()||'Nuovo progetto',items:[]},{plan:true}))
    if(k==='save'){
      if(draft.length>1)return toast('Chiudi la forma o interrompi il tracciamento prima di salvare.')
-     save(new Blob([JSON.stringify({formato:'ARTECNA-MODELLO-2',scene})],{type:'application/json'}),'ARTECNA-modello-3D.json')
+     const extended=scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||'z'in i)
+     const file=new Blob([JSON.stringify({formato:extended?'ARTECNA-MODELLO-3':'ARTECNA-MODELLO-2',scene})],{type:'application/json'})
+     if(file.size>16e6)fail('Modello oltre 16 MB. Riduci la complessità delle copie prima di esportare.')
+     save(file,'ARTECNA-modello-3D.json')
      saved=scene;demo=false;sync();toast('Modello esportato sul dispositivo.');return
    }
    if(k==='png')return snapshot()
    if(k==='preview'){
-     const r=toRoom(scene)
-     if(!r||!validRoom(r))return modal('Vista arredata','<p>Per questa vista serve una stanza rettangolare da 1 a 18 m per lato con un pavimento e quattro muri uniformi, senza altri solidi. Per il disegno attuale puoi esportare la vista 3D con PNG.</p>')
+     const r=classic(scene)
+     if(!r||!validRoom(r))return modal('Vista arredata','<p>Questa anteprima richiede una stanza rettangolare da 1 a 18 m con un pavimento e quattro muri uniformi. Per esplorare il tuo progetto usa Prospettiva, Cammina o Rendering.</p>')
      if(draft.length>1)return toast('Completa prima il tracciamento.')
      return preview(r)
    }
-   if(k==='clear')selected=null
-   if(k==='remove')return remove(selected)
-   if(k==='duplicate'&&active()&&!opening(active())){
-     const i=clone(active());i.id=id()
-     for(const o of i.openings||[])o.id=id()
-     shift(i,.35,.35)
-     if(add([i],i.id))chooseTool('move')
+   if(['render','walk','perspective','catalog','bill'].includes(k))return launch(k)
+   if(k==='palette'){
+     const el=modal('Tutti gli strumenti',paletteMenu())
+     el.querySelector('.cadPalette').onclick=protect(e=>{
+       const b=e.target.closest('button')
+       if(!b)return
+       el.close()
+       if(b.dataset.tool)chooseTool(b.dataset.tool)
+       else act(b.dataset.act)
+     })
      return
    }
-   if(['snap','grid','ortho','cut'].includes(k))opts[k]=!opts[k]
-   if(['plan','iso'].includes(k)){
-     v.plan=k==='plan';v.az=.59;v.el=.55;cursor=null
-     if(v.plan&&['pull','orbit'].includes(tool))tool='select'
-     if(!v.plan&&['door','window'].includes(tool))tool='select'
+   if(k==='offset')return offsetTool()
+   if(k==='follow')return followTool()
+   if(['union','intersect','subtract'].includes(k)){
+     const [a,b]=selectedItems()
+     if(keys.length!==2||!body(a)||!body(b)){
+       opts.multi=true;sync();return toast('Scegli due solidi con Multipla. Sottrai toglie il secondo dal primo.')
+     }
+     const result=boolean(a,b,k),s=copy(scene)
+     s.items=s.items.filter(i=>i.id!==b.id).map(i=>i.id===a.id?result:i)
+     if(commit(cleanup(s),result.id)){opts.multi=false;done()}
+     return
+   }
+   if(k==='shadow'||k==='section'){
+     const shadow=k==='shadow',key=shadow?'sun':'section'
+     const value=opts[key]===null?(shadow?35:1.2):clean(opts[key]*(shadow?180/Math.PI:1))
+     return askForm(shadow?'Ombre solari':'Sezione orizzontale',field('plane',shadow?'Direzione del sole (°)':'Quota del piano (m)',value)+
+       '<label><input id="planeOff" type="checkbox"> Disattiva</label>',()=>{
+       opts[key]=q('#planeOff').checked?null:shadow?val('plane',-360,360)*Math.PI/180:val('plane',-100,100)
+       if(!shadow&&opts.section!==null)opts.cut=false
+       sync()
+     })
+   }
+   if(k==='axes')return askForm('Assi e griglia',field('gridStep','Passo di aggancio (m)',opts.step)+
+     '<label>Assi<select id="axesMode"><option value="draw">Indica origine e direzione</option><option value="keep">Mantieni gli assi</option><option value="reset">Ripristina gli assi iniziali</option></select></label>',()=>{
+     opts.step=val('gridStep',.001,10)
+     const mode=q('#axesMode').value
+     if(mode==='draw')chooseTool('axes')
+     if(mode==='reset')axes=null
+     draw()
+   })
+   if(k==='clearMarks'){const s=copy(scene);meta(s).marks=[];ruler=null;return commit(s)}
+   if(['tag','group','component','scene'].includes(k))return createOrganization(k)
+   if(k==='editGroup'||k==='ungroup'){
+     const g=groupOf(current())
+     if(!g)fail('Seleziona un gruppo.')
+     return organize(k,g.id)
+   }
+   if(k==='endEdit'){edit=null;keys=[];return done()}
+   if(k==='updatePart'){
+     const s=copy(scene),g=s.meta.groups.find(i=>i.id===edit)
+     const items=copy(s.items.filter(i=>g.ids.includes(i.id)))
+     transform(items,{angle:-g.angle,scale:1/g.scale})
+     const part=symbol(items,g.name)
+     part.id=g.component;replacePart(s,part)
+     if(commit(s,[])){edit=null;done()}
+     return
+   }
+   if(k==='applyMat')return paintKeys(requireItems().map(i=>i.id))
+   if(k==='all'){keys=visible(scene).items.map(i=>i.id);return done()}
+   if(k==='clear'){keys=[];face=null}
+   if(k==='remove')return remove(keys)
+   if(k==='duplicate')return duplicate()
+   if(k==='wide')root.classList.toggle('wide')
+   if(k==='sidebar'){
+     if(window.innerWidth<=800)return showTab(tab,true)
+     if(root.classList.contains('wide'))root.classList.remove('noSide','wide')
+     else root.classList.toggle('noSide')
+   }
+   if(['snap','grid','ortho','cut','multi'].includes(k))opts[k]=!opts[k]
+   if(k==='cut'&&opts.cut)opts.section=null
+   if(k==='multi'){tool='select';cancel()}
+   if(['plan','iso'].includes(k)||/^view[0-5]$/.test(k)){
+     if(corner)cancel()
+     const n=Number(k.at(-1))
+     v.plan=k==='plan'||n===4;v.az=[Math.PI,0,Math.PI/2,-Math.PI/2][n]??.59;v.el=n<4 ? .1 : .55;cursor=null
+     if(n<4)opts.cut=false
+     if((v.plan&&['pull','orbit','opening','relief'].includes(tool))||(!v.plan&&['door','window'].includes(tool))){cancel();tool='select'}
      reframe()
    }
    if(k==='in'||k==='out'){zoom(k==='in'?1.2:1/1.2,{x:cam.w/2,y:cam.h/2});return}
    if(k==='fit'||k==='reset')reframe()
    sync()
  }
- root.onclick=e=>{
+ root.onclick=protect(e=>{
    const b=e.target.closest('button')
    if(!b||b.disabled)return
-   if(b.dataset.tool)chooseTool(b.dataset.tool)
-   if(b.dataset.act)act(b.dataset.act)
-   if(b.dataset.id){
-     cancel();tool='select';selected=b.dataset.id
-     if(opening(active())&&!v.plan)opts.cut=false
+   const d=b.dataset
+   if(d.menu){root.classList.remove('wide');setMenu(d.menu);sync()}
+   if(d.tab)showTab(d.tab)
+   if(d.tool)chooseTool(d.tool)
+   if(d.act)act(d.act)
+   if(d.org)organize(d.org,d.key)
+   if(d.mat){opts.material=d.mat;opts.color=null;chooseTool('paint')}
+   if(d.id){
+     cancel();tool='select';select(d.id,e.shiftKey||opts.multi)
+     if(open(active())&&!v.plan)opts.cut=false
      sync()
    }
-   if(b.dataset.paint)change(selected,i=>{i.color=b.dataset.paint})
- }
+   if(d.paint)change(current(),i=>{i.color=d.paint;delete i.material})
+ })
  q('#cadFile').onchange=e=>{fileRead(e.target.files[0]);e.target.value=''}
- root.onchange=e=>{if(e.target.dataset.prop)prop(e.target)}
+ root.onchange=protect(e=>{
+   if(e.target.dataset.prop)prop(e.target)
+   if(e.target.id==='customColor'){opts.color=e.target.value;opts.material=null;chooseTool('paint')}
+ })
  input.onfocus=()=>input.select()
  function escape(){
-   if(draft.length||tool!=='select'||selected||ruler){
-     cancel();selected=null;tool='select';sync();return true
+   if(draft.length||tool!=='select'||keys.length||ruler||edit||opts.multi){
+     cancel();keys=[];face=null;edit=null;opts.multi=false;tool='select';sync();return true
    }
    return false
  }
- document.addEventListener('keydown',e=>{
-   if(root.hidden||q('#modal').open||e.isComposing)return
+ document.addEventListener('keydown',protect(e=>{
+   if(root.hidden||q('dialog[open]')||e.isComposing)return
    const key=e.key.toLowerCase()
    if(e.target.matches('input,select,textarea')){
      if(key==='enter'){
@@ -464,22 +941,30 @@ export function studio({initial,preview,choose,validRoom}){
    if(e.ctrlKey||e.metaKey){
      if(key==='z'||key==='y'){e.preventDefault();undo(key==='y'||e.shiftKey)}
      else if(key==='s'){e.preventDefault();act('save')}
+     else if(key==='a'){e.preventDefault();act('all')}
+     else if(key==='d'){e.preventDefault();act('duplicate')}
      return
    }
    if(e.altKey)return
+   if(key.startsWith('arrow')&&['line','wall','solid','move','measure','dim','guide'].includes(tool)&&!open(active())){
+     e.preventDefault()
+     const axis={arrowright:'X',arrowleft:'Y',arrowup:tool==='move'?'Z':null}[key]
+     lock=axis&&axis!==lock?axis:null
+     cursor=null;tips();draw();return
+   }
    if(key==='escape'){e.preventDefault();escape();return}
    if(key==='enter'&&draft.length){e.preventDefault();finish();return}
-   if((key==='delete'||key==='backspace')&&selected){e.preventDefault();remove(selected);return}
+   if((key==='delete'||key==='backspace')&&keys.length){e.preventDefault();remove(keys);return}
    if(/^[0-9.,-]$/.test(key)){e.preventDefault();input.focus();input.value=key;return}
    const found=Object.keys(tools).find(k=>tools[k][2].toLowerCase()===key)
    if(found){e.preventDefault();chooseTool(found)}
- })
+ }))
  new ResizeObserver(draw).observe(canvas)
- sync()
+ setMenu('Disegna');sync()
  return {
    escape,
    importRoom:r=>replace(fromRoom(r),{modified:true}),
-   applyRoom:r=>{const next=updateRoom(scene,r);const msg=validate(next);if(msg)throw Error(msg);cancel();tool='select';commit(next,null);reframe()},
+   applyRoom:r=>{const next=updateRoom(scene,r);const msg=check(next);if(msg)throw Error(msg);cancel();tool='select';commit(next,null);reframe()},
    resume:()=>{root.hidden=false;sync();reframe()}
  }
 }

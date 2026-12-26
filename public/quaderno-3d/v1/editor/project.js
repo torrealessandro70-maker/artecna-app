@@ -1,0 +1,191 @@
+import {id,validate,toRoom,area,dist} from './geometry.js'
+
+export const finishes={
+  intonaco:['Intonaco','#f2ede4'],cemento:['Cemento','#afbbc1'],mattone:['Mattone','#bc715b'],
+  rovere:['Rovere','#dec299'],noce:['Noce','#956844'],pietra:['Pietra','#c9c8c3'],
+  marmo:['Marmo','#e9e7e4'],vetro:['Vetro','#a3d8e6'],metallo:['Metallo','#8e9ba8'],
+  tegole:['Tegole','#ba5934'],erba:['Erba','#799961']
+}
+export const pointsOf=i=>i.kind==='wall'?[i.a,i.b]:i.kind==='mesh'?i.vertices:i.points
+export const copy=o=>structuredClone(o)
+export const number=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b
+const text=(t,len)=>typeof t==='string'&&t.trim()&&t.length<=len&&!/[\u0000-\u001f]/.test(t)
+const key=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,96}$/.test(k)&&!Object.hasOwn(Object.prototype,k)
+const obj=o=>o&&typeof o==='object'&&!Array.isArray(o)
+const plain=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.includes(t))
+const pt=p=>plain(p,['x','y'])&&number(p.x,-200,200)&&number(p.y,-200,200)
+const vec=p=>plain(p,['x','y','z'])&&number(p.x,-200,200)&&number(p.y,-200,200)&&number(p.z,-200,200)
+const list=(l,max)=>Array.isArray(l)&&l.length<=max
+const exact=(xs,ids)=>list(xs,640)&&xs.length>0&&xs.every(x=>ids.has(x))&&new Set(xs).size===xs.length
+const complexity='Progetto troppo complesso. Salva un gruppo in un file separato.'
+function base(i){
+ const item={...i}
+ for(const k of ['material','z','label'])delete item[k]
+ return item
+}
+export function classic(s){
+ if(s.items.length!==5||s.items.some(i=>i.z||i.kind==='mesh'||i.kind==='path'))return null
+ return toRoom({name:s.name,items:s.items.map(base)})
+}
+function checkItems(s,ids){
+ if(!list(s.items,640))return complexity
+ let n=0
+ function unique(keyId){
+   if(!key(keyId)||ids.has(keyId))return false
+   ids.add(keyId);return true
+ }
+ for(const i of s.items){
+   if(!obj(i)||!unique(i.id)||typeof i.color!=='string'||!/^#[0-9a-f]{6}$/i.test(i.color))return 'Nome, colore o identificativo non valido.'
+   if(('label'in i&&!text(i.label,70))||('material'in i&&(typeof i.material!=='string'||!Object.hasOwn(finishes,i.material))))return 'Finitura non valida.'
+   if('z'in i&&(!['floor','solid'].includes(i.kind)||!number(i.z,-100,100)))return 'Quota di base fuori intervallo.'
+   const b=base(i)
+   if(i.kind==='path'){
+     if(!plain(b,['kind','points','color','id'])||!list(i.points,512)||i.points.length<2||!i.points.every(pt)||i.points.some((p,k)=>k&&dist(p,i.points[k-1])<1e-6))return 'Traccia non valida. Allontana i punti consecutivi.'
+     n+=i.points.length
+   }else if(i.kind==='mesh'){
+     if(!plain(b,['kind','vertices','faces','color','id'])||!list(i.vertices,2048)||i.vertices.length<4||!i.vertices.every(vec)||
+       !list(i.faces,2048)||i.faces.length<4||!i.faces.every(f=>list(f,256)&&f.length>=3&&new Set(f).size===f.length&&f.every(j=>Number.isInteger(j)&&j>=0&&j<i.vertices.length)))return 'Geometria del solido non valida o troppo complessa.'
+     n+=i.vertices.length+i.faces.reduce((sum,f)=>sum+f.length,0)
+   }else{
+     const issue=validate({name:s.name,items:[b.kind==='solid'&&b.h===0?{...b,h:.02}:b]})
+     if(issue)return issue
+     for(const o of (i.openings||[]))if(!unique(o.id))return 'Apertura ripetuta.'
+     n+=i.kind==='wall'?4+i.openings.length*16:i.points.length
+   }
+   if(n>96000)return complexity
+ }
+ return ''
+}
+
+export function check(s){
+ if(!plain(s,['name','items','meta'])||!text(s.name,90))return 'Il disegno deve avere un nome valido.'
+ const ids=new Set(),issue=checkItems(s,ids)
+ if(issue||!('meta'in s))return issue
+ const m=s.meta
+ if(!plain(m,['groups','tags','marks','scenes','parts','prices']))return 'Dati di progetto non supportati.'
+ const primary=new Set(s.items.map(i=>i.id)),used=new Set()
+ const invalid='Verifica gruppi, tag e componenti del disegno.'
+ if(!list(m.groups,320)||!list(m.tags,80)||!list(m.marks,512)||!list(m.scenes,60)||!list(m.parts,60))return invalid
+ const names=new Set()
+ for(const entry of [...m.parts,...m.groups,...m.tags,...m.scenes]){
+   if(!obj(entry)||!key(entry.id)||names.has(entry.id)||!text(entry.name,70))return invalid
+   names.add(entry.id)
+ }
+ for(const part of m.parts){
+    if(!plain(part,['id','name','items'])||!part.items?.length||checkItems(part,new Set()))return invalid
+ }
+ for(const g of m.groups){
+   if(!plain(g,['id','name','ids','component','angle','scale'])||!exact(g.ids,primary)||g.ids.some(k=>used.has(k))||
+     (g.component!==null&&!m.parts.some(t=>t.id===g.component))||!number(g.angle,-100000,100000)||!number(g.scale,.0001,10000))return invalid
+   g.ids.forEach(k=>used.add(k))
+ }
+ for(const t of m.tags)if(!plain(t,['id','name','ids','hidden'])||!exact(t.ids,primary)||typeof t.hidden!=='boolean')return invalid
+ for(const a of m.marks)if(!plain(a,['id','type','points','offset'])||!key(a.id)||!['guide','dim','angle'].includes(a.type)||!list(a.points,3)||a.points.length!==(a.type==='angle'?3:2)||!a.points.every(pt)||!number(a.offset,-300,300))return 'Quota o guida non valida.'
+ for(const f of m.scenes){
+   if(!plain(f,['id','name','plan','az','el','unit','center','dx','dy','width','height','hidden','cut','section','sun'])||
+     !vec(f.center)||!number(f.az,-1e5,1e5)||!number(f.el,.1,1.56)||!number(f.unit,.1,2000)||!number(f.dx,-1e7,1e7)||!number(f.dy,-1e7,1e7)||
+     !number(f.width,1,20000)||!number(f.height,1,20000)||!list(f.hidden,80)||!f.hidden.every(key)||[f.plan,f.cut].some(b=>typeof b!=='boolean')||
+     !(f.section===null||number(f.section,-100,100))||!(f.sun===null||number(f.sun,-10,10)))return 'Parametri della vista non validi.'
+ }
+ if(!obj(m.prices)||Object.keys(m.prices).length>512||Object.entries(m.prices).some(([k,p])=>!key(k)||!/^[a-z][a-z0-9_]{0,62}$/.test(k)||!number(p,0,9999999.99)))return 'Prezzi unitari non validi.'
+ return ''
+}
+export function meta(s){
+ return s.meta??(s.meta={groups:[],tags:[],marks:[],scenes:[],parts:[],prices:{}})
+}
+export function cleanup(s){
+ if(!s.meta)return s
+ const keys=new Set(s.items.map(i=>i.id))
+ for(const k of ['groups','tags'])s.meta[k]=s.meta[k].map(g=>({...g,ids:g.ids.filter(x=>keys.has(x))})).filter(g=>g.ids.length)
+ return s
+}
+export function visible(s){
+ const hidden=new Set(s.meta?.tags.filter(t=>t.hidden).flatMap(t=>t.ids))
+ return hidden.size?{...s,items:s.items.filter(i=>!hidden.has(i.id))}:s
+}
+export function center(items){
+ const b=[Infinity,Infinity,-Infinity,-Infinity]
+ for(const i of items)for(const p of pointsOf(i)){
+   b[0]=Math.min(b[0],p.x);b[1]=Math.min(b[1],p.y);b[2]=Math.max(b[2],p.x);b[3]=Math.max(b[3],p.y)
+ }
+ return items.length?{x:(b[0]+b[2])/2,y:(b[1]+b[3])/2}:{x:0,y:0}
+}
+export function transform(items,{x=0,y=0,z=0,angle=0,scale=1,origin=center(items)}){
+ const c=Math.cos(angle)*scale,d=Math.sin(angle)*scale
+ if(z&&items.some(i=>i.kind==='path'||i.kind==='wall'))throw Error('Lo spostamento verticale richiede un solido o un pavimento.')
+ for(const i of items){
+   for(const p of pointsOf(i)){
+     const a=p.x-origin.x,b=p.y-origin.y
+     p.x=origin.x+x+c*a-d*b;p.y=origin.y+y+d*a+c*b
+     if(i.kind==='mesh')p.z=p.z*scale+z
+   }
+   if(['solid','floor'].includes(i.kind)&&(z||i.z))i.z=(i.z||0)*scale+z
+   if('h'in i)i.h*=scale
+   if(i.kind==='wall'){
+     i.t*=scale
+     for(const o of i.openings)for(const k of ['w','h','at','sill'])o[k]*=scale
+   }
+ }
+ return items
+}
+export function fresh(items){
+ const out=copy(items)
+ for(const i of out){i.id=id();for(const o of i.openings||[])o.id=id()}
+ return out
+}
+export const group=(s,ids,name,component=null)=>{
+ const g={id:id(),name,ids:[...ids],component,angle:0,scale:1}
+ const m=meta(s);m.groups=m.groups.filter(k=>!k.ids.some(x=>g.ids.includes(x)));m.groups.push(g)
+ return g
+}
+export function symbol(items,name){
+ const c=center(items)
+ return {id:id(),name,items:transform(fresh(items),{x:-c.x,y:-c.y})}
+}
+export function replacePart(s,part){
+ const m=meta(s)
+ const old=m.parts.find(p=>p.id===part.id)
+ if(!old)throw Error('Componente non trovato.')
+ old.items=part.items
+ for(const g of m.groups.filter(g=>g.component===part.id)){
+   const current=s.items.filter(i=>g.ids.includes(i.id)),pos=center(current)
+   const next=transform(fresh(part.items),{angle:g.angle,scale:g.scale,origin:{x:0,y:0}})
+   const c=center(next);transform(next,{x:pos.x-c.x,y:pos.y-c.y})
+   for(const t of m.tags)if(t.ids.some(k=>g.ids.includes(k)))t.ids.push(...next.map(i=>i.id))
+   s.items=s.items.filter(i=>!g.ids.includes(i.id)).concat(next);g.ids=next.map(i=>i.id)
+ }
+ return cleanup(s)
+}
+export function surface(pts,h=0){
+ if(pts.length<3||area(pts)<1e-5)throw Error('Per creare una faccia servono almeno tre vertici non allineati.')
+ return {kind:'solid',id:id(),h,points:pts.map(({x,y})=>({x,y})),color:'#c6d6e0'}
+}
+export function path(pts){
+ return {kind:'path',id:id(),points:pts.map(({x,y})=>({x,y})),color:'#124d76'}
+}
+export function rectify(a,b,c=null){
+ if(!c)return [a,{x:b.x,y:a.y},b,{x:a.x,y:b.y}]
+ const length=dist(a,b)
+ if(length<.0001)throw Error('Il primo lato è troppo corto.')
+ const u=(b.x-a.x)/length,v=(b.y-a.y)/length,t=(c.y-a.y)*u-(c.x-a.x)*v
+ return [a,b,{x:b.x-t*v,y:b.y+t*u},{x:a.x-t*v,y:a.y+t*u}]
+}
+export function circle(a,b,n=48){
+ if(!Number.isInteger(n)||n<3||n>60)throw Error('Indica da 3 a 60 lati.')
+ const r=dist(a,b),angle=Math.atan2(b.y-a.y,b.x-a.x)
+ return Array.from({length:n},(_,i)=>({x:a.x+r*Math.cos(angle+2*Math.PI*i/n),y:a.y+r*Math.sin(angle+2*Math.PI*i/n)}))
+}
+export function arc(a,b,p){
+ const dx=b.x-a.x,dy=b.y-a.y,x=p.x-a.x,y=p.y-a.y,D=2*(dx*y-dy*x)
+ if(Math.abs(D)<1e-7)throw Error('Sposta il terzo punto fuori dalla corda dell’arco.')
+ const u=dx*dx+dy*dy,v=x*x+y*y
+ const center={x:a.x+(u*y-v*dy)/D,y:a.y+(v*dx-u*x)/D}
+ const tau=Math.PI*2,polar=i=>Math.atan2(i.y-center.y,i.x-center.x)
+ const start=polar(a),end=(polar(b)-start+tau)%tau,mid=(polar(p)-start+tau)%tau
+ const sweep=mid<end?end:end-tau,r=dist(a,center),n=Math.max(8,Math.ceil(Math.abs(sweep)*9))
+ const points=Array.from({length:n+1},(_,i)=>({x:center.x+r*Math.cos(start+sweep*i/n),y:center.y+r*Math.sin(start+sweep*i/n)}))
+ points[0]=a;points[n]=b;return points
+}
+export function angleAt(a,b,c){
+ return Math.acos(Math.max(-1,Math.min(1,((a.x-b.x)*(c.x-b.x)+(a.y-b.y)*(c.y-b.y))/(dist(a,b)*dist(b,c)||1))))*180/Math.PI
+}

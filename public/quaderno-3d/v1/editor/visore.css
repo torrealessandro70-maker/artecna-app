@@ -1,0 +1,78 @@
+#visore3d {
+  --nav:#102e4f;
+  --line:#d7e2ed;
+  --muted:#48647d;
+  position:fixed;inset:0;width:100vw;max-width:none;height:100dvh;max-height:none;
+  margin:0;padding:0;border:0;border-radius:0;color:#142f48;background:white;
+  grid-template-columns:minmax(0,1fr) clamp(282px,24vw,355px);
+  grid-template-rows:56px minmax(0,1fr);overflow:hidden;
+}
+#visore3d[open]{display:grid}
+#visore3d :is(button,input,select){min-height:36px;font-size:14px}
+#visore3d button{padding:7px 11px;border:1px solid #d5e0eb;background:white;border-radius:7px;font-weight:600;line-height:1.28}
+#visore3d button:hover:not(:disabled){background:#e8f2fd;color:#0b4e90}
+#visore3d button:is(.v-primary,[aria-pressed=true]){background:#145ba8;color:white;border-color:#145ba8}
+#visore3d button.v-stop{background:#ac4316;border-color:#ac4316}
+#visore3d .v-head{display:flex;align-items:center;gap:14px;grid-column:1/-1;background:var(--nav);color:white;padding:8px 18px;font-size:16px}
+#visore3d .v-head strong{font-weight:620;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#visore3d .v-symbol{background:#ff994e;color:#112940;padding:4px 7px;border-radius:5px;font-weight:750;font-size:13px}
+#visore3d .v-head span:not(.v-symbol){color:#c0d7ee;border-left:1px solid #4d6985;padding-left:14px;font-size:14px}
+#visore3d button.v-white{color:#fff;border-color:#5f7893;background:transparent;margin-left:auto;white-space:nowrap}
+#visore3d .v-stage{position:relative;background:linear-gradient(180deg,#ddeaf6,#f3f6fa);min-width:0;min-height:0;overflow:hidden}
+#visore3d canvas{display:block;width:100%;height:100%;position:absolute;inset:0;touch-action:none;outline-offset:-3px;cursor:grab;user-select:none;-webkit-user-select:none}
+#visore3d canvas:active{cursor:grabbing}
+#visore3d :is(.v-switch,.v-actions,.v-pad,.v-bar){position:absolute;display:flex;align-items:center;gap:3px;padding:4px;background:#fffffffa;box-shadow:0 2px 6px #19344f14,0 1px 2px #19344f0a;border:1px solid #d5dfe9;border-radius:11px}
+#visore3d .v-switch{left:16px;top:15px}
+#visore3d .v-actions{right:16px;top:15px}
+#visore3d :is(.v-actions,.v-switch,.v-pad) button{border:0}
+#visore3d .v-actions button:not([data-az=center]){font-size:19px;width:34px;padding:0}
+#visore3d .v-pad{bottom:68px;left:50%;transform:translateX(-50%);display:grid;grid-template-columns:repeat(3,76px)}
+#visore3d .v-pad button:first-child{grid-column:2}
+#visore3d .v-pad button:nth-child(2){grid-column:1}
+#visore3d .v-pad button{padding:7px 3px;touch-action:none;user-select:none;background:#eef5fc}
+#visore3d .v-bar{left:50%;transform:translateX(-50%);bottom:14px;padding:8px 13px;pointer-events:none;gap:12px;font-size:13px;font-weight:550;max-width:95%;width:max-content}
+#visore3d .v-bar progress{accent-color:#105db5;width:min(22vw,158px);height:10px}
+#visore3d .v-controls{border-left:1px solid var(--line);overflow:auto;overscroll-behavior:contain}
+#visore3d .v-controls section{display:grid;gap:12px;min-width:0;padding:19px;border-bottom:1px solid var(--line)}
+#visore3d h2{font-size:17px;font-weight:650;letter-spacing:-.02em}
+#visore3d p{color:var(--muted);font-size:14px;line-height:1.45}
+#visore3d .v-controls label{font-size:14px;line-height:1.35;min-width:0;font-weight:530;cursor:pointer}
+#visore3d select{font-weight:480;padding:9px 24px 9px 9px;background-position:right 8px center}
+#visore3d .v-flag{display:flex;align-items:center;gap:9px}
+#visore3d input:is([type=checkbox],[type=range]){padding:0;margin:0;accent-color:#155bab;cursor:pointer;min-height:0;outline-offset:2px}
+#visore3d input[type=checkbox]{width:17px;height:17px}
+#visore3d input[type=range]{display:block;width:100%;height:24px;margin-top:3px}
+#visore3d .v-range output{float:right;color:#135ba6;font-variant-numeric:tabular-nums}
+#visore3d .v-buttons,#visore3d .v-views>div{display:flex;gap:8px;align-items:stretch}
+#visore3d .v-buttons button{flex:1;padding:9px 4px}
+#visore3d .v-views{display:grid;gap:6px;max-height:174px;overflow:auto}
+#visore3d .v-views>div button:first-child{white-space:nowrap;text-overflow:ellipsis;overflow:hidden;flex:1;display:block;text-align:left;min-width:0}
+#visore3d .v-views>div button:last-child{padding:5px 12px;font-size:18px}
+@media(max-width:900px){
+ #visore3d .v-switch{left:8px;top:9px}
+ #visore3d .v-actions{right:8px;top:auto;bottom:10px}
+ #visore3d .v-bar{transform:none;left:8px;max-width:calc(100% - 180px);gap:4px;flex-direction:column;align-items:start}
+ #visore3d .v-pad{bottom:86px}
+}
+@media(max-width:795px){
+ #visore3d[open]{display:block;overflow:auto;overscroll-behavior:contain}
+ #visore3d .v-head{position:sticky;top:0;z-index:2;min-height:50px;padding:6px 10px;gap:8px}
+ #visore3d .v-head span:not(.v-symbol){display:none}
+ #visore3d .v-stage{height:clamp(355px,59dvh,580px)}
+ #visore3d .v-controls{border:0;overflow:visible}
+ #visore3d .v-controls section{padding:16px}
+ #visore3d .v-switch{left:50%;transform:translateX(-50%);width:max-content;max-width:97%;gap:0}
+ #visore3d .v-switch button{font-size:13px;padding:8px}
+ #visore3d .v-bar{padding:7px 8px;font-size:12px;max-width:calc(100% - 176px)}
+ #visore3d .v-actions{bottom:12px}
+ #visore3d :is(select,input[type=text]){font-size:16px}
+}
+@media(max-width:350px){
+ #visore3d .v-switch button{font-size:12px;padding:6px}
+ #visore3d .v-head strong{font-size:14px}
+}
+@media(max-height:500px) and (min-width:796px){
+ #visore3d .v-pad{bottom:56px}
+ #visore3d .v-head{height:46px}
+ #visore3d{grid-template-rows:46px minmax(0,1fr)}
+}

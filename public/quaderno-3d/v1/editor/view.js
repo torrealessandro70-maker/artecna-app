@@ -1,9 +1,10 @@
 import {dist, projectWall} from './geometry.js'
+import {pointsOf,angleAt,rectify,arc,circle} from './project.js'
 
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
 export const fmt = n => n.toLocaleString('it-IT', {minimumFractionDigits:2, maximumFractionDigits:3})
 export const clean = n => Math.round(n * 1e5) / 1e5
-export const vertices = item => item.kind === 'wall' ? [item.a, item.b] : item.points
+export const vertices = pointsOf
 
 export function camera(w, h, v) {
   const {plan, unit, center} = v
@@ -25,11 +26,12 @@ export function camera(w, h, v) {
 export function fit(v, scene, w, h) {
   const cloud=[]
   for(const item of scene.items) for(const p of vertices(item)){
-    cloud.push({...p,z:0},{...p,z:item.kind==='floor'?-item.h:item.h})
+    if(item.kind==='mesh')cloud.push(p)
+    else cloud.push({...p,z:item.z||0},{...p,z:(item.z||0)+(item.kind==='floor'?-item.h:item.h||0)})
   }
   if(!cloud.length) cloud.push({x:-3.8,y:-3,z:0},{x:3.8,y:3,z:2})
   const range=(source,k)=>{
-    const a=source.map(p=>p[k]), min=Math.min(...a),max=Math.max(...a)
+    let min=Infinity,max=-Infinity;for(const p of source){min=Math.min(p[k],min);max=Math.max(p[k],max)}
     return {center:(min+max)/2,size:max-min}
   }
   Object.assign(v,{dx:0,dy:0,unit:1,center:{x:range(cloud,'x').center,y:range(cloud,'y').center,z:range(cloud,'z').center}})
@@ -43,7 +45,7 @@ export function fit(v, scene, w, h) {
   v.fit=v.unit
 }
 
-export function snap(p, cam, scene, anchor, enabled, ortho){
+export function snap(p, cam, scene, anchor, enabled, ortho, stepSize=.05, axes=null){
   const pos=cam.ground(p)
   if(enabled){
     let best=12, point=null
@@ -51,16 +53,42 @@ export function snap(p, cam, scene, anchor, enabled, ortho){
       const d=dist(cam.project(a.x,a.y),p)
       if(d<best){point={...a,hint:'Vertice'};best=d}
     }
-    if(point) return point
+    if(point && !ortho) return {x:point.x,y:point.y,hint:point.hint}
+    const near=[]
+    for(const s of segments(scene)){
+      const a=cam.project(s.a.x,s.a.y),b=cam.project(s.b.x,s.b.y)
+      const m={x:(s.a.x+s.b.x)/2,y:(s.a.y+s.b.y)/2}
+      const d=dist(cam.project(m.x,m.y),p)
+      if(!s.guide&&d<best){point={...m,hint:'Punto medio'};best=d}
+      if(near.length<40&&dist(projectWall({a,b},p),p)<10)near.push(s)
+    }
+    for(let i=0;i<near.length;i++)for(let j=i+1;j<near.length;j++){
+      const a=intersection(near[i],near[j])
+      if(a&&dist(cam.project(a.x,a.y),p)<9&&!ortho)return {...a,hint:'Intersezione'}
+    }
+    if(point&&!ortho)return point
     best=8
+    for(const l of near){
+      const a=projectWall(l,pos),d=dist(cam.project(a.x,a.y),p)
+      if(d<best){point={x:a.x,y:a.y,hint:l.guide?'Guida':'Lato'};best=d}
+    }
     for(const i of scene.items) if(i.kind==='wall'){
       const a=projectWall(i,pos),d=dist(cam.project(a.x,a.y),p)
       if(d<best){point={x:a.x,y:a.y,hint:'Muro'};best=d}
     }
     if(point&&!ortho)return point
   }
-  const step = enabled ? .05 : .001
+  const step = enabled ? stepSize : .001
   const round = x=>clean(Math.round(x/step)*step)
+  if(axes){
+    const c=Math.cos(axes.angle),s=Math.sin(axes.angle),base=anchor||axes
+    const a=pos.x-base.x,b=pos.y-base.y
+    let x=round(c*a+s*b),y=round(-s*a+c*b),hint=''
+    if(anchor&&(ortho||(enabled&&Math.min(Math.abs(x),Math.abs(y))*cam.unit<7))){
+      if(Math.abs(x)>Math.abs(y)){y=0;hint='Asse X'}else{x=0;hint='Asse Y'}
+    }
+    return {x:base.x+x*c-y*s,y:base.y+x*s+y*c,hint}
+  }
   const result={x:round(pos.x),y:round(pos.y)}
   if(anchor){
     const dx=Math.abs(result.x-anchor.x),dy=Math.abs(result.y-anchor.y)
@@ -72,8 +100,8 @@ export function snap(p, cam, scene, anchor, enabled, ortho){
   return result
 }
 
-export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, scene, reading, visibleH, dragging}){
-  const at=(p,z)=>cam.project(p.x,p.y,z)
+export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, scene, reading, visibleH, dragging, sides=6, axes, faceRect, showAxis=true, selectedMark, pathPreview}){
+  const at=(p,z)=>cam.project(p.x,p.y,z??p.z??0)
   const blue='#095bb5',teal='#007c77',orange='#d35b08'
   function line(a,b,col=blue,size=1.6,dash=[]){
     ctx.beginPath();ctx.setLineDash(dash);ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.strokeStyle=col;ctx.lineWidth=size;ctx.stroke();ctx.setLineDash([])
@@ -100,15 +128,64 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
     label({x:(first.x+last.x)/2,y:(first.y+last.y)/2},text,col)
   }
   ctx.save()
+  function trace(points,col,closed=false){
+    ctx.beginPath()
+    for(const [i,p] of points.entries()){const u=at(p);if(!i)ctx.moveTo(u.x,u.y);else ctx.lineTo(u.x,u.y)}
+    if(closed){ctx.closePath();ctx.fillStyle='#0073e026';ctx.fill()}
+    ctx.strokeStyle=col;ctx.lineWidth=2;ctx.stroke()
+  }
+  for(const a of scene.meta?.marks||[]){
+    const [u,v,w]=a.points
+    const col=a.id===selectedMark?orange:teal
+    if(a.type==='guide'){
+      const d=longGuide(a)
+      line(at(d.a),at(d.b),col,1.3,[8,5])
+    }else if(a.type==='dim'){
+      const p=at(u),q=at(v),n=dist(p,q)||1,off=a.offset
+      for(const h of [p,q])line(h,{x:h.x-off*(q.y-p.y)/n,y:h.y+off*(q.x-p.x)/n},col,1)
+      dimension(p,q,off,col,fmt(dist(u,v))+' m')
+    }else{
+      line(at(u),at(v),col);line(at(v),at(w),col)
+      label(at(v),fmt(angleAt(u,v,w))+'°',col)
+    }
+  }
+  for(const i of scene.items)if(i.kind==='path')trace(i.points,i.id===selected?orange:i.color)
+  if(faceRect){trace(faceRect,blue,true);dot(at(faceRect[0]),4,orange)}
+  if(pathPreview)for(const path of pathPreview)trace(path,blue)
+  if(showAxis){
+    const len=cam.w>480?26:18,base={x:cam.w>480?52:40,y:cam.h-96}
+    const o=cam.project(0,0),r=axes?.angle||0,c=Math.cos(r),s=Math.sin(r)
+    const ax=[[c,s,0,'#b92e31','X'],[-s,c,0,'#047853','Y'],[0,0,1,'#1569bb','Z']]
+    ctx.beginPath();ctx.arc(base.x,base.y,len+15,0,Math.PI*2);ctx.fillStyle='#ffffffcf';ctx.fill()
+    for(const [x,y,z,col,name] of ax){
+      if(cam.plan&&z)continue
+      const a=cam.project(x,y,z),dx=(a.x-o.x)/cam.unit,dy=(a.y-o.y)/cam.unit
+      line(base,{x:base.x+len*dx,y:base.y+len*dy},col,2)
+      ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 11px Inter,Arial';ctx.fillStyle=col
+      ctx.fillText(name,base.x+(len+8)*dx,base.y+(len+8)*dy)
+      if(axes){
+        const p=at(axes),d=2*(cam.w+cam.h)
+        line({x:p.x-d*dx,y:p.y-d*dy},{x:p.x+d*dx,y:p.y+d*dy},col,1.1,[7,5])
+      }
+    }
+    dot(base,3,'#33465a')
+  }
+  if(cursor&&draft.length){
+    const a=draft[0],b=draft[1]
+    if(tool==='circle'||tool==='poly')trace(circle(a,cursor,tool==='poly'?sides:48),blue,true)
+    if(tool==='rotated'&&b)trace(rectify(a,b,cursor),blue,true)
+    if(tool==='arc'&&b){try{trace(arc(a,b,cursor),blue)}catch{/* la terza coordinata è ancora allineata */}}
+    if(tool==='angle'&&b)label(at(b),fmt(angleAt(a,b,cursor))+'°',teal)
+  }
   const item=scene.items.find(i=>i.id===selected)
   if(item && !draft.length && !dragging){
     const pts=vertices(item)
-    for(const p of pts)dot(at(p))
+    if(pts.length<100)for(const p of pts)dot(at(p))
     if(item.kind==='wall') dimension(at(item.a),at(item.b),-24,blue,fmt(dist(item.a,item.b))+' m')
-    if(!cam.plan&&item.kind!=='floor'&&visibleH===item.h){
+    if(!cam.plan&&item.kind!=='floor'&&item.h&&visibleH===item.h){
       const p=pts[0]
-      dimension(at(p),at(p,item.h),-18,blue,fmt(item.h)+' m')
-      dot(at(p,item.h),5,orange)
+      dimension(at(p,item.z||0),at(p,(item.z||0)+item.h),-18,blue,fmt(item.h)+' m')
+      dot(at(p,(item.z||0)+item.h),5,orange)
     }
   }
   if(dims && !draft.length && !item && !ruler && cam.w>280){
@@ -129,7 +206,7 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
     const p=at(cursor)
     if(draft.length){
       const a=draft.at(-1),b=at(a)
-      if(tool==='room'){
+      if(tool==='room'||tool==='rect'){
         const s=cam.project(cursor.x,a.y),t=cam.project(a.x,cursor.y)
         ctx.beginPath();ctx.moveTo(b.x,b.y);for(const q of [s,p,t,b])ctx.lineTo(q.x,q.y)
         ctx.fillStyle='#0073e026';ctx.fill();ctx.strokeStyle=blue;ctx.lineWidth=2;ctx.stroke()
@@ -137,7 +214,7 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
         dimension(s,p,-17,blue,fmt(Math.abs(cursor.y-a.y))+' m')
       }else{
         line(b,p,blue,2,[7,4])
-        if(draft.length>1)line(at(draft[0]),p,blue,1,[3,5])
+        if(draft.length>1&&tool==='solid')line(at(draft[0]),p,blue,1,[3,5])
         dimension(b,p,-18,blue,fmt(dist(a,cursor))+' m')
       }
     }
@@ -146,4 +223,48 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
   }
   if(reading)label({x:cam.w/2,y:cam.h-64},reading)
   ctx.restore()
+}
+
+function longGuide(g){
+  const [a,b]=g.points,d=dist(a,b)||1,x=(b.x-a.x)/d,y=(b.y-a.y)/d
+  const p=t=>({x:a.x+x*t-y*g.offset,y:a.y+y*t+x*g.offset})
+  return {a:p(-12000),b:p(12000),guide:true}
+}
+function* segments(scene){
+ for(const i of scene.items){
+   if(i.kind==='mesh')continue
+   const pts=vertices(i)
+   const n=pts.length-Number(i.kind==='wall'||i.kind==='path')
+   for(let j=0;j<n;j++)yield {a:pts[j],b:pts[(j+1)%pts.length]}
+ }
+ for(const a of scene.meta?.marks||[])if(a.type==='guide')yield longGuide(a)
+}
+function intersection(l,k){
+ const u=l.b.x-l.a.x,v=l.b.y-l.a.y,x=k.b.x-k.a.x,y=k.b.y-k.a.y
+ const a=k.a.x-l.a.x,b=k.a.y-l.a.y,D=u*y-v*x
+ if(Math.abs(D)<1e-8)return
+ const t=(a*y-b*x)/D,r=(a*v-b*u)/D
+ if(t>=0&&t<=1&&r>=0&&r<=1)return {x:l.a.x+t*u,y:l.a.y+t*v}
+}
+export function linePick(cam,scene,p){
+ let best=8,key=null
+ for(const item of scene.items)if(item.kind==='path'){
+   const ps=item.points.map(a=>cam.project(a.x,a.y))
+   for(let i=1;i<ps.length;i++){
+     const a=projectWall({a:ps[i-1],b:ps[i]},p),d=dist(a,p)
+     if(d<best){key=item.id;best=d}
+   }
+ }
+ return key
+}
+export function wallPoint(cam,wall,p){
+ const {a,b,t}=wall,L=dist(a,b),u=(b.x-a.x)/L,v=(b.y-a.y)/L
+ const sign=Math.sign(u*Math.cos(cam.az)-v*Math.sin(cam.az))||1
+ const origin={x:a.x-sign*v*t/2,y:a.y+sign*u*t/2}
+ const A=cam.project(origin.x,origin.y),B=cam.project(origin.x+u,origin.y+v)
+ if(Math.abs(B.x-A.x)<.01||cam.plan)throw Error('Ruota la vista per vedere la parete di fronte.')
+ const at=clamp(Math.round((p.x-A.x)/(B.x-A.x)*100)/100,0,L)
+ const z=clamp(Math.round((A.y+at*(B.y-A.y)-p.y)/Math.cos(cam.el)/cam.unit*100)/100,0,wall.h)
+ const pos=(d,h)=>({x:origin.x+d*u,y:origin.y+d*v,z:h})
+ return {at,z,pos}
 }

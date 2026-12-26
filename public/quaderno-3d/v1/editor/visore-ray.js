@@ -1,0 +1,211 @@
+import { preparaMondo } from './visore-mondo.js'
+
+const {max,min,abs,sqrt,sin,cos,floor,pow}=Math
+const TAU=Math.PI*2
+const sat=x=>max(0,min(1,x))
+const fract=x=>x-floor(x)
+const mix=(x,y,k)=>x+(y-x)*k
+function hash(x,y){
+  let n=Math.imul(x,0x1f1f1f1f)^Math.imul(y,0x787bad)
+  n=Math.imul(n^(n>>>16),0x7feb352d)
+  n=Math.imul(n^(n>>>15),0x846ca68b)
+  return ((n^(n>>>16))>>>0)/4294967296
+}
+function noise(x,y){
+  const u=floor(x),v=floor(y)
+  const a=x-u,b=y-v
+  const p=a*a*(3-2*a),q=b*b*(3-2*b)
+  return mix(mix(hash(u,v),hash(u+1,v),p),mix(hash(u,v+1),hash(u+1,v+1),p),q)
+}
+function finish(material,x,y,z,n){
+  const {kind,rgb}=material
+  const vertical=abs(n[2])<.7
+  const u=vertical?(abs(n[0])>abs(n[1])?y:x):x
+  const v=vertical?z:y
+  let f=1
+  if(kind==='rovere'||kind==='noce'){
+    const a=vertical?v:u,b=vertical?u:v
+    const stripe=b/.175,j=floor(stripe),off=hash(j,3)
+    const board=(a+off*1.25)/1.35
+    const variation=hash(floor(board),j)
+    const vein=b+.014*noise(1.7*a,7*b)+.01*noise(.51*a,9*b)
+    f=.8+.24*variation+.14*noise(a*4,vein*48)+.06*sin(vein*580+off*7)+.035*noise(a*45,b*280)
+    if(fract(stripe)<.009||fract(board)<.0014)f*=.54
+  }else if(kind==='mattone'||kind==='tegole'){
+    const roof=kind==='tegole'
+    const j=v/(roof?.28:.073),i=u/(roof?.21:.247)+(floor(j)%2)*.5
+    if(fract(i)<(roof?.013:.037)||fract(j)<(roof?.03:.124))return roof?[.07,.04,.027]:[.48,.44,.38]
+    f=.73+.38*hash(floor(i),floor(j))+.15*noise(u*80,v*80)
+    if(roof)f*=.9+.2*sin(i*TAU)
+  }else if(kind==='marmo'||kind==='pietra'){
+    f=.87+.1*noise(u*4,v*4)+.09*hash(floor(u/.6),floor(v/.6))
+    if(kind==='marmo'){
+      const vein=sin((u*.7+v+noise(u*1.51,v*2.7)*.4+.12*noise(u*8,v*6)+.02*noise(u*47,v*40))*10)
+      f*=1-.36*pow(abs(vein),52)
+    }else f+=.12*noise(u*110,v*110)
+    if(fract(u/.6)<.004||fract(v/.6)<.004)f*=.6
+  }else if(kind==='cemento')f=.8+.19*noise(u*4,v*5)+.22*noise(u*125,v*125)
+  else if(kind==='erba')f=.44+.45*noise(u*2,v*2)+.55*noise(u*178,v*178)
+  else if(kind==='intonaco')f=.98+.035*noise(u*250,v*250)
+  return [f*rgb[0],f*rgb[1],f*rgb[2]]
+}
+
+function hierarchy(items){
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity]
+  for(const t of items)for(let k=0;k<3;k++){
+    lo[k]=min(lo[k],t.lo[k]);hi[k]=max(hi[k],t.hi[k])
+  }
+  if(items.length<=6)return {lo,hi,items}
+  let axis=0
+  for(let k=1;k<3;k++)if(hi[k]-lo[k]>hi[axis]-lo[axis])axis=k
+  items.sort((a,b)=>a.centroid[axis]-b.centroid[axis])
+  const m=items.length>>1
+  return {lo,hi,axis,left:hierarchy(items.slice(0,m)),right:hierarchy(items.slice(m))}
+}
+
+function intersector(tree){
+  const stack=[]
+  return function cast(x,y,z,dx,dy,dz,limit=1e6,shadow=false) {
+    const ix=1/(dx||1e-14),iy=1/(dy||1e-14),iz=1/(dz||1e-14)
+    let hit=null,best=limit,j=0
+    stack[j++]=tree
+    while(j){
+      const node=stack[--j],lo=node.lo,hi=node.hi
+      const x0=(lo[0]-x)*ix,x1=(hi[0]-x)*ix
+      const y0=(lo[1]-y)*iy,y1=(hi[1]-y)*iy
+      const z0=(lo[2]-z)*iz,z1=(hi[2]-z)*iz
+      if(max(.00001,min(x0,x1),min(y0,y1),min(z0,z1))>min(best,max(x0,x1),max(y0,y1),max(z0,z1))+1e-9)continue
+      if(!node.items){
+        const d=node.axis===0?dx:node.axis===1?dy:dz
+        stack[j++]=d>=0?node.right:node.left
+        stack[j++]=d>=0?node.left:node.right
+        continue
+      }
+      for(const item of node.items){
+        if(shadow&&item.mat.kind==='vetro')continue
+        const {a,u,v}=item
+        const px=dy*v[2]-dz*v[1],py=dz*v[0]-dx*v[2],pz=dx*v[1]-dy*v[0]
+        const det=u[0]*px+u[1]*py+u[2]*pz
+        if(abs(det)<1e-12)continue
+        const tx=x-a[0],ty=y-a[1],tz=z-a[2]
+        const b=(tx*px+ty*py+tz*pz)/det
+        if(b< -1e-9||b>1.000000001)continue
+        const qx=ty*u[2]-tz*u[1],qy=tz*u[0]-tx*u[2],qz=tx*u[1]-ty*u[0]
+        const c=(dx*qx+dy*qy+dz*qz)/det
+        if(c< -1e-9||b+c>1.000000001)continue
+        const t=(v[0]*qx+v[1]*qy+v[2]*qz)/det
+        if(t<=.00001||t>=best)continue
+        if(shadow)return {t,item}
+        best=t;hit=item
+      }
+    }
+    return hit?{t:best,item:hit}:null
+  }
+}
+
+export function creaMotore(scene,cfg){
+  const world=preparaMondo(scene,cfg)
+  if(!world)throw Error('Modello senza superfici da visualizzare.')
+  const cast=intersector(hierarchy(world.triangles))
+  const {az,el,origin,target,ortho,span,tan,light,altitude,sky,shadows}=cfg
+  // Come nel modellatore, direzione zero lungo X positivo.
+  const direction=cfg.direction+Math.PI/2
+  const ca=cos(az),sa=sin(az),se=sin(el),ce=cos(el)
+  const sx=sin(direction)*cos(altitude),sy=-cos(direction)*cos(altitude),sz=sin(altitude)
+  const sun=[1,.78+.23*sz,.6+.33*sz]
+  const eye=ortho?target:origin
+  const distance=world.box.radius*4+10
+  let seed=1
+  function rnd(){
+    seed=(Math.imul(seed,1664525)+1013904223)|0
+    return (seed>>>0)/4294967296
+  }
+  function atmosphere(dx,dy,dz){
+    const t=pow(sat(dz),.55)
+    const glow=pow(max(0,dx*sx+dy*sy+dz*sz),200)*2*light
+    return [1.01-.68*t+glow,1.09-.47*t+.9*glow,1.22-.19*t+.76*glow]
+  }
+  // Diffusione indiretta pesata sul coseno, riflessione e trasmissione dielettrica.
+  function trace(x,y,z,dx,dy,dz,mode,depth=0){
+    const hit=cast(x,y,z,dx,dy,dz)
+    if(!hit)return atmosphere(dx,dy,dz)
+    const {item,t}=hit,{n,mat}=item
+    x+=dx*t;y+=dy*t;z+=dz*t
+    const dot=n[0]*dx+n[1]*dy+n[2]*dz,sg=dot>0?-1:1
+    const nx=n[0]*sg,ny=n[1]*sg,nz=n[2]*sg
+    const vDot=abs(dot)
+    const rgb=finish(mat,x,y,z,n)
+    const bx=x+nx*.00005,by=y+ny*.00005,bz=z+nz*.00005
+    const rx=dx+2*vDot*nx,ry=dy+2*vDot*ny,rz=dz+2*vDot*nz
+    const fresnel=.04+.96*pow(1-sat(vDot),5)
+    if(mat.kind==='vetro'){
+      if(depth>=2)return [.45,.64,.76]
+      const a=trace(x+dx*.0001,y+dy*.0001,z+dz*.0001,dx,dy,dz,mode,depth+1)
+      const b=mode?trace(bx,by,bz,rx,ry,rz,0,2):atmosphere(rx,ry,rz)
+      return a.map((v,k)=>mix(v*(.72+.25*rgb[k]),b[k],.09+.91*fresnel))
+    }
+    let lx=sx,ly=sy,lz=sz
+    const quality=mode>1&&depth===0
+    if(quality){
+      const r=.045*sqrt(rnd()),a=TAU*rnd()
+      lx+=r*cos(a)*cos(direction)+r*sin(a)*sin(direction)*sz
+      ly+=r*cos(a)*sin(direction)-r*sin(a)*cos(direction)*sz
+      lz-=r*sin(a)*cos(altitude)
+    }
+    let sunDot=max(0,nx*lx+ny*ly+nz*lz)
+    if(shadows&&sunDot&&light&&cast(bx,by,bz,lx,ly,lz,1e5,true))sunDot=0
+    const diffuse=max(.1,.39+.17*nz-.092*nx+.058*ny)*sky
+    const specAngle=sat(rx*lx+ry*ly+rz*lz)
+    const spec=pow(specAngle,max(5,2/(mat.rough**3)))*min(3,.16/mat.rough)
+    const gloss=(1-mat.rough)**2
+    const reflect=mat.metal*.84+(1-mat.metal)*gloss*fresnel
+    let ambient=diffuse,indirect=null,reflection=null
+    if(quality&&mat.kind!=='base'){
+      const phi=rnd()*TAU,rho=sqrt(rnd()),a=cos(phi)*rho,b=sin(phi)*rho,c=sqrt(1-rho*rho)
+      const len=sqrt(nx*nx+ny*ny)
+      const tx=len>1e-7?-ny/len:1,ty=len>1e-7?nx/len:0
+      const ux=nx*c+tx*a-nz*ty*b,uy=ny*c+ty*a+nz*tx*b,uz=nz*c+(nx*ty-ny*tx)*b
+      const o=cast(bx,by,bz,ux,uy,uz,1e4)
+      if(o&&o.item.mat.kind!=='vetro'){
+        const ao=1/(1+o.t*3.5)
+        ambient*=.74-.49*ao
+        const albedo=o.item.mat.rgb
+        const nl=abs(o.item.n[0]*sx+o.item.n[1]*sy+o.item.n[2]*sz)
+        const mx=bx+ux*o.t+sx*.0001,my=by+uy*o.t+sy*.0001,mz=bz+uz*o.t+sz*.0001
+        const bounce=nl*light*.1*(!shadows||!cast(mx,my,mz,sx,sy,sz,1e5,true)?1:0)
+        indirect=albedo.map((v,i)=>v*(.14*sky+bounce*sun[i])*(1-ao*.4))
+      }else ambient+=.053*sky
+    }
+    if(reflect>.012)reflection=mode&&depth===0?trace(bx,by,bz,rx,ry,rz,0,2):atmosphere(rx,ry,rz)
+    return rgb.map((v,i)=>{
+      const fill=ambient*(.955+i*.043)+(indirect?.[i]||0)
+      const lit=v*(fill+sunDot*light*sun[i])+spec*light*sunDot*sun[i]
+      return reflection?mix(lit,reflection[i]*((1-mat.metal)+v*mat.metal),reflect):lit
+    })
+  }
+  const tone=x=>255*pow(sat((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14)),1/2.2)
+  function rows(w,h,first,last,samples,mode=1){
+    const bytes=new Uint8ClampedArray((last-first)*w*4)
+    const edge=ortho?span*.5:tan
+    const du=edge*2/h
+    let k=0
+    for(let y=first;y<last;y++)for(let x=0;x<w;x++){
+      seed=(Math.imul(y*w+x+1,0x85ebca6b)^0x9e3779b9)|0
+      let r=0,g=0,b=0
+      for(let s=0;s<samples;s++){
+        const jx=samples===1?.5:(s+rnd())/samples
+        const jy=samples===1?.5:fract(.618033989*s+.25+rnd()/samples)
+        const u=(x+jx-w*.5)*du,v=(h*.5-y-jy)*du
+        const X=u*ca-v*sa*se,Y=-u*sa-v*ca*se,Z=v*ce
+        const length=ortho?1:1/sqrt(1+u*u+v*v)
+        const a=ortho
+          ?trace(eye[0]+X+distance*sa*ce,eye[1]+Y+distance*ca*ce,eye[2]+Z+distance*se,-sa*ce,-ca*ce,-se,mode)
+          :trace(eye[0],eye[1],eye[2],(X-sa*ce)*length,(Y-ca*ce)*length,(Z-se)*length,mode)
+        r+=a[0];g+=a[1];b+=a[2]
+      }
+      bytes[k++]=tone(r/samples);bytes[k++]=tone(g/samples);bytes[k++]=tone(b/samples);bytes[k++]=255
+    }
+    return bytes
+  }
+  return {rows,cast}
+}

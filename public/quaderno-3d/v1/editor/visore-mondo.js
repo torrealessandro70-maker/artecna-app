@@ -1,0 +1,198 @@
+// Geometria in metri, z verso l'alto. Le sezioni del visore sono temporanee.
+import { ShapeUtils, Vector2 } from '../vendor/three.core.min.js'
+
+const EPS=1e-8
+const min=Math.min,max=Math.max,abs=Math.abs
+const add=(a,b)=>a.map((v,k)=>v+b[k])
+const sub=(a,b)=>a.map((v,k)=>v-b[k])
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]]
+const xyz=(p,z)=>[p.x,p.y,z??p.z]
+const color=(hex='#ece6de')=>[1,3,5].map(i=>Math.pow(parseInt(hex.slice(i,i+2),16)/255,2.2))
+const coating={
+  vetro:[.08,.0],metallo:[.19,.84],marmo:[.23,0],pietra:[.66,0],noce:[.38,0],rovere:[.42,0],
+  tegole:[.77,0],mattone:[.79,0],intonaco:[.88,0],erba:[.92,0],cemento:[.82,0]
+}
+function surface(kind,hex) {
+  const [rough,metal]=coating[kind]||[.68,0]
+  return {kind,rough,metal,rgb:color(hex)}
+}
+
+// All'ingresso a piedi, privilegia una finestra della stanza in cui si parte.
+export function direzioneInterna(scene,[x,y,z]){
+  const walls=scene.items.filter(w=>w.kind==='wall'&&(w.z||0)<=z+1.6&&(w.z||0)+w.h>z+1.6)
+  let score=0,heading
+  for(const w of walls){
+    const u=w.b.x-w.a.x,v=w.b.y-w.a.y,L=Math.hypot(u,v)
+    if(L<EPS)continue
+    for(const o of w.openings){
+      const dx=w.a.x-x+u*o.at/L,dy=w.a.y-y+v*o.at/L
+      const d=Math.hypot(dx,dy),weight=(o.kind==='window'?3:1)*o.w/d
+      if(d<.1||weight<=score)continue
+      const hidden=walls.some(other=>{
+        if(other===w)return false
+        const a=other.a.x-x,b=other.a.y-y,du=other.b.x-other.a.x,dv=other.b.y-other.a.y
+        const det=dx*dv-dy*du
+        if(abs(det)<EPS)return false
+        const t=(a*dv-b*du)/det,s=(a*dy-b*dx)/det
+        return t>EPS&&t<1-EPS&&s>=0&&s<=1
+      })
+      if(!hidden){heading=Math.atan2(-dx,-dy);score=weight}
+    }
+  }
+  return heading
+}
+
+export function ingombro(scene){
+  const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity]
+  let interno
+  function include(p,z=0){
+    const a=xyz(p,z)
+    for(let i=0;i<3;i++){lo[i]=min(lo[i],a[i]);hi[i]=max(hi[i],a[i])}
+  }
+  for(const i of scene.items){
+    const z=i.z||0
+    if(i.kind==='path')continue
+    if(i.kind==='wall'){
+      for(const p of [i.a,i.b]){include({x:p.x-i.t/2,y:p.y-i.t/2},z);include({x:p.x+i.t/2,y:p.y+i.t/2},z+i.h)}
+    }else if(i.kind==='mesh'){
+      for(const p of i.vertices)include(p,p.z)
+    }else if(['solid','floor'].includes(i.kind)) {
+      for(const p of i.points){include(p,z);include(p,i.kind==='floor'?z-i.h:z+i.h)}
+      if(!interno&&i.kind==='floor'){
+        const f=i.points
+        interno=[...['x','y'].map(k=>f.reduce((s,p)=>s+p[k],0)/f.length),z]
+      }
+    }
+  }
+  if(!Number.isFinite(lo[0]))return null
+  const size=sub(hi,lo),center=add(hi,lo).map(a=>a/2)
+  return {lo,hi,size,center,radius:max(.35,Math.hypot(...size)/2),interno:interno||[center[0],center[1],lo[2]]}
+}
+
+// Proiezione sulla coppia di assi più stabile anche per facce inclinate.
+function triangola(points){
+  if(points.length===3)return [[0,1,2]]
+  let n=[0,0,0]
+  for(let i=0;i<points.length;i++)n=add(n,cross(points[i],points[(i+1)%points.length]))
+  const k=n.map(abs).indexOf(max(...n.map(abs)))
+  const ring=points.map(p=>new Vector2(p[(k+1)%3],p[(k+2)%3]))
+  return ShapeUtils.triangulateShape(ring,[])
+}
+
+export function preparaMondo(scene,settings={}){
+  const box=ingombro(scene)
+  if(!box)return null
+  const triangles=[]
+  const cutZ=settings.section??Infinity
+  const wood=surface('noce','#a9774d'),frame=surface('metallo','#e1e6e5')
+  const glass=surface('vetro','#b0d7dc'),knob=surface('metallo','#d9ad62')
+  function tri(a,b,c,mat){
+    const u=sub(b,a),v=sub(c,a),n=cross(u,v),length=Math.hypot(...n)
+    if(length<EPS||!Number.isFinite(length))return
+    const lo=a.map((p,k)=>min(p,b[k],c[k])),hi=a.map((p,k)=>max(p,b[k],c[k]))
+    const centroid=a.map((p,k)=>(lo[k]+hi[k])*.5)
+    triangles.push({a,u,v,n:n.map(x=>x/length),mat,lo,hi,centroid})
+  }
+  function quad(a,b,c,d,mat){tri(a,b,c,mat);tri(a,c,d,mat)}
+  function mesh(i,mat){
+    const vertices=i.vertices.map(p=>xyz(p))
+    for(const f of i.faces){
+      const ps=f.map(k=>vertices[k])
+      for(const indexes of triangola(ps)){
+        const poly=indexes.map(j=>ps[j])
+        if(cutZ===Infinity){tri(...poly,mat);continue}
+        const clipped=[]
+        for(let j=0;j<3;j++){
+          const a=poly[j],b=poly[(j+1)%3]
+          if(a[2]<=cutZ)clipped.push(a)
+          if((a[2]<=cutZ)!==(b[2]<=cutZ)){
+            const f=(cutZ-a[2])/(b[2]-a[2])
+            clipped.push(a.map((x,k)=>x+f*(b[k]-x)))
+          }
+        }
+        for(let j=2;j<clipped.length;j++)tri(clipped[0],clipped[j-1],clipped[j],mat)
+      }
+    }
+  }
+  function prism(poly,start,end,mat){
+    const top=min(end,cutZ)
+    if(end===start&&end<=cutZ){
+      const cap=poly.map(p=>xyz(p,end+.0001))
+      for(const [a,b,c] of triangola(cap))tri(cap[a],cap[b],cap[c],mat)
+      return
+    }
+    if(top<=start+EPS||poly.length<3)return
+    const base=poly.map(p=>xyz(p,start)),cap=poly.map(p=>xyz(p,top))
+    for(const [a,b,c] of triangola(base)){
+      tri(base[a],base[b],base[c],mat);tri(cap[c],cap[b],cap[a],mat)
+    }
+    for(let j=0;j<base.length;j++){
+      const k=(j+1)%base.length
+      quad(base[j],base[k],cap[k],cap[j],mat)
+    }
+  }
+  const ends=scene.items.filter(i=>i.kind==='wall').flatMap(i=>[i.a,i.b])
+  function wall(w,mat){
+    const a=w.a,b=w.b,t=w.t/2,len=Math.hypot(b.x-a.x,b.y-a.y)
+    if(len<EPS)return
+    const u=(b.x-a.x)/len,v=(b.y-a.y)/len
+    const side=p=>(p.x-a.x)*-v+(p.y-a.y)*u
+    const facing=-v*Math.sin(settings.az)+u*Math.cos(settings.az)
+    const cut=settings.cut&&abs(facing)>.06&&ends.every(p=>side(p)*Math.sign(facing)<t+EPS)
+      &&side({x:box.center[0],y:box.center[1]})*Math.sign(facing)<-t
+    const z=w.z||0,H=min(cutZ-z,cut ? .26 : w.h)
+    if(H<=EPS)return
+    function P(x,y,h){return [a.x+x*u-y*v,a.y+x*v+y*u,h+z]}
+    function block(x,X,h,hh,y=-t,Y=t,m=mat){
+      const high=min(H,hh)
+      if(high<=h+EPS||X<=x+EPS||Y<=y+EPS)return
+      const p=[P(x,y,h),P(x,Y,h),P(X,Y,h),P(X,y,h)]
+      const q=p.map(([x,y])=>[x,y,high+z])
+      quad(...p,m);quad(...q,m)
+      for(let i=0;i<4;i++){const j=(i+1)%4;quad(p[i],p[j],q[j],q[i],m)}
+    }
+    let from=0
+    for(const o of [...w.openings].sort((a,b)=>a.at-b.at)){
+      const x=o.at-o.w/2,X=x+o.w,low=o.sill,top=low+o.h
+      block(from,x,0,H);block(x,X,0,low);block(x,X,top,H)
+      from=X
+      if(low>H)continue
+      const s=min(.047,o.w*.11,o.h*.09),d=min(t,.04)
+      if(o.kind==='door'){
+        if(H+EPS<top)continue
+        const trim=t+.015
+        block(x,x+s,0,top,-trim,trim,wood);block(X-s,X,0,top,-trim,trim,wood)
+        block(x+s,X-s,top-s,top,-trim,trim,wood)
+        block(x+s,X-s,.008,top-s,-.023,.023,wood)
+        if(o.h>.93){
+          block(X-3*s,X-2*s,.85,.96,-.064,.064,knob)
+          for(const y of [-.074,.052])block(X-5*s,X-2*s,.91,.93,y,y+.022,knob)
+        }
+      }else{
+        block(x,X,low,low+s,-d,d,frame);block(x,X,top-s,top,-d,d,frame)
+        for(const [l,r] of [[x,x+s],[X-s,X],[o.at-s*.55,o.at+s*.55]])
+          block(l,r,low+s,top-s,-d,d,frame)
+        for(const [l,r] of [[x+s,o.at-s*.55],[o.at+s*.55,X-s]]){
+          const h=min(H,top-s)
+          if(h>low+s)quad(P(l,0,low+s),P(r,0,low+s),P(r,0,h),P(l,0,h),glass)
+        }
+        block(x,X,max(0,low-.045),low+.002,-t-.035,t+.035,frame)
+      }
+    }
+    block(from,len,0,H)
+  }
+  for(const i of scene.items){
+    if(i.kind==='path')continue
+    const floor=i.kind==='floor'
+    const defaultFloor=i.color==='#956844'?'noce':i.color==='#c9c8c3'?'pietra':'rovere'
+    const kind=i.material||(floor?defaultFloor:'intonaco')
+    const m=surface(kind,i.color),z=i.z||0
+    if(i.kind==='mesh')mesh(i,m)
+    else if(i.kind==='wall')wall(i,m)
+    else if(floor||i.kind==='solid')prism(i.points,floor?z-i.h:z,floor?z:z+i.h,m)
+  }
+  // Primo piano neutro per leggere anche le ombre esterne.
+  const [x,y]=box.center,z=box.lo[2]-.003,r=max(20,box.radius*5)
+  quad([x-r,y-r,z],[x+r,y-r,z],[x+r,y+r,z],[x-r,y+r,z],surface('base','#dce2e5'))
+  return {triangles,box}
+}

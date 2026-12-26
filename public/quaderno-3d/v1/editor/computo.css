@@ -1,0 +1,121 @@
+/* Catalogo e computo, indipendenti dall’area di disegno. */
+dialog.q3dialog{--qline:#d5dfeb;overflow:hidden;padding:0;color:#142f4d;background:white;border:1px solid #d5dfeb;border-radius:14px;max-width:96vw;max-height:94dvh;width:1040px;height:min(735px,94dvh);font:15px/1.45 Inter,Arial,sans-serif}
+dialog.q3dialog[open]{display:flex;flex-direction:column}
+.q3dialog header,.q3dialog footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 20px;flex-shrink:0}
+.q3dialog header{color:white;background:#122f50;border:0;border-bottom:3px solid #ed7b24}
+.q3dialog header h2{color:white;font-size:20px;letter-spacing:-.4px}
+.q3dialog header p{font-size:13px;color:#d7e4f2;margin:3px 0 0;overflow-wrap:anywhere;line-height:1.35}
+.q3dialog header .q3close{flex:0 0 38px;min-height:38px;border:1px solid #5d7894;color:white;font-size:24px;font-weight:400}
+.q3dialog header .q3close:hover{background:#345370}
+.q3dialog footer{border:0;border-top:1px solid var(--qline);background:#fff;flex-wrap:wrap}
+.q3dialog footer button{padding:9px 16px;min-height:40px}
+.q3dialog footer .primary{background:#135bb8;color:white}
+.q3dialog footer .primary:hover{color:white;background:#094c9c}
+.q3dialog .q3warn{color:#aa371e;font-size:13px;font-weight:600;line-height:1.35;flex:0 0 100%}
+.q3dialog .q3warn:empty{display:none}
+.q3catalog .q3cats{display:grid;grid-template-columns: minmax(0,1.8fr) minmax(275px,1fr);flex:1;min-height:0}
+.q3finder{display:flex;flex-direction:column;min-height:0;padding:16px}
+.q3finder input[type=search]{min-height:42px}
+.q3filter{display:flex;flex-wrap:wrap;gap:3px;margin:10px 0}
+.q3filter button{padding:0 12px;color:#38516b;font-size:14px;min-height:35px}
+.q3filter button[aria-pressed=true]{color:#1454a7;background:#e4f0ff}
+.q3assets{display:grid;grid-template-columns:repeat(auto-fill,minmax(133px,1fr));grid-auto-rows:max-content;align-content:start;gap:10px;overflow:auto;overscroll-behavior:contain;padding:2px 6px 4px 2px}
+.q3assets p{grid-column:1/-1;color:#4d6277}
+.q3assets button:not([hidden]){display:flex;flex-direction:column;justify-content:flex-start;align-items:stretch;border:1px solid #dce5ed;color:#173857;font-weight:550;white-space:normal;line-height:1.28;gap:0;min-height:123px;overflow:hidden}
+.q3assets button[aria-pressed=true]{outline:2px solid #1769c9;outline-offset:-2px;color:#1054a8}
+.q3assets button:hover:not([aria-pressed=true]){border-color:#1476de}
+.q3assets button span{padding:9px 5px}
+.q3assets svg,.q3focus svg{display:block;width:100%;height:100px;background:linear-gradient(145deg,#f6f9fc,#e8eef5);padding:5px}
+.q3settings{background:#f7f9fc;border-left:1px solid var(--qline);overflow:auto;padding:16px;min-height:0}
+.q3focus svg{height:clamp(100px,21dvh,210px);border:1px solid var(--qline);border-radius:8px}
+.q3settings h3{margin:15px 0;font-size:18px}
+.q3params{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:10px}
+.q3params label{font-size:13px;font-weight:580}
+.q3params input{font-size:16px;min-height:40px;padding:7px 9px;border:1px solid #bdccdc}
+.q3details,.q3settings .q3warn{margin:14px 0 0;font-size:13px}
+.q3details{color:#415e7a}
+.q3catalog footer{justify-content:flex-end}
+.q3body{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:18px 20px}
+.q3metrics{display:flex;gap:14px;overflow-x:auto;border-bottom:1px solid var(--qline);padding-bottom:14px;white-space:nowrap;margin-bottom:12px}
+.q3metrics:empty{display:none}
+.q3metrics div{display:grid;gap:4px;padding-right:14px;flex:1}
+.q3metrics div+div{border-left:1px solid #d9e3ed;padding-left:18px}
+.q3metrics b{font-size:18px;letter-spacing:-.5px}
+.q3metrics small,.q3total small{color:#546c85;font-size:13px;font-weight:500}
+.q3options label{display:flex;align-items:center;gap:8px;cursor:pointer;margin:8px 0}
+.q3options input{margin:0;width:18px;height:18px}
+.q3hint,.q3body details{font-size:14px;color:#455f76;margin:8px 0 13px}
+.q3body details{margin:15px 0 0}
+.q3body details p{margin:6px 0}
+.q3body summary{font-weight:620;cursor:pointer}
+.q3table{max-width:100%;overflow-x:auto;border:1px solid #dce5ee;border-radius:10px}
+.q3compute table,.q3print table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+.q3compute td,.q3compute th,.q3print td{border-bottom:1px solid #e1e9f1;text-align:right;padding:8px 12px;white-space:nowrap}
+.q3compute th,.q3print thead td{padding:11px 12px;color:#2b4662;background:#edf3fa;font-weight:650;font-size:13px}
+.q3compute td:first-child{color:#59728b;font-size:12px}
+.q3compute td:nth-child(2){min-width:215px;width:42%}
+.q3compute tr>:nth-child(-n+2),.q3print td:nth-child(-n+2){text-align:left;white-space:normal}
+.q3compute tbody tr:hover{background:#f6faff}
+.q3compute tbody tr:last-child td{border:0}
+.q3compute td:last-child{font-weight:650}
+.q3compute td input{width:115px;font-size:15px;text-align:right;border:1px solid #c6d5e5;padding:7px 9px}
+.q3compute td input[aria-invalid=true]{border:2px solid #b64121;background:#fff2ec}
+.q3total{display:flex;flex-direction:column;gap:2px}
+.q3total strong{font-size:19px;color:#143d66}
+.q3export{display:flex;gap:6px;flex-wrap:wrap}
+.q3print{display:none}
+@media(max-width:750px){
+  dialog.q3dialog{width:100%;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0}
+  .q3dialog header,.q3dialog footer{padding:10px 12px}
+  .q3dialog header h2{font-size:18px}
+  .q3catalog .q3cats{display:flex;flex-direction:column;overflow:auto}
+  .q3finder{padding:10px 12px;flex-shrink:0}
+  .q3filter{margin:5px 0}
+  .q3filter button{padding:0 7px;font-size:13px}
+  .q3assets{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:9px;padding-bottom:6px;scroll-snap-type:x proximity}
+  .q3assets button:not([hidden]){min-width:100px;min-height:108px;max-width:100px;font-size:12px;scroll-snap-align:start}
+  .q3assets button span{padding:6px 2px}
+  .q3assets svg{height:61px}
+  .q3settings{overflow:visible;min-height:max-content;padding:10px 12px 14px;border:0;border-top:1px solid #d5dfeb}
+  .q3focus svg{height:120px}
+  .q3settings h3{margin:10px 0}
+  .q3body{padding:12px}
+  .q3body table,.q3body tbody{display:block}
+  .q3body thead{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden}
+  .q3body tbody tr{display:grid;grid-template-columns:1fr max-content max-content 1fr;align-items:center;gap:6px;padding:11px;border-bottom:1px solid var(--qline)}
+  .q3body tbody tr:last-child{border:0}
+  .q3body tbody td{border:0;padding:0}
+  .q3body tbody td:nth-child(1){grid-column:1;grid-row:1;text-align:left}
+  .q3body tbody td:nth-child(2){grid-column:1/-1;grid-row:2;font-weight:600;min-width:0;width:auto}
+  .q3body tbody td:nth-child(3){grid-column:4;grid-row:1;text-align:left}
+  .q3body tbody td:nth-child(4){grid-column:2/4;grid-row:1}
+  .q3body tbody td:nth-child(5){grid-column:1/3;grid-row:3;text-align:left}
+  .q3body tbody td:nth-child(5)::before{content:'€/U.M. ';font-size:12px}
+  .q3body tbody td:nth-child(6){grid-column:3/5;grid-row:3}
+  .q3body tbody td input{font-size:16px;width:98px}
+  .q3compute footer{gap:7px}
+  .q3compute footer button{font-size:12px;padding:7px}
+  .q3metrics div+div{padding-left:12px}
+  .q3metrics{gap:8px}
+  .q3total{flex-direction:row;align-items:center;justify-content:space-between;width:100%}
+  .q3total strong{font-size:16px}
+  .q3total small{font-size:12px}
+}
+@media(max-height:500px){
+  .q3dialog header p{display:none}
+  .q3dialog header,.q3dialog footer{padding-block:5px}
+  .q3export button{min-height:30px}
+}
+@media print{
+  body.q3printing{overflow:visible!important;height:auto!important;background:white}
+  body.q3printing>*:not(.q3print){display:none!important}
+  body.q3printing dialog::backdrop{display:none}
+  .q3print{display:block;color:#193857}
+  .q3print h1{margin:6pt 0 14pt;font-size:18pt}
+  .q3print h2{font-size:11pt;border-bottom:2pt solid #ef7c19;padding-bottom:6pt}
+  .q3print p{font-size:9pt;margin-top:12pt}
+  .q3print table{font-size:9pt}
+  .q3print tr{break-inside:avoid}
+  .q3print td{padding:7pt 3pt}
+  .q3print tbody tr:last-child td{font-weight:700;border-bottom:2pt solid #193857}
+}
