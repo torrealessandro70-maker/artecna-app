@@ -2,6 +2,7 @@
 require('./supporto-tsx.cjs')
 const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('fs'),path=require('path'),ts=require('typescript'),vm=require('vm'),crypto=require('crypto')
 const {id,packet,digest,result}=require('../variante-fonti/fixture.cjs'),folder=path.resolve(__dirname,'../../components')
+const {preparaRielaborazione,verificaFontiRielaborazione}=require('./rielabora-bozza')
 const nodes=x=>x==null?[]:Array.isArray(x)?x.flatMap(nodes):typeof x==='object'?[x,...nodes(x.props?.children)]:[]
 const text=x=>x==null?'':Array.isArray(x)?x.map(text).join(''):typeof x==='object'?text(x.props?.children):String(x)
 const jsx={jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props}),Fragment:'fragment'}
@@ -126,4 +127,238 @@ test('editor comune reale: operazione/riferimento/delta/revisione, legacy invari
  a(!text(r).includes('Tipo operazione'))
  btn(r,'Salva e genera Excel definitivo')
  btn(r,'Salva revisione')
+})
+
+test('Rielaborazione bloccata se cambiano appunti, documento, contratto o numero di lavorazioni, oppure manca un Quaderno',()=>{
+ const s={...snap(),documento_confermato:id(24),lavorazioni_presenti:2}
+ const doc={id:s.documento_confermato},appunti=s.lettura.fonti.variante.descrizione,contratto=s.contratto.id
+ const verifica=(...args)=>()=>verificaFontiRielaborazione(s,...args)
+ a.doesNotThrow(verifica(doc,2,appunti,contratto))
+ a.throws(verifica(doc,2,appunti+' modificati',contratto),/cambiati/)
+ a.throws(verifica({id:id(25)},2,appunti,contratto),/cambiati/)
+ a.throws(verifica(null,2,appunti,contratto),/cambiati/)
+ a.throws(verifica(doc,2,appunti,id(15)),/cambiati/)
+ a.throws(verifica(doc,1,appunti,contratto),/cambiati/)
+ s.lettura.fonti.quaderni[0].disponibile=false
+ a.throws(verifica(doc,2,appunti,contratto),/Quaderno/)
+})
+
+test('Rielaborazione associa solo descrizione e UM univoche su entrambi i lati, senza sovrascrivere prezzi e quantità',()=>{
+ const voce=Object.freeze({operazione:'nuova',riferimento_preventivo_lavorazione_id:null,
+   descrizione:'Rasatura pareti',unita_misura:'m²',quantita:16,prezzo_unitario:8,
+   da_verificare:false,revisione_confermata:true})
+ const base=Object.freeze({...voce,id_riga_bozza:'61',quantita:10,prezzo_unitario:5})
+ const simile={...voce,descrizione:' Rasatura pareti ',unita_misura:'m² '}
+ a.deepEqual(preparaRielaborazione([base],[simile]),[
+   {...simile,id_riga_bozza:'61',daQuadernoAi:true,da_verificare:true,revisione_confermata:false}
+ ])
+ const ids=(salvate,proposte)=>preparaRielaborazione(salvate,proposte).map(v=>v.id_riga_bozza)
+ a.deepEqual(ids([base,{...base,id_riga_bozza:'62'}],[voce]),[undefined])
+ a.deepEqual(ids([base],[voce,simile]),[undefined,undefined])
+ a.deepEqual(ids([base],[{...voce,unita_misura:'m'},{...voce,descrizione:'Rasatura pareti esterne'}]),[undefined,undefined])
+})
+
+test('Rielaborazione rifiuta una proposta vuota o con operazioni collegate al contratto',()=>{
+ const voce={descrizione:'Fissativo',unita_misura:'m²',operazione:'nuova',riferimento_preventivo_lavorazione_id:null}
+ a.throws(()=>preparaRielaborazione([],[]),/bozza resta invariata/)
+ for(const operazione of ['aumento','riduzione','eliminazione','nuova']) {
+   const collegata={...voce,operazione,riferimento_preventivo_lavorazione_id:'1'}
+   a.throws(()=>preparaRielaborazione([],[voce,collegata]),/bozza resta invariata/)
+ }
+ a.throws(()=>preparaRielaborazione([],[{...voce,operazione:'riduzione'}]),/bozza resta invariata/)
+})
+
+function bozzaDaRielaborare({ conflitto = false, rispostaObsoleta = false } = {}) {
+ const s = { ...snap(), documento_confermato:id(24), lavorazioni_presenti:2 }
+ s.lettura.fonti.variante.descrizione = 'Fissativo soffitto, 11 m² a 2,50 €/m²\nRasatura pareti, 12 m² a 6,00 €/m²'
+ const righeSalvate = [
+   { id:61, descrizione:'Rasatura pareti', quantita_delta:12, prezzo_unitario:5 },
+   { id:62, descrizione:'Fissativo soffitto', quantita_delta:10, prezzo_unitario:2.5 },
+ ].map(r => ({ ...r, operazione:'nuova', unita_misura:'m²', variante_id:id(5) }))
+ const documento = { id:s.documento_confermato, descrizione_ai:'Finiture precedenti',
+   provenienza_generazione:{lavorazioni_variante_id:['61','62']},
+   json_voci_ai:righeSalvate.map(r => ({ ...r, quantita:r.quantita_delta })) }
+ const iniziale = structuredClone({righeSalvate,documento})
+ const prova = { conferma:false, richieste:[], scritture:[], conferme:[], aggiornamenti:0 }
+ const db = {
+   auth:{ getSession:async()=>({data:{session:{access_token:'synthetic-token'}}}) },
+   rpc:async(name,args)=>{
+     if(name==='leggi_contesto_preventivo_integrativo') return {data:s,error:null}
+     if(name==='leggi_memoria_prezzi_preventivo') return {data:[],error:null}
+     prova.scritture.push({name,args:structuredClone(args)})
+     if(name!=='revisiona_bozza_variante') throw Error('Scrittura inattesa')
+     if(conflitto) return {data:null,error:{code:'40001'}}
+     return {data:{variante_id:id(5),preventivo_id:documento.id,numero_righe:2,totale:99.5},error:null}
+   },
+   from:table=>{
+     a(['prezzi_lavorazioni','preventivi_cantiere'].includes(table))
+     const q = {}
+     for(const op of ['select','eq','order']) q[op]=()=>q
+     q.range=async()=>({data:[],error:null})
+     q.maybeSingle=async()=>({data:documento,error:null})
+     return q
+   }
+ }
+ const h=hooks(), C=load('VariantePreventivoIntegrativoPanel.tsx',h,{
+   window:{ addEventListener(){},removeEventListener(){},confirm(m){prova.conferme.push(m);return prova.conferma} },
+   fetch:async(url,init)=>{
+     prova.richieste.push({url,body:JSON.parse(init.body)})
+     // Ordine invertito, una quantità e un prezzo modificati. I prezzi provengono dagli appunti.
+     const voci=['Fissativo soffitto','Rasatura pareti'].map((descrizione,i)=>({
+       descrizione, quantita:11+i, unita_misura:'m²', operazione:'nuova', riferimento_preventivo_lavorazione_id:null,
+       prezzo_unitario:0, da_verificare:true, revisione_confermata:false, note:''
+     }))
+     return Response.json({ voci, descrizione_intervento:'Finiture aggiornate', integrativo:{
+       firma:rispostaObsoleta ? digest('altra versione') : s.firma, rielabora:true, solo_suggerimenti:true,
+       contratto:s.contratto, genealogia:s.genealogia, manifesto:s.lettura.fonti.manifesto, analisi_id:null
+     } })
+   }
+ })
+ const render=()=>{
+   h.begin()
+   const albero=C({supabase:db,varianteId:id(5),preventivoId:s.contratto.id,righeSalvate,onSalvato:()=>prova.aggiornamenti++})
+   h.end()
+   return albero
+ }
+ prova.apri=async()=>{
+   const albero=render()
+   btn(albero,'Modifica bozza')
+   a.equal(prova.richieste.length,0)
+   btn(albero,'Rielabora con AI').props.onClick()
+   await tick()
+   a.deepEqual(prova.richieste,[{url:'/api/genera-preventivo-ai',body:{
+     tipo:'suggerimenti_integrativo',variante_id:id(5),rielabora:true,firma:s.firma
+   }}])
+   a.equal(prova.scritture.length,0)
+   a.equal(prova.conferme.length,0)
+   a.deepEqual({righeSalvate,documento},iniziale)
+   return render()
+ }
+ prova.editor=()=>nodes(render()).find(n=>n.type==='./RevisionePreventivoAiPanel')?.props
+ prova.confronto=()=>nodes(render()).find(n=>n.type==='./ConfrontoRielaborazione')?.props
+ const editorHooks=hooks(), Editor=load('RevisionePreventivoAiPanel.tsx',editorHooks)
+ prova.azione=nome=>{
+   editorHooks.begin()
+   const albero=Editor(prova.editor())
+   editorHooks.end()
+   return btn(albero,nome).props.onClick
+ }
+ prova.verificaOriginali=()=>a.deepEqual({righeSalvate,documento},iniziale)
+ return prova
+}
+
+test('Rielabora con AI confronta con le voci salvate, annulla senza scrivere e conferma una sola revisione',async()=>{
+ const prova=bozzaDaRielaborare()
+ const albero=await prova.apri()
+ const editor=prova.editor()
+ a(editor,text(albero))
+ a(prova.confronto())
+ const valori=righe=>Array.from(righe,v=>[v.id_riga_bozza,v.quantita,v.prezzo_unitario])
+ a.deepEqual(valori(editor.vociPreventivoAiOriginali),[['61',12,5],['62',10,2.5]])
+ a.deepEqual(valori(editor.vociPreventivoAi),[['62',11,2.5],['61',12,6]])
+ const salva=prova.azione('Salva modifiche alla bozza')
+ await salva()
+ a.equal(prova.conferme.length,1)
+ a.equal(prova.scritture.length,0)
+ a.equal(prova.aggiornamenti,0)
+ prova.verificaOriginali()
+ prova.conferma=true
+ await Promise.all([salva(),salva()])
+ a.equal(prova.scritture.length,1)
+ const [{name,args}]=prova.scritture
+ a.equal(name,'revisiona_bozza_variante')
+ a.equal(args.p_variante_id,id(5))
+ a.equal(args.p_documento.id,id(24))
+ a.equal(args.p_documento.firma,digest('s'))
+ a.equal(args.p_documento.descrizione_precedente,'Finiture precedenti')
+ const valoriRpc=righe=>righe.map(v=>[v.id,v.quantita_delta,v.prezzo_unitario])
+ a.deepEqual(valoriRpc(args.p_precedenti),[['61','12','5'],['62','10','2.5']])
+ a.deepEqual(valoriRpc(args.p_righe),[['62','11','2.5'],['61','12','6']])
+ a.equal(prova.aggiornamenti,1)
+ prova.verificaOriginali()
+})
+
+test('Rielabora con AI conserva la revisione in caso di conflitto senza ripetere la scrittura',async()=>{
+ const prova=bozzaDaRielaborare({conflitto:true})
+ await prova.apri()
+ prova.conferma=true
+ await prova.azione('Salva modifiche alla bozza')()
+ await tick()
+ a.equal(prova.scritture.length,1)
+ a.equal(prova.aggiornamenti,0)
+ a.match(prova.editor().messaggioAi,/modifica|ricarica/i)
+ prova.verificaOriginali()
+})
+
+test('Rielabora con AI scarta la risposta con firma diversa senza modificare la bozza',async()=>{
+ const prova=bozzaDaRielaborare({rispostaObsoleta:true})
+ const albero=await prova.apri()
+ a.equal(prova.editor(),undefined)
+ a.match(text(albero),/cambiat|non valida|aggiorna|riapri/i)
+ a.equal(prova.aggiornamenti,0)
+})
+
+test('Mantieni voce recupera nella proposta la lavorazione salvata senza scrivere né duplicarla',async()=>{
+ const prova=bozzaDaRielaborare()
+ await prova.apri()
+ const editor=prova.editor()
+ editor.setVociPreventivoAi(editor.vociPreventivoAi.filter(v=>v.id_riga_bozza!=='61'))
+ const Confronto=load('ConfrontoRielaborazione.tsx',hooks())
+ const confronto=Confronto(prova.confronto())
+ a.match(text(confronto),/Voci escluse dalla proposta · 1/)
+ btn(confronto,'Mantieni voce 1').props.onClick()
+ const righe=prova.editor().vociPreventivoAi
+ a.equal(righe.length,2)
+ a.equal(righe.find(v=>v.id_riga_bozza==='61').prezzo_unitario,5)
+ a.equal(righe.find(v=>v.id_riga_bozza==='62').quantita,11)
+ a.doesNotMatch(text(Confronto(prova.confronto())),/Mantieni voce/)
+ const chiudi=prova.azione('Chiudi revisione')
+ chiudi()
+ a(prova.editor())
+ prova.conferma=true
+ chiudi()
+ a.equal(prova.editor(),undefined)
+ a.equal(prova.scritture.length,0)
+ prova.verificaOriginali()
+})
+
+test('Modifica appunti invia solo testo precedente e corretto, conserva le correzioni in caso di conflitto',async()=>{
+ for(const conflitto of [false,true]) {
+   const h=hooks(), C=load('AppuntiVarianteBozza.tsx',h)
+   const variante=packet([]).variante, chiamate=[], salvati=[]
+   const supabase={rpc:async(nome,parametri)=>{
+     chiamate.push({nome,parametri:structuredClone(parametri)})
+     return conflitto ? {error:{code:'40001'}} : {data:{...variante,descrizione:parametri.p_descrizione}}
+   }}
+   const render=()=>{
+     h.begin()
+     const albero=C({supabase,variante,disabilitato:false,onSalvati:t=>salvati.push(t)})
+     h.end()
+     return albero
+   }
+   const azione=nome=>nodes(render()).find(n=>n.type==='button' && text(n).trim()===nome)
+   const campo=()=>nodes(render()).find(n=>n.type==='textarea')
+   azione('Modifica appunti').props.onClick()
+   a.equal(campo().props.value,variante.descrizione)
+   a.equal(azione('Salva appunti').props.disabled,true)
+   const nuovo='Fissativo soffitto, 11 m² a 2,50 €/m²'
+   campo().props.onChange({target:{value:nuovo}})
+   a.equal(chiamate.length,0)
+   const salva=azione('Salva appunti')
+   a.equal(salva.props.disabled,false)
+   salva.props.onClick()
+   salva.props.onClick()
+   await tick()
+   a.deepEqual(chiamate,[{nome:'modifica_appunti_variante_bozza',parametri:{
+     p_variante_id:variante.id,p_descrizione_precedente:variante.descrizione,p_descrizione:nuovo
+   }}])
+   a.deepEqual(salvati,conflitto ? [] : [nuovo])
+   if(conflitto) {
+     a.equal(campo().props.value,nuovo)
+     a.match(text(render()),/appunti sono cambiati/)
+   } else {
+     a.equal(campo(),undefined)
+     a.match(text(render()),/lavorazioni sono rimaste invariate/)
+   }
+ }
 })

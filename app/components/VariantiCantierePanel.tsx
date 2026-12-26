@@ -2538,6 +2538,11 @@ export default function VariantiCantierePanel({ cantiereId, economiaRapportini =
               {!economiaRapportini && variante.stato === 'bozza' && cantiereId && <VarianteFontiMemoryPanel
                 key={'fonti:' + cantiereId + ':' + variante.id} supabase={supabase} cantiereId={cantiereId}
                 variante={{ ...variante, stato: 'bozza' }}
+                onAppuntiSalvati={testo => {
+                  const aggiorna = (v: Variante) => v.id === variante.id && v.stato === 'bozza' ? { ...v, descrizione: testo } : v
+                  setBozzeCreate(elenco => elenco.map(aggiorna))
+                  setStato(s => s.tipo === 'elenco' && s.cantiereId === cantiereId ? { ...s, righe: s.righe.map(aggiorna) } : s)
+                }}
                 onSviluppaPreventivo={() => requestAnimationFrame(() => {
                   const azione = document.getElementById(`sviluppa-${variante.id}`)
                   if (azione instanceof HTMLButtonElement && !azione.disabled) azione.click()
@@ -2545,6 +2550,7 @@ export default function VariantiCantierePanel({ cantiereId, economiaRapportini =
                 })} />}
               <LavorazioniVariantePanel key={`${cantiereId}:${variante.id}`} varianteId={variante.id}
                 stampa={datiStampaVariante(preventiviStampa, cantiereId, variante.id, variante.preventivo_contrattuale_id)}
+                appuntiSalvati={variante.descrizione}
                 nomeCantiere={stampaContesto?.nome} titoloVariante={variante.titolo} numeroVariante={variante.numero} dataVariante={variante.data_variante}
                 onDocumentoSalvato={() => { aggiornaVariante(variante.id); onDocumentoConfermato?.() }}
                 onConteggioCaricato={economiaRapportini ? undefined : riceviConteggio}
@@ -2886,11 +2892,12 @@ const erroriPropostaRpc: Record<string, string> = {
   P2017: 'Conflitto durante la proposta. Riprova.',
 }
 
-function LavorazioniVariantePanel({ stampa, nomeCantiere, titoloVariante, numeroVariante, dataVariante, onDocumentoSalvato, varianteId, cantiereId, preventivoId, statoVariante, refreshEsterno = 0, onNuoviLavori, onProposta, renderApprovazione, selettoreContrattuale, sintetico = false, onConteggioCaricato }: {
+function LavorazioniVariantePanel({ appuntiSalvati, stampa, nomeCantiere, titoloVariante, numeroVariante, dataVariante, onDocumentoSalvato, varianteId, cantiereId, preventivoId, statoVariante, refreshEsterno = 0, onNuoviLavori, onProposta, renderApprovazione, selettoreContrattuale, sintetico = false, onConteggioCaricato }: {
   varianteId: string
   cantiereId?: string | null
   preventivoId?: string | null
   statoVariante: string
+  appuntiSalvati: string
   stampa: DatiStampaVariante
   nomeCantiere?: string | null
   titoloVariante: string | null
@@ -3128,7 +3135,7 @@ function LavorazioniVariantePanel({ stampa, nomeCantiere, titoloVariante, numero
       <h5 id={`righe-${varianteId}`} ref={lavorazioniRef} tabIndex={-1}>{sintetico ? 'Stato proposta / approvazione' : 'Lavorazioni della variante'}</h5>
       {pronta && modificabile && cantiereId && (ordinaria || (!visibili.length && sorgentiEconomiaCollegate?.length === 0)) &&
         <VariantePreventivoIntegrativoPanel key={`integrativo:${varianteId}:${refreshEsterno}`} supabase={supabase} varianteId={varianteId}
-          stampa={stampa} righeSalvate={visibili} preventivoId={preventivoId} metadatiManuali={{ cliente: nomeCantiere || '', titolo: titoloVariante || 'Preventivo integrativo',
+          appuntiSalvati={appuntiSalvati} stampa={stampa} righeSalvate={visibili} preventivoId={preventivoId} metadatiManuali={{ cliente: nomeCantiere || '', titolo: titoloVariante || 'Preventivo integrativo',
             data: dataVariante || new Date().toLocaleDateString('sv-SE') }}
           onSalvato={() => { setConfermate([]); setLettura('loading'); onDocumentoSalvato() }} />}
       {pronta && ordinaria && <EsportaVariante {...documento} stampa={stampa} />}

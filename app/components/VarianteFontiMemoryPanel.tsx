@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { IconaApp } from '../design/IconaApp'
+import AppuntiVarianteBozza from './AppuntiVarianteBozza'
 import QuadernoProgettiPanel from './QuadernoProgettiPanel'
 import VarianteFontiVisivePanel from './VarianteFontiVisivePanel'
 import { leggiFontiCollegate, previewVariante, type FonteQuadernoCollegata } from '../engines/sopralluogo-memory/previewVariante'
@@ -10,6 +11,7 @@ import { leggiFontiCollegate, previewVariante, type FonteQuadernoCollegata } fro
 type Props = {
   supabase: SupabaseClient
   cantiereId: string
+  onAppuntiSalvati: (testo: string) => void
   onSviluppaPreventivo?: () => void
   variante: { id: string; stato: 'bozza'; titolo: string | null; descrizione: string; preventivo_contrattuale_id: string | null }
 }
@@ -20,7 +22,7 @@ async function leggiDaServer(supabase: SupabaseClient, id: string) {
   return leggiFontiCollegate(r.data)
 }
 
-export default function VarianteFontiMemoryPanel({ supabase, cantiereId, variante, onSviluppaPreventivo }: Props) {
+export default function VarianteFontiMemoryPanel({ supabase, cantiereId, variante, onAppuntiSalvati, onSviluppaPreventivo }: Props) {
   const [fonti, setFonti] = useState<FonteQuadernoCollegata[] | null>(null)
   const [errore, setErrore] = useState('')
   const [busy, setBusy] = useState(false)
@@ -119,7 +121,8 @@ export default function VarianteFontiMemoryPanel({ supabase, cantiereId, variant
     <h4>Contesto contrattuale</h4>
     <p>Preventivo contrattuale: {variante.preventivo_contrattuale_id || 'Non disponibile'}</p>
     <button type="button" disabled={bloccato || fonti === null} aria-expanded={archivio} onClick={() => setArchivio(v => !v)}>+ Collega Quaderno</button>{' '}
-    <button type="button" disabled={bloccato} onClick={() => void carica()}>Aggiorna fonti</button>
+    <button type="button" disabled={bloccato} onClick={() => void carica()}>Aggiorna fonti</button>{' '}
+    <AppuntiVarianteBozza supabase={supabase} variante={variante} disabilitato={bloccato} onSalvati={onAppuntiSalvati} />
     {errore && <p role="alert">{errore}</p>}
     {fonti === null && !errore && <p role="status">Caricamento fonti…</p>}
     {archivio && <div aria-label="Selezione dall’Archivio Quaderno">
@@ -153,6 +156,6 @@ export default function VarianteFontiMemoryPanel({ supabase, cantiereId, variant
       </li>)}</ul>
       <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{preview.testoUnificato}</pre>
     </section>}
-    <VarianteFontiVisivePanel key={variante.id} supabase={supabase} varianteId={variante.id} narrativaToken={JSON.stringify(fonti)} />
+    <VarianteFontiVisivePanel key={variante.id} supabase={supabase} varianteId={variante.id} narrativaToken={JSON.stringify([variante.descrizione, fonti])} />
   </section>
 }

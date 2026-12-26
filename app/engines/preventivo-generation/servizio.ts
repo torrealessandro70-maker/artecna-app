@@ -76,7 +76,7 @@ export function preparaMisureQuaderno(testo: string) {
   }
 }
 
-export function richiestaIntegrativa(snapshot: SnapshotIntegrativo, foto: FotoInput[], prezzi: unknown[], modalita: ModalitaIntegrativa = 'integrativo') {
+export function richiestaIntegrativa(snapshot: SnapshotIntegrativo, foto: FotoInput[], prezzi: unknown[], modalita: ModalitaIntegrativa = 'integrativo', rielabora = false) {
   const contesto = contestoVariante(snapshot, modalita)
   const extra = !foto.length && elencoExtra(snapshot, modalita)
   if (extra) return richiestaMisure(snapshot.lettura.fonti.variante.descrizione ?? '', extra)
@@ -105,6 +105,10 @@ L'analisi Osservatore e' osservazione prudente, non autorizza lavorazioni o quan
 La bozza contiene già lavorazioni. Non ne conosci i dettagli. Non dare per scontato che una voce sia assente.
 Restituisci i soli candidati documentati da confrontare, nello stesso formato JSON delle voci integrative.
 Per ogni voce imposta da_verificare true e prezzo_unitario 0. I prezzi saranno verificati in revisione.` })
+    if (rielabora) input[0].content.push({ type: 'input_text', text:
+      'Rielabora per il confronto l’elenco completo delle lavorazioni aggiuntive dalle fonti aggiornate. ' +
+      'Includi anche le voci rimaste uguali. Non proporre variazioni alle voci contrattuali. ' +
+      'Lascia fuori dalla descrizione dell’intervento le istruzioni interne e le richieste rivolte all’AI.' })
   }
   return request
 }
@@ -125,7 +129,10 @@ export function creaGeneratoreIntegrativo(dep: DipendenzeGenerazione) {
   return async (req: Request, body: unknown): Promise<Response> => {
     let fase = 'auth'
     try {
-      if (!obj(body) || Object.keys(body).sort().join(',') !== 'tipo,variante_id' ||
+      const rielabora = obj(body) && body.tipo === 'suggerimenti_integrativo' && body.rielabora === true
+      const campi = rielabora ? 'firma,rielabora,tipo,variante_id' : 'tipo,variante_id'
+      if (!obj(body) || Object.keys(body).sort().join(',') !== campi ||
+          (rielabora && (typeof body.firma !== 'string' || !/^[0-9a-f]{64}$/.test(body.firma))) ||
           (body.tipo !== 'integrativo' && body.tipo !== 'suggerimenti_integrativo') ||
           typeof body.variante_id !== 'string' || !uuid.test(body.variante_id)) {
         return risposta({ error: 'Richiesta integrativa non valida' }, 400)
@@ -134,6 +141,9 @@ export function creaGeneratoreIntegrativo(dep: DipendenzeGenerazione) {
       if (!token) return risposta({ error: 'Accesso richiesto' }, 401)
       const session = await dep.authorize(token); fase = 'read'
       const s = leggiSnapshotIntegrativo(await session.read(body.variante_id), body.variante_id)
+      if (rielabora && s.firma !== body.firma) {
+        return risposta({ error: 'Le fonti sono cambiate. Riapri la bozza prima di rielaborare.' }, 409)
+      }
       // Check stale/unavailable sources before reading bytes or invoking a provider.
       contestoVariante(s, body.tipo)
       if (s.lettura.fonti.foto.length > 8) throw Error('Massimo otto foto')
@@ -148,9 +158,19 @@ export function creaGeneratoreIntegrativo(dep: DipendenzeGenerazione) {
       }
       fase = 'prices'
       const extra = elencoExtra(s, body.tipo)
-      const request = richiestaIntegrativa(s, foto, extra ? [] : await session.prices(), body.tipo)
+      const request = richiestaIntegrativa(s, foto, extra ? [] : await session.prices(), body.tipo, rielabora)
       fase = 'generate'
       const output = await dep.generate(request)
+      if (rielabora) {
+        // Durante la chiamata AI la bozza può essere stata aggiornata da un altro dispositivo.
+        fase = 'read'
+        const corrente = leggiSnapshotIntegrativo(await session.read(body.variante_id), body.variante_id)
+        contestoVariante(corrente, body.tipo)
+        if (corrente.firma !== s.firma || corrente.documento_confermato !== s.documento_confermato ||
+            corrente.lavorazioni_presenti !== s.lavorazioni_presenti) {
+          return risposta({ error: 'La bozza o le fonti sono cambiate. Riapri la variante e rielabora.' }, 409)
+        }
+      }
       fase = 'parse'
       const json = parseJsonPreventivo(output.output_text || '{}')
       const raw = extra ? verificaRigheExtra(json, extra) : json
@@ -159,6 +179,10 @@ export function creaGeneratoreIntegrativo(dep: DipendenzeGenerazione) {
       const integrativo = { contratto: s.contratto, genealogia: s.genealogia,
         firma: s.firma, manifesto: s.lettura.fonti.manifesto, analisi_id: s.lettura.analisi?.id ?? null }
       if (body.tipo === 'suggerimenti_integrativo') {
+        if (rielabora && Array.isArray(raw.voci) && raw.voci.some(v =>
+          v.operazione !== 'nuova' || v.riferimento_preventivo_lavorazione_id != null)) {
+          return risposta({ error: 'La proposta coinvolge voci contrattuali. Verifica gli appunti prima di rielaborare.' }, 502)
+        }
         // La bozza resta separata dai suggerimenti. Non propagare prezzi,
         // attestazioni di verifica o identificativi arbitrari del modello.
         const voci = righe.map(v => ({
@@ -167,7 +191,7 @@ export function creaGeneratoreIntegrativo(dep: DipendenzeGenerazione) {
           note: v.note, da_verificare: true, revisione_confermata: false,
         }))
         return risposta({ voci, descrizione_intervento: typeof raw.descrizione_intervento === 'string' ? raw.descrizione_intervento : '',
-          integrativo: { ...integrativo, solo_suggerimenti: true } })
+          integrativo: { ...integrativo, solo_suggerimenti: true, ...(rielabora ? { rielabora: true } : {}) } })
       }
       return risposta({ ...raw, integrativo })
     } catch (e) {
