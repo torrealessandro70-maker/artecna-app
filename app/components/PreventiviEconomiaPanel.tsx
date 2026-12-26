@@ -5,18 +5,20 @@ import { eliminaPreventivoConFile } from '../utils/eliminazionePreventivo'
 import { importoContrattoPreventivo } from '../engines/economia/accordiContrattuali'
 
 import { useRef, useState } from 'react'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { PreventivoCantiere } from '../types'
 
 type Props = {
   contratto?: { cantiereId: string; preventivoId?: string | null; seleziona: (cantiereId: string, preventivoId: string) => Promise<void> }
   preventivoCantiere: number
   mostraPreventiviCantiere: boolean
   setMostraPreventiviCantiere: (v: boolean) => void
-  preventivi: any[]
-  setPreventivi: any
+  preventivi: PreventivoCantiere[]
+  setPreventivi: React.Dispatch<React.SetStateAction<PreventivoCantiere[]>>
   cantiereScheda: string
   formatMoney: (v: number) => string
-  parseImporto: (v: any) => number
-  supabase: any
+  parseImporto: (v: string | number | undefined) => number
+  supabase: SupabaseClient
   caricaEconomia: () => Promise<void>
   buttonSecondary: React.CSSProperties
 }
@@ -36,10 +38,10 @@ export default function PreventiviEconomiaPanel({
 }: Props) {
   const [contrattoOccupato, setContrattoOccupato] = useState(false)
   const contrattoInCorso = useRef(false)
-  const scegliContratto = async (p: any) => {
-    if (!contratto || !p.id || p.cantiere_id !== contratto.cantiereId || contrattoInCorso.current) return
-    const vecchio = preventivi.find(v => v.id === contratto.preventivoId)
-    const descrivi = (v: any) => `${v.nome_file || 'Preventivo'} — ${formatMoney(Number(v.importo_totale || 0))}`
+  const scegliContratto = async (p: PreventivoCantiere) => {
+    if (!contratto || p.natura === 'integrativo' || !p.id || p.cantiere_id !== contratto.cantiereId || contrattoInCorso.current) return
+    const vecchio = preventivi.find(v => v.id === contratto.preventivoId && v.natura !== 'integrativo')
+    const descrivi = (v: PreventivoCantiere) => `${v.nome_file || 'Preventivo'} — ${formatMoney(Number(v.importo_totale || 0))}`
     const testo = contratto.preventivoId
       ? `Questo cantiere ha già un preventivo contrattuale. Vuoi sostituirlo con questo preventivo?${vecchio ? `\nAttuale: ${descrivi(vecchio)}` : ''}`
       : 'Impostare questo preventivo come preventivo contrattuale del cantiere?'
@@ -56,7 +58,7 @@ export default function PreventiviEconomiaPanel({
       ? preventivo.cantiere_id === contratto.cantiereId || (!preventivo.cantiere_id && preventivo.cantiere === cantiereScheda)
       : preventivo.cantiere === cantiereScheda
   )
-  const importoUsato = (preventivo: any) =>
+  const importoUsato = (preventivo: PreventivoCantiere) =>
     parseImporto(
       preventivo.importo_corretto &&
         String(preventivo.importo_corretto).trim() !== ''
@@ -64,7 +66,7 @@ export default function PreventiviEconomiaPanel({
         : preventivo.importo_totale
     )
   const preventivoContrattuale = contratto?.preventivoId
-    ? preventiviCantiere.find(p => p.id === contratto.preventivoId)
+    ? preventiviCantiere.find(p => p.id === contratto.preventivoId && p.natura !== 'integrativo')
     : undefined
 
   return (
@@ -120,7 +122,8 @@ export default function PreventiviEconomiaPanel({
                   }}
                 >
                   <strong>{p.nome_file || `Preventivo ${i + 1}`}</strong>
-                  {contratto && p.cantiere_id === contratto.cantiereId && p.id && (
+                  {p.natura === 'integrativo' ? <div>Preventivo integrativo della variante</div>
+                    : contratto && p.cantiere_id === contratto.cantiereId && p.id && (
                     <div style={{ marginTop: 8 }}>
                       {contratto.preventivoId === p.id
                         ? <strong role="status" style={{ display: 'inline-block', padding: '6px 10px', background: '#e0f2fe', color: '#075985', borderRadius: 6 }}>Preventivo contrattuale</strong>
@@ -165,16 +168,16 @@ export default function PreventiviEconomiaPanel({
 
                     <input
                       disabled={!!p.accordo_contrattuale}
-                      value={String((p as any).importo_corretto ?? '')}
+                      value={String(p.importo_corretto ?? '')}
                       onChange={(e) => {
                         const valore = e.target.value
 
-                        setPreventivi((prev: any[]) =>
+                        setPreventivi((prev) =>
                           prev.map((item) =>
                             item.id === p.id
                               ? { ...item, importo_corretto: valore }
                               : item
-                          ) as any
+                          )
                         )
                       }}
                       placeholder="Es. 53845.20"
@@ -193,7 +196,7 @@ export default function PreventiviEconomiaPanel({
                     onClick={async () => {
                       if (!p.id) return alert('ID preventivo mancante')
 
-                      const valoreCorretto = (p as any).importo_corretto
+                      const valoreCorretto = p.importo_corretto
 
                       if (!valoreCorretto || String(valoreCorretto).trim() === '') {
                         alert('Inserisci prima un importo corretto')
@@ -323,7 +326,7 @@ export default function PreventiviEconomiaPanel({
                               try {
                                 const righe = JSON.parse(p.anteprima_testo)
 
-                                return righe.map((row: any[], i: number) => (
+                                return righe.map((row: unknown[], i: number) => (
                                   <tr key={i}>
                                     {(Array.isArray(row) ? row : []).map((cell, j) => (
                                       <td
@@ -373,8 +376,8 @@ export default function PreventiviEconomiaPanel({
       if (avviso) alert(avviso)
       await caricaEconomia()
       if (!avviso) alert('Preventivo eliminato completamente')
-    } catch (error: any) {
-      alert(error.message || 'Errore eliminazione preventivo')
+    } catch (error) {
+      alert((error as { message?: string } | null)?.message || 'Errore eliminazione preventivo')
     }
                       }}
                       style={{

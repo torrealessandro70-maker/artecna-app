@@ -1,5 +1,16 @@
-const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('fs'),path=require('path'),ts=require('typescript'),crypto=require('crypto')
-require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,f)
+/* eslint-disable @typescript-eslint/no-require-imports -- Test CommonJS eseguiti da Node */
+require('./supporto-tsx.cjs')
+const { test } = require('node:test')
+const a = require('node:assert/strict')
+const fs = require('node:fs')
+const path = require('node:path')
+const ExcelJS = require('exceljs')
+const ts = require('typescript')
+const vm = require('node:vm')
+const { approvaConCantiere, verificaImporto, leggiConfermato, numeroRevisione } = require('../preventivo/salvataggio')
+const { compilaVociExcelPreventivo } = require('../preventivo/excel-layout')
+const { baseContrattuale, contrattoAggiornato, totaleContratti } = require('../economia/contrattiAggiornati')
+const { scomponiVarianti } = require('../economia/riepilogoEconomico')
 const c=require('./contesto.ts'),s=require('./servizio.ts'),{creaRichiestaPreventivoAi}=require('./richiesta.ts'),{buildSopralluogoMemory}=require('../sopralluogo-memory/builder.ts'),{id,packet,result,digest}=require('../variante-fonti/fixture.cjs')
 const contratto={id:id(14),voci:[1,2,3].map(n=>({id:String(n),descrizione:'VOCE SOLO CONTRATTO '+n,unita_misura:'m²',quantita:10,prezzo_unitario:20,quantita_riducibile:8}))}
 function snapshot(photos=false){const p=packet(photos?undefined:[]);return{lettura:{fonti:p,analisi:null},contratto, firma:digest('contesto'),genealogia:{cantiere_id:p.cantiere_id,variante_id:p.variante.id,preventivo_contrattuale_id:contratto.id,sopralluogo_origine_id:id(10)}}}
@@ -40,9 +51,115 @@ test('bozza gia valorizzata o documento confermato: nessuna nuova generazione/pr
  for(const extra of [{lavorazioni_presenti:1},{documento_confermato:id(40)}]){let chiamate=0;const p={...snapshot(),...extra};const fn=s.creaGeneratoreIntegrativo({authorize:async()=>({read:async()=>p,prices:async()=>[]}),photo:async()=>{throw Error('non chiamare')},generate:async()=>{chiamate++;return{output_text:'{}'}}});a.equal((await fn(req(),{tipo:'integrativo',variante_id:id(5)})).status,409);a.equal(chiamate,0)}
 })
 test('nessun contratto/URL/payload autorevole accettato dal browser; JSON e numeri errati rifiutati',async()=>{const fn=s.creaGeneratoreIntegrativo({authorize:()=>{throw Error('non chiamare')}});a.equal((await fn(req(),{tipo:'integrativo',variante_id:id(5),contratto:{id:'altro'}})).status,400);for(const q of [-1,NaN,'2'])a.throws(()=>c.leggiRispostaIntegrativa(dati([{...voce(),quantita:q}]),contratto));a.deepEqual(s.parseJsonPreventivo('```json\n{"voci":[]}\n```'),{voci:[]})})
-test('Registro/Excel/contabilita: nessun secondo contratto, export condiviso con segni conservati',()=>{
- const root=path.resolve(__dirname,'../../..'),page=fs.readFileSync(path.join(root,'app/page.tsx'),'utf8'),registry=fs.readFileSync(path.join(root,'app/components/RegistroPreventiviPanel.tsx'),'utf8');
- a.equal((page.match(/p\.cantiere === (?:nomeCantiere|cantiereScheda|c.nome) && p.natura !== 'integrativo'/g)||[]).length,3);a(page.includes("if (p?.natura === 'integrativo')"));a(registry.includes("p.natura === 'integrativo'"));a(registry.includes('generaExcelDaPreventivoAi(p)'));
- const b=page.slice(page.indexOf('const generaExcelDaPreventivoAi ='),page.indexOf('const generaPreventivoDaSopralluogo ='));a(b.includes('const totale = quantita * prezzo'));a(!b.includes('Math.abs(quantita)'))
+// Esegue le funzioni reali della pagina senza montare la dashboard o contattare servizi esterni.
+function paginaPreventivi(contesto) {
+  const sorgente = fs.readFileSync(path.join(__dirname, '../../page.tsx'), 'utf8')
+  const pagina = ts.createSourceFile('page.tsx', sorgente, ts.ScriptTarget.Latest, false, ts.ScriptKind.TSX)
+  const nomi = ['parseImporto', 'totalePreventiviCaricati', 'scaricaExcelSalvato', 'generaExcelDaPreventivoAi']
+  const funzioni = new Map()
+  function visita(nodo) {
+    if (ts.isVariableDeclaration(nodo) && nomi.includes(nodo.name.text)) {
+      funzioni.set(nodo.name.text, nodo.initializer.getText(pagina))
+    }
+    ts.forEachChild(nodo, visita)
+  }
+  visita(pagina)
+  const codice = nomi.map(nome => {
+    a(funzioni.has(nome), nome)
+    return 'const ' + nome + ' = ' + funzioni.get(nome)
+  }).join('\n') + '\n;({ totalePreventiviCaricati, generaExcelDaPreventivoAi })'
+  const { outputText } = ts.transpileModule(codice, { compilerOptions: { target: ts.ScriptTarget.ES2022 } })
+  return vm.runInNewContext(outputText, {
+    ExcelJS, Blob, verificaImporto, leggiConfermato, numeroRevisione, compilaVociExcelPreventivo,
+    eseguiOperazionePreventivo: azione => azione(), alert: messaggio => a.fail(messaggio),
+    ...contesto,
+  })
+}
+
+test('Registro/Excel/contabilità: il documento integrativo esporta il delta con segno e non crea un secondo contratto', async () => {
+  const cantiere = { id: id(1), preventivo_contrattuale_id: id(14) }
+  const originale = { id: id(14), cantiere_id: id(1), importo_totale: 1000 }
+  const documento = {
+    id: id(15), cantiere_id: id(1), cantiere: 'Cantiere prova', natura: 'integrativo',
+    variante_id: id(5), preventivo_contrattuale_id: id(14), origine_ai: true, approvato: false,
+    json_voci_ai: [{ ...voce('riduzione', '1'), quantita: -2, prezzo_unitario: 10 }],
+    importo_totale: -20,
+  }
+
+  // Il Registro deve inoltrare proprio questo documento all'export, anche in modalità modifica.
+  const css = require.extensions['.css']
+  require.extensions['.css'] = () => {}
+  let Registro
+  try {
+    Registro = require('../../components/RegistroPreventiviPanel').default
+  } finally {
+    if (css) require.extensions['.css'] = css
+    else delete require.extensions['.css']
+  }
+  const esportati = [], download = []
+  const pagina = paginaPreventivi({
+    cantiereScheda: documento.cantiere,
+    preventivi: [{ ...originale, cantiere: documento.cantiere }, documento, { ...originale, cantiere: 'Altro' }],
+    supabase: { from(tabella) {
+      a.equal(tabella, 'preventivi_cantiere')
+      return { select: () => ({ eq: (campo, valore) => {
+        a.equal(campo, 'id')
+        a.equal(valore, documento.id)
+        return { single: async () => ({ data: structuredClone(documento) }) }
+      } }) }
+    } },
+    fetch: async url => {
+      a.equal(url, '/templates/preventivo-template.xlsx')
+      return new Response(fs.readFileSync(path.join(__dirname, '../../../public', url)))
+    },
+    saveAs: blob => download.push(blob),
+  })
+  a.equal(pagina.totalePreventiviCaricati, 1000)
+  const albero = Registro({
+    preventivi: [documento], registroCerca: '', mostraRegistroPreventiviCaricati: true,
+    preventivoRegistroEdit: documento.id, formatMoney: String, parseImporto: Number,
+    generaExcelDaPreventivoAi: p => { esportati.push(p); return pagina.generaExcelDaPreventivoAi(p) },
+  })
+  function pulsanti(n) {
+    if (Array.isArray(n)) return n.flatMap(pulsanti)
+    if (!n?.props) return []
+    return n.type === 'button' ? [n] : pulsanti(n.props.children)
+  }
+  const azioni = pulsanti(albero)
+  a(!azioni.some(b => String(b.props.children).includes('Approva e crea cantiere')))
+  const excel = azioni.find(b => b.props.children === 'Genera Excel Integrativo')
+  a(excel && !excel.props.disabled)
+  await excel.props.onClick()
+  a.equal(esportati.length, 1)
+  a.equal(esportati[0], documento)
+  const p = esportati[0]
+  a.equal(verificaImporto(p), -20)
+  a.throws(() => verificaImporto({ ...p, importo_totale: 20 }), /non coincidono/)
+  const libro = new ExcelJS.Workbook()
+  a.equal(download.length, 1)
+  await libro.xlsx.load(await download[0].arrayBuffer())
+  const foglio = libro.getWorksheet(1)
+  a.match(foglio.getCell('A15').value, /PREVENTIVO INTEGRATIVO/)
+  a.equal(foglio.getCell('D22').value, -2)
+  a.equal(foglio.getCell('F22').result, -20)
+  a.equal(foglio.getCell('F48').result, -20)
+
+  const db = { from: () => a.fail('Nessuna operazione sul database per un integrativo') }
+  await a.rejects(approvaConCantiere(db, { ...p, cantiere_id: null }, '2026-01-01'), /non è disponibile/)
+  a.equal(baseContrattuale({ ...cantiere, preventivo_contrattuale_id: p.id }, p), null)
+  const base = baseContrattuale(cantiere, originale)
+  const riduzione = { id: p.variante_id, cantiere_id: cantiere.id, preventivo_contrattuale_id: originale.id,
+    stato: 'approvata', importo_delta_approvato: p.importo_totale }
+  const varianti = [riduzione, { ...riduzione, id: id(6), importo_delta_approvato: 100 },
+    { ...riduzione, id: id(7), stato: 'bozza' }, { ...riduzione, id: id(8), preventivo_contrattuale_id: id(9) }]
+  const calcola = righe => scomponiVarianti(righe, [], cantiere.id, originale.id)
+  a.throws(() => calcola([...varianti, riduzione]), /Riepilogo non verificabile/)
+  const aggiornato = contrattoAggiornato(base, { stato: 'verificato', scomposizione: calcola(varianti) })
+  a.equal(aggiornato.base, 1000)
+  a.equal(aggiornato.delta, 80)
+  a.equal(aggiornato.aggiornato, 1080)
+  const riga = { id: cantiere.id, contratto: aggiornato }
+  a.equal(totaleContratti([riga]), 1080)
+  a.equal(totaleContratti([riga, riga]), null)
 })
 module.exports={snapshot,voce,dati,contratto,withAnalysis}

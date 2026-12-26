@@ -1,13 +1,14 @@
 type Cantiere = { id?: string; nome: string; preventivo?: number; preventivo_contrattuale_id?: string | null }
-type Preventivo = { id?: string; cantiere_id?: string | null; importo_totale?: number | null }
+type Preventivo = { id?: string; natura?: string | null; cantiere_id?: string | null; importo_totale?: number | null }
 
 export function mappaPreventiviElenco(preventivi: Preventivo[]) {
   const mappa = new Map<string, number | null>()
-  for (const p of preventivi) {
+  const originali = preventivi.filter(p => p.natura !== 'integrativo')
+  for (const p of originali) {
     if (!p.cantiere_id) continue
     mappa.set(p.cantiere_id, mappa.has(p.cantiere_id) ? null : Number(p.importo_totale || 0))
   }
-  return { totali: mappa, perId: new Map(preventivi.filter(p => p.id).map(p => [p.id!, p])) }
+  return { totali: mappa, perId: new Map(originali.filter(p => p.id).map(p => [p.id!, p])) }
 }
 
 export function totalePreventivoElenco(c: Cantiere, mappa: ReturnType<typeof mappaPreventiviElenco>) {

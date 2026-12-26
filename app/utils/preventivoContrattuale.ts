@@ -1,9 +1,14 @@
-export async function impostaPreventivoContrattuale(db: any, cantiereId: string, preventivoId: string) {
+import type { SupabaseClient } from '@supabase/supabase-js'
+
+export async function impostaPreventivoContrattuale(db: SupabaseClient, cantiereId: string, preventivoId: string) {
   if (!cantiereId || !preventivoId) throw new Error('Cantiere o preventivo non identificato.')
   const { data: preventivo, error: erroreVerifica } = await db.from('preventivi_cantiere')
-    .select('id, cantiere_id').eq('id', preventivoId).eq('cantiere_id', cantiereId).single()
+    .select('id, cantiere_id, natura').eq('id', preventivoId).eq('cantiere_id', cantiereId).single()
   if (erroreVerifica || !preventivo || preventivo.cantiere_id !== cantiereId || preventivo.id !== preventivoId) {
     throw new Error('Il preventivo non è disponibile o non appartiene a questo cantiere. Nessuna modifica eseguita.')
+  }
+  if (preventivo.natura === 'integrativo') {
+    throw new Error('Il preventivo integrativo appartiene a una variante. Seleziona un preventivo base.')
   }
   const incompatibile = 'Non puoi sostituire il preventivo contrattuale con il comando normale: esistono SAL collegati a un preventivo incompatibile. Usa la procedura di sostituzione/reset controllato.'
   let offset = 0
@@ -13,7 +18,7 @@ export async function impostaPreventivoContrattuale(db: any, cantiereId: string,
       .eq('cantiere_id', cantiereId)
       .or('source_lavorazione_id.not.is.null,source_variante_lavorazione_id.not.is.null')
       .order('id', { ascending: true }).range(offset, offset + 199)
-    if (erroreSal || !Array.isArray(sal) || !Number.isInteger(count) || count < 0) {
+    if (erroreSal || !Array.isArray(sal) || count == null || !Number.isInteger(count) || count < 0) {
       throw new Error('Impossibile verificare tutte le sorgenti SAL. Nessuna modifica eseguita.')
     }
     if (offset + sal.length > count || (sal.length === 0 && offset < count)) {
