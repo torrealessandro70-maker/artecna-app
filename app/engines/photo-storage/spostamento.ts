@@ -44,6 +44,54 @@ type Selettori = Window & {
   }) => Promise<FileSystemFileHandle[]>
 }
 
+export function selettoreFotoDisponibile() {
+  const finestra = window as Selettori
+  return finestra.isSecureContext && !!navigator.locks && !!finestra.showDirectoryPicker && !!finestra.showOpenFilePicker
+}
+
+function selezioneGalleria(scelte: FileSystemFileHandle[]) {
+  const file = scelte.filter(f => f.kind === 'file' && nomeValido(f.name))
+  if (!file.length) throw Error('Seleziona foto in formato JPG, PNG, GIF, WebP, HEIC o HEIF esterne al backup ARTECNA.')
+  return { cartella: undefined, file, escluse: scelte.length - file.length }
+}
+
+export function selezioneCopie(scelte: File[]) {
+  const file = scelte.filter(f => nomeValido(f.name) && f.size > 0)
+  if (!file.length) throw Error('Seleziona le singole foto. Per aprire una cartella usa «Da cartella».')
+  return { cartella: undefined, file, escluse: scelte.length - file.length, soloCopie: true as const }
+}
+
+type ElementoTrascinato = DataTransferItem & {
+  getAsFileSystemHandle?: () => Promise<FileSystemFileHandle | FileSystemDirectoryHandle | null>
+}
+
+export async function fotoTrascinate(dati: DataTransfer) {
+  // Il browser rende gli elementi disponibili solo durante l'evento drop.
+  // Acquisisci file e richieste di accesso prima del primo await.
+  const elementi: ElementoTrascinato[] = Array.from(dati.items ?? []).filter(voce => voce.kind === 'file')
+  const file = Array.from(dati.files)
+  if (!file.length) {
+    for (const voce of elementi) {
+      const copia = voce.getAsFile?.()
+      if (copia) file.push(copia)
+    }
+  }
+  if (!selettoreFotoDisponibile() || !elementi.length || elementi.length !== file.length) return selezioneCopie(file)
+  const risultati = await Promise.all(elementi.map(async voce => {
+    try { return await voce.getAsFileSystemHandle?.() } catch { return null }
+  }))
+  const originali: FileSystemFileHandle[] = []
+  for (const [indice, voce] of risultati.entries()) {
+    // Non ricostruire riferimenti per nome e non spostare soltanto una parte
+    // se una fonte fornisce copie virtuali o riferimenti incompleti.
+    if (!voce || voce.kind !== 'file' || voce.name !== file[indice].name || typeof voce.getFile !== 'function' || !rimovibile(voce)) {
+      return selezioneCopie(file)
+    }
+    originali.push(voce)
+  }
+  return selezioneGalleria(originali)
+}
+
 export async function scegliOrigine(modo: 'foto' | 'cartella' = 'cartella') {
   const finestra = window as Selettori
   if (!finestra.showDirectoryPicker || !navigator.locks || !window.isSecureContext) {
@@ -54,9 +102,7 @@ export async function scegliOrigine(modo: 'foto' | 'cartella' = 'cartella') {
       multiple: true, startIn: 'pictures', id: 'artecna-scelta-foto',
       types: [{ description: 'Foto', accept: { 'image/*': ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic', '.heif'] } }],
     })
-    const file = scelte.filter(f => f.kind === 'file' && nomeValido(f.name))
-    if (!file.length) throw Error('Seleziona foto in formato JPG, PNG, GIF, WebP, HEIC o HEIF esterne al backup ARTECNA.')
-    return { cartella: undefined, file, escluse: scelte.length - file.length }
+    return selezioneGalleria(scelte)
   }
   const cartella = await finestra.showDirectoryPicker({ mode: 'read', id: 'artecna-origine-foto' })
   if (nomeProtetto.test(cartella.name)) throw Error('Seleziona la cartella di provenienza, esterna all’archivio ARTECNA.')

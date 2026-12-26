@@ -1,7 +1,8 @@
 'use client'
 
 import { IconaApp } from '../design/IconaApp'
-import { useId, useRef, useState, type CSSProperties, type ChangeEvent, type DragEvent, type ReactNode } from 'react'
+import { useRef, useState, type CSSProperties, type ChangeEvent, type ReactNode } from 'react'
+import AreaAggiungiFoto from './AreaAggiungiFoto'
 
 type Props = {
   contestuale?: boolean
@@ -34,11 +35,8 @@ export default function FotoCantiereToolbar({
   buttonPrimary,
   buttonSecondary,
 }: Props) {
-  const selezioneFileRef = useRef<HTMLInputElement>(null)
   const fotocameraNativaRef = useRef<HTMLInputElement>(null)
 
-  const istruzioni = useId()
-  const [trascinamento, setTrascinamento] = useState(false)
   const [letture, setLetture] = useState(0)
   const [esito, setEsito] = useState('')
 
@@ -60,14 +58,6 @@ export default function FotoCantiereToolbar({
     void aggiungi(files)
   }
 
-  const trascina = (e: DragEvent<HTMLDivElement>) => {
-    if (!e.dataTransfer.types.includes('Files')) return
-    e.preventDefault()
-    e.stopPropagation()
-    e.dataTransfer.dropEffect = 'copy'
-    setTrascinamento(true)
-  }
-
   return (
     <>
       <h3 style={{ marginTop: 0 }}>{contestuale ? 'Foto del cantiere' : <><IconaApp nome="Camera" /> Foto cantiere</>}</h3>
@@ -76,42 +66,9 @@ export default function FotoCantiereToolbar({
         Sugli altri dispositivi puoi consultare le anteprime.
       </p>
 
-      {contestuale && (
-        <div
-          onDragEnter={trascina}
-          onDragOver={trascina}
-          onDragLeave={e => {
-            if (e.relatedTarget instanceof Node && e.currentTarget.contains(e.relatedTarget)) return
-            setTrascinamento(false)
-          }}
-          onDrop={e => {
-            e.preventDefault()
-            e.stopPropagation()
-            setTrascinamento(false)
-            void aggiungi(Array.from(e.dataTransfer.files))
-          }}
-          style={{
-            display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center',
-            marginBottom: 12, padding: 12, borderRadius: 'var(--ao-radius)',
-            border: '2px dashed ' + (trascinamento ? 'var(--ao-accent)' : 'var(--ao-border)'),
-            background: trascinamento ? 'var(--ao-soft)' : 'var(--ao-surface)',
-          }}
-        >
-          <input ref={selezioneFileRef} type="file" accept="image/*" multiple
-            onChange={scegli} style={{ display: 'none' }} />
-          <button data-visual-action="primary" type="button" aria-describedby={istruzioni}
-            onClick={() => selezioneFileRef.current?.click()} style={{ ...buttonPrimary, minHeight: 44 }}>
-            <IconaApp nome="Plus" /> Aggiungi foto
-          </button>
-          <span id={istruzioni} style={{
-            display: 'inline-flex', gap: 8, alignItems: 'center', fontSize: 14,
-            color: trascinamento ? 'var(--ao-accent)' : 'var(--ao-muted)',
-          }}>
-            <IconaApp nome="Images" />
-            {trascinamento ? 'Rilascia qui le foto' : 'Trascina qui una o più foto'}
-          </span>
-        </div>
-      )}
+      {comandoSpostaFoto ? (
+        <div inert={letture > 0} aria-busy={letture > 0}>{comandoSpostaFoto}</div>
+      ) : contestuale && <AreaAggiungiFoto buttonPrimary={buttonPrimary} scegli={aggiungi} />}
       <div role="status" style={{ fontSize: 14, color: 'var(--ao-text)', marginBottom: letture || esito ? 10 : 0 }}>
         {letture ? 'Controllo delle foto in corso…' : esito}
       </div>
@@ -142,14 +99,13 @@ export default function FotoCantiereToolbar({
           <IconaApp nome="Camera" /> Scatta con fotocamera
         </button>
 
-        {!contestuale && (
+        {!contestuale && !comandoSpostaFoto && (
           <label style={{ ...buttonSecondary, cursor: 'pointer' }}>
             <IconaApp nome="Images" /> Scegli dalla galleria
             <input type="file" accept="image/*" multiple onChange={scegli} style={{ display: 'none' }} />
           </label>
         )}
 
-        {!letture && comandoSpostaFoto}
         <button
           type="button"
           onClick={() =>

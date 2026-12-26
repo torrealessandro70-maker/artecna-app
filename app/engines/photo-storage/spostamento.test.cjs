@@ -193,6 +193,83 @@ function galleria() {
   return { ...x, altra, permessi, rimosse, diretta, finestra }
 }
 
+function trascinamento(scelte) {
+  const inatteso = () => assert.fail('Il rilascio non deve aprire selettori')
+  const motore = carica({}, { locks: {} }, {
+    isSecureContext: true, showOpenFilePicker: inatteso, showDirectoryPicker: inatteso,
+  })
+  const richieste = []
+  const dati = {
+    files: scelte.map(voce => voce.file),
+    items: scelte.map(voce => ({
+      kind: 'file', getAsFile: () => voce.file,
+      async getAsFileSystemHandle() { richieste.push(voce); return voce },
+    })),
+  }
+  return { dati, richieste, leggi: () => motore.fotoTrascinate(dati) }
+}
+
+test('Trascinamento: acquisisce subito tutti i riferimenti senza permessi, salvataggi o rimozioni', async () => {
+  const x = galleria()
+  const t = trascinamento(x.file)
+  t.dati.items.unshift({ kind: 'string' })
+  const lettura = t.leggi()
+  assert.deepEqual(t.richieste, x.file)
+  t.dati.files.length = t.dati.items.length = 0
+  const selezione = await lettura
+  assert.equal(selezione.file[0], x.file[0])
+  assert.equal(selezione.file[1], x.file[1])
+  assert.equal(selezione.cartella, undefined)
+  assert.equal(x.stato.invii, 0)
+  assert.deepEqual(x.permessi, [])
+  assert.deepEqual(x.rimosse, [])
+})
+
+test('Trascinamento: un riferimento mancante o incoerente consente soltanto le copie per tutto il gruppo', async () => {
+  const x = galleria()
+  for (const leggi of [
+    undefined, () => null, () => { throw Error('Sorgente virtuale') },
+    async () => { throw Error('Non disponibile') }, async () => x.file[0],
+    async () => ({ ...x.file[1], remove: undefined }), async () => x.altra,
+  ]) {
+    const t = trascinamento(x.file)
+    t.dati.items[1].getAsFileSystemHandle = leggi
+    const esito = await t.leggi()
+    assert.equal(esito.soloCopie, true)
+    assert.deepEqual(esito.file, t.dati.files)
+    assert.equal(esito.file[1], x.file[1].file)
+  }
+  assert.deepEqual(x.permessi, [])
+  assert.deepEqual(x.rimosse, [])
+})
+
+test('Trascinamento: ignora file estranei, rifiuta cartelle e non cerca omonimi', async () => {
+  const x = galleria()
+  const estraneo = x.diretta(x.origine, x.origine.aggiungi(foto('note.txt')))
+  const selezione = await trascinamento([estraneo, ...x.file]).leggi()
+  assert.equal(selezione.escluse, 1)
+  assert.deepEqual(selezione.file, x.file)
+  const cartella = trascinamento([])
+  cartella.dati.items.push({ kind: 'file', getAsFile: () => null, getAsFileSystemHandle: async () => x.altra })
+  await assert.rejects(cartella.leggi(), /singole foto/)
+  const senzaRiferimenti = trascinamento(x.file)
+  senzaRiferimenti.dati.items = []
+  assert.equal((await senzaRiferimenti.leggi()).soloCopie, true)
+})
+
+test('Trascinamento: una copia rinominata resta alla fonte anche dopo la conferma', async () => {
+  const x = galleria()
+  x.file.push(x.diretta(x.altra, x.altra.aggiungi(foto('doppione.png', 1))))
+  const selezione = await trascinamento(x.file).leggi()
+  x.file.splice(0, x.file.length, ...selezione.file)
+  const { piano, salvate, doppioni } = await x.importa()
+  assert.deepEqual([salvate, doppioni], [2, 1])
+  assert.deepEqual(x.permessi, [])
+  assert.deepEqual(x.rimosse, [])
+  assert.deepEqual((await x.conferma(piano)).eliminati, ['uno.png', 'due.png'])
+  assert.equal(x.altra.voci.get('doppione.png'), x.file[2])
+})
+
 test('Completa spostamento: verifica solo le foto scelte, nessun invio o rimozione prima della nuova conferma', async () => {
   const x = galleria()
   x.file.push(x.diretta(x.altra, x.altra.aggiungi(foto('doppione.png', 1))))

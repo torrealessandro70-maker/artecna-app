@@ -3,9 +3,11 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { IconaApp } from '../design/IconaApp'
+import AreaAggiungiFoto from './AreaAggiungiFoto'
 import { esitoSpostamento, type RiepilogoSpostamento } from './esitoSpostamento'
 import {
   scegliOrigine, limiteGalleria, importaPerSpostamento, completaSpostamento, confermaSpostamento,
+  fotoTrascinate, selettoreFotoDisponibile, selezioneCopie,
   verificaCartellaOrigine, type EsitoImportazione, type PianoSpostamento,
 } from '../engines/photo-storage/spostamento'
 import './importaESposta.css'
@@ -17,7 +19,15 @@ type Props = {
   motivoBlocco?: string; preparaCopie?: (file: File[]) => Promise<string>
   buttonPrimary: CSSProperties; buttonSecondary: CSSProperties
 }
-type Origine = Awaited<ReturnType<typeof scegliOrigine>>
+type Origine = (
+  | (Awaited<ReturnType<typeof scegliOrigine>> & { soloCopie?: false })
+  | ReturnType<typeof selezioneCopie>
+) & { trascinata: boolean }
+type VoceFoto = FileSystemFileHandle | File
+
+function leggiFoto(voce: VoceFoto) {
+  return 'getFile' in voce ? voce.getFile() : Promise.resolve(voce)
+}
 
 function riepilogo(esito: EsitoImportazione) {
   if (esito.giaSalvate) return esito.giaSalvate === 1 ? '1 foto già salvata e verificata'
@@ -46,12 +56,12 @@ function DettagliSpostamento({ dati, compatto = false }: { dati: RiepilogoSposta
   </>
 }
 
-function Miniatura({ voce }: { voce: FileSystemFileHandle }) {
+function Miniatura({ voce }: { voce: VoceFoto }) {
   const [url, mostra] = useState('')
   useEffect(() => {
     let attivo = true
     let src = ''
-    void voce.getFile().then(file => {
+    void leggiFoto(voce).then(file => {
       if (!attivo || !file.size || file.size > 52428800 || !/^image\/(jpeg|png|gif|webp)$/i.test(file.type)) return
       src = URL.createObjectURL(file)
       mostra(src)
@@ -73,7 +83,7 @@ export default function ImportaESposta(p: Props) {
   const [ripresa, impostaRipresa] = useState(false)
   const [errore, segnalaErrore] = useState('')
   const [fine, concludi] = useState<{ dati: RiepilogoSpostamento; alternativa?: PianoSpostamento }>()
-  const [scelte, seleziona] = useState<Set<FileSystemFileHandle>>(new Set())
+  const [scelte, seleziona] = useState<Set<VoceFoto>>(new Set())
   const [categoria, classifica] = useState('')
   const [pagina, vai] = useState(0)
   const [esito, impostaEsito] = useState<EsitoImportazione>()
@@ -83,7 +93,9 @@ export default function ImportaESposta(p: Props) {
   const piano = esito?.piano
   const totale = esito?.giaSalvate ?? esito?.salvate ?? 0
   const giaRimossi = piano ? totale - piano.nomi.length : 0
-  const avviso = origine && !origine.cartella && !piano ? limiteGalleria(scelte) : ''
+  const avviso = origine?.soloCopie
+    ? 'Il browser ha fornito solo copie. Per spostare gli originali, selezionali dalla Galleria o da una cartella con Edge o Chrome sul PC.'
+    : origine && !origine.cartella && !piano ? limiteGalleria(origine.file.filter(f => scelte.has(f))) : ''
   const perPagina = 24
   const occupato = Boolean(attesa)
 
@@ -114,15 +126,16 @@ export default function ImportaESposta(p: Props) {
     }
   }
 
-  async function apri(modo: 'foto' | 'cartella' | 'completa') {
-    if (richiesta.current || p.disabilitato) return
+  async function apri(modo: 'foto' | 'cartella' | 'completa' | DataTransfer | File[]) {
+    if (richiesta.current || (p.disabilitato && (modo === 'cartella' || modo === 'completa'))) return
     const c = new AbortController()
     richiesta.current = c
-    attendi(modo === 'cartella' ? 'Lettura della cartella…' : 'Scelta delle foto…')
+    attendi(modo === 'cartella' ? 'Lettura della cartella…' : typeof modo === 'string' ? 'Scelta delle foto…' : 'Preparazione delle anteprime…')
     informa('')
     indicaDettagli(undefined)
     try {
-      const risultato = await scegliOrigine(modo === 'completa' ? 'foto' : modo)
+      const risultato = typeof modo === 'string' ? await scegliOrigine(modo === 'completa' ? 'foto' : modo)
+        : Array.isArray(modo) ? selezioneCopie(modo) : await fotoTrascinate(modo)
       if (c.signal.aborted) return
       if (!risultato.file.length) {
         chiudi('Nessuna foto importabile in questa cartella. Per le sottocartelle, aprile una alla volta.')
@@ -130,8 +143,8 @@ export default function ImportaESposta(p: Props) {
       }
       classifica(p.categoria || 'durante')
       impostaRipresa(modo === 'completa')
-      seleziona(new Set(risultato.cartella ? [] : risultato.file))
-      impostaOrigine(risultato)
+      seleziona(new Set<VoceFoto>(risultato.cartella ? [] : risultato.file))
+      impostaOrigine({ ...risultato, trascinata: typeof modo !== 'string' && !Array.isArray(modo) })
       attendi('')
     } catch (e) {
       if (c.signal.aborted) return
@@ -142,14 +155,14 @@ export default function ImportaESposta(p: Props) {
 
   async function preparaCopie() {
     const signal = richiesta.current?.signal
-    if (!signal || signal.aborted || !p.preparaCopie || !scelte.size || operazione.current || esito || p.disabilitato) return
+    if (!signal || signal.aborted || !p.preparaCopie || !scelte.size || operazione.current || esito || ripresa) return
     operazione.current = true
     attendi('Lettura delle foto…')
     try {
       const file = []
       for (const voce of scelte) {
         signal.throwIfAborted()
-        file.push(await voce.getFile())
+        file.push(await leggiFoto(voce))
       }
       signal.throwIfAborted()
       const risultato = await p.preparaCopie(file)
@@ -161,7 +174,7 @@ export default function ImportaESposta(p: Props) {
 
   async function importa() {
     const signal = richiesta.current?.signal
-    if (!signal || signal.aborted || !origine || !scelte.size || avviso || operazione.current || esito || p.disabilitato) return
+    if (!signal || signal.aborted || !origine || origine.soloCopie || !scelte.size || avviso || operazione.current || esito || p.disabilitato) return
     operazione.current = true
     const file = origine.file.filter(f => scelte.has(f))
     segnalaErrore('')
@@ -202,7 +215,7 @@ export default function ImportaESposta(p: Props) {
   async function usaCartella() {
     const signal = richiesta.current?.signal
     const daVerificare = fine ? fine.alternativa : piano
-    if (!signal || signal.aborted || !origine || !daVerificare || !esito || operazione.current || p.disabilitato) return
+    if (!signal || signal.aborted || !origine || origine.soloCopie || !daVerificare || !esito || operazione.current || p.disabilitato) return
     operazione.current = true
     segnalaErrore('')
     attendi('Controllo della cartella e degli originali…')
@@ -230,7 +243,7 @@ export default function ImportaESposta(p: Props) {
     segnalaErrore('')
     const risultato = await confermaSpostamento(piano, signal, attendi)
     if (signal.aborted) return
-    const dati = esitoSpostamento(riepilogo(esito), piano.nomi, totale, !!origine?.cartella, risultato)
+    const dati = esitoSpostamento(riepilogo(esito), piano.nomi, totale, !!(origine?.cartella || origine?.trascinata), risultato)
     if (!dati.interrotto && !dati.daVerificare.length) return chiudi(dati.testo)
     operazione.current = false
     attendi('')
@@ -252,28 +265,33 @@ export default function ImportaESposta(p: Props) {
   </>
 
   return <>
-    <button type="button" style={p.buttonSecondary} disabled={p.disabilitato || occupato}
-      onClick={() => apri('foto')} title="Scegli una o più foto dalla galleria del PC">
-      <IconaApp nome="Images" /> Importa e sposta
-    </button>
-    <button type="button" style={p.buttonSecondary} disabled={p.disabilitato || occupato}
-      onClick={() => apri('cartella')} title="Apri una cartella e scegli le foto da importare e spostare">
-      <IconaApp nome="Folders" /> Da cartella
-    </button>
-    <button type="button" style={p.buttonSecondary} disabled={p.disabilitato || occupato}
-      onClick={() => apri('completa')} title="Verifica foto già salvate prima di rimuovere le copie di provenienza">
-      <IconaApp nome="Images" /> Completa spostamento
-    </button>
+    <AreaAggiungiFoto buttonPrimary={p.buttonPrimary} occupato={occupato || !!origine}
+      scegli={apri} rilascia={apri} apriGalleria={() => {
+        if (!selettoreFotoDisponibile()) return false
+        void apri('foto')
+        return true
+      }}>
+      <button type="button" style={p.buttonSecondary} disabled={p.disabilitato || occupato}
+        onClick={() => apri('cartella')} title="Apri una cartella e scegli le foto da importare">
+        <IconaApp nome="Folders" /> Da cartella
+      </button>
+      <button type="button" style={p.buttonSecondary} disabled={p.disabilitato || occupato}
+        onClick={() => apri('completa')} title="Verifica foto già salvate prima di rimuovere le copie di provenienza">
+        <IconaApp nome="Images" /> Completa spostamento
+      </button>
+    </AreaAggiungiFoto>
     {p.disabilitato && p.motivoBlocco && !origine && <div role="status" className="ao-sposta-esito">{p.motivoBlocco}</div>}
     {(messaggio || (!origine && attesa)) && <div role="status" className="ao-sposta-esito">
       {attesa || messaggio}
       {dettagli && <DettagliSpostamento dati={dettagli} compatto />}
     </div>}
     {origine && <dialog ref={dialogo} aria-labelledby={titolo} className="ao-sposta-foto"
+      onDragOver={e => { if (e.dataTransfer.types.includes('Files')) { e.preventDefault(); e.dataTransfer.dropEffect = 'none' } }}
+      onDrop={e => { e.preventDefault(); e.stopPropagation() }}
       onCancel={e => { e.preventDefault(); annulla() }}>
       <h3 id={titolo}>{fine ? (fine.dati.interrotto ? 'Spostamento da controllare' : 'Verifica finale')
-        : piano ? 'Eliminare i file di provenienza?' : ripresa ? 'Completa spostamento' : 'Importa e sposta'}</h3>
-      <p className="ao-sposta-percorso"><IconaApp nome="FolderOpen" /> <bdi>{origine.cartella?.name ?? 'Galleria'}</bdi>
+        : piano ? 'Eliminare i file di provenienza?' : ripresa ? 'Completa spostamento' : 'Aggiungi foto'}</h3>
+      <p className="ao-sposta-percorso"><IconaApp nome="FolderOpen" /> <bdi>{origine.cartella?.name ?? (origine.trascinata ? 'Foto trascinate' : 'Galleria')}</bdi>
         <IconaApp nome="ArrowRight" /> <strong>{p.sito.cantiere}</strong></p>
       {fine ? <>
         <p role={fine.dati.interrotto ? 'alert' : 'status'} className={fine.dati.interrotto ? 'ao-sposta-avviso' : 'ao-sposta-esito'}>
@@ -289,7 +307,7 @@ export default function ImportaESposta(p: Props) {
         {giaRimossi > 0 && <p>Già eliminati · {giaRimossi} su {totale}. La nuova conferma riguarda solo i file rimasti.</p>}
         <p>Le copie sono state verificate sul PC. {origine.cartella
           ? <>La conferma riguarda solo i file elencati nella cartella «<bdi>{origine.cartella.name}</bdi>».</>
-          : <>La conferma riguarda solo gli originali elencati, scelti dalla Galleria. Il browser potrebbe chiedere il permesso per ciascun file.</>}</p>
+          : <>La conferma riguarda solo gli originali elencati. Il browser potrebbe chiedere il permesso per ciascun file.</>}</p>
         {p.disabilitato && <p role="alert">Galleria non disponibile. Conserva i file e verifica il salvataggio.</p>}
         <ul className="ao-sposta-lista">{piano.nomi.map(nome => <li key={nome}><bdi>{nome}</bdi></li>)}</ul>
         {daCartella}
@@ -303,13 +321,12 @@ export default function ImportaESposta(p: Props) {
         </div>
       </> : <>
         {ripresa ? <p>Seleziona solo gli originali che vuoi rimuovere. ARTECNA li confronterà con le foto già salvate in questo cantiere, senza importarli di nuovo. La verifica non elimina nulla.</p>
-          : <p>{origine.cartella ? 'Scegli le foto da salvare nell’archivio collegato.'
-          : 'Le foto selezionate dalla Galleria saranno salvate nell’archivio collegato.'}
-          {' '}Solo dopo la verifica potrai decidere se eliminare gli originali dalle posizioni di provenienza.</p>}
+          : <p>Con «Aggiungi come copie» gli originali restano al loro posto. Salva le copie con «Classifica e salva».
+            {' '}Con «Importa e sposta» ARTECNA salva le foto e verifica il backup prima di chiederti se eliminare gli originali.</p>}
         {!!origine.escluse && <p role="status">File non importabili esclusi · {origine.escluse}</p>}
         <div className="ao-sposta-azioni">
           <button type="button" style={p.buttonSecondary} disabled={occupato}
-            onClick={() => seleziona(scelte.size === origine.file.length ? new Set() : new Set(origine.file))}>
+            onClick={() => seleziona(scelte.size === origine.file.length ? new Set() : new Set<VoceFoto>(origine.file))}>
             {scelte.size === origine.file.length ? 'Deseleziona tutte' : 'Seleziona tutte'}
           </button>
           <strong>{scelte.size} di {origine.file.length} foto</strong>
@@ -332,7 +349,7 @@ export default function ImportaESposta(p: Props) {
           <button type="button" style={p.buttonSecondary} disabled={(pagina + 1) * perPagina >= origine.file.length || occupato}
             onClick={() => vai(pagina + 1)}>Avanti</button>
         </div>}
-        {!ripresa && <label>Categoria foto
+        {!ripresa && !origine.soloCopie && !p.disabilitato && <label>Categoria per «Importa e sposta»
           <select value={categoria} disabled={occupato} onChange={e => classifica(e.target.value)}>
             <option value="prima">Prima</option><option value="durante">Durante</option>
             <option value="dopo">Dopo</option><option value="problema">Problema</option>
@@ -343,10 +360,10 @@ export default function ImportaESposta(p: Props) {
         {p.disabilitato && !occupato && <p role="alert">{p.motivoBlocco || 'Galleria non disponibile.'}</p>}
         <div className="ao-sposta-azioni">
           <button type="button" style={p.buttonSecondary} disabled={occupato} onClick={annulla}>Annulla</button>
-          {!ripresa && avviso && p.preparaCopie && <button type="button" style={p.buttonSecondary}
-            disabled={!scelte.size || occupato || p.disabilitato} onClick={preparaCopie}>Aggiungi come copie</button>}
+          {!ripresa && p.preparaCopie && <button type="button" style={p.buttonSecondary}
+            disabled={!scelte.size || occupato} onClick={preparaCopie}>Aggiungi come copie</button>}
           <button type="button" style={p.buttonPrimary} data-visual-action="primary" disabled={!scelte.size || !!avviso || occupato || p.disabilitato}
-            onClick={importa}>{ripresa ? 'Verifica' : 'Importa'} {scelte.size} foto</button>
+            onClick={importa}>{ripresa ? 'Verifica' : 'Importa e sposta'} {scelte.size} foto</button>
         </div>
       </>}
       {errore && <p role="alert" className="ao-sposta-avviso">{errore}</p>}
