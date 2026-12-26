@@ -245,6 +245,7 @@ export default function CantieriSchedaPanel(props: any) {
           cantiereId={p.cantiereSelezionatoDaId.id}
           onCambioStato={p.onCambioStatoVariante}
           onDocumentoConfermato={() => void p.documentiPanelProps.caricaEconomia()}
+          preventiviStampa={p.preventivi}
           stampaContesto={{ nome: p.cantiereSelezionatoDaId.nome, contrattoBase: p.economiaPanelProps.contrattoBase?.importo ?? null, preventivoId: p.economiaPanelProps.contrattoBase?.preventivoId ?? null }} />
       )}
       {p.cantiereSelezionatoDaId && paginaAttiva === 'fascicolo' && (

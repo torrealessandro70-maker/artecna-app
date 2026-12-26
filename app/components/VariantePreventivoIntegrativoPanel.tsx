@@ -10,6 +10,7 @@ import { appuntiSenzaTariffe } from '../engines/preventivo-generation/righe-appu
 import { generaDaQuaderno } from '../engines/preventivo-generation/da-quaderno'
 import { creaConfrontoMemoria } from '../engines/price-resolution/revisione-ai'
 import { totaleVociExcel, inCentesimi } from '../engines/preventivo/excel-layout'
+import type { DatiStampaVariante } from '../engines/varianti/stampaSingolaVariante'
 import { EsportaAnteprimaVariante } from './EsportaVariante'
 import { verificaPreparazione } from '../engines/preventivo-generation/prezzi-variante'
 import RevisionePreventivoAiPanel from './RevisionePreventivoAiPanel'
@@ -21,8 +22,8 @@ import type { PriceKnowledgeItem } from '../engines/price-resolution/types'
 import { avvisoPrezzo, miglioraDescrizione } from '../engines/preventivo-generation/strumenti-revisione'
 
 const euro = (v: number) => Number(v).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
-type Props = { preventivoId?: string | null; righeSalvate?: readonly LavorazioneBozza[]; soloManuale?: boolean; metadatiManuali?: { cliente: string; titolo: string; data: string }; supabase: SupabaseClient; varianteId: string; onSalvato: () => void }
-export default function VariantePreventivoIntegrativoPanel({ supabase, varianteId, onSalvato, metadatiManuali, soloManuale = false, righeSalvate, preventivoId }: Props) {
+type Props = { stampa?: DatiStampaVariante; preventivoId?: string | null; righeSalvate?: readonly LavorazioneBozza[]; soloManuale?: boolean; metadatiManuali?: { cliente: string; titolo: string; data: string }; supabase: SupabaseClient; varianteId: string; onSalvato: () => void }
+export default function VariantePreventivoIntegrativoPanel({ stampa, supabase, varianteId, onSalvato, metadatiManuali, soloManuale = false, righeSalvate, preventivoId }: Props) {
   const modifica = !!righeSalvate?.length
   const [documento, setDocumento] = useState<DocumentoBozza | null>(null)
   const [avviso, setAvviso] = useState('')
@@ -316,7 +317,9 @@ export default function VariantePreventivoIntegrativoPanel({ supabase, varianteI
       preventivoRegistroCantiere="Preventivo Integrativo" setMostraRevisionePreventivoAi={chiudiRevisione}
       excelTable={{ borderCollapse: 'collapse' }} excelTh={{ padding: 8, border: '1px solid #ccc' }} excelTd={{ padding: 8, border: '1px solid #ccc' }} buttonPrimary={{ padding: 8 }} buttonSecondary={{ padding: 8 }} />
     </fieldset>
-    <EsportaAnteprimaVariante varianteId={varianteId} nome={clienteManuale || metadatiManuali?.cliente || ''} titolo={titoloManuale} voci={voci} />
+    <EsportaAnteprimaVariante varianteId={varianteId} nome={clienteManuale || metadatiManuali?.cliente || ''} titolo={titoloManuale} voci={voci}
+      data={dataManuale} stampa={{ ...stampa, cliente: modifica ? stampa?.cliente : clienteManuale,
+        intervento: modifica && documento?.id ? descrizione : undefined }} />
     </PreventivoManualeFocus>}
     {salvato && <p role="status">Preventivo integrativo salvato nel Registro. La variante resta in bozza.</p>}
     <style>{`

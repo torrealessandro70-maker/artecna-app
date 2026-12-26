@@ -111,3 +111,59 @@ test('quantità e prezzi a sei decimali coincidono in anteprima, stampa, Excel e
   assert.match(stampaSingolaVariante(oltre), /1\.234\.567\.890,12/)
   await assert.rejects(excelSingolaVariante(oltre), /precisione/)
 })
+
+test('stampa A4 con marchio aziendale e recapiti del modello pubblico, proposta numerata e IVA esclusa', async () => {
+  const html = stampaSingolaVariante(preparaEsportazioneVariante({ ...dati, stato: 'proposta', numero: 7 }))
+  assert.match(html, /@page\{size:A4/)
+  assert.match(html, /src="\/branding\/artecna-original.png"/)
+  assert.match(html, /Preventivo di variante n\. 7/)
+  assert.match(html, /Proposta/)
+  assert.match(html, /IVA esclusa/)
+  assert.match(html, /table-header-group/)
+  assert.equal(html.match(/Totale aggiuntivo della variante/g).length, 1)
+  const libro = new ExcelJS.Workbook()
+  await libro.xlsx.readFile(path.join(__dirname, '../../../public/templates/preventivo-template.xlsx'))
+  for (const cella of ['A4', 'A5', 'A6', 'A7']) {
+    const valore = libro.getWorksheet('Preventivo').getCell(cella).text
+    assert.ok(valore && html.includes(valore), cella)
+  }
+})
+
+test('superficie comune una sola volta e formula solo se coerente coi centesimi delle righe', () => {
+  const prepara = (q, p1, p2, um = 'm²') => preparaEsportazioneVariante(datiAnteprimaVariante({
+    nome: 'Edificio', titolo: 'Intervento', varianteId: id,
+    voci: [p1, p2].map((prezzo_unitario, i) => ({ operazione: 'nuova', descrizione: 'Finitura',
+      unita_misura: i ? um : 'm²', quantita: q, prezzo_unitario }))
+  }))
+  const doc = prepara(24.5, 15, 2.75)
+  const info = { intervento: 'Finitura (5,00 m × 4,50 m + 2,00 m²). Esclusi ponteggi.', includiIntervento: true }
+  const html = stampaSingolaVariante(doc, info)
+  assert.match(html, /<strong>24,50 m²<\/strong>/)
+  assert.match(html, /<span>5,00 m × 4,50 m \+ 2,00 m²<\/span>/)
+  assert.match(html, /24,50 m² × 17,75 €\/m²/)
+  assert.match(html, /434,88/)
+  assert.match(html, /Esclusioni dalla variante/)
+  assert.doesNotMatch(stampaSingolaVariante(doc, { ...info, includiIntervento: false }), /5,00 m ×|ponteggi/)
+  assert.doesNotMatch(stampaSingolaVariante(prepara(30, 15, 2.75), info), /<span>5,00 m ×/)
+  assert.doesNotMatch(stampaSingolaVariante(prepara(1, 1.005, 1.005)), /€\/m²/)
+  assert.doesNotMatch(stampaSingolaVariante(prepara(5, 3, 4, 'cad')), /Superficie|Prezzo al m²|€\/m²/)
+  assert.doesNotMatch(stampaSingolaVariante(preparaEsportazioneVariante(dati)), /Superficie|€\/m²/)
+})
+
+test('anagrafica solo del cantiere e integrativo collegati, testo facoltativo e senza note, ID o HTML attivo', () => {
+  const { datiStampaVariante } = carica(path.join(__dirname, 'stampaSingolaVariante.ts'))
+  const base = { cantiere_id: 'a', id: 'b', cliente_ai: 'Cliente', indirizzo_ai: 'Via <Roma>', descrizione_ai: 'privato' }
+  const doc = { cantiere_id: 'a', natura: 'integrativo', variante_id: id, preventivo_contrattuale_id: 'b',
+    cliente_ai: 'Cliente & Soci', descrizione_ai: 'Ripresa <script> ' + id, note: 'riservato' }
+  const altri = [{ ...doc, variante_id: 'x' }, { ...doc, cantiere_id: 'x' }, { ...doc, preventivo_contrattuale_id: 'x' }]
+  const scheda = (...input) => datiStampaVariante([base, ...altri, ...input], 'a', id, 'b')
+  assert.equal(scheda().intervento, '')
+  assert.equal(scheda(doc, doc).intervento, '')
+  const d = preparaEsportazioneVariante(dati)
+  assert.doesNotMatch(stampaSingolaVariante(d, scheda(doc)), /Ripresa/)
+  const html = stampaSingolaVariante(d, { ...scheda(doc), includiIntervento: true })
+  assert.match(html, /Cliente &amp; Soci/)
+  assert.match(html, /Via &lt;Roma&gt;/)
+  assert.match(html, /Ripresa &lt;script&gt;/)
+  assert.doesNotMatch(html, /riservato|privato|87654321|<script>/)
+})

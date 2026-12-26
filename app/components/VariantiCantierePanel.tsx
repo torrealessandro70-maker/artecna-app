@@ -27,6 +27,8 @@ import { operativoPrestazioneAcquisita } from '../engines/economia/prestazioniRa
 import RaccoltaSorgenteVariante from './RaccoltaSorgenteVariante'
 import VarianteFontiMemoryPanel from './VarianteFontiMemoryPanel'
 import EsportaVariante from './EsportaVariante'
+import type { PreventivoCantiere } from '../types'
+import { datiStampaVariante, type DatiStampaVariante } from '../engines/varianti/stampaSingolaVariante'
 import { varianteEsportabile } from '../engines/varianti/esportaVariante'
 import VariantePreventivoIntegrativoPanel from './VariantePreventivoIntegrativoPanel'
 
@@ -2121,7 +2123,7 @@ const erroriRpc: Record<string, string> = {
   '40P01': 'Conflitto concorrente: salvataggio annullato. Puoi riprovare manualmente.',
 }
 
-export default function VariantiCantierePanel({ cantiereId, economiaRapportini = false, onCambioStato, stampaContesto, onDocumentoConfermato }: { cantiereId?: string | null; economiaRapportini?: boolean; onCambioStato?: () => void; stampaContesto?: ContestoStampaVarianti; onDocumentoConfermato?: () => void }) {
+export default function VariantiCantierePanel({ cantiereId, economiaRapportini = false, onCambioStato, stampaContesto, preventiviStampa, onDocumentoConfermato }: { preventiviStampa?: readonly PreventivoCantiere[]; cantiereId?: string | null; economiaRapportini?: boolean; onCambioStato?: () => void; stampaContesto?: ContestoStampaVarianti; onDocumentoConfermato?: () => void }) {
   const [stampaInCorso, setStampaInCorso] = useState(false)
   const [erroreStampa, setErroreStampa] = useState('')
   const [includiProposte, setIncludiProposte] = useState(false)
@@ -2542,6 +2544,7 @@ export default function VariantiCantierePanel({ cantiereId, economiaRapportini =
                   else portaAlControllo(document.getElementById(`righe-${variante.id}`))
                 })} />}
               <LavorazioniVariantePanel key={`${cantiereId}:${variante.id}`} varianteId={variante.id}
+                stampa={datiStampaVariante(preventiviStampa, cantiereId, variante.id, variante.preventivo_contrattuale_id)}
                 nomeCantiere={stampaContesto?.nome} titoloVariante={variante.titolo} numeroVariante={variante.numero} dataVariante={variante.data_variante}
                 onDocumentoSalvato={() => { aggiornaVariante(variante.id); onDocumentoConfermato?.() }}
                 onConteggioCaricato={economiaRapportini ? undefined : riceviConteggio}
@@ -2883,11 +2886,12 @@ const erroriPropostaRpc: Record<string, string> = {
   P2017: 'Conflitto durante la proposta. Riprova.',
 }
 
-function LavorazioniVariantePanel({ nomeCantiere, titoloVariante, numeroVariante, dataVariante, onDocumentoSalvato, varianteId, cantiereId, preventivoId, statoVariante, refreshEsterno = 0, onNuoviLavori, onProposta, renderApprovazione, selettoreContrattuale, sintetico = false, onConteggioCaricato }: {
+function LavorazioniVariantePanel({ stampa, nomeCantiere, titoloVariante, numeroVariante, dataVariante, onDocumentoSalvato, varianteId, cantiereId, preventivoId, statoVariante, refreshEsterno = 0, onNuoviLavori, onProposta, renderApprovazione, selettoreContrattuale, sintetico = false, onConteggioCaricato }: {
   varianteId: string
   cantiereId?: string | null
   preventivoId?: string | null
   statoVariante: string
+  stampa: DatiStampaVariante
   nomeCantiere?: string | null
   titoloVariante: string | null
   numeroVariante: number | null
@@ -3124,10 +3128,10 @@ function LavorazioniVariantePanel({ nomeCantiere, titoloVariante, numeroVariante
       <h5 id={`righe-${varianteId}`} ref={lavorazioniRef} tabIndex={-1}>{sintetico ? 'Stato proposta / approvazione' : 'Lavorazioni della variante'}</h5>
       {pronta && modificabile && cantiereId && (ordinaria || (!visibili.length && sorgentiEconomiaCollegate?.length === 0)) &&
         <VariantePreventivoIntegrativoPanel key={`integrativo:${varianteId}:${refreshEsterno}`} supabase={supabase} varianteId={varianteId}
-          righeSalvate={visibili} preventivoId={preventivoId} metadatiManuali={{ cliente: nomeCantiere || '', titolo: titoloVariante || 'Preventivo integrativo',
+          stampa={stampa} righeSalvate={visibili} preventivoId={preventivoId} metadatiManuali={{ cliente: nomeCantiere || '', titolo: titoloVariante || 'Preventivo integrativo',
             data: dataVariante || new Date().toLocaleDateString('sv-SE') }}
           onSalvato={() => { setConfermate([]); setLettura('loading'); onDocumentoSalvato() }} />}
-      {pronta && ordinaria && <EsportaVariante {...documento} />}
+      {pronta && ordinaria && <EsportaVariante {...documento} stampa={stampa} />}
       {statoVariante === 'approvata' && lettura === 'elenco' && !nonRilette && (
         <DisponibilitaVarianteSal lavorazioni={righe} cantiereId={cantiereId} preventivoId={preventivoId} />
       )}

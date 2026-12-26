@@ -1,4 +1,4 @@
-import { colonneLavorazioni as colonne, stampaLavorazioni } from '../preventivo/stampa-voci'
+import { colonneLavorazioni as colonne } from '../preventivo/stampa-voci'
 import { vociCliente } from '../economia/stampaVariantiCliente'
 import { centesimiVariante, formulaImportoVariante, PrecisioneExcelInsufficiente } from '../preventivo/excel-layout'
 
@@ -115,21 +115,19 @@ export function preparaEsportazioneVariante(d: DatiEsportaVariante) {
   if (!Number.isSafeInteger(somma) || Math.abs(d.totale - somma / 100) > 0.0000001 ||
       !Number.isFinite(d.totale)) throw Error('Totale non coerente')
   const stato = d.anteprima ? 'Bozza non salvata' : d.stato === 'bozza' ? 'Bozza' : 'Proposta'
-  const intestazione = ['Variante' + (d.numero ? ' n. ' + d.numero : ''), stato,
-    d.data?.split('-').reverse().join('/')].filter(Boolean).join(' · ')
+  const data = d.data?.split('-').reverse().join('/')
+  const intestazione = ['Variante' + (d.numero ? ' n. ' + d.numero : ''), stato, data].filter(Boolean).join(' · ')
   const titolo = pulisci(d.titolo) || 'Lavori aggiuntivi'
   const file = [nome, titolo].map(v => v.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/gi, '-').slice(0, 64).replace(/^-|-$/g, '')).filter(Boolean).join('_')
-  return { nome, titolo, intestazione, voci, totale: somma / 100,
+  return { nome, titolo, intestazione, numero: d.numero, stato, data, voci, totale: somma / 100,
     nomeFile: `ARTECNA_Variante${d.numero ? '_' + d.numero : ''}_${stato.replace(/ /g, '_')}_${file}.xlsx` }
 }
 
 type Documento = ReturnType<typeof preparaEsportazioneVariante>
 const totale = 'Totale variante'
 
-export function stampaSingolaVariante(d: Documento) {
-  return stampaLavorazioni({ ...d, destinatario: 'Cantiere', etichettaTotale: totale })
-}
+export { stampaSingolaVariante } from './stampaSingolaVariante'
 
 export async function excelSingolaVariante(d: Documento) {
   if (d.totale >= 1e13) throw new PrecisioneExcelInsufficiente()
