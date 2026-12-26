@@ -112,7 +112,7 @@ function scenario(opzioni = {}) {
   }, { locks: { request: async (nome, avvia) => avvia() } }, opzioni.finestra)
   const importa = (s = signal()) => motore.importaPerSpostamento(client, sito, opzioni.galleria ? undefined : origine, file, utente, sito.cantiere, s)
   const conferma = (piano, s = signal()) => motore.confermaSpostamento(piano, s)
-  const completa = (scelte = file) => motore.completaSpostamento(client, sito, scelte, utente, signal())
+  const completa = (scelte = file, recente) => motore.completaSpostamento(client, sito, scelte, utente, signal(), recente)
   const cartella = piano => motore.verificaCartellaOrigine(piano, signal())
   return { stato, origine, copie, root, indice, file, importa, conferma, completa, cartella }
 }
@@ -193,6 +193,17 @@ function galleria() {
   return { ...x, altra, permessi, rimosse, diretta, finestra }
 }
 
+function gruppo() {
+  const x = galleria()
+  x.file[1] = x.diretta(x.origine, x.origine.voci.get('due.png'))
+  const richieste = []
+  x.finestra.showDirectoryPicker = async opzioni => {
+    richieste.push(opzioni)
+    return x.origine
+  }
+  return { ...x, richieste }
+}
+
 function trascinamento(scelte) {
   const inatteso = () => assert.fail('Il rilascio non deve aprire selettori')
   const motore = carica({}, { locks: {} }, {
@@ -258,7 +269,7 @@ test('Trascinamento: ignora file estranei, rifiuta cartelle e non cerca omonimi'
 })
 
 test('Trascinamento: una copia rinominata resta alla fonte anche dopo la conferma', async () => {
-  const x = galleria()
+  const x = gruppo()
   x.file.push(x.diretta(x.altra, x.altra.aggiungi(foto('doppione.png', 1))))
   const selezione = await trascinamento(x.file).leggi()
   x.file.splice(0, x.file.length, ...selezione.file)
@@ -267,17 +278,19 @@ test('Trascinamento: una copia rinominata resta alla fonte anche dopo la conferm
   assert.deepEqual(x.permessi, [])
   assert.deepEqual(x.rimosse, [])
   assert.deepEqual((await x.conferma(piano)).eliminati, ['uno.png', 'due.png'])
+  assert.equal(x.richieste.length, 1)
+  assert.deepEqual(x.permessi, [])
   assert.equal(x.altra.voci.get('doppione.png'), x.file[2])
 })
 
 test('Completa spostamento: verifica solo le foto scelte, nessun invio o rimozione prima della nuova conferma', async () => {
-  const x = galleria()
+  const x = gruppo()
   x.file.push(x.diretta(x.altra, x.altra.aggiungi(foto('doppione.png', 1))))
   const primo = await x.importa()
   assert.equal(primo.doppioni, 1)
-  x.file[0].requestPermission = async () => 'denied'
+  x.origine.accesso = 'denied'
   assert.deepEqual((await x.conferma(primo.piano)).eliminati, [])
-  x.file[0].requestPermission = async () => 'granted'
+  x.origine.accesso = 'granted'
   await assert.rejects(x.completa(), /due copie identiche/)
   const esito = await x.completa(x.file.slice(0, 2))
   assert.equal(esito.giaSalvate, 2)
@@ -336,12 +349,14 @@ test('Rimozione: un successo apparente non conta se il file è ancora presente o
   }
 })
 
-test('Cartella di origine: dopo errore parziale verifica solo il file residuo, rifiuta l’omonimo e attende un nuovo clic', async () => {
+test('Cartella di origine: dopo un errore sul file singolo rifiuta l’omonimo e attende un nuovo clic', async () => {
   const x = galleria()
+  const prima = x.file.shift()
   const { piano } = await x.importa()
-  x.file[1].remove = async () => { throw new DOMException('Rifiutato', 'NotAllowedError') }
+  x.file[0].remove = async () => { throw new DOMException('Rifiutato', 'NotAllowedError') }
   const esito = await x.conferma(piano)
-  assert.deepEqual(esito.eliminati, ['uno.png'])
+  assert.deepEqual(esito.eliminati, [])
+  assert.deepEqual(x.permessi, [['due.png', 'readwrite']])
   assert.match(esito.motivo, /Eliminazione.*due\.png.*negato/)
   assert.deepEqual(esito.alternativa.nomi, ['due.png'])
   x.finestra.showDirectoryPicker = async () => x.origine
@@ -349,7 +364,7 @@ test('Cartella di origine: dopo errore parziale verifica solo il file residuo, r
   assert.deepEqual(x.origine.rimozioni, [])
   x.finestra.showDirectoryPicker = async opzioni => {
     assert.equal(opzioni.mode, 'read')
-    assert.equal(opzioni.startIn, x.file[1])
+    assert.equal(opzioni.startIn, x.file[0])
     return x.altra
   }
   const nuovo = await x.cartella(esito.alternativa)
@@ -360,27 +375,99 @@ test('Cartella di origine: dopo errore parziale verifica solo il file residuo, r
   assert.deepEqual(x.altra.rimozioni, ['due.png'])
   assert.equal(x.stato.invii, 1)
   assert.equal(x.origine.voci.has('due.png'), true)
-  assert.equal(x.copie.voci.size, 2)
+  assert.equal(x.origine.voci.get('uno.png'), prima)
+  assert.equal(x.copie.voci.size, 1)
 })
 
-test('Galleria: permessi solo dopo il clic, rimozione diretta in due cartelle, doppione e omonimo estraneo intatti', async () => {
+test('Galleria: due cartelle e un omonimo identico non autorizzano una cancellazione parziale', async () => {
   const x = galleria()
+  x.finestra.showDirectoryPicker = async () => x.origine
   x.file.push(x.diretta(x.altra, x.altra.aggiungi(foto('copia.png', 1))))
   const { piano, salvate, doppioni } = await x.importa()
   assert.deepEqual([salvate, doppioni], [2, 1])
   assert.deepEqual(x.permessi, [])
   assert.deepEqual(x.rimosse, [])
-  const conferma = x.conferma(piano)
-  assert.deepEqual(x.permessi, [['uno.png', 'readwrite'], ['due.png', 'readwrite']])
-  assert.deepEqual((await conferma).eliminati, ['uno.png', 'due.png'])
-  assert.deepEqual(x.rimosse, ['uno.png', 'due.png'])
+  const esito = await x.conferma(piano)
+  assert.deepEqual(esito.eliminati, [])
+  assert.match(esito.motivo, /cartelle diverse/)
+  assert.deepEqual(esito.riprova.nomi, piano.nomi)
+  assert.deepEqual(x.rimosse, [])
   assert.ok(x.origine.voci.has('due.png'))
   assert.ok(x.altra.voci.has('copia.png'))
   assert.equal(x.copie.voci.size, 2)
   assert.deepEqual((await x.conferma(piano)).eliminati, [])
-  assert.equal(x.permessi.length, 2)
+  assert.equal(x.permessi.length, 0)
   assert.deepEqual(x.origine.rimozioni, [])
   assert.deepEqual(x.altra.rimozioni, [])
+})
+
+test('Galleria: anche con 20 foto un solo selettore sincrono, nessun permesso individuale o doppia esecuzione', async () => {
+  const x = gruppo()
+  for (let i = 2; i < 20; i++) x.file.push(x.diretta(x.origine, x.origine.aggiungi(foto('foto-' + i + '.png', i))))
+  const { piano } = await x.importa()
+  assert.equal(piano.scegliCartella, true)
+  assert.equal(x.richieste.length, 0)
+  const esito = x.conferma(piano)
+  assert.deepEqual(x.richieste, [{ mode: 'readwrite', startIn: x.file[0] }])
+  assert.deepEqual((await x.conferma(piano)).eliminati, [])
+  assert.deepEqual((await esito).eliminati, piano.nomi)
+  assert.equal(x.richieste.length, 1)
+  assert.deepEqual(x.origine.rimozioni, piano.nomi)
+  assert.deepEqual([...x.origine.voci.keys()], ['non selezionata.png'])
+  assert.deepEqual(x.origine.permessi, [])
+  assert.deepEqual(x.permessi, [])
+  assert.deepEqual(x.rimosse, [])
+})
+
+test('Completa spostamento: sei originali già salvati, rimozione individuale bloccata e nessun nuovo invio', async () => {
+  const x = gruppo()
+  for (let i = 2; i < 6; i++) x.file.push(x.diretta(x.origine, x.origine.aggiungi(foto('foto-' + i + '.png', i))))
+  await x.importa()
+  for (const voce of x.file) voce.remove = async () => assert.fail('Non usare la rimozione individuale')
+  const { piano } = await x.completa()
+  assert.deepEqual((await x.conferma(piano)).eliminati, piano.nomi)
+  assert.equal(x.richieste.length, 1)
+  assert.equal(x.stato.invii, 1)
+  assert.equal(x.copie.voci.size, 6)
+  assert.equal(x.origine.rimozioni.length, 6)
+  assert.deepEqual(x.permessi, [])
+})
+
+test('Gruppo: se la scelta si interrompe serve un nuovo clic e non si importano di nuovo le foto', async () => {
+  const x = gruppo()
+  const { piano } = await x.importa()
+  const scegli = x.finestra.showDirectoryPicker
+  x.finestra.showDirectoryPicker = async () => { throw new DOMException('Annullato', 'AbortError') }
+  const annullato = await x.conferma(piano)
+  assert.match(annullato.motivo, /annullata/)
+  assert.deepEqual(annullato.riprova.nomi, piano.nomi)
+  assert.deepEqual(x.origine.rimozioni, [])
+  assert.deepEqual(x.permessi, [])
+  x.finestra.showDirectoryPicker = scegli
+  assert.deepEqual((await x.conferma(piano)).eliminati, [])
+  assert.deepEqual((await x.conferma(annullato.riprova)).eliminati, piano.nomi)
+  assert.equal(x.stato.invii, 1)
+})
+
+test('Cartella autorizzata: riuso solo per gli stessi originali, permesso, utente e cantiere', async () => {
+  const x = gruppo()
+  await x.importa()
+  const recente = { cartella: x.origine, cantiereId: sito.cantiere_id, utente }
+  for (const altro of [{ utente: id(333) }, { cantiereId: id(334) }, { cartella: x.altra }]) {
+    assert.equal((await x.completa(x.file, { ...recente, ...altro })).piano.scegliCartella, true)
+  }
+  x.origine.accesso = 'prompt'
+  assert.equal((await x.completa(x.file, recente)).piano.scegliCartella, true)
+  x.origine.accesso = 'granted'
+  const { piano } = await x.completa(x.file, recente)
+  assert.equal(piano.scegliCartella, false)
+  assert.equal(piano.nomeCartella, x.origine.name)
+  const esito = await x.conferma(piano)
+  assert.deepEqual(esito.eliminati, piano.nomi)
+  assert.deepEqual(esito.origineAutorizzata, recente)
+  assert.deepEqual(x.richieste, [])
+  assert.deepEqual(x.permessi, [])
+  assert.deepEqual(x.origine.permessi, [])
 })
 
 test('Galleria: omonimi nella selezione, API mancante e origine dentro il backup bloccano prima della scrittura', async () => {
@@ -401,11 +488,12 @@ test('Galleria: omonimi nella selezione, API mancante e origine dentro il backup
   }
 })
 
-test('Galleria: un solo permesso mancante o un file cambiato protegge tutto il gruppo', async () => {
+test('Galleria: cartella non autorizzata, file cambiato o verifica fallita proteggono tutto il gruppo', async () => {
   for (const configura of [
-    x => { x.file[1].requestPermission = async () => 'denied' },
-    x => { x.file[1].requestPermission = async () => { throw new DOMException('Negato', 'SecurityError') } },
-    x => { x.file[1].queryPermission = async () => 'prompt' },
+    x => { x.origine.accesso = 'denied' },
+    x => { x.finestra.showDirectoryPicker = async () => { throw new DOMException('Negato', 'SecurityError') } },
+    x => { x.origine.accesso = 'prompt' },
+    x => { delete x.finestra.showDirectoryPicker },
     x => { x.file[1].file = foto('due.png', 2) },
     x => { x.file[1].getFile = async () => { throw new DOMException('Assente', 'NotFoundError') } },
     x => x.root.voci.set(x.file[1].name, x.file[1]),
@@ -413,13 +501,15 @@ test('Galleria: un solo permesso mancante o un file cambiato protegge tutto il g
     x => { x.indice.pop() },
     x => { x.stato.utente = id(999) },
   ]) {
-    const x = galleria()
+    const x = gruppo()
     const { piano } = await x.importa()
     assert.ok(piano)
     configura(x)
     const esito = await x.conferma(piano)
     assert.ok(esito.motivo)
     assert.deepEqual(esito.eliminati, [])
+    assert.deepEqual(x.origine.rimozioni, [])
+    assert.deepEqual(x.permessi, [])
     assert.deepEqual(x.rimosse, [])
   }
 })

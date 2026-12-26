@@ -8,7 +8,7 @@ import { esitoSpostamento, type RiepilogoSpostamento } from './esitoSpostamento'
 import {
   scegliOrigine, limiteGalleria, importaPerSpostamento, completaSpostamento, confermaSpostamento,
   fotoTrascinate, selettoreFotoDisponibile, selezioneCopie,
-  verificaCartellaOrigine, type EsitoImportazione, type PianoSpostamento,
+  verificaCartellaOrigine, type EsitoImportazione, type PianoSpostamento, type OrigineAutorizzata,
 } from '../engines/photo-storage/spostamento'
 import './importaESposta.css'
 
@@ -77,6 +77,7 @@ export default function ImportaESposta(p: Props) {
   const dialogo = useRef<HTMLDialogElement>(null)
   const conserva = useRef<HTMLButtonElement>(null)
   const richiesta = useRef<AbortController | null>(null)
+  const ultimaOrigine = useRef<OrigineAutorizzata | undefined>(undefined)
   const operazione = useRef(false)
   const aggiornaBackup = useRef(false)
   const [origine, impostaOrigine] = useState<Origine>()
@@ -99,7 +100,10 @@ export default function ImportaESposta(p: Props) {
   const perPagina = 24
   const occupato = Boolean(attesa)
 
-  useEffect(() => () => { richiesta.current?.abort() }, [p.utente, p.sito.cantiere_id])
+  useEffect(() => () => {
+    richiesta.current?.abort()
+    ultimaOrigine.current = undefined
+  }, [p.utente, p.sito.cantiere_id])
   useEffect(() => {
     if (origine && !dialogo.current?.open) dialogo.current?.showModal()
     if (piano) conserva.current?.focus()
@@ -181,11 +185,11 @@ export default function ImportaESposta(p: Props) {
     attendi(ripresa ? 'Confronto con gli originali già salvati…' : 'Salvataggio e verifica degli originali…')
     try {
       const salva = ripresa
-        ? await completaSpostamento(p.client, p.sito, file, p.utente, signal)
+        ? await completaSpostamento(p.client, p.sito, file, p.utente, signal, ultimaOrigine.current)
         : await importaPerSpostamento(p.client, {
           ...p.sito, categoria, nota: p.nota, geolocalizzazione: p.geolocalizzazione,
           data_foto: new Date().toISOString().slice(0, 10),
-        }, origine.cartella, file, p.utente, p.nomeUnivoco, signal)
+        }, origine.cartella, file, p.utente, p.nomeUnivoco, signal, ultimaOrigine.current)
       if (signal.aborted) return
       if (salva.salvate) {
         // Il backup automatico usa lo stesso blocco della verifica finale.
@@ -243,7 +247,16 @@ export default function ImportaESposta(p: Props) {
     segnalaErrore('')
     const risultato = await confermaSpostamento(piano, signal, attendi)
     if (signal.aborted) return
-    const dati = esitoSpostamento(riepilogo(esito), piano.nomi, totale, !!(origine?.cartella || origine?.trascinata), risultato)
+    if (risultato.riprova) {
+      operazione.current = false
+      impostaEsito({ ...esito, piano: risultato.riprova })
+      attendi('')
+      segnalaErrore(risultato.motivo || 'Nessun originale eliminato.')
+      return
+    }
+    if (risultato.origineAutorizzata) ultimaOrigine.current = risultato.origineAutorizzata
+    const dati = esitoSpostamento(riepilogo(esito), piano.nomi, totale,
+      !!(piano.nomeCartella || piano.scegliCartella || origine?.trascinata), risultato)
     if (!dati.interrotto && !dati.daVerificare.length) return chiudi(dati.testo)
     operazione.current = false
     attendi('')
@@ -257,7 +270,7 @@ export default function ImportaESposta(p: Props) {
     if (!occupato && !operazione.current) chiudi(esito ? riepilogo(esito) + ' · File di provenienza conservati.' : '')
   }
 
-  const daCartella = !origine?.cartella && (fine ? fine.alternativa : piano) && <>
+  const daCartella = !piano?.nomeCartella && !piano?.scegliCartella && (fine ? fine.alternativa : piano) && <>
     <p>Puoi autorizzare la cartella proposta dal PC anche se non vedi le singole foto. ARTECNA verificherà che siano gli stessi file e ti chiederà conferma.</p>
     <button type="button" style={p.buttonSecondary} disabled={occupato || p.disabilitato} onClick={usaCartella}>
       <IconaApp nome="Folders" /> Usa la cartella di origine
@@ -291,7 +304,7 @@ export default function ImportaESposta(p: Props) {
       onCancel={e => { e.preventDefault(); annulla() }}>
       <h3 id={titolo}>{fine ? (fine.dati.interrotto ? 'Spostamento da controllare' : 'Verifica finale')
         : piano ? 'Eliminare i file di provenienza?' : ripresa ? 'Completa spostamento' : 'Aggiungi foto'}</h3>
-      <p className="ao-sposta-percorso"><IconaApp nome="FolderOpen" /> <bdi>{origine.cartella?.name ?? (origine.trascinata ? 'Foto trascinate' : 'Galleria')}</bdi>
+      <p className="ao-sposta-percorso"><IconaApp nome="FolderOpen" /> <bdi>{piano?.nomeCartella ?? origine.cartella?.name ?? (origine.trascinata ? 'Foto trascinate' : 'Galleria')}</bdi>
         <IconaApp nome="ArrowRight" /> <strong>{p.sito.cantiere}</strong></p>
       {fine ? <>
         <p role={fine.dati.interrotto ? 'alert' : 'status'} className={fine.dati.interrotto ? 'ao-sposta-avviso' : 'ao-sposta-esito'}>
@@ -305,9 +318,12 @@ export default function ImportaESposta(p: Props) {
       </> : piano && esito ? <>
         <p><strong>{riepilogo(esito)}</strong></p>
         {giaRimossi > 0 && <p>Già eliminati · {giaRimossi} su {totale}. La nuova conferma riguarda solo i file rimasti.</p>}
-        <p>Le copie sono state verificate sul PC. {origine.cartella
-          ? <>La conferma riguarda solo i file elencati nella cartella «<bdi>{origine.cartella.name}</bdi>».</>
-          : <>La conferma riguarda solo gli originali elencati. Il browser potrebbe chiedere il permesso per ciascun file.</>}</p>
+        <p>Copie verificate sul PC. {piano.nomeCartella
+          ? <>La conferma riguarda solo i file elencati nella cartella «<bdi>{piano.nomeCartella}</bdi>».</>
+          : piano.scegliCartella
+            ? <>Una sola conferma per tutto il gruppo. Dopo «Elimina», seleziona la cartella di origine e autorizza il browser a modificarla. È normale vedere solo le cartelle.</>
+            : <>La conferma riguarda solo l’originale elencato. Il browser può chiederti il permesso di modificarlo.</>}</p>
+        {piano.scegliCartella && <p>ARTECNA eliminerà solo i file elencati e solo se sono tutti nella cartella scelta.</p>}
         {p.disabilitato && <p role="alert">Galleria non disponibile. Conserva i file e verifica il salvataggio.</p>}
         <ul className="ao-sposta-lista">{piano.nomi.map(nome => <li key={nome}><bdi>{nome}</bdi></li>)}</ul>
         {daCartella}
@@ -323,6 +339,8 @@ export default function ImportaESposta(p: Props) {
         {ripresa ? <p>Seleziona solo gli originali che vuoi rimuovere. ARTECNA li confronterà con le foto già salvate in questo cantiere, senza importarli di nuovo. La verifica non elimina nulla.</p>
           : <p>Con «Aggiungi come copie» gli originali restano al loro posto. Salva le copie con «Classifica e salva».
             {' '}Con «Importa e sposta» ARTECNA salva le foto e verifica il backup prima di chiederti se eliminare gli originali.</p>}
+        {!origine.cartella && scelte.size > 1 && !avviso && !p.disabilitato &&
+          <p>Per spostarle con una sola conferma, seleziona foto della stessa cartella.</p>}
         {!!origine.escluse && <p role="status">File non importabili esclusi · {origine.escluse}</p>}
         <div className="ao-sposta-azioni">
           <button type="button" style={p.buttonSecondary} disabled={occupato}
