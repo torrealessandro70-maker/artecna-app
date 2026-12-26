@@ -4992,9 +4992,9 @@ useEffect(() => {
 }, [idUtenteImpostazioni, cantiereSelezionatoDaId?.id, fotoDaCaricare])
 
 const caricaFotoDaInput = async (files: File[]) => {
-  const { nuove, nonValide, daVerificare } = await preparaSelezioneFoto(files, impronte => {
+  const { nuove, nonValide, daVerificare } = await preparaSelezioneFoto(files, (impronte, segnalaIncompleto) => {
     if (statoFoto !== 'pronto' || !idUtenteImpostazioni) throw new Error('Galleria non pronta')
-    return confrontaArchivio(idUtenteImpostazioni, contestoUploadFotoCantiere(cantiereSelezionatoDaId), fotoCantiere, impronte)
+    return confrontaArchivio(idUtenteImpostazioni, contestoUploadFotoCantiere(cantiereSelezionatoDaId), fotoCantiere, impronte, segnalaIncompleto)
   })
   const corrente = ambitoFoto.current
   if (corrente.utente !== idUtenteImpostazioni || corrente.cantiere !== cantiereSelezionatoDaId?.id) {
@@ -5012,7 +5012,8 @@ const caricaFotoDaInput = async (files: File[]) => {
     aggiunte === 1 ? '1 foto aggiunta' : aggiunte && `${aggiunte} foto aggiunte`,
     doppioni === 1 ? '1 doppione scartato' : doppioni && `${doppioni} doppioni scartati`,
     nonValide && `File non validi o oltre 50 MB esclusi: ${nonValide}`,
-    daVerificare && 'Confronto con l’archivio rinviato al salvataggio',
+    daVerificare && 'Confronto incompleto. Verifica la cartella in Backup foto. Nuovo controllo al salvataggio.',
+    !daVerificare && !doppioni && aggiunte && 'Nessun doppione rilevato',
   ].filter(Boolean).join(' · ')
 }
 
@@ -8759,14 +8760,17 @@ const creaBlobFotoCantiere = (dataUrl: string) => {
 
 const salvaFotoCantiere = async () => {
   let salvate: number
+  let incompleto = false
   try {
     const contesto = contestoUploadFotoCantiere(cantiereSelezionatoDaId)
     salvate = await salvaFotoGalleria(supabase, {
       ...contesto, nota: notaFotoCantiere, categoria: categoriaFotoDaSalvare || categoriaFoto || 'durante',
       geolocalizzazione: geolocalizzazioneFoto, data_foto: new Date().toISOString().slice(0, 10),
-    }, fotoDaCaricare.map(creaBlobFotoCantiere), nomeUnivocoFoto)
+    }, fotoDaCaricare.map(creaBlobFotoCantiere), nomeUnivocoFoto, () => { incompleto = true })
   } catch (errore) {
-    alert(errore instanceof Error ? errore.message : 'Errore nel salvataggio privato delle foto.')
+    alert(errore instanceof DOMException && errore.name === 'NotFoundError'
+      ? 'File o cartella non trovati. Ricollega l’archivio in Impostazioni → Backup foto. Le foto restano in attesa.'
+      : errore instanceof Error ? errore.message : 'Errore nel salvataggio privato delle foto.')
     return false
   }
   if (salvate) window.dispatchEvent(new Event('artecna-foto-salvate'))
@@ -8779,7 +8783,8 @@ const salvaFotoCantiere = async () => {
   await caricaFotoCantiere()
 
   const doppioni = fotoDaCaricare.length - salvate
-  alert(doppioni ? `Foto salvate: ${salvate} · Doppioni scartati: ${doppioni}` : 'Foto cantiere salvate')
+  const esitoFoto = doppioni ? `Foto salvate: ${salvate} · Doppioni scartati: ${doppioni}` : 'Foto cantiere salvate'
+  alert(incompleto ? esitoFoto + '. Confronto incompleto con gli originali non disponibili.' : esitoFoto)
   return true
 }
 

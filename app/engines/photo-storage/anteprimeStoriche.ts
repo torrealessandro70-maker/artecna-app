@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { FotoCantiere } from '../../types'
 import { leggiIndiceFoto } from './lettura'
 import { creaAnteprima } from './anteprima'
-import { leggiCopiaLocale, nomeCartellaFoto } from './copiaLocale'
+import { leggiCopiaLocale, radiceArchivio } from './copiaLocale'
 import { leggiStorico } from './leggiStorico'
 import { archivioFoto, leggiPrivata, percorsoPrivato, riferimentoAnteprima } from './privato'
 
@@ -77,7 +77,7 @@ export async function preparaAnteprimeStoriche(client: SupabaseClient, utente: s
     create: 0, presenti: 0, verificate: 0, mancate: 0, byte: 0, daVerificare: [] }
   aggiorna({ ...stato })
   if (!storiche.length) return stato
-  const root = await cartella.getDirectoryHandle(nomeCartellaFoto(utente), { create: false })
+  const root = await radiceArchivio(cartella, utente, false)
   const elenchi = new Map<string, Set<string>>()
   for (const sito of new Set(storiche.map(f => f.cantiere_id))) {
     elenchi.set(sito, await elenco(client, utente, sito, signal))

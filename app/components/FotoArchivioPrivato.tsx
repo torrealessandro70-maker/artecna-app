@@ -10,7 +10,7 @@ export default function FotoArchivioPrivato({ foto, style, onClick, alt = 'Foto 
 }) {
   const { id, file_url, cantiere_id, allegato_v1_id, file_path, thumbnail_url } = foto
   const [tentativo, riprova] = useState(0)
-  const [esito, aggiorna] = useState<{ fonte: string; url: string; formato: string }>()
+  const [esito, aggiorna] = useState<{ fonte: string; url: string; formato: string; byte: number }>()
   const fonte = [id, file_url, thumbnail_url, originale, tentativo].join('|')
   useEffect(() => {
     const controllo = new AbortController()
@@ -30,10 +30,10 @@ export default function FotoArchivioPrivato({ foto, style, onClick, alt = 'Foto 
       .then(blob => {
         if (controllo.signal.aborted) return
         url = URL.createObjectURL(blob)
-        aggiorna({ fonte, url, formato: blob.type.split('/')[1]?.replace('jpeg', 'jpg') || 'bin' })
+        aggiorna({ fonte, url, byte: blob.size, formato: blob.type.split('/')[1]?.replace('jpeg', 'jpg') || 'bin' })
       })
       .catch(() => {
-        if (!controllo.signal.aborted) aggiorna({ fonte, url: '', formato: '' })
+        if (!controllo.signal.aborted) aggiorna({ fonte, url: '', formato: '', byte: 0 })
       })
     return () => { data.subscription.unsubscribe(); termina() }
   }, [fonte, id, file_url, cantiere_id, allegato_v1_id, file_path, thumbnail_url, originale])
@@ -51,6 +51,7 @@ export default function FotoArchivioPrivato({ foto, style, onClick, alt = 'Foto 
     style={{ display: 'grid', maxWidth: '94vw', maxHeight: '96dvh', overflow: 'auto', justifyItems: 'center', gap: 12, color: 'white', textAlign: 'center' }}
     onKeyDown={e => { if (e.key === 'Escape') e.currentTarget.click() }}>
     {immagine}
+    {!attesa && esito.url && <small>Originale verificato sul PC · {esito.byte.toLocaleString('it-IT')} byte</small>}
     <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'center', gap: 12 }}>
       {!attesa && (esito.url
         ? <a href={esito.url} download={`ARTECNA-${foto.data_foto?.match(/^\d{4}-\d{2}-\d{2}$/)?.[0] || 'foto'}-${id}.${esito.formato}`}

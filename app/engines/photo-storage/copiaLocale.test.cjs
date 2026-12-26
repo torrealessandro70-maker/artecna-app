@@ -1,11 +1,12 @@
 // File System Access in memoria. I test non richiedono accesso a dischi o rete.
 class Cartella {
+  constructor(nome = '') { this.name = nome }
   cartelle = new Map()
   file = new Map()
   async *keys() { yield* this.cartelle.keys(); yield* this.file.keys() }
   async getDirectoryHandle(nome, opzioni) {
     if (this.solaLettura && opzioni?.create !== false) throw new Error('Creazione cartella non consentita')
-    if (!this.cartelle.has(nome) && opzioni?.create) this.cartelle.set(nome, new Cartella())
+    if (!this.cartelle.has(nome) && opzioni?.create) this.cartelle.set(nome, new Cartella(nome))
     if (!this.cartelle.has(nome)) throw new DOMException('Assente', 'NotFoundError')
     return this.cartelle.get(nome)
   }
@@ -60,10 +61,109 @@ async function suite() {
   new Function('exports', ts.transpileModule(codice, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText)(motore)
-  const { copiaLocale, leggiCopiaLocale, doppioniArchivio, sha256 } = motore
+  const { copiaLocale, leggiCopiaLocale, doppioniArchivio, sha256, nomeCartellaFoto, radiceArchivio } = motore
   const cartella = root => [...root.cartelle.values()][0]
   const jpg = async () => immagine('jpg')
   const impronta = async ext => sha256(await immagine(ext).arrayBuffer())
+  const utente = '40000000-0000-4000-8000-00000000000a'
+  const nome = nomeCartellaFoto(utente)
+
+  test('Radice: la selezione diretta anche con maiuscole diverse non genera una sottocartella', async () => {
+    const root = new Cartella(nome.toUpperCase())
+    root.solaLettura = true
+    for (const crea of [false, true]) a.equal(await radiceArchivio(root, utente, crea), root)
+    a.equal(root.cartelle.size, 0)
+  })
+
+  test('Radice: la directory superiore crea solo se richiesto e riapre la stessa cartella', async () => {
+    const disco = new Cartella('Foto')
+    await a.rejects(radiceArchivio(disco, utente, false), { name: 'NotFoundError', message: /Impostazioni → Backup foto/ })
+    a.equal(disco.cartelle.size, 0)
+    const root = await radiceArchivio(disco, utente, true)
+    a.equal(root, disco.cartelle.get(nome))
+    disco.solaLettura = true
+    a.equal(await radiceArchivio(disco, utente, false), root)
+    a.equal(disco.cartelle.size, 1)
+  })
+
+  test('Radice: archivi di un altro utente esclusi senza letture o creazioni', async () => {
+    for (const nomeAltrui of [nomeCartellaFoto(voce.id), 'ARTECNA-Foto-' + voce.id]) {
+      const altra = new Cartella(nomeAltrui)
+      altra.keys = altra.getDirectoryHandle = () => a.fail('Accesso ad archivio altrui')
+      for (const crea of [false, true]) await a.rejects(radiceArchivio(altra, utente, crea), /altro utente/)
+    }
+  })
+
+  test('Radice: cartella scelta ma rimossa e permesso revocato distinguibili in sola lettura', async () => {
+    const root = new Cartella(nome)
+    root.keys = () => { throw new DOMException('Stale handle', 'NotFoundError') }
+    await a.rejects(radiceArchivio(root, utente, true), { name: 'NotFoundError', message: /riseleziona.*Impostazioni → Backup foto/ })
+    root.keys = () => { throw new DOMException('Denied', 'NotAllowedError') }
+    await a.rejects(radiceArchivio(root, utente, false), { name: 'NotAllowedError' })
+    a.equal(root.cartelle.size, 0)
+  })
+
+  test('Radice: il doppio livello residuo con sole cartelle vuote o file incompleti lascia attivo quello esterno', async () => {
+    const root = new Cartella(nome)
+    await copiaLocale(root, voce, jpg, controller())
+    const interna = await root.getDirectoryHandle(nome, { create: true })
+    await copiaLocale(interna, voce, jpg, controller())
+    const dir = cartella(interna)
+    const chiave = [...dir.file.keys()][0]
+    dir.file.set(chiave, new Blob())
+    root.solaLettura = interna.solaLettura = dir.solaLettura = true
+    a.equal(await radiceArchivio(root, utente, true), root)
+    a.equal(dir.file.get(chiave).size, 0)
+    dir.file.clear()
+    a.equal(await radiceArchivio(root, utente, false), root)
+    a.equal(root.cartelle.get(nome), interna)
+  })
+
+  test('Radice: riusa il livello storico popolato, blocca due archivi attivi senza spostare file', async () => {
+    const disco = new Cartella()
+    const root = await radiceArchivio(disco, utente, true)
+    const interna = await root.getDirectoryHandle(nome, { create: true })
+    await copiaLocale(interna, { ...voce, cantiere_id: null }, jpg, controller())
+    a.equal(await radiceArchivio(root, utente, true), interna)
+    a.equal(await radiceArchivio(disco, utente, false), interna)
+    await copiaLocale(root, voce, jpg, controller())
+    const vecchie = [...cartella(interna).file]
+    disco.solaLettura = root.solaLettura = interna.solaLettura = true
+    for (const crea of [false, true]) await a.rejects(radiceArchivio(root, utente, crea), /archivi foto annidati/)
+    a.deepEqual([...cartella(interna).file], vecchie)
+    a.equal(root.cartelle.size, 2)
+    a.equal(interna.cartelle.size, 1)
+  })
+
+  test('Doppioni: distingue nessun riscontro da archivio incompleto senza aprire file estranei', async () => {
+    const root = new Cartella()
+    const hash = await impronta('jpg'), diverso = await impronta('png')
+    const altra = { ...voce, id: voce.cantiere_id }
+    let segnalazioni = 0
+    const cerca = (elenco, impronta) => doppioniArchivio(root, voce, elenco, new Set([impronta]), controller(), () => segnalazioni++)
+    a.deepEqual(await cerca([voce, altra], hash), new Set())
+    a.equal(segnalazioni, 1)
+    await copiaLocale(root, voce, jpg, controller())
+    const dir = cartella(root)
+    root.solaLettura = dir.solaLettura = true
+    const apri = dir.getFileHandle
+    dir.getFileHandle = () => a.fail('Nessuna apertura per impronte estranee')
+    a.deepEqual(await cerca([voce], diverso), new Set())
+    a.equal(segnalazioni, 1)
+    dir.getFileHandle = apri
+    a.deepEqual(await cerca([voce, altra], hash), new Set([hash]))
+    a.equal(segnalazioni, 2)
+    const [[nomeFile, originale]] = dir.file
+    dir.file.set(nomeFile, new Blob([Buffer.alloc(originale.size)]))
+    a.deepEqual(await cerca([voce], hash), new Set())
+    a.equal(segnalazioni, 3)
+    dir.file.set(nomeFile, new Blob())
+    a.deepEqual(await cerca([voce], hash), new Set())
+    a.equal(segnalazioni, 4)
+    dir.file.set(nomeFile, originale)
+    a.deepEqual(await cerca([voce], hash), new Set([hash]))
+    a.equal(segnalazioni, 4)
+  })
 
   test('Doppioni: un solo elenco anche dopo rinomina, ignorati altri cantieri, orfani e impronte estranee', async () => {
     const root = new Cartella()

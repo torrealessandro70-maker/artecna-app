@@ -26,7 +26,7 @@ const jpeg = new Blob([Buffer.from('/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQ
 function archivioDiProva(utente, opzioni = {}) {
  const copie = new Map(), azioni = []
  let bloccata = false
- const root = { isSameEntry: async altra => !opzioni.cambiata && altra === root }
+ const root = { async *keys() { yield* [] }, isSameEntry: async altra => !opzioni.cambiata && altra === root }
  const cartella = {
    queryPermission: async () => opzioni.negata ? 'denied' : 'granted',
    async getDirectoryHandle(nome) {

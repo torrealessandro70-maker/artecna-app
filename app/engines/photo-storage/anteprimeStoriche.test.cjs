@@ -11,13 +11,17 @@ const foto = n => ({ id: id(n), cantiere_id: sito, cantiere: 'Cantiere di prova'
   file_url: 'https://esempio.invalid/foto/' + n, thumbnail_url: null })
 const righe = [foto(1), foto(2), { ...foto(3), allegato_v1_id: id(93) },
   { ...foto(4), cantiere_id: null }, { ...foto(5), thumbnail_url: 'https://esempio.invalid/mini' }]
+const disco = {}
+new Function('exports', ts.transpileModule(fs.readFileSync(__dirname + '/copiaLocale.ts', 'utf8'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+}).outputText)(disco)
 const codice = ts.transpileModule(fs.readFileSync(__dirname + '/anteprimeStoriche.ts', 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText
 
 function archivio(opzioni = {}) {
   const presenti = new Map(), letture = [], invii = [], controllo = new AbortController()
-  const directory = { async getDirectoryHandle(nome, modo) {
+  const directory = { async *keys() { yield* [] }, async getDirectoryHandle(nome, modo) {
     assert.equal(nome, 'ARTECNA-Foto-' + utente.replaceAll('-', ''))
     assert.deepEqual(modo, { create: false })
     return directory
@@ -50,7 +54,7 @@ function archivio(opzioni = {}) {
     './lettura': { leggiIndiceFoto: async () => righe },
     './anteprima': { creaAnteprima: async () => new Blob(['mini'], { type: 'image/jpeg' }) },
     './copiaLocale': {
-      nomeCartellaFoto: uid => 'ARTECNA-Foto-' + uid.replaceAll('-', ''),
+      radiceArchivio: disco.radiceArchivio,
       leggiCopiaLocale: async (_, f) => { letture.push(f.id); return new Blob(['foto']) },
     },
     './leggiStorico': { leggiStorico: async () => {

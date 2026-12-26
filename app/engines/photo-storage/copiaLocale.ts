@@ -61,6 +61,62 @@ function nomi(dir: FileSystemDirectoryHandle) {
   return (dir as FileSystemDirectoryHandle & { keys(): AsyncIterable<string> }).keys()
 }
 
+const cartellaCantiere = /^C-[a-z0-9-]{1,24}_[a-f0-9]{32}$/i
+const cartellaStorico = /^Storico-[a-z0-9-]{1,24}_[a-f0-9]{20}$/i
+const conflittoRadici = () => new Error('Sono presenti più archivi foto annidati. Controlla le cartelle prima di continuare in Impostazioni → Backup foto.')
+
+// Solo per configurazioni precedenti con due livelli omonimi. Non leggere i byte,
+// non spostare file e non considerare una cartella vuota un secondo archivio.
+async function contieneCopie(root: FileSystemDirectoryHandle, cartelle: string[]) {
+  for (const nome of cartelle) {
+    const dir = await root.getDirectoryHandle(nome, { create: false })
+    for await (const file of nomi(dir)) {
+      if (!nomeFile.test(file)) continue
+      if ((await (await dir.getFileHandle(file, { create: false })).getFile()).size) return true
+    }
+  }
+  return false
+}
+
+/** Accetta sia il contenitore sia l'archivio dell'utente selezionato direttamente. */
+export async function radiceArchivio(
+  cartella: FileSystemDirectoryHandle, utente: string, crea: boolean
+): Promise<FileSystemDirectoryHandle> {
+  const nome = nomeCartellaFoto(utente)
+  const atteso = nome.toLowerCase()
+  const scelta = cartella.name?.toLowerCase()
+  if (scelta && scelta !== atteso && /^artecna-foto-(?:[a-f0-9]{32}|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})$/.test(scelta)) {
+    throw new Error('La cartella è di un altro utente. Seleziona il tuo archivio in Impostazioni → Backup foto.')
+  }
+  try {
+    const root = scelta === atteso ? cartella : await cartella.getDirectoryHandle(nome, { create: crea })
+    // Enumerare la radice verifica anche gli handle con permesso ancora valido ma percorso rimosso.
+    const esterne: string[] = []
+    let annidata: string | undefined
+    for await (const voce of nomi(root)) {
+      if (cartellaCantiere.test(voce) || cartellaStorico.test(voce)) esterne.push(voce)
+      if (voce.toLowerCase() !== atteso) continue
+      if (annidata) throw conflittoRadici()
+      annidata = voce
+    }
+    if (!annidata) return root
+    const interna = await root.getDirectoryHandle(annidata, { create: false })
+    const interne: string[] = []
+    for await (const voce of nomi(interna)) {
+      if (voce.toLowerCase() === atteso) throw conflittoRadici()
+      if (cartellaCantiere.test(voce) || cartellaStorico.test(voce)) interne.push(voce)
+    }
+    if (!await contieneCopie(interna, interne)) return root
+    if (await contieneCopie(root, esterne)) throw conflittoRadici()
+    return interna
+  } catch (errore) {
+    if (errore instanceof DOMException && errore.name === 'NotFoundError') {
+      throw new DOMException('Archivio foto non raggiungibile. Controlla il disco e riseleziona la cartella in Impostazioni → Backup foto.', 'NotFoundError')
+    }
+    throw errore
+  }
+}
+
 async function cartella(root: FileSystemDirectoryHandle, voce: Pick<VoceFoto, 'cantiere_id' | 'cantiere'>, signal: AbortSignal, crea: boolean) {
   const nome = voce.cantiere || ''
   const breve = nome.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/gi, '-')
@@ -70,7 +126,7 @@ async function cartella(root: FileSystemDirectoryHandle, voce: Pick<VoceFoto, 'c
   if (id) {
     for await (const voceLocale of nomi(root)) {
       signal.throwIfAborted()
-      if (!/^C-[a-z0-9-]{1,24}_[a-f0-9]{32}$/i.test(voceLocale) || !voceLocale.toLowerCase().endsWith('_' + id)) continue
+      if (!cartellaCantiere.test(voceLocale) || !voceLocale.toLowerCase().endsWith('_' + id)) continue
       if (esistente) throw conflitto()
       esistente = voceLocale
     }
@@ -115,60 +171,68 @@ async function verificaCopia({ file, impronta, formato }: Copia, signal: AbortSi
 export async function doppioniArchivio(
   root: FileSystemDirectoryHandle, cantiere: { cantiere_id: string; cantiere: string },
   foto: readonly { id?: string; cantiere_id?: string | null; cantiere: string }[],
-  impronte: ReadonlySet<string>, signal: AbortSignal
+  impronte: ReadonlySet<string>, signal: AbortSignal, segnalaIncompleto?: () => void
 ): Promise<Set<string>> {
   signal.throwIfAborted()
   const trovate = new Set<string>()
   if (!impronte.size) return trovate
   identificativo(cantiere.cantiere_id)
+  let incompleto = false
   const attuali = new Set<string>(), storiche = new Set<string>()
   for (const f of foto) {
-    if (!f.id) continue
     const gruppo = f.cantiere_id === cantiere.cantiere_id ? attuali
       : f.cantiere_id == null && f.cantiere === cantiere.cantiere ? storiche : null
     if (!gruppo) continue
-    try { gruppo.add(identificativo(f.id)) } catch { continue }
+    if (!f.id) { incompleto = true; continue }
+    try { gruppo.add(identificativo(f.id)) } catch { incompleto = true }
   }
   for (const gruppo of [attuali, storiche]) {
-    if (!gruppo.size || trovate.size === impronte.size) continue
+    if (!gruppo.size) continue
     let dir: FileSystemDirectoryHandle
-    try {
-      dir = await cartella(root, gruppo === attuali ? cantiere : { cantiere: cantiere.cantiere }, signal, false)
-    } catch (errore) {
-      signal.throwIfAborted()
-      if (errore instanceof DOMException && errore.name === 'NotFoundError') continue
-      throw errore
-    }
-
-    // Un solo elenco per cartella. Conserva anche eventuali residui dello stesso ID
-    // per applicare le stesse regole usate all'apertura di un originale.
+    // Una sola enumerazione. I file con un'impronta estranea non vengono aperti.
     const perId = new Map<string, string[]>()
     const candidati = new Set<string>()
-    for await (const nome of nomi(dir)) {
+    const presenti = new Set<string>()
+    try {
+      dir = await cartella(root, gruppo === attuali ? cantiere : { cantiere: cantiere.cantiere }, signal, false)
+      for await (const nome of nomi(dir)) {
+        signal.throwIfAborted()
+        const campi = nomeFile.exec(nome)
+        const id = campi?.[1] ?? /_([a-f0-9]{32})_/.exec(nome.toLowerCase())?.[1]
+        if (!id || !gruppo.has(id)) continue
+        if (!perId.has(id)) perId.set(id, [])
+        perId.get(id)!.push(nome)
+        if (!campi) { incompleto = true; continue }
+        presenti.add(id)
+        if (impronte.has(campi[3])) candidati.add(id)
+      }
+    } catch (errore) {
       signal.throwIfAborted()
-      const campi = nomeFile.exec(nome)
-      const id = campi?.[1] ?? /_([a-f0-9]{32})_/.exec(nome.toLowerCase())?.[1]
-      if (!id || !gruppo.has(id)) continue
-      if (!perId.has(id)) perId.set(id, [])
-      perId.get(id)!.push(nome)
-      if (campi && impronte.has(campi[3])) candidati.add(id)
+      if (errore instanceof DOMException && ['NotFoundError', 'TypeMismatchError', 'NotReadableError'].includes(errore.name)) {
+        incompleto = true
+        continue
+      }
+      throw errore
     }
+    if (presenti.size !== gruppo.size) incompleto = true
     for (const id of candidati) {
       signal.throwIfAborted()
       try {
         const { presente } = await cerca(dir, id, signal, perId.get(id)!)
-        if (!presente || !impronte.has(presente.impronta) || trovate.has(presente.impronta)) continue
+        if (!presente) { incompleto = true; continue }
+        if (!impronte.has(presente.impronta)) continue
         await verificaCopia(presente, signal)
         trovate.add(presente.impronta)
-        if (trovate.size === impronte.size) break
       } catch (errore) {
         signal.throwIfAborted()
         // Una copia mancante, incompleta o non integra non giustifica uno scarto.
         if (errore instanceof DOMException && !['NotFoundError', 'TypeMismatchError', 'NotReadableError'].includes(errore.name)) throw errore
+        incompleto = true
       }
     }
   }
   signal.throwIfAborted()
+  if (incompleto) segnalaIncompleto?.()
   return trovate
 }
 

@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { FotoCantiere } from '../../types'
-import { copiaLocale, estensioneFoto, leggiCopiaLocale, nomeCartellaFoto } from './copiaLocale'
+import { copiaLocale, estensioneFoto, leggiCopiaLocale, radiceArchivio } from './copiaLocale'
 import { creaAnteprima } from './anteprima'
 import { destinazione, supportaCartelle } from './destinazione'
 
@@ -41,7 +41,7 @@ export function riferimentoAnteprima(utente: string, cantiere: string, id: strin
 
 async function cartellaPc(utente: string, crea: boolean) {
   const cartella = await controllaDestinazione(utente)
-  return cartella.getDirectoryHandle(nomeCartellaFoto(utente), { create: crea })
+  return radiceArchivio(cartella, utente, crea)
 }
 
 export async function controllaDestinazione(utente: string) {

@@ -126,7 +126,10 @@ export default function BackupFoto({ utente, aperto, chiudi }: Props) {
       if (signal.aborted) return
       const motivo = errore instanceof DOMException ? errore.name : ''
       cambia(motivo === 'NotAllowedError' ? 'permesso' : 'errore')
-      messaggio(motivo === 'QuotaExceededError' ? 'Spazio esaurito. Libera spazio e riprova.'
+      const problemaArchivio = errore instanceof Error && errore.message.includes('Impostazioni → Backup foto')
+      messaggio(problemaArchivio ? errore.message
+        : motivo === 'NotFoundError' ? 'Cartella non trovata. Controlla il disco e usa “Cambia cartella” per ricollegare l’archivio.'
+        : motivo === 'QuotaExceededError' ? 'Spazio esaurito. Libera spazio e riprova.'
         : motivo === 'NotAllowedError' ? 'Accesso alla cartella da confermare.'
           : anteprime ? 'Preparazione interrotta. Controlla la cartella e la connessione, poi riprova. Gli originali restano intatti.'
           : 'Copia interrotta. Controlla disco, connessione e accesso. Le foto già copiate restano sul PC.')
@@ -193,7 +196,9 @@ export default function BackupFoto({ utente, aperto, chiudi }: Props) {
     {fase === 'non supportato' ? <p>Apri ARTECNA sul PC con Edge o Chrome per scegliere la cartella di destinazione.</p> : <>
       {config ? <>
         <p>Cartella selezionata · <strong>{['\\', '/'].includes(config.cartella.name) ? 'Radice dell’unità' : config.cartella.name}</strong></p>
-        <p>In Esplora file cerca la sottocartella<br /><strong>{nomeCartellaFoto(utente)}</strong></p>
+        {config.cartella.name.toLowerCase() === nomeCartellaFoto(utente).toLowerCase()
+          ? <p>Hai selezionato direttamente la cartella dell’archivio foto.</p>
+          : <p>In Esplora file cerca la sottocartella<br /><strong>{nomeCartellaFoto(utente)}</strong></p>}
       </> : <p>Scegli una cartella dedicata e riservata sul disco D, ad esempio <strong>D:\ARTECNA\Foto</strong>.</p>}
       <p>Le copie sono file leggibili da chi ha accesso alla cartella.</p>
       <div className={stile.esito}>
