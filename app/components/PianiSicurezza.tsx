@@ -1,0 +1,295 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { Download, FileText, FolderOpen, Printer, RefreshCw, Save, Sparkles } from 'lucide-react'
+import type { Cantiere } from '../types'
+import { leggiFonti, type FontiPiano } from '../engines/piani-sicurezza/fonti'
+import { leggiBozzaAI } from '../engines/piani-sicurezza/genera'
+import { scaricaWord, stampaPiano } from '../engines/piani-sicurezza/esporta'
+import {
+  apriCopia, creaBozza, documento, fase, redazione, salvaCopia, schede, titoli,
+  type Bozza, type Campi, type Scheda, type TipoPiano,
+} from '../engines/piani-sicurezza/piano'
+import VistaOperativa from './VistaOperativa'
+import css from './PianiSicurezza.module.css'
+
+type Props = {
+  db: SupabaseClient
+  cantieri: readonly Cantiere[]
+  attivo: TipoPiano | null
+  chiudi: () => void
+}
+
+export default function PianiSicurezza(props: Props) {
+  return <>{(['pos', 'pimus'] as const).map(tipo => <Piano key={tipo} {...props} tipo={tipo} />)}</>
+}
+
+function Piano({ attivo, tipo, cantieri, db, chiudi }: Props & { tipo: TipoPiano }) {
+  const [id, seleziona] = useState('')
+  const [revisione, aggiorna] = useState(0)
+  const [modificato, modifica] = useState(false)
+  const [occupato, occupa] = useState(false)
+  const attiva = attivo === tipo
+  const sigla = tipo === 'pos' ? 'POS' : 'PiMUS'
+  const elenco = cantieri.filter(c => c.id && c.destinazione_amministrativa !== 'archivio_acquisti_personali')
+    .sort((a, b) => a.nome.localeCompare(b.nome, 'it'))
+  const sito = elenco.find(c => c.id === id)
+  const sostituisci = () => !modificato || window.confirm('Le modifiche non salvate andranno perse. Continuare?')
+
+  useEffect(() => {
+    if (!modificato) return
+    const avvisa = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = true }
+    window.addEventListener('beforeunload', avvisa)
+    return () => window.removeEventListener('beforeunload', avvisa)
+  }, [modificato])
+
+  if (!attiva && !sito) return null
+  return <VistaOperativa visibile={attiva} titolo={'Crea ' + sigla} contesto={titoli[tipo]}
+    icona="ClipboardList" onChiudi={chiudi} etichettaRitorno="Torna alla Home">
+    <div className={css.piano}>
+      <div className={css.carta}>
+        <div className={css.azioni}>
+          <label className={css.selettore}>Seleziona il cantiere
+            <select aria-label="Seleziona il cantiere" value={sito ? id : ''} disabled={occupato} onChange={e => {
+              if (sostituisci()) { seleziona(e.target.value); modifica(false) }
+            }}>
+              <option value="">Scegli dall’elenco…</option>
+              {elenco.map(c => <option key={c.id} value={c.id}>{c.nome}
+                {elenco.some(a => a.id !== c.id && a.nome === c.nome) && ' · ' + c.id?.slice(-8)}
+              </option>)}
+            </select>
+          </label>
+          {sito && <button type="button" disabled={occupato} onClick={() => {
+            if (sostituisci()) { modifica(false); aggiorna(n => n + 1) }
+          }}><RefreshCw />Ricarica dati</button>}
+        </div>
+        {!sito && <p>{elenco.length
+          ? 'La scheda si compila con i dati disponibili. Potrai controllarli e chiedere all’AI una prima stesura.'
+          : 'Nessun cantiere disponibile. Controlla l’elenco Cantieri.'}</p>}
+      </div>
+      {sito && <Editor key={id + '-' + revisione} db={db} tipo={tipo} sito={sito} id={id} sigla={sigla}
+        modificato={modificato} modifica={modifica} occupato={occupato} occupa={occupa} />}
+    </div>
+  </VistaOperativa>
+}
+
+type EditorProps = {
+  db: SupabaseClient, tipo: TipoPiano, sito: Cantiere, id: string, sigla: string,
+  modificato: boolean, modifica: (v: boolean) => void, occupato: boolean, occupa: (v: boolean) => void,
+}
+
+function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occupa }: EditorProps) {
+  // Il componente è legato alla chiave utente, tipo e cantiere. Un aggiornamento
+  // dell'elenco generale non deve sovrascrivere una bozza in lavorazione.
+  const origine = useRef(sito)
+  const [fonti, impostaFonti] = useState<FontiPiano | null>(null)
+  const [bozza, impostaBozza] = useState<Bozza | null>(null)
+  const [errore, segnala] = useState('')
+  const [stato, informa] = useState('')
+  const [copia, daFile] = useState(false)
+  const [generando, genera] = useState(false)
+  const file = useRef<HTMLInputElement>(null)
+  const lock = useRef(false)
+  const attesa = useRef<AbortController | null>(null)
+  useEffect(() => {
+    let attuale = true
+    leggiFonti(db, origine.current).then(dati => {
+      if (!attuale) return
+      impostaFonti(dati)
+      impostaBozza(creaBozza(tipo, dati))
+    }).catch(() => {
+      if (attuale) segnala('Lettura del cantiere non riuscita. Ricarica i dati.')
+    })
+    return () => { attuale = false; attesa.current?.abort() }
+  }, [db, tipo])
+
+  if (!bozza || !fonti) return errore ? <p role="alert">{errore}</p>
+    : <p role="status">Raccolgo i dati del cantiere…</p>
+  const dati = bozza
+  const fontiAttuali = fonti
+  const documentoAttuale = documento(tipo, dati, fontiAttuali)
+
+  function aggiorna(valori: Partial<Bozza>) {
+    impostaBozza({ ...dati, ...valori })
+    modifica(true)
+    segnala('')
+    informa('')
+  }
+  function aggiornaCampi(valori: Campi) {
+    aggiorna({ campi: { ...dati.campi, ...valori } })
+  }
+  async function esegui(azione: () => Promise<void>, messaggio: string) {
+    if (lock.current) return
+    lock.current = true
+    occupa(true)
+    segnala('')
+    informa('')
+    try { await azione() }
+    catch { segnala(messaggio) }
+    finally { lock.current = false; occupa(false) }
+  }
+  async function prepara() {
+    const controller = new AbortController()
+    attesa.current = controller
+    const timer = window.setTimeout(() => controller.abort(), 65000)
+    genera(true)
+    try {
+      const sessione = await db.auth.getSession()
+      const token = sessione.data.session?.access_token
+      if (!token || sessione.error) { segnala('Sessione non disponibile. Accedi di nuovo.'); return }
+      const risposta = await fetch('/api/bozza-sicurezza', {
+        method: 'POST', signal: controller.signal, cache: 'no-store',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ tipo, cantiere_id: id, testo: dati.tecnico.trim() }),
+      })
+      const json = await risposta.json()
+      if (!risposta.ok) {
+        segnala(typeof json?.error === 'string' ? json.error : 'Bozza non disponibile. Riprova.')
+        return
+      }
+      if (json?.tipo !== tipo || json?.cantiere_id !== id.toLowerCase()) throw Error()
+      aggiorna({ proposta: redazione(leggiBozzaAI(json.bozza)) })
+    } finally { window.clearTimeout(timer); genera(false); attesa.current = null }
+  }
+  async function apri(f: File) {
+    if (f.size > 5000000) throw Error()
+    const contenuto = apriCopia(await f.text(), tipo, id, origine.current.nome)
+    if (!window.confirm('Aprire la copia locale al posto della scheda attuale? Le modifiche non salvate andranno perse.')) return
+    impostaBozza(contenuto.bozza)
+    impostaFonti({ campi: {}, tecnico: '', fonti: contenuto.fonti, avvisi: contenuto.avvisi })
+    daFile(true)
+    modifica(false)
+    informa('Copia aperta. Per ripartire dai dati attuali del cantiere usa Ricarica dati.')
+  }
+  async function salva() {
+    const blob = new Blob([salvaCopia(tipo, id, dati, fontiAttuali)], { type: 'application/json' })
+    if (blob.size > 5000000) throw Error()
+    const link = document.createElement('a')
+    link.href = URL.createObjectURL(blob)
+    link.download = 'ARTECNA-' + sigla + '-' + sito.nome.replace(/[^\p{L}\p{N}.-]+/gu, '-').slice(0, 80) + '-bozza.json'
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(link.href), 5000)
+    modifica(false)
+    informa('Download avviato. Conserva il file JSON in una cartella riservata e verifica il salvataggio.')
+  }
+
+  return <>
+    <div className={css.carta}>
+      <div className={css.riga}>
+        <h3>{copia ? 'Copia locale' : 'Dati raccolti'} · {fonti.fonti.length} fonti</h3>
+        <span className={css.stato}>Bozza da verificare</span>
+      </div>
+      <p>{fonti.fonti.join(' · ')}</p>
+      {fonti.avvisi.length > 0 && <details className={css.avvisi} open>
+        <summary>Punti da verificare ({fonti.avvisi.length})</summary>
+        <ul>{fonti.avvisi.map((a, i) => <li key={i}>{a}</li>)}</ul>
+      </details>}
+      <p className={css.nota}>{tipo === 'pos'
+        ? 'Completa con il datore di lavoro i rischi e le misure di ogni fase.'
+        : 'La persona competente deve verificare la configurazione sul libretto, sul disegno e sull’eventuale progetto.'}
+        {' '}La bozza non è valida per l’uso in cantiere.{' '}
+        <a target="_blank" rel="noopener noreferrer" href={'https://www.gazzettaufficiale.it/eli/gu/2009/09/29/226/so/177/sg/pdf#page=' + (tipo === 'pos' ? 159 : 192)}>
+          D.Lgs. 81/08 · {tipo === 'pos' ? 'All. XV, § 3.2' : 'All. XXII'}
+        </a>
+      </p>
+    </div>
+
+    <div className={css.carta}>
+      <h3>Prima stesura con AI</h3>
+      <p>Rivedi i termini riconosciuti e aggiungi i dettagli tecnici. Togli nomi, contatti e prezzi. Solo il testo qui sotto sarà inviato al modello quando premi il pulsante. Le modifiche ai campi del piano restano separate.</p>
+      <label>Testo tecnico per l’AI
+        <textarea rows={5} maxLength={16000} disabled={occupato || !!dati.proposta} value={dati.tecnico}
+          placeholder={tipo === 'pos' ? 'Indica attività, fasi, macchine e interferenze note…' : 'Indica le caratteristiche documentate del ponteggio e dell’area…'}
+          onChange={e => aggiorna({ tecnico: e.target.value })} />
+      </label>
+      <div className={css.riga}>
+        <button type="button" className={css.primario} disabled={occupato || !!dati.proposta || !dati.tecnico.trim() || dati.tecnico.length > 16000}
+          onClick={() => esegui(prepara, 'Generazione non riuscita. La scheda è intatta. Riprova o prosegui a mano.')}>
+          <Sparkles />{generando ? 'Preparo la bozza…' : 'Prepara bozza con AI'}
+        </button>
+        <span className={css.nota}>{dati.tecnico.length.toLocaleString('it-IT')} / 16.000</span>
+      </div>
+      {dati.proposta && <div className={css.proposta}>
+        <h4>Proposta AI da rivedere</h4>
+        <p className={css.testo}>{dati.proposta}</p>
+        <div className={css.azioni}>
+          <button type="button" className={css.primario} disabled={occupato} onClick={() => {
+            if (dati.campi.redazione && !window.confirm('Sostituire la sintesi già inserita, comprese le tue modifiche?')) return
+            aggiorna({ campi: { ...dati.campi, redazione: dati.proposta }, proposta: '' })
+            informa('Sintesi inserita. Puoi modificarla prima di esportare.')
+          }}>Inserisci nella bozza</button>
+          <button type="button" disabled={occupato} onClick={() => aggiorna({ proposta: '' })}>Scarta proposta</button>
+        </div>
+      </div>}
+      {dati.campi.redazione !== undefined && <label>Sintesi tecnica da verificare
+        <textarea rows={12} value={dati.campi.redazione} disabled={occupato}
+          onChange={e => aggiornaCampi({ redazione: e.target.value })} />
+      </label>}
+      {errore && <p role="alert" className={css.avvisi}>{errore}</p>}
+      <p role="status">{stato}</p>
+    </div>
+
+    <div className={css.carta}>
+      <div className={css.riga}>
+        <h3>Bozza {sigla}</h3>
+        <span className={css.nota}>{modificato ? 'Modifiche non salvate' : 'Solo sul dispositivo'}</span>
+      </div>
+      <p>Salva una copia JSON per riprendere il lavoro. Per riaprirla seleziona lo stesso cantiere e lo stesso piano. Il file contiene dati personali.</p>
+      <div className={css.azioni}>
+        <button type="button" disabled={occupato} onClick={() => esegui(salva, 'Salvataggio non riuscito. Verifica le dimensioni della bozza (massimo 5 MB).')}><Save />Salva bozza</button>
+        <input hidden ref={file} type="file" accept=".json,application/json" aria-label="File della bozza" onChange={e => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) void esegui(() => apri(f), 'File non valido. Usa una bozza dello stesso cantiere e dello stesso piano, fino a 5 MB.')
+        }} />
+        <button type="button" disabled={occupato} onClick={() => file.current?.click()}><FolderOpen />Apri bozza</button>
+      </div>
+      {schede[tipo].map((s, i) => <Gruppo key={s.titolo} scheda={s} dati={dati.campi} aggiorna={aggiornaCampi}
+        iniziale={i === 0} bloccato={occupato} />)}
+      {tipo === 'pos' && <>
+        {dati.fasi.map((valori, i) => <Gruppo key={i} scheda={{ ...fase, titolo: fase.titolo + ' ' + (i + 1) }}
+          dati={valori} iniziale={i > 0} bloccato={occupato}
+          aggiorna={v => aggiorna({ fasi: dati.fasi.map((f, j) => i === j ? { ...f, ...v } : f) })}
+          rimuovi={dati.fasi.length > 1 ? () => {
+            if (window.confirm('Eliminare questa fase dalla bozza?')) aggiorna({ fasi: dati.fasi.filter((_, j) => j !== i) })
+          } : undefined} />)}
+        <button type="button" disabled={occupato || dati.fasi.length >= 100}
+          onClick={() => aggiorna({ fasi: [...dati.fasi, {}] })}>+ Aggiungi fase</button>
+      </>}
+    </div>
+
+    <div className={css.carta}>
+      <details>
+        <summary>Anteprima del documento</summary>
+        {documentoAttuale.sezioni.map(s => <div key={s.titolo}>
+          <h4>{s.titolo}</h4>
+          {s.righe.map((r, i) => <p key={i} className={css.testo}><strong>{r.etichetta}</strong>{'\n'}{r.valore.trim() || 'Da completare'}</p>)}
+        </div>)}
+      </details>
+      <p>{dati.proposta ? 'Inserisci o scarta la proposta AI prima di esportare.' : 'I campi vuoti sono indicati come “Da completare” anche nel documento.'}</p>
+      <div className={css.azioni}>
+        <button type="button" disabled={occupato || !!dati.proposta} onClick={() => esegui(() => scaricaWord(documentoAttuale), 'Download Word non riuscito. Riprova.')}><Download />Scarica Word</button>
+        <button type="button" disabled={occupato || !!dati.proposta} onClick={() => esegui(async () => stampaPiano(documentoAttuale), 'Consenti l’apertura della finestra di stampa e riprova.')}><Printer />Stampa / Salva PDF</button>
+      </div>
+      {errore && <p className={css.avvisi}>{errore}</p>}
+    </div>
+  </>
+}
+
+function Gruppo({ scheda, dati, aggiorna, bloccato, iniziale, rimuovi }: {
+  scheda: Scheda, dati: Campi, aggiorna: (v: Campi) => void, bloccato: boolean, iniziale: boolean, rimuovi?: () => void
+}) {
+  const presenti = scheda.campi.filter(([k]) => dati[k]?.trim()).length
+  return <details className={css.gruppo} open={iniziale}>
+    <summary><FileText /> {scheda.titolo} <span className={css.nota}> · {presenti}/{scheda.campi.length} campi compilati</span></summary>
+    <div className={css.griglia}>
+      {scheda.campi.map(([k, nome, lungo]) => <label key={k} className={lungo && css.lungo}>{nome}
+        {lungo
+          ? <textarea disabled={bloccato} rows={k === 'lavorazioni' ? 6 : 3} placeholder="Da completare" value={dati[k] || ''} onChange={e => aggiorna({ [k]: e.target.value })} />
+          : <input disabled={bloccato} readOnly={k === 'cantiere'} placeholder="Da completare" value={dati[k] || ''} onChange={e => aggiorna({ [k]: e.target.value })} />}
+      </label>)}
+      {rimuovi && <button type="button" disabled={bloccato} onClick={rimuovi}>Elimina fase</button>}
+    </div>
+  </details>
+}

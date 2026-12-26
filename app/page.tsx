@@ -46,6 +46,7 @@ import { compilaVociExcelPreventivo, totaleVociExcel } from './engines/preventiv
 import { salvaVersione, leggiConfermato, verificaImporto, registraEsportazione, numeroRevisione, approvazioneInCorso, approvaConCantiere } from './engines/preventivo/salvataggio'
 import { saveAs } from 'file-saver'
 import CreaPreventivoPanel from './components/CreaPreventivoPanel'
+import PianiSicurezza from './components/PianiSicurezza'
 import PreventivoManualePanel from './components/PreventivoManualePanel'
 import PreventivoManualeFocus from './components/PreventivoManualeFocus'
 import { supabase } from '../lib/supabaseClient'
@@ -11118,7 +11119,7 @@ textarea:not(.impostazioni-input) {
 
 <span className="ao-nav-area">Strumenti e pianificazione</span>
 <button onClick={() => setMenuAperto(menuAperto === 'strumenti' ? null : 'strumenti')}
-  style={menuButtonStyle(sezioneAttiva === 'quaderno' || sezioneAttiva === 'prezzari' || sezioneAttiva === 'creaPreventivo')} type="button" data-nav-item="strumenti" title="Strumenti" data-nav-group="strumenti" aria-expanded={menuAperto === 'strumenti'} aria-controls="ao-group-strumenti" data-active={sezioneAttiva === 'quaderno' || sezioneAttiva === 'prezzari' || sezioneAttiva === 'creaPreventivo'}>
+  style={menuButtonStyle(sezioneAttiva === 'quaderno' || sezioneAttiva === 'prezzari' || sezioneAttiva === 'creaPreventivo' || sezioneAttiva === 'creaPos' || sezioneAttiva === 'creaPimus')} type="button" data-nav-item="strumenti" title="Strumenti" data-nav-group="strumenti" aria-expanded={menuAperto === 'strumenti'} aria-controls="ao-group-strumenti" data-active={sezioneAttiva === 'quaderno' || sezioneAttiva === 'prezzari' || sezioneAttiva === 'creaPreventivo'}>
  <NavIcon name="strumenti"/><span className="ao-nav-text">Strumenti</span> <NavChevron/></button>
 <div id="ao-group-strumenti" className="ao-nav-submenu">
 {menuAperto === 'strumenti' && <button
@@ -11128,6 +11129,14 @@ textarea:not(.impostazioni-input) {
   aria-current={sezioneAttiva === 'creaPreventivo' ? 'page' : undefined}>
   <NavIcon name="creaPreventivo"/><span className="ao-nav-text">Crea preventivo</span>
 </button>}
+{menuAperto === 'strumenti' && (['creaPos', 'creaPimus'] as const).map(voce => (
+  <button key={voce} type="button" onClick={() => { setSezioneAttiva(voce); setMenuAperto(null) }}
+    style={{ ...menuButtonStyle(sezioneAttiva === voce), paddingLeft: 28 }}
+    data-nav-item={voce} title={voce === 'creaPos' ? 'Crea POS' : 'Crea PiMUS'} data-nav-leaf="true"
+    aria-current={sezioneAttiva === voce ? 'page' : undefined}>
+    <NavIcon name={voce}/><span className="ao-nav-text">{voce === 'creaPos' ? 'Crea POS' : 'Crea PiMUS'}</span>
+  </button>
+))}
 {menuAperto === 'strumenti' && <button onClick={() => { setContestoQuadernoCantiere(null); setSezioneAttiva('quaderno'); setMenuAperto(null) }}
  style={{ ...menuButtonStyle(sezioneAttiva === 'quaderno'), paddingLeft: 28 }} type="button" data-nav-item="quaderno" title="Quaderno" data-nav-leaf="true" aria-current={(sezioneAttiva === 'quaderno') ? 'page' : undefined}>
  <NavIcon name="quaderno"/><span className="ao-nav-text">Quaderno</span> </button>}
@@ -12310,6 +12319,10 @@ onDocumentAction={gestisciAzioneDocumento}
     invalida={id => lettoreContratti?.invalida(id)} chiudi={() => setSezioneAttiva('home')}
     salvato={caricaEconomia} excel={generaExcelDaPreventivoAi} />
 )}
+
+<PianiSicurezza key={utente.id} db={supabase} cantieri={cantieri}
+  attivo={sezioneAttiva === 'creaPos' ? 'pos' : sezioneAttiva === 'creaPimus' ? 'pimus' : null}
+  chiudi={() => setSezioneAttiva('home')} />
 
 {/* ================= PREZZARI ================= */}
 {(
