@@ -16,7 +16,7 @@ export function richiestaIntegrativa(snapshot: SnapshotIntegrativo, foto: FotoIn
   input[0].content.splice(1, 0, { type: 'input_text', text: `MODALITA INTEGRATIVO — questo vincolo prevale sull'estensione dell'intervento.
 Il listino è un estratto per il solo confronto. Non dedurre attività, materiali, mani o finiture dalle tariffe.
 Mantieni separate le lavorazioni distinte richieste. Se il prezzo o l'unità non sono compatibili, usa prezzo_unitario 0 e da_verificare true.
-Se una riga della variante o di un Quaderno collegato indica quantità e prezzo unitario per un extra richiesto, copia in descrizione le parole esatte della lavorazione prima delle misure, senza numerazione. Riporta quantità e unità nei campi dedicati. Usa note per eventuali precisazioni.
+Se una riga della variante o di un Quaderno collegato indica quantità per un extra richiesto, anche senza prezzo, copia in descrizione le parole esatte della lavorazione prima delle misure, senza numerazione. Riporta quantità e unità nei campi dedicati. Una sola voce per ogni lavorazione. Usa le quantità nette confermate. Non ripetere i prezzi nel testo. Non aggiungere specifiche, cicli o lavorazioni accessorie. Riporta solo precisazioni presenti negli appunti.
 Distingui lavabile e traspirante. Non aggiungere rasatura o fissativo senza richiesta esplicita e non separare un fondo già incluso.
 Per i lavori aggiuntivi usa operazione "nuova" e riferimento_preventivo_lavorazione_id null.
 Genera SOLO i delta documentati dalla Variante. NON ricopiare o rigenerare il contratto.

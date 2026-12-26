@@ -6,6 +6,7 @@ import StampaBozzaPreventivo from './StampaBozzaPreventivo'
 import { IconaApp } from '../design/IconaApp'
 import { leggiFonteQuadernoPreventivo } from '../engines/preventivo-generation/fonte-quaderno'
 import { generaDaQuaderno } from '../engines/preventivo-generation/da-quaderno'
+import { separaRipetizioni } from '../engines/preventivo-generation/doppioni'
 import { miglioraDescrizione, avvisoPrezzo } from '../engines/preventivo-generation/strumenti-revisione'
 import { creaConfrontoMemoria } from '../engines/price-resolution/revisione-ai'
 import type { SupabaseClient } from '@supabase/supabase-js'
@@ -118,8 +119,10 @@ export default function PreventivoManualePanel({ db, cantieri, iniziale, cantier
       if (voci.length || persistito.current || originali.length) {
         setSuggerimenti(proposta.voci)
       } else {
-        setOriginali(proposta.voci)
-        setVoci(proposta.voci)
+        const { distinte, daConfrontare } = separaRipetizioni(proposta.voci)
+        setOriginali(distinte)
+        setVoci(distinte)
+        setSuggerimenti(daConfrontare.length ? daConfrontare : null)
       }
       requestAnimationFrame(() => revisione.current?.scrollIntoView({ block: 'start' }))
     })

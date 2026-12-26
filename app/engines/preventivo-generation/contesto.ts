@@ -49,6 +49,7 @@ export type VoceIntegrativa = {
   descrizione: string; unita_misura: string; quantita: number; prezzo_unitario: number; note: string
   operazione: OperazioneIntegrativa; riferimento_preventivo_lavorazione_id: string | null
   da_verificare: boolean; revisione_confermata: boolean; fonte_prezzo: string
+  descrizioneFonte?: string
   priceResolution?: EsitoPrezzo['priceResolution']
 }
 const record = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
@@ -67,11 +68,12 @@ export function leggiRispostaIntegrativa(data: unknown, contratto: ContrattoCont
     const riferimento = op === 'nuova' ? null : ref?.id ?? null
     const prezzo = determinaPrezzo(testo(value.descrizione), testo(value.unita_misura), value.quantita, op === 'nuova' && id === null)
     const negativa = op === 'riduzione' || op === 'eliminazione'
-    return { priceResolution: riferimento ? undefined : prezzo.priceResolution, descrizione: testo(value.descrizione), unita_misura: ref?.unita_misura ?? testo(value.unita_misura),
+    return { priceResolution: riferimento ? undefined : prezzo.priceResolution, descrizioneFonte: prezzo.descrizioneFonte,
+      descrizione: prezzo.descrizioneFonte ?? testo(value.descrizione), unita_misura: ref?.unita_misura ?? testo(value.unita_misura),
       quantita: negativa ? -value.quantita : value.quantita,
       prezzo_unitario: riferimento ? Number(ref!.prezzo_unitario) : prezzo.prezzo_unitario,
       fonte_prezzo: riferimento ? 'Prezzo contratto — nessuna nuova risoluzione' : prezzo.fonte_prezzo,
-      note: testo(value.note), operazione: op as OperazioneIntegrativa, riferimento_preventivo_lavorazione_id: riferimento,
+      note: prezzo.descrizioneFonte ? '' : testo(value.note), operazione: op as OperazioneIntegrativa, riferimento_preventivo_lavorazione_id: riferimento,
       da_verificare: value.da_verificare !== false || (op !== 'nuova' && !ref) || (op === 'nuova' && id !== null) || value.quantita === 0 || (!riferimento && !prezzo.priceResolution.matched),
       revisione_confermata: false }
   })

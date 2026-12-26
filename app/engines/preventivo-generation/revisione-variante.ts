@@ -1,6 +1,6 @@
 import { voceLibera } from './manuale'
 import { validaRevisione, type VoceIntegrativa, type ContrattoContext } from './contesto'
-import { normalizePriceDescription, normalizeUnitOfMeasure } from '../price-resolution/normalizer'
+import { confrontaBozza } from './doppioni'
 import { centesimiVariante } from '../preventivo/excel-layout'
 
 export type LavorazioneBozza = {
@@ -65,6 +65,5 @@ export function preparaModifiche(contratto: ContrattoContext, precedenti: Return
 }
 
 export function presenteInBozza(v: VoceBozza, voci: readonly VoceBozza[]) {
-  return voci.some(r => normalizePriceDescription(r.descrizione) === normalizePriceDescription(v.descrizione) &&
-    normalizeUnitOfMeasure(r.unita_misura) === normalizeUnitOfMeasure(v.unita_misura))
+  return !!confrontaBozza(v, voci)
 }

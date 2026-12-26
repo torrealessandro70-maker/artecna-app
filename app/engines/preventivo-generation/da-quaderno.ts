@@ -7,7 +7,8 @@ import { tariffeIntegrativo } from './tariffe-integrativo'
 const istruzioni = [
   'Preventivo da Quaderno. Proponi solo le lavorazioni presenti negli appunti.',
   'Il listino serve al confronto. Non dedurre attività, materiali, mani o finiture dalle tariffe.',
-  'Se una riga contiene quantità e prezzo unitario, copia in descrizione le parole esatte prima delle misure, senza numerazione.',
+  'Per ogni lavorazione, anche senza prezzo, copia in descrizione le parole esatte prima delle misure, senza numerazione.',
+  'Una sola voce per ciascuna lavorazione. Non aggiungere specifiche o prestazioni accessorie. Usa la quantità netta confermata senza raddoppiarla. Non scrivere prezzi nella descrizione.',
   'Riporta unità e quantità nei campi dedicati. Usa 0 per le quantità mancanti e per tutti i prezzi, che verranno verificati in revisione.',
   'Distingui lavabile e traspirante. Non aggiungere rasatura o fissativo senza richiesta esplicita e non separare un fondo già incluso.',
 ].join(' ')
@@ -55,9 +56,10 @@ export async function generaDaQuaderno(fonte: { titolo: string; testo: string },
   signal?.throwIfAborted()
   const righe = leggiRighe(risposta)
   const risolvi = creaPrezziQuaderno(appunti, righe.map(v => v.descrizione), prezzi, memoria, storico)
-  const voci = righe.map(v => ({
-    ...voceLibera(), ...v, ...risolvi(v.descrizione, v.unita_misura, v.quantita, true), daQuadernoAi: true,
-  }))
+  const voci = righe.map(v => {
+    const esito = risolvi(v.descrizione, v.unita_misura, v.quantita, true)
+    return { ...voceLibera(), ...v, ...esito, descrizione: esito.descrizioneFonte ?? v.descrizione, daQuadernoAi: true }
+  })
   const avvisi: string[] = []
   if (voci.some(v => !v.quantita || !v.unita_misura)) avvisi.push('Completa le quantità o le unità di misura mancanti.')
   if (voci.some(v => !v.prezzo_unitario)) avvisi.push('Verifica i prezzi a zero confrontando le fonti disponibili.')

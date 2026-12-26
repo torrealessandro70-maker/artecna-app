@@ -5,6 +5,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import PreventivoManualeFocus from './PreventivoManualeFocus'
 import VistaOperativa from './VistaOperativa'
 import { apriBozza, leggiBozza, preparaModifiche, type LavorazioneBozza, type DocumentoBozza, type VoceBozza } from '../engines/preventivo-generation/revisione-variante'
+import { separaRipetizioni } from '../engines/preventivo-generation/doppioni'
 import { creaConfrontoMemoria } from '../engines/price-resolution/revisione-ai'
 import { totaleVociExcel, inCentesimi } from '../engines/preventivo/excel-layout'
 import { EsportaAnteprimaVariante } from './EsportaVariante'
@@ -135,7 +136,16 @@ export default function VariantePreventivoIntegrativoPanel({ supabase, varianteI
       const mm = m.filter(r => typeof r.prezzo_unitario === 'number' && Number.isFinite(r.prezzo_unitario))
       const righe = leggiRispostaIntegrativa(json, s.contratto, pp, mm, archivio, s.lettura.fonti)
       if (!mounted.current) return
-      setAvviso(''); setManuale(false); setStorico(archivio); setPrezzi(pp); setMemoria(mm); setSnapshot(s); setVoci(righe); setOriginali(righe); setDescrizione(json.descrizione_intervento || 'Preventivo Integrativo')
+      // Solo le nuove lavorazioni possono finire tra i suggerimenti. Mantieni ordine e riferimenti delle modifiche al contratto.
+      const { daConfrontare } = separaRipetizioni(righe.filter(v => v.operazione === 'nuova'))
+      const sospese = new Set(daConfrontare)
+      const distinte: VoceBozza[] = righe.filter(v => !sospese.has(v))
+      const descrizioneLavori = distinte.every(v => v.descrizioneFonte?.trim())
+        ? distinte.map(v => v.descrizione).join('\n')
+        : json.descrizione_intervento
+      setAvviso(''); setManuale(false); setStorico(archivio); setPrezzi(pp); setMemoria(mm); setSnapshot(s)
+      setVoci(distinte); setOriginali(distinte); setSuggerimenti(daConfrontare.length ? daConfrontare : null)
+      setDescrizione(descrizioneLavori && descrizioneLavori.length <= 100000 ? descrizioneLavori : 'Preventivo Integrativo')
       richiesta.current = crypto.randomUUID(); setRevisione(true); setPreview(false)
     } catch (e) { if (mounted.current) setErrore(e instanceof Error ? e.message : 'Generazione non confermata') }
     finally { inCorso.current = false; if (mounted.current) setBusy(false) }
@@ -259,7 +269,9 @@ export default function VariantePreventivoIntegrativoPanel({ supabase, varianteI
         <p>Verifica separatamente per pareti e soffitto se servono rasatura con stucco dolce e fissativo. Controlla se il fondo è già incluso nella pittura o in un’altra voce prima di aggiungerlo.</p>
       </aside>}
       <RevisionePreventivoAiPanel modificaBozza={modifica} descrizioneSalvata={!!documento?.id} manuale={manuale} storicoRiferimento={storico} integrativo={snapshot?.contratto ?? { id: preventivoId || '', voci: [] }} confermaInCorso={busy || arrestoVisibile}
-      strumentiBozza={modifica && snapshot && documento ? { voci: suggerimenti, genera: () => { setSuggerimenti(null); void genera() } } : undefined}
+      strumentiBozza={modifica && snapshot && documento
+        ? { voci: suggerimenti, genera: () => { setSuggerimenti(null); void genera() } }
+        : suggerimenti ? { voci: suggerimenti } : undefined}
       messaggioAi={errore} descrizionePreventivoAi={descrizione} setDescrizionePreventivoAi={setDescrizione}
       vociPreventivoAi={voci} setVociPreventivoAi={setVoci} vociPreventivoAiOriginali={originali}
       prezziRiferimento={prezzi} memoriaRiferimento={memoria} calcolaMediaPrezziSimili={confronto} verificaPrezzoAnomalo={avvisoPrezzo}

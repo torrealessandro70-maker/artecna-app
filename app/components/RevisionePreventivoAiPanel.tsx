@@ -9,7 +9,8 @@ import RiferimentiLocaliPrezzo from './RiferimentiLocaliPrezzo'
 import { creaIndiceRiferimentiLocali, riferimentiLocaliDaVerificare } from '../engines/price-resolution/riferimenti-locali'
 import { riepilogoPrezziDocumento, statoPrezzoDocumento } from '../engines/price-resolution/proposte-documento'
 import RicercaPrezziPreventivo from './RicercaPrezziPreventivo'
-import { presenteInBozza, type VoceBozza } from '../engines/preventivo-generation/revisione-variante'
+import type { VoceBozza } from '../engines/preventivo-generation/revisione-variante'
+import { confrontaBozza, creaConfrontoBozza } from '../engines/preventivo-generation/doppioni'
 import { voceLibera } from '../engines/preventivo-generation/manuale'
 import SceltaPrezzo from './SceltaPrezzo'
 import { verificaRipetizioni } from '../engines/price-resolution/scelta-prezzo'
@@ -290,6 +291,21 @@ useEffect(() => {
   const mostraPriceResolutionSummary = vociPreventivoAi.length > 0
   const bozzaDocumento = vociPreventivoAi.some(voce => voce.bozzaDocumento)
   const riepilogoBozza = bozzaDocumento ? riepilogoPrezziDocumento(vociPreventivoAi) : undefined
+  const suggerimenti = strumentiBozza?.voci
+  const confronti = useMemo(() => suggerimenti?.length ? suggerimenti.map(creaConfrontoBozza(vociPreventivoAi)) : [],
+    [suggerimenti, vociPreventivoAi])
+  function aggiungiSuggerimento(v: VoceBozza) {
+    if (confermaInCorso) return
+    const correnti = vociCorrentiRef.current
+    const verifica = confrontaBozza(v, correnti)
+    if (verifica?.tipo === 'presente') return
+    if (verifica) {
+      const riga = correnti[verifica.numero - 1]
+      if (!window.confirm(`Voce ${verifica.numero} già in bozza · ${riga.descrizione} (${riga.quantita} ${riga.unita_misura})\n\nProposta AI · ${v.descrizione} (${v.quantita} ${v.unita_misura})\n\nConfermi che è una lavorazione distinta da aggiungere? Per correggere una misura o un prezzo, annulla e modifica la riga esistente.`)) return
+    }
+    aggiornaVociConCronologia([...correnti, { ...v, daQuadernoAi: true }])
+  }
+
   const ripetizioni = useMemo(() => verificaRipetizioni(vociPreventivoAi), [vociPreventivoAi])
   const indiceRiferimentiLocali = useMemo(() => creaIndiceRiferimentiLocali(prezziRiferimento, storicoRiferimento, memoriaRiferimento),
     [prezziRiferimento, storicoRiferimento, memoriaRiferimento])
@@ -370,14 +386,26 @@ useEffect(() => {
           {confermaInCorso && <p role="status">Operazione in corso…</p>}
         </>}
         {strumentiBozza.voci && <section aria-label="Suggerimenti AI">
-          <p>Confronta le descrizioni con le voci già inserite. Aggiungi solo le lavorazioni mancanti.</p>
+          {confronti.length > 0 && <p role="status">
+            Già in bozza · {confronti.filter(c => c?.tipo === 'presente').length}
+            {' · '}Da confrontare · {confronti.filter(c => c?.tipo === 'possibile').length}
+            {' · '}Nuove proposte · {confronti.filter(c => !c).length}
+          </p>}
+          <p>I suggerimenti non si sommano automaticamente al totale. Aggiungi solo le lavorazioni mancanti.</p>
           {!strumentiBozza.voci.length && <p>Nessuna nuova lavorazione suggerita.</p>}
           {strumentiBozza.voci.map((v, i) => {
-            const presente = presenteInBozza(v, vociPreventivoAi)
-            return <p key={i}><strong>{v.descrizione}</strong> · {v.quantita} {v.unita_misura} · {v.prezzo_unitario ? formatMoney(v.prezzo_unitario) : 'Da prezzare'} · {v.fonte_prezzo}{' '}
-              <button type="button" disabled={presente} onClick={() => aggiornaVociConCronologia([...vociPreventivoAi, { ...v, daQuadernoAi: true }])}>
-                {presente ? 'Già in bozza' : 'Aggiungi alla bozza'}
-              </button></p>
+            const confronto = confronti[i]
+            const presente = confronto?.tipo === 'presente'
+            const riga = confronto && vociPreventivoAi[confronto.numero - 1]
+            return <div key={i} style={{ marginBlock: 12, overflowWrap: 'anywhere' }}>
+              <strong>{v.descrizione}</strong> · {v.quantita} {v.unita_misura} · {v.prezzo_unitario ? formatMoney(v.prezzo_unitario) : 'Da prezzare'} · {v.fonte_prezzo}
+              {confronto && riga && <p style={{ marginBlock: 4 }}>
+                {presente ? 'Voce' : 'Possibile doppione della voce'} {confronto.numero} · {riga.descrizione} · {riga.quantita} {riga.unita_misura} · {riga.prezzo_unitario ? formatMoney(riga.prezzo_unitario) : 'Da prezzare'}
+              </p>}{' '}
+              <button type="button" disabled={presente || confermaInCorso} onClick={() => aggiungiSuggerimento(v)}>
+                {presente ? 'Già in bozza' : confronto ? 'Confronta con la voce ' + confronto.numero : 'Aggiungi alla bozza'}
+              </button>
+            </div>
           })}
         </section>}
       </div>}

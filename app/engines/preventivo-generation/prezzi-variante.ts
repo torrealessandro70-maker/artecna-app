@@ -1,39 +1,20 @@
 import { creaMotorePrezzi, type EsitoPrezzo } from '../price-resolution/motore-prezzi'
-import { normalizeUnitOfMeasure } from '../price-resolution/normalizer'
+import { normalizePriceDescription, normalizeUnitOfMeasure } from '../price-resolution/normalizer'
 import type { PriceKnowledgeItem } from '../price-resolution/types'
 import type { PacchettoOsservatore } from '../variante-fonti/contratto'
+import { prestazione } from '../price-resolution/strategies/compatibilita'
+import { leggiRigheAppunti, type RigaAppunti } from './righe-appunti'
+import { creaIndiceLavorazioni } from './doppioni'
 
-type Tariffa = { fonte: string; riga: number; quantita: number; unita: string; prezzo: number }
-const chiave = (s: string) => s.normalize('NFKC').toLowerCase().trim()
-  .replace(/^(?:[-•*]|\d{1,3}[.)])\s+/, '').replace(/[.,:;\s]+$/, '').replace(/\s+/g, ' ')
-const numero = (s: string) => Number(s.replace(',', '.'))
-const misura = /(?:^|[\s=,:])(\d{1,11}(?:[.,]\d{1,6})?)\s*(m[23]|mq|mc|ml|m|cad|pz|kg|h)\b/g
-const tariffa = /^(?:\s+nett[ie])?(?:\s+a|[.,]?\s+prezzo(?:\s+(?:concordato|unitario))?(?:\s+di|:)?|\s*[,=:])\s*(\d{1,11}(?:[.,]\d{1,2})?)\s*(?:€|euro)\s*\/\s*(m[23]|mq|mc|ml|m|cad|pz|kg|h)\s*[.;]?$/
+type RigaFonte = RigaAppunti & { fonte: string }
+type EsitoAppunti = EsitoPrezzo & { descrizioneFonte?: string }
 
-// Il testo proviene dalle fonti salvate, mai dalla risposta del modello.
-function tariffeDichiarate(testo: string, fonte: string) {
-  const indice = new Map<string, Tariffa | null>()
-  testo.split(/\r?\n/).forEach((testoRiga, i) => {
-    const riga = chiave(testoRiga)
-    if (!/(?:€|\beuro\b)/.test(riga)) return
-    const misure = [...riga.matchAll(misura)]
-    const ultima = misure.at(-1)
-    if (!ultima) return
-    const prima = riga.slice(0, ultima.index).trim()
-    // Ometti solo il calcolo prima di un risultato esplicito, non altre misure.
-    const descrizione = chiave((prima.endsWith('=') || riga[ultima.index] === '=')
-      ? prima.replace(/,\s*\d[\d.,\s×x+*=m]{0,160}$/, '') : prima)
-    if (!/[a-z]{3}/.test(descrizione)) return
-    const dati = tariffa.exec(riga.slice(ultima.index + ultima[0].length))
-    const unita = normalizeUnitOfMeasure(ultima[2])
-    if (indice.has(descrizione) || !dati || !numero(dati[1]) || !numero(ultima[1]) ||
-        unita !== normalizeUnitOfMeasure(dati[2]) || /[€%?]|\b(euro|non|oppure|circa|forse|esempio|ipotetico|stima|sconto|ricarico|da verificare)\b/.test(descrizione)) {
-      indice.set(descrizione, null)
-      return
-    }
-    indice.set(descrizione, { fonte, riga: i + 1, quantita: numero(ultima[1]), unita, prezzo: numero(dati[1]) })
-  })
-  return indice
+function daTesto(testo: string, fonte: string) {
+  const righe = leggiRigheAppunti(testo).map(r => ({ ...r, fonte }))
+  const lette = new Set(righe.map(r => r.riga))
+  const elenco = testo.split(/\r?\n/).every((s, i) => !s.trim() || lette.has(i + 1) ||
+    /^\s*(?:prepara|segnala|rispetta|usa|riporta|verifica|non inventare)\b/i.test(s))
+  return { righe, elenco }
 }
 
 function finitura(s: string) {
@@ -49,17 +30,39 @@ function verifica(motivo: string): EsitoPrezzo {
 }
 
 function tariffeDalleFonti(fonti?: PacchettoOsservatore) {
-  const indice = tariffeDichiarate(fonti?.variante.descrizione ?? '', 'nella variante')
+  const fontiLette = daTesto(fonti?.variante.descrizione ?? '', 'nella variante')
   fonti?.quaderni.forEach((q, i) => {
     if (!q.disponibile || !fonti.manifesto.quaderni.some(m => m.source_id === q.id && m.source_version === q.updated_at)) return
-    for (const [k, tariffa] of tariffeDichiarate(q.testo, 'nel Quaderno collegato ' + (i + 1))) {
-      const precedente = indice.get(k)
-      if (precedente === undefined) indice.set(k, tariffa)
-      else if (!precedente || !tariffa || precedente.quantita !== tariffa.quantita ||
-        precedente.unita !== tariffa.unita || precedente.prezzo !== tariffa.prezzo) indice.set(k, null)
-    }
+    const altre = daTesto(q.testo, 'nel Quaderno collegato ' + (i + 1))
+    fontiLette.righe.push(...altre.righe)
+    fontiLette.elenco &&= altre.elenco
   })
-  return indice
+  return fontiLette
+}
+
+// Solo le fonti salvate possono confermare il contenuto e il prezzo della voce.
+// Una seconda copia identica in un'altra fonte è ammessa, due righe nella
+// stessa fonte o prezzi discordanti richiedono il confronto dell'utente.
+function individua(righe: RigaFonte[], descrizioni: string[]) {
+  const cerca = creaIndiceLavorazioni(righe.map(r => r.descrizione))
+  const abbinate = new Map<string, RigaFonte>()
+  const conflitti = new Set<string>()
+  const occorrenze = new Map<RigaFonte, number>()
+  for (const descrizione of descrizioni) {
+    const azione = prestazione(normalizePriceDescription(descrizione))
+    const candidate = cerca(descrizione).map(i => righe[i]).filter(r =>
+      prestazione(normalizePriceDescription(r.descrizione)) === azione)
+    const prima = candidate[0]
+    if (!prima) continue
+    const diverse = candidate.some(r => r.incerta || r.quantita !== prima.quantita || r.unita !== prima.unita ||
+      r.prezzo !== prima.prezzo || r.codice !== prima.codice ||
+      normalizePriceDescription(r.descrizione) !== normalizePriceDescription(prima.descrizione))
+    const ripetute = new Set(candidate.map(r => r.fonte)).size !== candidate.length
+    if (diverse || ripetute) conflitti.add(descrizione)
+    if (candidate.every(r => r.descrizione === prima.descrizione)) abbinate.set(descrizione, prima)
+    occorrenze.set(prima, (occorrenze.get(prima) ?? 0) + 1)
+  }
+  return { abbinate, occorrenze, conflitti }
 }
 
 export function creaPrezziVariante(fonti: PacchettoOsservatore | undefined, descrizioni: string[], prezzi: readonly PriceKnowledgeItem[],
@@ -69,40 +72,43 @@ export function creaPrezziVariante(fonti: PacchettoOsservatore | undefined, desc
 
 export function creaPrezziQuaderno(testo: string, descrizioni: string[], prezzi: readonly PriceKnowledgeItem[],
   memoria: readonly PriceKnowledgeItem[], storico: readonly PriceKnowledgeItem[]) {
-  return creaPrezziDaFonti(tariffeDichiarate(testo, 'nel Quaderno'), 'nel Quaderno', descrizioni, prezzi, memoria, storico)
+  return creaPrezziDaFonti(daTesto(testo, 'nel Quaderno'), 'nel Quaderno', descrizioni, prezzi, memoria, storico)
 }
 
-function creaPrezziDaFonti(tariffe: Map<string, Tariffa | null>, origine: string, descrizioni: string[],
+function creaPrezziDaFonti(fonti: ReturnType<typeof daTesto>, origine: string, descrizioni: string[],
   prezzi: readonly PriceKnowledgeItem[], memoria: readonly PriceKnowledgeItem[], storico: readonly PriceKnowledgeItem[]) {
-  const viste = new Set<string>()
-  for (const descrizione of descrizioni) {
-    const k = chiave(descrizione)
-    if (viste.has(k) && tariffe.has(k)) tariffe.set(k, null)
-    viste.add(k)
-  }
+  const { abbinate, occorrenze, conflitti } = individua(fonti.righe, descrizioni)
+  const soloElenco = fonti.elenco && fonti.righe.length > 0
   // Filtrare prima della ricerca evita che una finitura diversa nasconda
   // quella pertinente nelle fonti successive o nelle alternative.
   const motori = new Map<string, ReturnType<typeof creaMotorePrezzi>>()
-  return (descrizione: string, unitaMisura: string, quantita: number, nuova: boolean): EsitoPrezzo => {
-    const tipo = finitura(descrizione)
-    if (tipo === 'ambigua') return verifica('Distingui la pittura lavabile da quella traspirante.')
-    const tariffa = nuova ? tariffe.get(chiave(descrizione)) : undefined
-    if (tariffa === null || (tariffa && (tariffa.quantita !== quantita || tariffa.unita !== normalizeUnitOfMeasure(unitaMisura)))) {
-      return verifica('Controlla la corrispondenza tra lavorazione, quantità, unità e prezzo ' + origine + '.')
+  return (descrizione: string, unitaMisura: string, quantita: number, nuova: boolean): EsitoAppunti => {
+    const tariffa = nuova ? abbinate.get(descrizione) : undefined
+    const controlla = () => verifica('Controlla la corrispondenza tra lavorazione, quantità, unità e prezzo ' + origine + '.')
+    if (nuova && !tariffa && (conflitti.has(descrizione) || soloElenco)) {
+      return { ...controlla(), descrizioneFonte: 'Lavorazione da verificare negli appunti' }
     }
+    const descrizioneFonte = tariffa?.descrizione
+    if (tariffa && (conflitti.has(descrizione) || occorrenze.get(tariffa) !== 1 || tariffa.quantita !== quantita ||
+        tariffa.unita !== normalizeUnitOfMeasure(unitaMisura))) {
+      return { ...controlla(), descrizioneFonte }
+    }
+    const lavorazione = descrizioneFonte ?? descrizione
+    const tipo = finitura(lavorazione)
+    if (tipo === 'ambigua') return { ...verifica('Distingui la pittura lavabile da quella traspirante.'), descrizioneFonte }
     let risolvi = motori.get(tipo)
     if (!risolvi) {
       const compatibili = (voci: readonly PriceKnowledgeItem[]) => tipo ? voci.filter(v => finitura(v.descrizione) === tipo) : voci
       risolvi = creaMotorePrezzi(compatibili(prezzi), compatibili(memoria), compatibili(storico))
       motori.set(tipo, risolvi)
     }
-    const esito = risolvi({ descrizione, unitaMisura, prezzoDocumento: tariffa?.prezzo })
-    if (tariffa) {
+    const esito = risolvi({ descrizione: lavorazione, unitaMisura, prezzoDocumento: tariffa?.prezzo, codice: tariffa?.codice })
+    if (tariffa?.prezzo) {
       esito.fonte_prezzo = 'Prezzo indicato ' + tariffa.fonte + ' · riga ' + tariffa.riga
       esito.priceResolution.reasons = ['Prezzo unitario riportato senza ricarico. Verifica prima di confermare.']
       esito.priceResolution.confidence = 1
     }
-    return esito
+    return { ...esito, descrizioneFonte }
   }
 }
 
