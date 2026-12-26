@@ -109,10 +109,12 @@ function scenario(opzioni = {}) {
       if (salvate.length) ricevute(opzioni.ricevute ? opzioni.ricevute(salvate) : salvate)
       return salvate.length
     } },
-  }, { locks: { request: async (nome, avvia) => avvia() } })
+  }, { locks: { request: async (nome, avvia) => avvia() } }, opzioni.finestra)
   const importa = (s = signal()) => motore.importaPerSpostamento(client, sito, opzioni.galleria ? undefined : origine, file, utente, sito.cantiere, s)
   const conferma = (piano, s = signal()) => motore.confermaSpostamento(piano, s)
-  return { stato, origine, copie, root, indice, file, importa, conferma }
+  const completa = (scelte = file) => motore.completaSpostamento(client, sito, scelte, utente, signal())
+  const cartella = piano => motore.verificaCartellaOrigine(piano, signal())
+  return { stato, origine, copie, root, indice, file, importa, conferma, completa, cartella }
 }
 
 test('Selettore di sola lettura, nessuna ricorsione, nessun file nascosto, ambiguo o di backup', async () => {
@@ -167,11 +169,16 @@ test('Galleria: la scelta multipla conserva gli handle senza aprire cartelle', a
 })
 
 function galleria() {
-  const x = scenario({ galleria: true })
+  const finestra = {}
+  const x = scenario({ galleria: true, finestra })
   const altra = new Cartella('Seconda cartella')
   const permessi = [], rimosse = []
   function diretta(dir, voce) {
     return Object.assign(voce, {
+      async getFile() {
+        if (dir.voci.get(this.name) !== this) throw new DOMException('Assente', 'NotFoundError')
+        return this.file
+      },
       async requestPermission(opzioni) { permessi.push([this.name, opzioni.mode]); return 'granted' },
       async queryPermission() { return 'granted' },
       async remove() {
@@ -183,8 +190,101 @@ function galleria() {
   }
   diretta(x.origine, x.file[0])
   x.file[1] = diretta(altra, altra.aggiungi(foto('due.png', 1)))
-  return { ...x, altra, permessi, rimosse, diretta }
+  return { ...x, altra, permessi, rimosse, diretta, finestra }
 }
+
+test('Completa spostamento: verifica solo le foto scelte, nessun invio o rimozione prima della nuova conferma', async () => {
+  const x = galleria()
+  x.file.push(x.diretta(x.altra, x.altra.aggiungi(foto('doppione.png', 1))))
+  const primo = await x.importa()
+  assert.equal(primo.doppioni, 1)
+  x.file[0].requestPermission = async () => 'denied'
+  assert.deepEqual((await x.conferma(primo.piano)).eliminati, [])
+  x.file[0].requestPermission = async () => 'granted'
+  await assert.rejects(x.completa(), /due copie identiche/)
+  const esito = await x.completa(x.file.slice(0, 2))
+  assert.equal(esito.giaSalvate, 2)
+  assert.equal(esito.salvate, 0)
+  assert.equal(x.stato.invii, 1)
+  assert.equal(x.indice.length, 2)
+  assert.equal(x.copie.voci.size, 2)
+  assert.deepEqual(x.rimosse, [])
+  assert.deepEqual((await x.conferma(esito.piano)).eliminati, ['uno.png','due.png'])
+  assert.ok(x.altra.voci.has('doppione.png'))
+  assert.equal(x.stato.invii, 1)
+  assert.deepEqual((await x.conferma(esito.piano)).eliminati, [])
+})
+
+test('Completa spostamento: salvataggio, accesso, cantiere e contenuto devono corrispondere tutti', async () => {
+  for (const altera of [
+    x => x.indice.pop(),
+    x => { x.indice[1].cantiere_id = id(200) },
+    x => { x.indice[1].thumbnail_url = null },
+    x => { x.indice[1].file_path = 'altro' },
+    x => { x.indice[1].allegato_v1_id = id(999) },
+    x => { x.file[1].file = foto('due.png', 3) },
+    x => { x.stato.utente = id(555) },
+    x => x.root.voci.set(x.file[0].name, x.file[0]),
+    x => x.copie.voci.clear(),
+    x => { [...x.copie.voci.values()][1].file = foto('altra.png', 2) },
+  ]) {
+    const x = galleria()
+    await x.importa()
+    altera(x)
+    await assert.rejects(x.completa(), undefined, String(altera))
+    assert.equal(x.stato.invii, 1)
+    assert.deepEqual(x.permessi, [])
+    assert.deepEqual(x.rimosse, [])
+  }
+})
+
+test('Rimozione: un successo apparente non conta se il file è ancora presente o la rilettura è negata', async () => {
+  for (const revoca of [false, true]) {
+    const x = galleria()
+    x.file.pop()
+    const { piano } = await x.importa()
+    let tentativi = 0
+    x.file[0].remove = async () => {
+      tentativi++
+      if (revoca) x.file[0].getFile = async () => { throw new DOMException('Revocato','NotAllowedError') }
+    }
+    const esito = await x.conferma(piano)
+    assert.deepEqual(esito.eliminati, [])
+    if (revoca) {
+      assert.deepEqual(esito.daVerificare, ['uno.png'])
+      assert.equal(esito.alternativa, undefined)
+    } else assert.match(esito.motivo, /uno\.png.*ancora presente/)
+    await x.conferma(piano)
+    assert.equal(tentativi, 1)
+  }
+})
+
+test('Cartella di origine: dopo errore parziale verifica solo il file residuo, rifiuta l’omonimo e attende un nuovo clic', async () => {
+  const x = galleria()
+  const { piano } = await x.importa()
+  x.file[1].remove = async () => { throw new DOMException('Rifiutato', 'NotAllowedError') }
+  const esito = await x.conferma(piano)
+  assert.deepEqual(esito.eliminati, ['uno.png'])
+  assert.match(esito.motivo, /Eliminazione.*due\.png.*negato/)
+  assert.deepEqual(esito.alternativa.nomi, ['due.png'])
+  x.finestra.showDirectoryPicker = async () => x.origine
+  await assert.rejects(x.cartella(esito.alternativa), /non contiene/)
+  assert.deepEqual(x.origine.rimozioni, [])
+  x.finestra.showDirectoryPicker = async opzioni => {
+    assert.equal(opzioni.mode, 'read')
+    assert.equal(opzioni.startIn, x.file[1])
+    return x.altra
+  }
+  const nuovo = await x.cartella(esito.alternativa)
+  assert.deepEqual(x.altra.permessi, [])
+  assert.deepEqual(x.altra.rimozioni, [])
+  assert.deepEqual(nuovo.piano.nomi, ['due.png'])
+  assert.deepEqual((await x.conferma(nuovo.piano)).eliminati, ['due.png'])
+  assert.deepEqual(x.altra.rimozioni, ['due.png'])
+  assert.equal(x.stato.invii, 1)
+  assert.equal(x.origine.voci.has('due.png'), true)
+  assert.equal(x.copie.voci.size, 2)
+})
 
 test('Galleria: permessi solo dopo il clic, rimozione diretta in due cartelle, doppione e omonimo estraneo intatti', async () => {
   const x = galleria()

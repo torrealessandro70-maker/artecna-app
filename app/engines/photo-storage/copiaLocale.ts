@@ -171,7 +171,8 @@ async function verificaCopia({ file, impronta, formato }: Copia, signal: AbortSi
 export async function doppioniArchivio(
   root: FileSystemDirectoryHandle, cantiere: { cantiere_id: string; cantiere: string },
   foto: readonly { id?: string; cantiere_id?: string | null; cantiere: string }[],
-  impronte: ReadonlySet<string>, signal: AbortSignal, segnalaIncompleto?: () => void
+  impronte: ReadonlySet<string>, signal: AbortSignal, segnalaIncompleto?: () => void,
+  copiaVerificata?: (impronta: string, idCompatto: string) => void
 ): Promise<Set<string>> {
   signal.throwIfAborted()
   const trovate = new Set<string>()
@@ -223,6 +224,7 @@ export async function doppioniArchivio(
         if (!impronte.has(presente.impronta)) continue
         await verificaCopia(presente, signal)
         trovate.add(presente.impronta)
+        copiaVerificata?.(presente.impronta, id)
       } catch (errore) {
         signal.throwIfAborted()
         // Una copia mancante, incompleta o non integra non giustifica uno scarto.

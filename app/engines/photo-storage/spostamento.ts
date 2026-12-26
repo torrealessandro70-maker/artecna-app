@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Cartella } from './destinazione'
-import { estensioneFoto, leggiCopiaLocale, radiceArchivio, sha256 } from './copiaLocale'
+import { doppioniArchivio, estensioneFoto, leggiCopiaLocale, radiceArchivio, sha256 } from './copiaLocale'
 import { leggiIndiceFoto } from './lettura'
 import { controllaDestinazione, riferimentoAnteprima, type RicevutaFoto } from './privato'
 import { salvaFotoGalleria } from './selezione'
@@ -12,12 +12,20 @@ type FileRimovibile = FileSystemFileHandle & Pick<Cartella, 'requestPermission' 
 type Fonte = { handle: FileSystemFileHandle; nome: string; byte: number; modifica: number; impronta: string }
 type Candidato = Fonte & { id: string }
 type Sessione = {
-  client: SupabaseClient; utente: string; input: DatiFoto; origine: Cartella | undefined
+  client: SupabaseClient; utente: string; input: Pick<DatiFoto, 'cantiere' | 'cantiere_id'>; origine: Cartella | undefined
   archivio: FileSystemDirectoryHandle; candidati: Candidato[]
+}
+type Avanzamento = (fase: string, nome?: string) => void
+export type EsitoRimozione = {
+  eliminati: string[]
+  daVerificare?: string[]
+  motivo?: string
+  alternativa?: PianoSpostamento
 }
 export type PianoSpostamento = { readonly nomi: readonly string[] }
 export type EsitoImportazione = {
   salvate: number; doppioni: number; escluse: number; piano?: PianoSpostamento; motivo?: string
+  giaSalvate?: number
 }
 
 // Il piano è monouso, resta in memoria nel componente e non sopravvive al cambio pagina.
@@ -29,7 +37,7 @@ const nomeValido = (nome: string) => nomeFoto.test(nome) && !nomeCopia.test(nome
   !/[\\/\u202a-\u202e\u2066-\u2069]/.test(nome) && !nome.startsWith('.')
 
 type Selettori = Window & {
-  showDirectoryPicker?: (opzioni: { mode: 'read'; id: string }) => Promise<Cartella>
+  showDirectoryPicker?: (opzioni: { mode: 'read'; id?: string; startIn?: FileSystemFileHandle }) => Promise<Cartella>
   showOpenFilePicker?: (opzioni: {
     multiple: true; startIn: 'pictures'; id: string
     types: { description: string; accept: Record<string, string[]> }[]
@@ -111,12 +119,14 @@ async function leggiFonte(origine: Cartella | undefined, handle: FileSystemFileH
   return file
 }
 
-async function verificaCandidato(s: Sessione, foto: Candidato, signal: AbortSignal) {
+async function verificaCandidato(s: Sessione, foto: Candidato, signal: AbortSignal, segnala?: Avanzamento) {
   signal.throwIfAborted()
+  segnala?.('Verifica della copia di backup', foto.nome)
   // Rilettura dell'originale registrato, mai della miniatura online.
   const copia = await leggiCopiaLocale(s.archivio, { ...s.input, id: foto.id }, signal)
   if (copia.size !== foto.byte || await sha256(await copia.arrayBuffer()) !== foto.impronta)
     throw Error('Copia non corrispondente.')
+  segnala?.('Verifica del file di provenienza', foto.nome)
   if (!s.origine) await verificaEsterna(s.archivio, foto.handle)
   const file = await leggiFonte(s.origine, foto.handle, foto.nome)
   if (file.lastModified !== foto.modifica || file.size !== foto.byte || await sha256(await file.arrayBuffer()) !== foto.impronta)
@@ -124,18 +134,102 @@ async function verificaCandidato(s: Sessione, foto: Candidato, signal: AbortSign
   signal.throwIfAborted()
 }
 
-async function verificaGruppo(s: Sessione, signal: AbortSignal) {
-  signal.throwIfAborted()
-  await controllaUtente(s.client, s.utente)
-  if (!await s.archivio.isSameEntry(await archivioSeparato(s.origine, s.utente))) throw Error('Archivio cambiato.')
+async function fotoRegistrate(s: Sessione, signal: AbortSignal) {
   const indice = await leggiIndiceFoto(s.client, { tipo: 'cantiere', id: s.input.cantiere_id }, signal)
-  const registrate = new Set(indice.filter(f => f.cantiere_id === s.input.cantiere_id &&
-    f.allegato_v1_id === null && f.id && f.thumbnail_url === riferimentoAnteprima(s.utente, s.input.cantiere_id, f.id).thumbnail_url).map(f => f.id))
+  return indice.filter((f): f is typeof f & { id: string } =>
+    f.cantiere_id === s.input.cantiere_id && f.file_url == null && f.file_path == null &&
+    f.allegato_v1_id === null && !!f.id && f.thumbnail_url === riferimentoAnteprima(s.utente, s.input.cantiere_id, f.id).thumbnail_url)
+}
+
+async function verificaGruppo(s: Sessione, signal: AbortSignal, segnala?: Avanzamento) {
+  signal.throwIfAborted()
+  segnala?.('Verifica dell’accesso')
+  await controllaUtente(s.client, s.utente)
+  segnala?.('Verifica della cartella di backup')
+  if (!await s.archivio.isSameEntry(await archivioSeparato(s.origine, s.utente))) throw Error('Archivio cambiato.')
+  segnala?.('Verifica dell’elenco foto del cantiere')
+  const registrate = new Set((await fotoRegistrate(s, signal)).map(f => f.id))
   for (const foto of s.candidati) {
+    segnala?.('Verifica dell’elenco foto del cantiere', foto.nome)
     if (!registrate.has(foto.id)) throw Error('Foto assente dalla galleria.')
-    await verificaCandidato(s, foto, signal)
+    await verificaCandidato(s, foto, signal, segnala)
   }
   signal.throwIfAborted()
+}
+
+function registraPiano(sessione: Sessione) {
+  const piano = Object.freeze({ nomi: Object.freeze(sessione.candidati.map(f => f.nome)) })
+  piani.set(piano, sessione)
+  return piano
+}
+
+// Comando distinto dall'importazione. Considera solo la nuova selezione esplicita.
+// Un doppione della precedente importazione non identifica il file di provenienza.
+export async function completaSpostamento(
+  client: SupabaseClient, input: Sessione['input'], file: FileSystemFileHandle[],
+  utente: string, signal: AbortSignal
+): Promise<EsitoImportazione> {
+  signal.throwIfAborted()
+  if (!file.length) throw Error('Seleziona le foto già salvate.')
+  const limite = limiteGalleria(file)
+  if (limite) throw Error(limite)
+  await controllaUtente(client, utente)
+  const archivio = await archivioSeparato(undefined, utente)
+  const sessione: Sessione = { client, utente, input: { ...input }, origine: undefined, archivio, candidati: [] }
+  const fonti = new Map<string, Fonte>()
+  for (const handle of file) {
+    signal.throwIfAborted()
+    await verificaEsterna(archivio, handle)
+    const originale = await leggiFonte(undefined, handle, handle.name)
+    const bytes = await originale.arrayBuffer()
+    estensioneFoto(bytes, originale.type)
+    const impronta = await sha256(bytes)
+    if (fonti.has(impronta)) throw Error('Hai scelto due copie identiche. Seleziona un solo originale per foto.')
+    fonti.set(impronta, { handle, nome: handle.name, byte: originale.size, modifica: originale.lastModified, impronta })
+  }
+  const indice = await fotoRegistrate(sessione, signal)
+  const perId = new Map(indice.map(f => [f.id.replaceAll('-', '').toLowerCase(), f.id]))
+  const trovate = new Map<string, string>()
+  let incompleto = false
+  await doppioniArchivio(archivio, input, indice, new Set(fonti.keys()), signal, () => { incompleto = true },
+    (impronta, id) => {
+      const registrata = perId.get(id)
+      if (!registrata || trovate.has(impronta)) incompleto = true
+      else trovate.set(impronta, registrata)
+    })
+  if (incompleto) throw Error('Verifica incompleta o più originali corrispondenti. Controlla il backup di questo cantiere.')
+  for (const fonte of fonti.values()) {
+    const id = trovate.get(fonte.impronta)
+    if (!id) throw Error('Nessuna copia identica verificata nel backup di questo cantiere per «' + fonte.nome + '».')
+    sessione.candidati.push({ ...fonte, id })
+  }
+  await verificaGruppo(sessione, signal)
+  return { salvate: 0, giaSalvate: file.length, escluse: 0, doppioni: 0, piano: registraPiano(sessione) }
+}
+
+// Percorso alternativo su richiesta. Il selettore suggerisce la cartella del primo file.
+// Accetta solo gli stessi file, mai copie omonime, anche se hanno contenuto identico.
+export async function verificaCartellaOrigine(piano: PianoSpostamento, signal: AbortSignal) {
+  signal.throwIfAborted()
+  const s = piani.get(piano)
+  const finestra = window as Selettori
+  if (!s || s.origine || !s.candidati.length || !finestra.showDirectoryPicker)
+    throw Error('Selezione non disponibile. Riapri la galleria.')
+  const cartella = await finestra.showDirectoryPicker({ mode: 'read', startIn: s.candidati[0].handle })
+  signal.throwIfAborted()
+  const candidati: Candidato[] = []
+  for (const foto of s.candidati) {
+    signal.throwIfAborted()
+    const handle = await cartella.getFileHandle(foto.nome, { create: false }).catch(() => null)
+    if (!handle || !await handle.isSameEntry(foto.handle))
+      throw Error('Questa cartella non contiene tutti gli originali selezionati. Scegli una cartella alla volta.')
+    candidati.push({ ...foto, handle })
+  }
+  const sessione = { ...s, origine: cartella, candidati }
+  await verificaGruppo(sessione, signal)
+  signal.throwIfAborted()
+  if (!piani.delete(piano)) throw Error('Conferma scaduta.')
+  return { cartella, piano: registraPiano(sessione) }
 }
 
 export async function importaPerSpostamento(
@@ -192,9 +286,7 @@ export async function importaPerSpostamento(
     }
     const sessione = { client, utente, input: { ...input }, origine, archivio, candidati }
     await verificaGruppo(sessione, signal)
-    const piano = Object.freeze({ nomi: Object.freeze(candidati.map(f => f.nome)) })
-    piani.set(piano, sessione)
-    return { ...esito, piano }
+    return { ...esito, piano: registraPiano(sessione) }
   } catch {
     return { ...esito, motivo: 'Controllo incompleto. Verifica la galleria e la cartella di backup.' }
   }
@@ -205,42 +297,97 @@ function accessoFile(foto: Candidato) {
   return foto.handle
 }
 
+// Una Promise risolta non basta per dichiarare sparito il file. Se il browser
+// revoca la lettura subito dopo remove(), l'esito resta esplicitamente incerto.
+async function verificaAssenza(s: Sessione, foto: Candidato) {
+  try {
+    if (s.origine) await s.origine.getFileHandle(foto.nome, { create: false })
+    else await foto.handle.getFile()
+    return 'presente'
+  } catch (e) {
+    return e instanceof DOMException && e.name === 'NotFoundError' ? 'assente' : 'incerta'
+  }
+}
+
+function spiegaInterruzione(e: unknown) {
+  if (e instanceof DOMException) {
+    switch (e.name) {
+      case 'NotAllowedError':
+      case 'SecurityError': return 'Il browser o il dispositivo ha negato l’accesso. Controlla i permessi.'
+      case 'InvalidModificationError':
+      case 'NoModificationAllowedError':
+      case 'NotReadableError': return 'File occupato o protetto. Chiudi le app che lo usano e controlla che sia disponibile sul PC.'
+      case 'NotFoundError': return 'Il file o la cartella non sono più raggiungibili. Controlla il dispositivo e la sincronizzazione.'
+      case 'AbortError': return 'Operazione annullata.'
+    }
+  }
+  if (e instanceof Error && !(e instanceof DOMException) && /^(Accesso cambiato|Archivio |Foto |Copia |Elenco foto|Per aggiungere foto|Per spostare le foto|File ancora presente|Permesso di eliminazione|File non più accessibile)/.test(e.message)) return e.message
+  return 'Operazione interrotta. Verifica il dispositivo e la connessione.'
+}
+
 /** Chiamare solo dal pulsante di conferma dopo aver mostrato la lista completa. */
-export async function confermaSpostamento(piano: PianoSpostamento, signal: AbortSignal):
-  Promise<{ eliminati: string[]; motivo?: string }> {
-  const eliminati: string[] = []
+export async function confermaSpostamento(
+  piano: PianoSpostamento, signal: AbortSignal, aggiorna?: (testo: string) => void
+): Promise<EsitoRimozione> {
+  const eliminati: string[] = [], daVerificare: string[] = []
   const s = piani.get(piano)
   piani.delete(piano)
   if (!s || signal.aborted) return { eliminati, motivo: 'Conferma scaduta.' }
+  let fase = ''
+  let alternativaConsentita = false
+  const segnala: Avanzamento = (passo, nome) => {
+    fase = nome ? passo + ' · ' + nome : passo
+    aggiorna?.(fase + '…')
+  }
   try {
     // Avvia tutte le richieste nello stesso gesto. In Galleria si autorizzano solo
     // gli handle scelti e verificati. Non si apre un selettore di cartelle.
+    segnala('Autorizzazione dei file di provenienza')
     const accessi = s.origine ? [s.origine] : s.candidati.map(accessoFile)
     const permessi = await Promise.allSettled(accessi.map(async voce => voce.requestPermission({ mode: 'readwrite' })))
-    if (permessi.some(p => p.status !== 'fulfilled' || p.value !== 'granted'))
-      return { eliminati, motivo: 'Permesso di eliminazione non concesso per tutti i file. Gli originali sono stati conservati.' }
+    const negato = permessi.findIndex(p => p.status !== 'fulfilled' || p.value !== 'granted')
+    if (negato !== -1) {
+      segnala('Autorizzazione', accessi[negato].name)
+      throw Error('Permesso di eliminazione non concesso per tutti i file. Gli originali sono stati conservati.')
+    }
     signal.throwIfAborted()
+    segnala('In attesa del backup foto')
     await navigator.locks.request('artecna-backup-foto-' + s.utente, async () => {
-      await verificaGruppo(s, signal)
+      await verificaGruppo(s, signal, segnala)
       for (const voce of accessi) {
-        if (await voce.queryPermission({ mode: 'readwrite' }) !== 'granted') throw Error('Accesso cambiato.')
+        segnala('Verifica del permesso', voce.name)
+        if (await voce.queryPermission({ mode: 'readwrite' }) !== 'granted') throw Error('Permesso di eliminazione revocato.')
       }
       for (const foto of s.candidati) {
         signal.throwIfAborted()
+        segnala('Verifica dell’accesso')
         await controllaUtente(s.client, s.utente)
-        if (!await s.archivio.isSameEntry(await archivioSeparato(s.origine, s.utente))) throw Error('Accesso cambiato.')
-        await verificaCandidato(s, foto, signal)
+        segnala('Verifica della cartella di backup')
+        if (!await s.archivio.isSameEntry(await archivioSeparato(s.origine, s.utente))) throw Error('Archivio cambiato.')
+        await verificaCandidato(s, foto, signal, segnala)
         const accesso = s.origine ?? accessoFile(foto)
-        if (await accesso.queryPermission({ mode: 'readwrite' }) !== 'granted') throw Error('Accesso cambiato.')
-        // Mai ricorsivo. Un errore interrompe il gruppo e si rendicontano solo gli esiti certi.
+        segnala('Verifica del permesso', foto.nome)
+        if (await accesso.queryPermission({ mode: 'readwrite' }) !== 'granted') throw Error('Permesso di eliminazione revocato.')
+        segnala('Eliminazione', foto.nome)
         signal.throwIfAborted()
+        alternativaConsentita = !s.origine
         if (s.origine) await s.origine.removeEntry(foto.nome, { recursive: false })
         else await accessoFile(foto).remove()
-        eliminati.push(foto.nome)
+        segnala('Controllo dopo l’eliminazione', foto.nome)
+        const stato = await verificaAssenza(s, foto)
+        if (stato === 'presente') throw Error('File ancora presente. La rimozione non è riuscita.')
+        alternativaConsentita = false
+        if (stato === 'assente') eliminati.push(foto.nome)
+        else daVerificare.push(foto.nome)
       }
     })
-    return { eliminati }
-  } catch {
-    return { eliminati, motivo: 'Operazione interrotta. Verifica i file, la cartella collegata e i permessi.' }
+    return { eliminati, daVerificare }
+  } catch (e) {
+    // Mai ripetere una rimozione in automatico. L'eventuale alternativa richiede
+    // una cartella scelta e verificata e una nuova conferma dell'utente.
+    const candidati = s.candidati.filter(f => !eliminati.includes(f.nome) && !daVerificare.includes(f.nome))
+    const alternativa = alternativaConsentita && !daVerificare.length && !signal.aborted && candidati.length
+      ? registraPiano({ ...s, candidati }) : undefined
+    return { eliminati, daVerificare, alternativa, motivo: fase + ' · ' + spiegaInterruzione(e) }
   }
 }
