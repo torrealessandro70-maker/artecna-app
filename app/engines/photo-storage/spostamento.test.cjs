@@ -703,3 +703,91 @@ test('Errore di eliminazione sul primo file interrompe il gruppo senza toccare g
   assert.deepEqual(x.origine.rimozioni, ['uno.png'])
   assert.equal(x.origine.voci.size, 3)
 })
+
+test('Sei foto già salvate: codice del browser, una rilettura mirata e nessun nuovo tentativo', async () => {
+  for (const codice of ['UnknownError', 'OperationError', 'InvalidStateError', 'NotSupportedError', 'NetworkError']) {
+    const x = gruppo()
+    for (let i = 2; i < 6; i++) x.file.push(x.diretta(x.origine, x.origine.aggiungi(foto('foto-' + i + '.png', i))))
+    await x.importa()
+    const { piano } = await x.completa()
+    let letture = 0
+    x.origine.primaDiEliminare = () => {
+      x.file[0].getFile = async () => { letture++; return x.file[0].file }
+      throw new DOMException('Percorso privato', codice)
+    }
+    const esito = await x.conferma(piano)
+    assert.ok(esito.motivo.includes('Codice del browser · ' + codice))
+    assert.match(esito.motivo, /uno\.png.*ancora presente.*5 file successivi non toccati/)
+    assert.doesNotMatch(esito.motivo, /Percorso privato/)
+    assert.deepEqual(esito.eliminati, [])
+    assert.deepEqual(esito.daVerificare, [])
+    assert.equal(esito.riprova, undefined)
+    assert.equal(esito.alternativa, undefined)
+    await x.conferma(piano)
+    assert.equal(letture, 1)
+    assert.deepEqual(x.origine.rimozioni, ['uno.png'])
+    assert.equal(x.richieste.length, 1)
+    assert.equal(x.stato.invii, 1)
+    assert.equal(x.copie.voci.size, 6)
+  }
+})
+
+test('Dopo un errore il file assente, cambiato o illeggibile non conta come eliminato', async () => {
+  for (const [simula, atteso] of [
+    [x => x.origine.voci.delete('uno.png'), /non risulta/],
+    [x => { x.file[0].file = foto('uno.png', 9) }, /cambiato/],
+    [x => x.origine.aggiungi(foto('uno.png')), /non risulta raggiungibile/],
+    [x => { x.file[0].getFile = async () => { throw new DOMException('Negato', 'NotAllowedError') } }, /non verificabile/],
+    [x => { x.stato.utente = id(999) }, /non verificabile/],
+  ]) {
+    const x = galleria()
+    x.file.pop()
+    const { piano } = await x.importa()
+    let tentativi = 0
+    x.file[0].remove = async () => {
+      tentativi++
+      simula(x)
+      throw new DOMException('privato', 'UnknownError')
+    }
+    const esito = await x.conferma(piano)
+    assert.match(esito.motivo, atteso)
+    assert.match(esito.motivo, /UnknownError/)
+    assert.doesNotMatch(esito.motivo, /NotAllowedError|ancora presente|privato|successiv/)
+    assert.deepEqual(esito.eliminati, [])
+    assert.equal(esito.alternativa, undefined)
+    assert.equal(tentativi, 1)
+  }
+})
+
+test('La rilettura della cartella dopo NotFoundError distingue l’originale da un omonimo', async () => {
+  for (const sostituito of [false, true]) {
+    const x = gruppo()
+    const { piano } = await x.importa()
+    x.origine.primaDiEliminare = () => {
+      if (sostituito) x.origine.aggiungi(foto('uno.png'))
+      throw new DOMException('Assente', 'NotFoundError')
+    }
+    const esito = await x.conferma(piano)
+    assert.match(esito.motivo, /NotFoundError/)
+    assert.match(esito.motivo, sostituito ? /non verificabile/ : /ancora presente/)
+    assert.doesNotMatch(esito.motivo, /non sono più raggiungibili/)
+    assert.deepEqual(esito.eliminati, [])
+    assert.deepEqual(x.origine.rimozioni, ['uno.png'])
+  }
+})
+
+test('Errore parziale: conserva solo le rimozioni verificate, senza esporre percorsi o fare altre richieste', async () => {
+  const x = scenario()
+  x.file.push(x.origine.aggiungi(foto('tre.png', 3)))
+  const { piano } = await x.importa()
+  x.origine.primaDiEliminare = nome => {
+    if (nome === 'due.png') throw new DOMException('privato', '/privato/errore')
+  }
+  const esito = await x.conferma(piano)
+  assert.deepEqual(esito.eliminati, ['uno.png'])
+  assert.deepEqual(x.origine.rimozioni, ['uno.png', 'due.png'])
+  assert.match(esito.motivo, /due\.png.*non disponibile.*ancora presente.*1 file successivo non toccato/)
+  assert.doesNotMatch(esito.motivo, /privato/)
+  assert.equal(x.origine.permessi.length, 1)
+  assert.equal(x.copie.voci.size, 3)
+})

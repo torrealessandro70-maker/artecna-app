@@ -392,7 +392,7 @@ async function verificaAssenza(s: Sessione, foto: Candidato) {
   }
 }
 
-function spiegaInterruzione(e: unknown) {
+function spiegaInterruzione(e: unknown, generico = 'Operazione interrotta. Verifica il dispositivo e la connessione.') {
   if (e instanceof DOMException) {
     switch (e.name) {
       case 'NotAllowedError':
@@ -401,11 +401,56 @@ function spiegaInterruzione(e: unknown) {
       case 'NoModificationAllowedError':
       case 'NotReadableError': return 'File occupato o protetto. Chiudi le app che lo usano e controlla che sia disponibile sul PC.'
       case 'NotFoundError': return 'Il file o la cartella non sono più raggiungibili. Controlla il dispositivo e la sincronizzazione.'
+      case 'NotSupportedError': return 'Operazione non supportata per questa posizione.'
+      case 'NetworkError': return 'Errore di rete. Controlla il collegamento al dispositivo.'
       case 'AbortError': return 'Operazione annullata.'
     }
   }
   if (e instanceof Error && !(e instanceof DOMException) && /^(Accesso cambiato|Archivio |Foto |Copia |Elenco foto|Per aggiungere foto|Per spostare le foto|File ancora presente|Permesso di eliminazione|File non più accessibile)/.test(e.message)) return e.message
-  return 'Operazione interrotta. Verifica il dispositivo e la connessione.'
+  return generico
+}
+
+// Il dispositivo può rispondere con un errore anche dopo aver ricevuto il
+// comando. Questa sola rilettura non autorizza un nuovo tentativo né prova
+// che la rimozione sia avvenuta sul telefono.
+async function controllaDopoErrore(s: Sessione, foto: Candidato, signal: AbortSignal) {
+  try {
+    signal.throwIfAborted()
+    await controllaUtente(s.client, s.utente)
+    signal.throwIfAborted()
+    let file: File
+    try {
+      file = await leggiFonte(s.origine, foto.handle, foto.nome)
+    } catch (e) {
+      if (e instanceof DOMException && e.name === 'NotFoundError') return 'assente'
+      return 'incerta'
+    }
+    signal.throwIfAborted()
+    if (file.size !== foto.byte || file.lastModified !== foto.modifica ||
+        await sha256(await file.arrayBuffer()) !== foto.impronta) return 'cambiata'
+    signal.throwIfAborted()
+    return 'presente'
+  } catch {
+    return 'incerta'
+  }
+}
+
+function diagnosiEliminazione(e: unknown, stato: Awaited<ReturnType<typeof controllaDopoErrore>>, successivi: number) {
+  // Non mostrare messaggi nativi che potrebbero contenere percorsi privati.
+  const codice = (e instanceof DOMException || e instanceof Error) && /^[A-Za-z]{1,48}Error$/.test(e.name)
+    ? e.name : 'non disponibile'
+  const esiti = {
+    presente: 'Il file è ancora presente nella cartella di origine.',
+    assente: 'Il file non risulta raggiungibile nella cartella. Verifica sul dispositivo prima di riprovare.',
+    incerta: 'Presenza del file non verificabile. Controlla sul dispositivo prima di riprovare.',
+    cambiata: 'Il file trovato è cambiato. Controlla la cartella di origine.',
+  }
+  return [
+    'Codice del browser · ' + codice,
+    e instanceof DOMException && e.name !== 'NotFoundError' ? spiegaInterruzione(e, '') : '',
+    esiti[stato],
+    successivi === 1 ? '1 file successivo non toccato.' : successivi > 1 ? successivi + ' file successivi non toccati.' : '',
+  ].filter(Boolean).join(' · ')
 }
 
 /** Chiamare solo dal pulsante di conferma dopo aver mostrato la lista completa. */
@@ -418,6 +463,7 @@ export async function confermaSpostamento(
   if (!iniziale || signal.aborted) return { eliminati, motivo: 'Conferma scaduta.' }
   let s: Sessione = iniziale
   let fase = ''
+  let diagnosi = ''
   let alternativaConsentita = false
   const segnala: Avanzamento = (passo, nome) => {
     fase = nome ? passo + ' · ' + nome : passo
@@ -459,7 +505,7 @@ export async function confermaSpostamento(
       await verificaGruppo(s, signal, segnala)
       segnala('Verifica del permesso', accesso.name)
       if (await accesso.queryPermission({ mode: 'readwrite' }) !== 'granted') throw Error('Permesso di eliminazione revocato.')
-      for (const foto of s.candidati) {
+      for (const [indice, foto] of s.candidati.entries()) {
         signal.throwIfAborted()
         segnala('Verifica dell’accesso')
         await controllaUtente(s.client, s.utente)
@@ -470,13 +516,22 @@ export async function confermaSpostamento(
         if (await accesso.queryPermission({ mode: 'readwrite' }) !== 'granted') throw Error('Permesso di eliminazione revocato.')
         segnala('Eliminazione', foto.nome)
         signal.throwIfAborted()
-        alternativaConsentita = !s.origine
-        if (s.origine) await s.origine.removeEntry(foto.nome, { recursive: false })
-        else await accessoFile(foto).remove()
+        try {
+          if (s.origine) await s.origine.removeEntry(foto.nome, { recursive: false })
+          else await accessoFile(foto).remove()
+        } catch (e) {
+          aggiorna?.('Controllo in sola lettura dopo l’errore…')
+          const stato = await controllaDopoErrore(s, foto, signal)
+          alternativaConsentita = !s.origine && stato === 'presente'
+          diagnosi = diagnosiEliminazione(e, stato, s.candidati.length - indice - 1)
+          throw e
+        }
         segnala('Controllo dopo l’eliminazione', foto.nome)
         const stato = await verificaAssenza(s, foto)
-        if (stato === 'presente') throw Error('File ancora presente. La rimozione non è riuscita.')
-        alternativaConsentita = false
+        if (stato === 'presente') {
+          alternativaConsentita = !s.origine
+          throw Error('File ancora presente. La rimozione non è riuscita.')
+        }
         if (stato === 'assente') eliminati.push(foto.nome)
         else daVerificare.push(foto.nome)
       }
@@ -490,10 +545,7 @@ export async function confermaSpostamento(
     const candidati = s.candidati.filter(f => !eliminati.includes(f.nome) && !daVerificare.includes(f.nome))
     const alternativa = alternativaConsentita && !daVerificare.length && !signal.aborted && candidati.length
       ? registraPiano({ ...s, candidati }) : undefined
-    const spiegazione = spiegaInterruzione(e)
-    const motivo = fase.startsWith('Eliminazione ·') && spiegazione.startsWith('Operazione interrotta.')
-      ? 'Il dispositivo non ha completato la cancellazione. Chiudi la foto se è aperta e controlla che la cartella sia modificabile.'
-      : spiegazione
+    const motivo = diagnosi || spiegaInterruzione(e)
     return { eliminati, daVerificare, alternativa, motivo: fase + ' · ' + motivo }
   }
 }
