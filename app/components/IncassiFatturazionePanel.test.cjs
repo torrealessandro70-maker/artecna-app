@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline UI harness: no browser/session/Production requests. */
-const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
+const {test}=require('node:test'),a=require('node:assert/strict');
+const caricaVistaEconomia = require('./caricaVistaEconomia.cjs')
 const id=n=>`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`;
 const fixture=(da,until,count=1)=>({versione:1,completa:true,autore:id(9),da,a:until,fotografia:'2026-11-22T12:00:00Z',ambito:'Registro verificato',storici_da_riconciliare:2,movimenti:Array.from({length:count},(_,i)=>({id:id(20+i),acconto_id:id(2),cantiere_id:id(3),cantiere:'PERNICONE sub 13 - SINTETICO',importo:'500.00',data:da,metodo:'contanti',fonte:'Verifica sintetica',descrizione:'Acconto sintetico',nota:null,netto_acconto:'500.00',imputazione:'contratto',identita_valida:true,assenza_collegamenti_verificata:true,fiscale:{stato:'Scaduto',termine:'2026-01-01'},quote:[]}))});
 const nodes=x=>Array.isArray(x)?x.flatMap(nodes):x?.props?[x,...nodes(x.props.children)]:[];
@@ -8,9 +9,12 @@ const button=(t,label)=>nodes(t).find(n=>n.type==='button'&&text(n)===label);
 const tick=()=>new Promise(r=>setImmediate(r));
 function mount(client,onConti){
  let cursor=0;const slots=[],effects=[],listeners=new Map();const react={useState(init){const i=cursor++;if(!(i in slots))slots[i]=typeof init==='function'?init():init;return [slots[i],v=>slots[i]=typeof v==='function'?v(slots[i]):v];},useRef(v){const i=cursor++;return slots[i]??={current:v};},useMemo(fn){cursor++;return fn();},useEffect(fn,deps){const i=cursor++;if(!slots[i]||deps.some((v,j)=>v!==slots[i].deps[j])){slots[i]?.cleanup?.();slots[i]={deps};effects.push(()=>slots[i].cleanup=fn());}}};
- const jsx=(type,props)=>typeof type==='function'?type(props):({type,props});const cache=new Map();
- function load(file){file=path.resolve(file);if(cache.has(file))return cache.get(file);const exports={};cache.set(file,exports);vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:n=>n==='react'?react:n==='react/jsx-runtime'?{jsx,jsxs:jsx}:n==='./VistaOperativa'||n==='./AccontoCompilazioneVista'?{default:n.slice(2)}:load(path.resolve(path.dirname(file),n+'.ts')),window:{addEventListener:(k,fn)=>listeners.set(k,fn),removeEventListener:k=>listeners.delete(k)},Date,Intl,FormData,Set,Map});return exports;}
- const component=load(path.join(__dirname,'IncassiFatturazionePanel.tsx')).default;
+ const jsx=(type,props)=>typeof type==='function'?type(props):({type,props});
+ const load = caricaVistaEconomia({ react, jsx, globals: {
+   window: { addEventListener: (k, fn) => listeners.set(k, fn), removeEventListener: k => listeners.delete(k) },
+   Date, Intl, FormData, Set, Map, setTimeout, clearTimeout,
+ } })
+ const component=load('IncassiFatturazionePanel.tsx').default;
  const render=()=>{cursor=0;return component({client,onConti});};const flush=async()=>{while(effects.length)effects.shift()();await tick();return render();};
  return{render,flush,listeners,unmount:()=>slots.forEach(s=>s?.cleanup?.())};
 }

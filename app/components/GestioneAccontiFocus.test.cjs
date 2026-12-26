@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline navigation regression. */
-const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),cp=require('node:child_process')
+const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript')
 const read=f=>fs.readFileSync(f,'utf8'),jsx=(type,props)=>({type,props})
 const nodes=x=>Array.isArray(x)?x.flatMap(nodes):x?.props?[x,...nodes(x.props.children)]:[]
 const text=x=>Array.isArray(x)?x.map(text).join(''):x?.props?text(x.props.children):typeof x==='string'||typeof x==='number'?String(x):''
@@ -18,6 +18,30 @@ test('nessun Annulla o protezione inventata; Torna non resetta il form',async()=
 test('dati non caricati: nessun focus falso; errore mantiene il recupero originale',()=>{const m=mount();m.p.mostraAcconti=true;for(const stato of ['non_caricato','caricamento','errore']){m.p.statoAcconti=stato;a(!m.focus())}})
 test('stato vuoto reale apre focus con totale zero ed elenco originale',async()=>{const m=mount();m.p.statoAcconti='vuoto';m.p.totaleAccontiCantiere=0;m.p.accontiCantiere=[];const f=await m.open();a(text(f).includes('0.00'));a.strictEqual(nodes(f).find(n=>n.type==='./AccontiTable').props.acconti,m.p.accontiCantiere)})
 test('responsive confinato al focus: griglia adattiva, tabella impilata, sei etichette e pulsanti accessibili',()=>{const s=read('app/components/AccontiEconomiaPanel.tsx');a(s.includes("width: '100%', minWidth: 0"));a(s.includes('minmax(min(180px, 100%), 1fr)'));a(s.includes('@container acconti-gestione'));for(const label of ['Data','Descrizione','Importo','Metodo','Nota','Azioni'])a(s.includes(`content: '${label}'`));a(s.includes('min-height: 44px'));a(!/innerWidth|addEventListener/.test(s))})
-test('apertura gestione invariata; registrazione delegata al modulo unico',()=>{const before=cp.execFileSync('git',['show','82d44efbcbc9de4a6e5cd066a9acb89abdde16cf:app/components/AccontiEconomiaPanel.tsx'],{encoding:'utf8'}),after=read('app/components/AccontiEconomiaPanel.tsx'),body=s=>s.slice(s.indexOf('  const caricati'),s.indexOf('  return (')).replace(/\r/g,'');a.equal(body(after),body(before));const form=read('app/components/AccontoForm.tsx');a(form.includes('onClick={onSalva}'));a(form.includes('Registra acconto'));a(!form.includes('<input'));});
+test('apertura gestione invariata; registrazione delegata al modulo unico', () => {
+  // Il primo return del file appartiene ad AccontiFascicolo. Verifica solo il pannello.
+  const source = read('app/components/AccontiEconomiaPanel.tsx').replace(/\r/g, '')
+  const panel = source.indexOf('export default function AccontiEconomiaPanel(')
+  const start = source.indexOf('  const caricati', panel)
+  const end = source.indexOf('  return (', start)
+  a(panel >= 0 && start > panel && end > start)
+  // 82d44efb: caricati e gestisci. Il fascicolo ha aggiunto lo stato di rilettura.
+  a.equal(source.slice(start, end), `  const caricati = accontiCaricati(statoAcconti)
+  // Durante la rilettura mantieni la vista sotto al modulo di registrazione.
+  const aggiornamento = fascicolo && authAccontiDisponibile && statoAcconti === 'caricamento'
+  const gestisci = async () => {
+    if (mostraAcconti && caricati) {
+      setMostraAcconti(false)
+      return
+    }
+    if (caricati || await caricaAcconti()) setMostraAcconti(true)
+  }
+`)
+  a.match(source.slice(end), /onGestisci=\{gestisci\}/)
+  const form = read('app/components/AccontoForm.tsx')
+  a(form.includes('onClick={onSalva}'))
+  a(form.includes('Registra acconto'))
+  a(!form.includes('<input'))
+})
 
 test('comandi creazione e modifica aprono il modulo senza scritture dirette',()=>{const s=read('app/page.tsx');const crea=s.slice(s.indexOf('const salvaAcconto ='),s.indexOf('const rilevaGeolocalizzazioneSopralluogo'));const modifica=s.slice(s.indexOf('const modificaAcconto ='),s.indexOf('const eliminaAcconto'));for(const body of [crea,modifica]){a(body.includes('setAccontoOperazione'));a(!/\.insert\(|\.update\(|prompt\(/.test(body));}a(s.includes('onPersistito={caricaAcconti}'));});

@@ -1,7 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline presentation harness with synthetic data; database IO is forbidden. */
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
-const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript'), cp = require('node:child_process')
+const fs = require('node:fs'), path = require('node:path'), ts = require('typescript'), cp = require('node:child_process')
+const caricaVistaEconomia = require('./caricaVistaEconomia.cjs')
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8').replace(/\r/g, '')
 const jsx = (type, props) => ({ type, props })
 const nodes = x => !x ? [] : Array.isArray(x) ? x.flatMap(nodes) : typeof x === 'object' ? [x, ...nodes(x.props?.children)] : []
@@ -9,40 +10,38 @@ const text = x => x == null ? '' : Array.isArray(x) ? x.map(text).join('') : typ
 const button = (tree, label) => nodes(tree).find(n => n.type === 'button' && text(n) === label)
 const details = tree => nodes(tree).filter(n => n.type === 'details')
 const visibleText = x => x == null ? '' : Array.isArray(x) ? x.map(visibleText).join('') : typeof x !== 'object' ? String(x) : x.type === 'details' && !x.props.open ? [].concat(x.props.children).filter(c => c?.type === 'summary').map(visibleText).join('') : visibleText(x.props.children)
-function hooks() {
+function hooks(onPeriodo) {
   const slots = []; let cursor = 0
   return { react: {
     useState(init) { const i = cursor++; if (!(i in slots)) slots[i] = typeof init === 'function' ? init() : init; return [slots[i], v => { slots[i] = typeof v === 'function' ? v(slots[i]) : v }] },
     useMemo(fn) { cursor++; return fn() },
     useRef(value) { const i = cursor++; return slots[i] ?? (slots[i] = { current: value }) },
-    useEffect() { throw Error('Unexpected effect / IO in presentation test') },
+    useEffect(fn, deps) {
+      cursor++
+      if (!onPeriodo || deps?.[0] !== onPeriodo) throw Error('Unexpected effect / IO in presentation test')
+      assert.equal(fn(), undefined)
+    },
   }, start() { cursor = 0 } }
 }
 class FixedDate extends Date { constructor(value) { super(value ?? '2026-11-10T12:00:00Z') } }
 function loader(h, overrides = {}) {
-  const cache = new Map()
-  function load(file) {
-    const full = path.resolve(__dirname, file)
-    if (cache.has(full)) return cache.get(full)
-    const out = {}; cache.set(full, out)
-    vm.runInNewContext(ts.transpileModule(fs.readFileSync(full, 'utf8'), { compilerOptions: {
-      module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022,
-    } }).outputText, { exports: out, Date: FixedDate, require(id) {
-      if (overrides[id]) return overrides[id]
-      if (id === 'react') return h.react
-      if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx }
-      if (id.endsWith('.module.css')) return { default: new Proxy({}, { get: (_, k) => String(k) }) }
-      if (id === './VistaOperativa') return { default: 'VistaOperativa' }
-      if (id === './ContiDaVerificarePanel' || id === './AccontoCompilazioneVista') return { default: id.slice(2) }
-      if (id === './CollegaIncassoPanel') return { default: 'CollegaPanel', CollegaIncassoAzione: 'CollegaAzione' }
-      if (id.endsWith('/attribuzioni')) return { cantiereDocumento: () => 'cantiere-test' }
-      if (id.endsWith('/lettura')) return { leggiFontiDitta() { throw Error('DB reads forbidden') } }
-      if (id.endsWith('/modificaFattura')) return { EVENTO_FATTURE_AGGIORNATE: 'evento-test' }
-      return load(path.relative(__dirname, path.resolve(path.dirname(full), id + '.tsx')).replace(/\.tsx$/, fs.existsSync(path.resolve(path.dirname(full), id + '.tsx')) ? '.tsx' : '.ts'))
-    } }, { filename: full })
-    return out
-  }
-  return load
+  // Only render the panels under test. Adjacent dashboards have their own readers.
+  const siblings = ['ContiDaVerificarePanel', 'ProspettoIvaPanel', 'PagamentiFornitoriSemplici',
+    'ContabilitaGeneralePanel', 'RiepilogoExcelPanel', 'QuadraturaContabilePanel', 'CostiAutomezzi', 'BluenextIntegrato']
+  return caricaVistaEconomia({ react: h.react, jsx, globals: { Date: FixedDate }, overrides: {
+    ...Object.fromEntries(siblings.map(name => ['./' + name, { default: name }])),
+    './CollegaIncassoPanel': { default: 'CollegaPanel', CollegaIncassoAzione: 'CollegaAzione' },
+    '../engines/contabilita-ditta/attribuzioni': { cantiereDocumento: () => 'cantiere-test' },
+    '../engines/contabilita-ditta/lettura': { leggiFontiDitta() { throw Error('DB reads forbidden') } },
+    '../engines/contabilita-ditta/modificaFattura': { EVENTO_FATTURE_AGGIORNATE: 'evento-test' },
+    '../design-system/DashboardEconomia': { SezioneAutomezzi: { Provider: 'SezioneAutomezzi' } },
+    '../design-system/useGestione': { CantieriGestione: { Provider: 'CantieriGestione' } },
+    '../hooks/useSpeseFattura': { useSpeseFattura(righe) {
+      assert.equal(righe, null, 'No invoice detail reads for a closed table')
+      return { perRiga: new Map(), errore: false, caricamento: false }
+    } },
+    ...overrides,
+  } })
 }
 const engine = loader(hooks())('../engines/contabilita-ditta/riepilogo.ts')
 function sources() {
@@ -53,19 +52,36 @@ function sources() {
   return fonti
 }
 function view() {
-  const h = hooks(), load = loader(h), component = load('RiepilogoDittaPanel.tsx').RiepilogoDittaVista
-  const calls = [], props = { fonti: sources(), fotografia: '10/11/2026 12:00', onApri: d => calls.push(d) }
-  return { props, calls, render() { h.start(); return component(props) } }
+  const periodi = [], onPeriodo = p => periodi.push({ ...p })
+  const h = hooks(onPeriodo), load = loader(h), component = load('RiepilogoDittaPanel.tsx').RiepilogoDittaVista
+  const calls = [], props = { onPeriodo, fonti: sources(), fotografia: '10/11/2026 12:00', onApri: d => calls.push(d) }
+  return { props, calls, periodi, render() { h.start(); return expand(component(props)) } }
 }
 const row = (tree, name) => nodes(tree).find(n => n.type === 'tr' && n.props['aria-label'] === name)
 const operation = tree => nodes(tree).find(n => n.type === 'VistaOperativa')
 const euro = n => (n / 100).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
 
 test('compact table keeps every existing indicator value/state identical to the calculator', () => {
-  const m = view(), before = JSON.stringify(m.props.fonti), tree = m.render()
-  const expected = engine.costruisciRiepilogo(m.props.fonti, { da: '2026-10-01', a: '2026-12-31' })
-  for (const i of expected) { const r = row(tree, i.nome); assert(r, i.nome); assert(text(r).includes(i.stato)); assert(text(r).includes(i.centesimi === null ? 'Non determinabile' : euro(i.centesimi))) }
-  assert.equal(nodes(tree).filter(n => n.type === 'tr' && n.props['aria-label']).length, expected.length)
+  const m = view()
+  m.props.fonti.fatture_emesse.righe.push({ id: 'f2', numero_fattura: 'F2', totale: '70.00', importo_incassato: '0.00', data_fattura: '2026-09-30' })
+  const before = JSON.stringify(m.props.fonti)
+  const tree = m.render()
+  function verify(t, da, totale) {
+    const periodo = { da, a: '2026-12-31' }
+    assert.deepEqual(m.periodi.at(-1), periodo)
+    const expected = engine.costruisciRiepilogo(m.props.fonti, periodo)
+    for (const i of expected) {
+      const r = row(t, i.nome)
+      assert(r, i.nome)
+      assert(text(r).includes(i.stato))
+      assert(text(r).includes(i.centesimi === null ? 'Non determinabile' : euro(i.centesimi)))
+    }
+    assert.equal(nodes(t).filter(n => n.type === 'tr' && n.props['aria-label']).length, expected.length)
+    assert(text(row(t, 'Documenti emessi registrati')).includes(euro(totale)))
+  }
+  verify(tree, '2026-01-01', 19000)
+  nodes(tree).find(n => n.type === 'select').props.onChange({ target: { value: 'trimestre' } })
+  verify(m.render(), '2026-10-01', 12000)
   assert.equal(JSON.stringify(m.props.fonti), before)
   assert(text(tree).includes('Disponibile')); assert(text(tree).includes('Limitato')); assert(text(tree).includes('Non calcolabile'))
 })
@@ -109,7 +125,11 @@ test('period, date and snapshot survive opening/closing an operational detail', 
   inputs[0].props.onChange({ target: { value: '2026-10-04' } }); inputs[1].props.onChange({ target: { value: '2026-10-08' } })
   tree = m.render(); button(row(tree, 'Documenti emessi registrati'), 'Mostra dettaglio').props.onClick({ currentTarget: {} })
   operation(m.render()).props.onChiudi(); tree = m.render()
-  assert(text(tree).includes('2026-10-04')); assert(text(tree).includes('2026-10-08')); assert(text(tree).includes(m.props.fotografia))
+  assert.deepEqual(m.periodi.at(-1), { da: '2026-10-04', a: '2026-10-08' })
+  for (const [iso, label] of [['2026-10-04', '04/10/2026'], ['2026-10-08', '08/10/2026']]) {
+    assert(nodes(tree).some(n => n.type === 'time' && n.props.dateTime === iso && text(n) === label))
+  }
+  assert(text(tree).includes(m.props.fotografia))
 })
 
 function expand(x) {
@@ -121,7 +141,7 @@ function expand(x) {
 function costs() {
   const h = hooks(), load = loader(h, { './RiepilogoDittaPanel': { default: 'Riepilogo' }, './CostiFornitoriRettificati': { default: 'CostiFornitori' }, './IncassiFatturazionePanel': { default: 'IncassiFatturazione' }, './ScadenziarioPersistentePanel': { default: 'Scadenziario' } })
   const component = load('EconomiaGeneralePanel.tsx').default
-  const props = { client: {}, cardStyle: {}, speseImpresa: [{ categoria: 'attrezzo_ditta', importo: 10 }, { categoria: 'magazzino', importo: 20 }, { categoria: 'spesa_generale', importo: 30 }, { categoria: 'altra', importo: 7 }], formatMoney: n => n.toFixed(2), filtroSpeseImpresa: '', tabellaSpeseImpresaAperta: false, ordineSpeseCampo: 'categoria', ordineSpeseDirezione: 'asc', buttonSecondary: {}, inputStyle: {}, excelTable: {}, excelTh: {}, excelTd: {}, setFiltroSpeseImpresa() {}, setTabellaSpeseImpresaAperta() {}, ordinaSpeseImpresa() {} }
+  const props = { client: {}, cantieri: [], fattureEmesse: [], fattureFornitori: [], accontiCantiere: [], cardStyle: {}, speseImpresa: [{ categoria: 'attrezzo_ditta', importo: 10 }, { categoria: 'magazzino', importo: 20 }, { categoria: 'spesa_generale', importo: 30 }, { categoria: 'altra', importo: 7 }], formatMoney: n => n.toFixed(2), filtroSpeseImpresa: '', tabellaSpeseImpresaAperta: false, ordineSpeseCampo: 'categoria', ordineSpeseDirezione: 'asc', buttonSecondary: {}, inputStyle: {}, excelTable: {}, excelTh: {}, excelTd: {}, setFiltroSpeseImpresa() {}, setTabellaSpeseImpresaAperta() {}, ordinaSpeseImpresa() {} }
   return { props, render() { h.start(); return component(props) } }
 }
 test('general costs have a single total, calculated exactly as before and clearly not period-filtered', () => {
@@ -209,38 +229,74 @@ test('unrelated economic calculators/readers/writers/schema remain unchanged; co
   assert.equal(require('node:fs').readFileSync(path.join(root, riepilogo), 'utf8').replace(/\r/g, ''), baseRiepilogo)
   assert(changed.every(file => file === riepilogo || migrations.has(file) || validators.has(file) || diagnosticaVarianti.has(file) || /^app\/engines\/contabilita-ditta\/(?:scadenziario(?:Persistenza)?|documentiFiscali)(?:\.test)?\.(ts|cjs)$/.test(file)),
     'Only explicitly listed migrations, adapters and validators may change')
-  const baseline = cp.execFileSync('git', ['show', '44d95773f1076c84bc21a09504166dd88a584bec:app/components/CostiGeneraliImpresaSummary.tsx'], { cwd: root, encoding: 'utf8' }).replace(/\r/g, '')
+  // Espressioni estratte da 44d95773, disponibili anche nei checkout con un solo commit.
+  const perCategoria = categoria => `speseImpresa
+    .filter((s) => s.categoria === '${categoria}')
+    .reduce((tot, s) => tot + Number(s.importo || 0), 0)`
   function formulas(s) { const out = {}, ast = ts.createSourceFile('costs.tsx', s, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX); function visit(n) { if (ts.isVariableDeclaration(n) && n.name.getText(ast).startsWith('totale')) out[n.name.getText(ast)] = n.initializer.getText(ast); ts.forEachChild(n, visit) } visit(ast); return out }
-  assert.deepEqual(formulas(read('CostiGeneraliImpresaSummary.tsx')), formulas(baseline))
+  assert.deepEqual(formulas(read('CostiGeneraliImpresaSummary.tsx')), {
+    totaleAttrezzi: perCategoria('attrezzo_ditta'),
+    totaleMagazzino: perCategoria('magazzino'),
+    totaleSpeseGenerali: perCategoria('spesa_generale'),
+    totaleCostiGenerali: `speseImpresa.reduce(
+    (tot, s) => tot + Number(s.importo || 0),
+    0
+  )`,
+  })
 })
 
 
 test('existing page writers/readers and period/source hooks are byte-equivalent apart from native line endings', () => {
-  const root = path.resolve(__dirname, '../..')
-  // Released Acconti baseline: preserve every current writer/reader, not an obsolete pre-Acconti snapshot.
-  const old = file => cp.execFileSync('git', ['show', '2a80aeb5fe2fff5b23fef7716fbae6b56dbec62b:app/' + file], { cwd: root, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 }).replace(/\r/g, '')
+  // Le impronte sono ricavate dai sorgenti pubblicati, con gli stessi selettori AST
+  // del test. read() normalizza CRLF. Non dipendono dalla cronologia Git locale.
+  const digest = value => require('node:crypto').createHash('sha256').update(JSON.stringify(value)).digest('hex')
   function handlers(s) {
     const result = {}, ast = ts.createSourceFile('source.tsx', s, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-    function visit(n) { if (ts.isVariableDeclaration(n) && /^(salva|elimina|carica|calcola|prepara)/.test(n.name.getText(ast)) && n.initializer && (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer))) result[n.name.getText(ast)] = n.initializer.getText(ast); ts.forEachChild(n, visit) }
+    function visit(n) {
+      if (ts.isVariableDeclaration(n) && /^(salva|elimina|carica|calcola|prepara)/.test(n.name.getText(ast))
+          && n.initializer && (ts.isArrowFunction(n.initializer) || ts.isFunctionExpression(n.initializer))) {
+        const name = n.name.getText(ast)
+        assert(!Object.hasOwn(result, name), 'Gestore duplicato: ' + name)
+        result[name] = n.initializer.getText(ast)
+      }
+      ts.forEachChild(n, visit)
+    }
     visit(ast); return result
   }
   const page = read('../page.tsx')
-  const { caricaFotoSopralluoghi: letturaFoto, ...correnti } = handlers(page)
-  const { caricaFotoSopralluoghi: letturaFotoPrecedente, ...precedenti } = handlers(old('page.tsx'))
-  assert.deepEqual(correnti, precedenti)
-  assert.match(letturaFoto, /caricaFotoSopralluoghiPerId\(id\)/)
-  const letturaFotoPerId = page.slice(page.indexOf('const caricaFotoSopralluoghiPerId ='), page.indexOf('const caricaFotoSopralluoghi ='))
-  const oldPage = old('page.tsx')
-  const oldFotoPerId = oldPage.slice(oldPage.indexOf('const caricaFotoSopralluoghiPerId ='), oldPage.indexOf('const caricaFotoSopralluoghi ='))
-  assert.equal(letturaFoto, letturaFotoPrecedente)
-  assert.deepEqual(calls(letturaFotoPerId, x => /\.(from|select|eq)$/.test(x)), calls(oldFotoPerId, x => /\.(from|select|eq)$/.test(x)))
+  const current = handlers(page)
+  // 86 gestori identici a 2a80aeb5. Per i 13 aggiornati e la nuova bozza
+  // verifichiamo separatamente il testo esatto pubblicato in b7c13898.
+  const updated = new Set([
+    'caricaFattureFornitori', 'caricaFileAnalisiDocumento', 'caricaFotoDaInput',
+    'caricaPrezziarioSicilia', 'caricaSopralluoghi', 'eliminaFotoCantiere', 'eliminaFotoRapportino',
+    'salvaBozzaCorrente', 'salvaFotoCantiere', 'salvaFotoRapportinoInStorage',
+    'salvaModificaRegistroPreventivo', 'salvaModificheFatturaAperta', 'salvaRapportino', 'salvaRevisionePreventivoAi',
+  ])
+  const entries = Object.entries(current).sort()
+  assert.equal(digest(entries.filter(([name]) => !updated.has(name))),
+    '19edd0feaa4d478337766a358b1d17a74db37d6dd4fa114b849aac38f5e13110', 'Gestori storici di app/page.tsx')
+  assert.equal(digest(entries.filter(([name]) => updated.has(name))),
+    'a138f107ef8b61cc70b9271588ff4f2e9d033d277f2a7f8a383abbf042e22535', 'Gestori aggiornati di app/page.tsx')
+  // Due funzioni di 2a80aeb5 ora sono fornite da hook.
+  assert.match(page, /const calcolaMediaPrezziSimili = useMemo\(\(\) => creaConfrontoMemoria\(memoriaPrezziValidi\), \[memoriaPrezziValidi\]\)/)
+  assert.match(page, /const \{[^}]*\bcaricaFotoCantiere\b[^}]*\} = useFotoCantiere\(\s*sezioneAttiva === 'rapportini',\s*sitoFoto\?\.id,\s*nomeUnivocoFoto\s*\)/)
+  assert.match(current.caricaFotoSopralluoghi, /caricaFotoSopralluoghiPerId\(id\)/)
   function calls(s, match) { const result = [], ast = ts.createSourceFile('source.tsx', s, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX); function visit(n) { if (ts.isCallExpression(n) && match(n.expression.getText(ast))) result.push(n.getText(ast)); ts.forEachChild(n, visit) } visit(ast); return result }
+  const from = "supabase\n    .from('foto_sopralluogo')"
+  const select = from + "\n    .select('id,sopralluogo_id,nota,immagine_base64,tag,includi_preventivo,created_at')"
+  const letturaFotoPerId = page.slice(page.indexOf('const caricaFotoSopralluoghiPerId ='), page.indexOf('const caricaFotoSopralluoghi ='))
+  assert.deepEqual(calls(letturaFotoPerId, x => /\.(from|select|eq)$/.test(x)),
+    [select + "\n    .eq('sopralluogo_id', id)", select, from])
   const currentHooks = calls(read('RiepilogoDittaPanel.tsx'), x => ['useEffect', 'useMemo'].includes(x))
   const authorizationHooks = currentHooks.filter(x => x.includes('client.auth?.onAuthStateChange'))
   assert.equal(authorizationHooks.length, 1)
   assert.match(authorizationHooks[0], /setRichiesta/)
   assert.match(authorizationHooks[0], /subscription.unsubscribe/)
   assert.doesNotMatch(authorizationHooks[0], /\.(insert|update|delete|rpc)\s*\(/)
-  assert.deepEqual(currentHooks.filter(x => !authorizationHooks.includes(x)), calls(old('components/RiepilogoDittaPanel.tsx'), x => ['useEffect', 'useMemo'].includes(x)))
-  assert.deepEqual(calls(read('TabellaSpeseImpresaPanel.tsx'), x => /\.(reduce|filter|sort)$/.test(x)), calls(old('components/TabellaSpeseImpresaPanel.tsx'), x => /\.(reduce|filter|sort)$/.test(x)))
+  // b7c13898 include periodo condiviso, aggiornamenti fatture e filtri per mezzo.
+  assert.equal(digest(currentHooks.filter(x => !authorizationHooks.includes(x))),
+    'c0940b7a8d90da245596eeed75c9ef11a0c9662aee1b3e51c48f360d3c62435b', 'Hook del riepilogo ditta')
+  const spese = calls(read('TabellaSpeseImpresaPanel.tsx'), x => /\.(reduce|filter|sort)$/.test(x))
+  assert.equal(digest(spese), '0ce95d6810c924c33a1b19c14fe505d48f1d525ff401d31346652b00f76f6b26', 'Calcoli e filtri spese')
 })
