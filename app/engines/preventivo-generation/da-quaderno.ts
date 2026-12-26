@@ -58,7 +58,8 @@ export async function generaDaQuaderno(fonte: { titolo: string; testo: string },
   const risolvi = creaPrezziQuaderno(appunti, righe.map(v => v.descrizione), prezzi, memoria, storico)
   const voci = righe.map(v => {
     const esito = risolvi(v.descrizione, v.unita_misura, v.quantita, true)
-    return { ...voceLibera(), ...v, ...esito, descrizione: esito.descrizioneFonte ?? v.descrizione, daQuadernoAi: true }
+    return { ...voceLibera(), ...v, ...esito, descrizione: esito.descrizioneFonte ?? v.descrizione,
+      note: esito.calcoloFonte ?? '', daQuadernoAi: true }
   })
   const avvisi: string[] = []
   if (voci.some(v => !v.quantita || !v.unita_misura)) avvisi.push('Completa le quantità o le unità di misura mancanti.')

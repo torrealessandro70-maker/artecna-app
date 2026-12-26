@@ -73,7 +73,7 @@ export function leggiRispostaIntegrativa(data: unknown, contratto: ContrattoCont
       quantita: negativa ? -value.quantita : value.quantita,
       prezzo_unitario: riferimento ? Number(ref!.prezzo_unitario) : prezzo.prezzo_unitario,
       fonte_prezzo: riferimento ? 'Prezzo contratto — nessuna nuova risoluzione' : prezzo.fonte_prezzo,
-      note: prezzo.descrizioneFonte ? '' : testo(value.note), operazione: op as OperazioneIntegrativa, riferimento_preventivo_lavorazione_id: riferimento,
+      note: prezzo.descrizioneFonte ? prezzo.calcoloFonte ?? '' : testo(value.note), operazione: op as OperazioneIntegrativa, riferimento_preventivo_lavorazione_id: riferimento,
       da_verificare: value.da_verificare !== false || (op !== 'nuova' && !ref) || (op === 'nuova' && id !== null) || value.quantita === 0 || (!riferimento && !prezzo.priceResolution.matched),
       revisione_confermata: false }
   })

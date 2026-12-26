@@ -361,3 +361,44 @@ test('Quaderno ordinario, rifiuto di risposte incomplete e interruzione prima e 
   risposta = { ok: true, json: async () => { controller.abort(); return {voci:[nuova('Pareti',1)]} } }
   await assert.rejects(genera('Pareti', controller.signal), { name: 'AbortError' })
 })
+
+test('Suggerimenti per soli extra misurati, numerazione originale, campi controllati e fonte immutata', async () => {
+  const s = structuredClone({...snapshot,lavorazioni_presenti:3})
+  s.lettura.fonti.variante.descrizione = [
+    'Rasatura con stucco dolce, 340 + 110 = 450 m² a 6 €/m².',
+    '',
+    'Fissativo soffitto, 110 m² a 2,50 €/mq.',
+    'Pittura traspirante soffitto, 110 m² a 8 €/m².',
+    'Prepara le sole lavorazioni aggiuntive.',
+  ].join('\n')
+  const originali = structuredClone(s)
+  const attese = [4,3,1].map((riga,i) => ({riga,quantita:[110,110,450][i],unita_misura:'mq'}))
+  let voci = attese
+  const handler = creaGeneratoreIntegrativo({
+    authorize: async()=>({read:async()=>s, prices:async()=>{throw Error('Non necessario')}}),
+    generate:async q=>{
+      assert.equal(q.text.format.type,'json_schema')
+      assert.equal(q.text.format.strict,true)
+      assert.doesNotMatch(JSON.stringify(q),/Scavo in trincea/)
+      return {output_text:JSON.stringify({voci})}
+    },
+  })
+  const invia = () => handler(new Request('https://example.test',{headers:{authorization:'Bearer test'}}),
+    {tipo:'suggerimenti_integrativo',variante_id:id})
+  const r = await invia()
+  assert.equal(r.status,200)
+  const json = await r.json()
+  assert.ok(json.voci.every(v=>v.prezzo_unitario===0 && v.da_verificare && !v.revisione_confermata))
+  const prezzi = leggiRispostaIntegrativa(json,s.contratto,[],[],[],s.lettura.fonti)
+  assert.deepEqual(prezzi.map(v=>v.prezzo_unitario),[8,2.5,6])
+  assert.equal(prezzi[2].note,'340 + 110 = 450 m²')
+  for(const difetto of [{riga:2},{riga:3},{quantita:220},{unita_misura:'m3'},{quantita:'110'}]){
+    voci = [{...attese[0],...difetto},...attese.slice(1)]
+    assert.equal((await invia()).status,502)
+  }
+  voci = attese.slice(0,2)
+  assert.equal((await invia()).status,502)
+  assert.deepEqual(s,originali)
+  s.lettura.fonti.variante.descrizione += '\nRiduzione di una voce del contratto'
+  assert.equal(richiestaIntegrativa(s,[],[],'suggerimenti_integrativo').text.format.type,'json_object')
+})

@@ -157,3 +157,43 @@ test('Un listino può proporre prezzi ma non sostituire quelli espliciti né agg
     assert.doesNotMatch(voci.at(-1).descrizione, /pulizia/i)
   }
 })
+
+test('Le quantità calcolate restano nelle note senza specifiche aggiuntive, anche se la rasatura è abbreviata', async t => {
+  const { confrontaBozza } = modulo('./doppioni')
+  for (const leggi of Object.values(percorsi)) {
+    const candidato = risposta()
+    candidato[5].descrizione = 'Rasatura'
+    const righe = verificaLavorazioni(await leggi(t, 'Lavori aggiuntivi:\n' + appunti, candidato))
+    assert.deepEqual(righe.map(r => r.prezzo_unitario), prezzi)
+    assert.equal(righe[0].note, '340 + 110 = 450 m²')
+    assert.equal(righe[4].note, '8 × 0,50 m × 2,50 m × 1 lato = 10 m²')
+    const r = voce('Rasatura con stucco dolce in due mani e carteggiatura di pareti e soffitto. Superficie netta complessiva di 340 + 110 = 450 m².',450,6)
+    assert.equal(confrontaBozza(righe[0], [r]).tipo, 'presente')
+    assert.equal(confrontaBozza(righe[0], [r,r]).tipo, 'possibile')
+    for (const altra of [r.descrizione.replace('340','345'),r.descrizione.replace('dolce','cementizio')]) {
+      assert.notEqual(confrontaBozza(righe[0], [{...r, descrizione:altra}])?.tipo, 'presente')
+    }
+    assert.equal(confrontaBozza(righe[0], [voce('Rasatura', 450,6)]).tipo,'possibile')
+  }
+})
+
+test('Un titolo non consente di importare lavorazioni prive di riscontro', async t => {
+  const [v] = await percorsi.variante(t, 'Lavori aggiuntivi:\n' + appunti, [voce('Pulizia dei locali',450,6)])
+  assert.equal(v.prezzo_unitario,0)
+  assert.doesNotMatch(v.descrizione,/pulizia/i)
+})
+
+test('Prova solo listini senza salvare il Quaderno. Conserva formule, inclusioni e codice, rimuove tutte le tariffe',async t=>{
+  const { appuntiSenzaTariffe, leggiRigheAppunti } = modulo('./righe-appunti')
+  const testo = appuntiSenzaTariffe(appunti)
+  assert.ok(testo)
+  assert.doesNotMatch(testo,/€|23,14|2,50 €|6,00|8,00|10,50|prezzo concordato/i)
+  assert.match(testo,/SIC24_11\.3\.1/)
+  assert.match(testo,/0,50 m × 2,50 m/)
+  assert.deepEqual(leggiRigheAppunti(testo),leggiRigheAppunti(senzaPrezzi))
+  const righe = verificaLavorazioni(await percorsi.quaderno(t, testo, risposta()))
+  assert.deepEqual(righe.map(r=>r.prezzo_unitario),[0,0,0,0,0,0])
+  for (const nonAdatto of [senzaPrezzi, appunti+'\nNota libera',appunti.replace('6,00','6,00 o 10')]) {
+    assert.equal(appuntiSenzaTariffe(nonAdatto),undefined)
+  }
+})

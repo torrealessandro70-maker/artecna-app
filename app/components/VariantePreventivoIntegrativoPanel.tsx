@@ -6,6 +6,8 @@ import PreventivoManualeFocus from './PreventivoManualeFocus'
 import VistaOperativa from './VistaOperativa'
 import { apriBozza, leggiBozza, preparaModifiche, type LavorazioneBozza, type DocumentoBozza, type VoceBozza } from '../engines/preventivo-generation/revisione-variante'
 import { separaRipetizioni } from '../engines/preventivo-generation/doppioni'
+import { appuntiSenzaTariffe } from '../engines/preventivo-generation/righe-appunti'
+import { generaDaQuaderno } from '../engines/preventivo-generation/da-quaderno'
 import { creaConfrontoMemoria } from '../engines/price-resolution/revisione-ai'
 import { totaleVociExcel, inCentesimi } from '../engines/preventivo/excel-layout'
 import { EsportaAnteprimaVariante } from './EsportaVariante'
@@ -34,6 +36,10 @@ export default function VariantePreventivoIntegrativoPanel({ supabase, varianteI
   const [manuale, setManuale] = useState(false)
   const [storico, setStorico] = useState<PriceKnowledgeItem[]>([])
   const [snapshot, setSnapshot] = useState<SnapshotIntegrativo | null>(null)
+  const [soloListini, setSoloListini] = useState<VoceBozza[] | null>(null)
+  const senzaTariffe = useMemo(() => modifica && snapshot && !snapshot.lettura.fonti.quaderni.length &&
+    !snapshot.lettura.fonti.foto.length && !snapshot.lettura.analisi
+    ? appuntiSenzaTariffe(snapshot.lettura.fonti.variante.descrizione ?? '') : undefined, [modifica, snapshot])
   const [preview, setPreview] = useState(false), [busy, setBusy] = useState(false), [errore, setErrore] = useState('')
   const [arrestoVisibile, setArrestoVisibile] = useState(false)
   const [voci, setVoci] = useState<VoceBozza[]>([]), [originali, setOriginali] = useState<VoceIntegrativa[]>([])
@@ -109,6 +115,20 @@ export default function VariantePreventivoIntegrativoPanel({ supabase, varianteI
       setDescrizione(modifica ? intestazione?.descrizione_ai ?? '' : s?.lettura.fonti.variante.descrizione || 'Preventivo Integrativo manuale')
       richiesta.current = crypto.randomUUID(); setManuale(true); setRevisione(true); setPreview(false)
     } catch (e) { if (mounted.current) setErrore(e instanceof Error ? e.message : 'Contesto non disponibile') }
+    finally { inCorso.current = false; if (mounted.current) setBusy(false) }
+  }
+  async function confrontaListini() {
+    if (!snapshot || !senzaTariffe || inCorso.current || arrestato.current) return
+    inCorso.current = true; setBusy(true); setErrore(''); setSoloListini(null)
+    try {
+      const s = await leggi()
+      contestoVariante(s, 'suggerimenti_integrativo')
+      if (s.firma !== snapshot.firma) throw Error('Appunti cambiati. Riapri la variante.')
+      // Solo i listini. Escludi anche storico e memoria che potrebbero già contenere la bozza.
+      const prova = await generaDaQuaderno({ titolo: '', testo: senzaTariffe }, prezzi, [], [])
+      if ((await leggi()).firma !== s.firma) throw Error('Appunti cambiati durante il confronto. Riapri la variante.')
+      if (mounted.current) setSoloListini(prova.voci)
+    } catch (e) { if (mounted.current) setErrore(e instanceof Error ? e.message : 'Confronto non disponibile') }
     finally { inCorso.current = false; if (mounted.current) setBusy(false) }
   }
   async function genera() {
@@ -217,6 +237,7 @@ export default function VariantePreventivoIntegrativoPanel({ supabase, varianteI
   }
   const chiudiRevisione = (v: boolean) => {
     if (v || busy || !window.confirm('Chiudere e scartare la revisione non salvata?')) return
+    setSoloListini(null)
     setRevisione(false)
     if (modifica) setPreparazioneAperta(false)
   }
@@ -263,6 +284,21 @@ export default function VariantePreventivoIntegrativoPanel({ supabase, varianteI
         {snapshot.lettura.fonti.quaderni.map(q => <div key={q.id}>
           <strong>{q.titolo}</strong><p style={{whiteSpace: 'pre-wrap'}}>{q.testo}</p>
         </div>)}
+      </details>}
+      {senzaTariffe && documento && !!prezzi.length && <details style={{marginBlock:12}}>
+        <summary>Confronto con i listini senza prezzi indicati</summary>
+        <p>La prova usa il motore del Quaderno con le sole lavorazioni, misure e codici indicati.
+          Esclude prezzi scritti, storico e memoria. Non salva né modifica la bozza.</p>
+        <button type="button" onClick={() => void confrontaListini()}>Confronta con AI senza prezzi</button>
+        {soloListini && <section aria-label="Risultato confronto listini" aria-live="polite">
+          <p>{soloListini.length} voci · {soloListini.filter(v => v.prezzo_unitario > 0).length} con prezzo da listino</p>
+          <ol>{soloListini.map((v,i) => <li key={i} style={{marginBlock:10}}>
+            <strong>{v.descrizione}</strong> · {v.quantita} {v.unita_misura} · {v.prezzo_unitario ? euro(v.prezzo_unitario) : 'Da prezzare'} · {v.fonte_prezzo} {v.priceResolution?.codiceRisolto}
+            {!!v.priceResolution?.alternative?.length && <details><summary>Riferimenti da verificare</summary>
+              {v.priceResolution.alternative.map((a,j) => <p key={j}>{a.fonte} {a.codice} · {euro(a.prezzo)}/{a.unita} · {a.descrizione}</p>)}
+            </details>}
+          </li>)}</ol>
+        </section>}
       </details>}
       {verificaPreparazione(voci) && <aside role="note" className="qw-surface" style={{margin: '14px 0', padding: 12, borderLeft: '3px solid var(--ao-action)'}}>
         <strong>Preparazione delle superfici</strong>

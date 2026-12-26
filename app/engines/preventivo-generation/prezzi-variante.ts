@@ -3,18 +3,15 @@ import { normalizePriceDescription, normalizeUnitOfMeasure } from '../price-reso
 import type { PriceKnowledgeItem } from '../price-resolution/types'
 import type { PacchettoOsservatore } from '../variante-fonti/contratto'
 import { prestazione } from '../price-resolution/strategies/compatibilita'
-import { leggiRigheAppunti, type RigaAppunti } from './righe-appunti'
+import { leggiElencoAppunti, type RigaAppunti } from './righe-appunti'
 import { creaIndiceLavorazioni } from './doppioni'
 
 type RigaFonte = RigaAppunti & { fonte: string }
-type EsitoAppunti = EsitoPrezzo & { descrizioneFonte?: string }
+type EsitoAppunti = EsitoPrezzo & { descrizioneFonte?: string; calcoloFonte?: string }
 
 function daTesto(testo: string, fonte: string) {
-  const righe = leggiRigheAppunti(testo).map(r => ({ ...r, fonte }))
-  const lette = new Set(righe.map(r => r.riga))
-  const elenco = testo.split(/\r?\n/).every((s, i) => !s.trim() || lette.has(i + 1) ||
-    /^\s*(?:prepara|segnala|rispetta|usa|riporta|verifica|non inventare)\b/i.test(s))
-  return { righe, elenco }
+  const { righe, elenco } = leggiElencoAppunti(testo)
+  return { righe: righe.map(r => ({ ...r, fonte })), elenco }
 }
 
 function finitura(s: string) {
@@ -108,7 +105,7 @@ function creaPrezziDaFonti(fonti: ReturnType<typeof daTesto>, origine: string, d
       esito.priceResolution.reasons = ['Prezzo unitario riportato senza ricarico. Verifica prima di confermare.']
       esito.priceResolution.confidence = 1
     }
-    return { ...esito, descrizioneFonte }
+    return { ...esito, descrizioneFonte, calcoloFonte: tariffa?.calcolo }
   }
 }
 

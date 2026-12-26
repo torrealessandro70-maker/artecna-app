@@ -1,3 +1,4 @@
+import { leggiRigheAppunti } from './righe-appunti'
 import { normalizePriceDescription, normalizeUnitOfMeasure } from '../price-resolution/normalizer'
 import { incompatibilitaDettagli, operaPrincipale } from '../price-resolution/profilo-edile'
 
@@ -5,6 +6,7 @@ type Voce = {
   descrizione: string; descrizioneFonte?: string; unita_misura: string; quantita: number
   operazione?: string; riferimento_preventivo_lavorazione_id?: string | null
   priceResolutionInvalidated?: boolean
+  prezzo_unitario?: number
 }
 type Riscontro = { tipo: 'presente' | 'possibile'; numero: number }
 
@@ -15,6 +17,22 @@ const normalizza = (testo: string) => normalizePriceDescription(testo.normalize(
   .replace(/\b(?:infiss[oi]|serrament[oi])\b/g, 'infissi').replace(/\bringhier[ae]\b/g, 'ringhiera')
   .replace(/\b(?:fissativ[oi]|primer)\b/g, 'fissativo')
   .replace(/\blavabil[ei]\b/g, 'lavabile').replace(/\btraspirant[ei]\b/g, 'traspirante')
+
+// Confronto della bozza: ignora solo le ripetizioni della misura contabile.
+// Non rimuovere spessori, numeri di ambienti o altri dati tecnici.
+function contenuto(v: Voce) {
+  const um = normalizeUnitOfMeasure(v.unita_misura)
+  const misura = /\b(?:superficie(?: netta)?(?: complessiva)? di|su|per)\s+((?:[\d., m+×*]+(?:\s*lat[oi]\s*)?=\s*)?[\d.,]+\s*(?:m²|mq|m2))(?=\s|[.,]|$)/gi
+  const senzaMisure = v.descrizione.replace(misura, (t, espressione: string) => {
+    const [r] = leggiRigheAppunti('Superficie, ' + espressione)
+    return r && !r.incerta && r.unita === um && r.quantita === v.quantita &&
+      (!espressione.includes('=') || r.calcolo) ? ' ' : t
+  })
+  return normalizza(senzaMisure)
+    .replace(/\b(?:in|di|su|sul|sulle|del|delle|della|con|il|la|per)\b/g, ' ')
+    .replace(/\bun solo lato\b/g, 'un lato').replace(/\b2 mani\b/g, 'due mani')
+    .replace(/\s+/g, ' ').trim()
+}
 
 function prepara(v: Voce) {
   const testo = normalizza(v.descrizione || '')
@@ -29,7 +47,7 @@ function prepara(v: Voce) {
   const luoghiEspliciti = luoghi.filter(l => l !== 'pareti' && l !== 'lato' && !l.endsWith(' e') && (!l.endsWith(' a') || testo.endsWith(l)))
   const azione = testo.match(/\b(?:posa|fornitura|verniciatura|smaltatura|rimozione|demolizione|sostituzione|pittura|installazione)\b/)?.[0]
   const formato = testo.match(/\b\d+\s*[x×]\s*\d+(?:\s*[x×]\s*\d+)?\s*(?:cm|mm)\b/)?.[0].replace(/\s/g, '').replaceAll('×', 'x')
-  return { testo, fonte, termini, opera, superfici, luoghi: luoghiEspliciti, finitura, azione, formato,
+  return { testo, fonte, termini, opera, superfici, luoghi: luoghiEspliciti, finitura, azione, formato, voce: v,
     um: normalizeUnitOfMeasure(v.unita_misura), q: Number(v.quantita), op: v.operazione ?? 'nuova',
     riferimento: v.riferimento_preventivo_lavorazione_id ?? null }
 }
@@ -51,7 +69,9 @@ function corrispondenza(a: Profilo, b: Profilo): Riscontro['tipo'] | undefined {
   let comuni = 0
   for (const termine of a.termini) if (b.termini.has(termine)) comuni++
   const stessaOpera = a.opera && b.opera === a.opera && a.superfici.some(s => b.superfici.includes(s))
-  if (!stessaOpera && (comuni < 2 || comuni < Math.min(a.termini.size, b.termini.size) * 0.75)) return
+  const sintetica = a.opera === b.opera && (a.opera === 'rasatura' || a.opera === 'fissativo') &&
+    (a.testo === a.opera || b.testo === b.opera)
+  if (!stessaOpera && !sintetica && (comuni < 2 || comuni < Math.min(a.termini.size, b.termini.size) * 0.75)) return
   if (incompatibilitaDettagli(a.testo, b.testo)) return
   // La somiglianza non è mai una prova sufficiente per scartare una riga.
   return 'possibile'
@@ -59,10 +79,17 @@ function corrispondenza(a: Profilo, b: Profilo): Riscontro['tipo'] | undefined {
 
 function cerca(a: Profilo, righe: readonly Profilo[]): Riscontro | undefined {
   let dubbia: Riscontro | undefined
+  let possibili = 0
   for (let i = 0; i < righe.length; i++) {
     const tipo = corrispondenza(a, righe[i])
     if (tipo === 'presente') return { tipo, numero: i + 1 }
+    if (tipo) possibili++
     if (tipo && !dubbia) dubbia = { tipo, numero: i + 1 }
+  }
+  if (dubbia && possibili === 1 && a.fonte && a.um && a.q > 0 && Number(a.voce.prezzo_unitario) > 0) {
+    const b = righe[dubbia.numero - 1]
+    if (a.q === b.q && a.um === b.um && a.voce.prezzo_unitario === b.voce.prezzo_unitario &&
+        contenuto(a.voce) === contenuto(b.voce)) return { ...dubbia, tipo: 'presente' }
   }
   return dubbia
 }

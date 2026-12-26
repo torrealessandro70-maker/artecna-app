@@ -8,6 +8,7 @@ export type RigaAppunti = {
   prezzo?: number
   incerta?: boolean
   codice?: string
+  calcolo?: string
 }
 
 const numero = String.raw`(?:\d{1,3}(?:\.\d{3}){1,3},\d{1,6}|\d{1,11}(?:[.,]\d{1,6})?)`
@@ -82,6 +83,7 @@ function leggiRiga(testo: string, riga: number): RigaAppunti | undefined {
   if (dubbia || condizioni.test(origine) || codici.length > 1 || (nota && !notaTecnica) ||
       valutaPresente !== (prezzo ? 1 : 0)) return { ...risultato, incerta: true }
   if (nota) risultato.descrizione += '. ' + nota
+  if (calcolo) risultato.calcolo = calcolo[1] + ' = ' + q[1] + ' ' + q[2]
   if (prezzo) {
     const valore = decimale(prezzo[1])
     if (!(valore > 0) || /[.,]\d{3,}$/.test(prezzo[1]) ||
@@ -100,4 +102,28 @@ export function leggiRigheAppunti(testo: string): RigaAppunti[] {
     if (riga) righe.push(riga)
   })
   return righe
+}
+
+export function leggiElencoAppunti(testo: string) {
+  const righe = leggiRigheAppunti(testo)
+  const lette = new Set(righe.map(r => r.riga))
+  const elenco = testo.split(/\r?\n/).every((s, i) => !s.trim() || lette.has(i + 1) ||
+    /^\s*(?:prepara|segnala|rispetta|usa|riporta|verifica|non inventare)\b/i.test(s) ||
+    /^\s*(?:elenco (?:dei )?)?(?:lavori|lavorazioni|opere|finiture)(?: aggiuntiv[ei])?\s*:\s*$/i.test(s))
+  return { righe, elenco }
+}
+
+// Copia temporanea per il confronto. Espone solo righe interpretabili e
+// verifica che la rimozione non cambi misure, calcoli o codici di listino.
+export function appuntiSenzaTariffe(testo: string) {
+  const { righe, elenco } = leggiElencoAppunti(testo)
+  if (!elenco || !righe.some(r => r.prezzo) || righe.some(r => r.incerta)) return
+  const originali = testo.split(/\r?\n/)
+  const togliPrezzo = new RegExp(String.raw`(?:\s+(?:a|al prezzo|prezzo(?: concordato| unitario)?(?: di|:)?)|[,=:])?\s*${numero}\s*(?:€|euro)\s*\/\s*${um}`, 'iu')
+  const copia = righe.map(r => originali[r.riga - 1].replace(togliPrezzo, '').replace(/\.\./g, '.')).join('\n')
+  if (/€|\beuro\b/i.test(copia)) return
+  const senza = leggiRigheAppunti(copia)
+  if (senza.length === righe.length && senza.every((r,i) => !r.incerta && !r.prezzo &&
+    r.descrizione === righe[i].descrizione && r.unita === righe[i].unita && r.quantita === righe[i].quantita &&
+    r.calcolo === righe[i].calcolo && r.codice === righe[i].codice)) return copia
 }
