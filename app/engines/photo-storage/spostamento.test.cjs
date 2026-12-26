@@ -140,6 +140,72 @@ test('Selettore di sola lettura, nessuna ricorsione, nessun file nascosto, ambig
   await assert.rejects(carica({}, { locks: {} }, {}).scegliOrigine())
 })
 
+test('Galleria: scelta multipla al primo clic, poi verifica della cartella senza leggere le altre foto', async () => {
+  const { origine, file } = scenario()
+  const richieste = []
+  const motore = carica({}, { locks: {} }, {
+    isSecureContext: true,
+    async showOpenFilePicker(opzioni) {
+      richieste.push('foto')
+      assert.equal(opzioni.multiple, true)
+      assert.equal(opzioni.startIn, 'pictures')
+      assert.ok(opzioni.types[0].accept['image/*'].includes('.jpg'))
+      return [...file, origine.aggiungi(foto('esclusa.txt')), origine.aggiungi(foto('.privata.png'))]
+    },
+    async showDirectoryPicker(opzioni) {
+      richieste.push('cartella')
+      assert.equal(opzioni.mode, 'read')
+      assert.equal(opzioni.startIn, file[1])
+      return origine
+    },
+  })
+  const selezione = motore.scegliOrigine('foto')
+  assert.deepEqual(richieste, ['foto'])
+  const scelte = await selezione
+  assert.equal(scelte.cartella, undefined)
+  assert.deepEqual(scelte.file, file)
+  assert.equal(scelte.escluse, 2)
+  origine.values = () => assert.fail('Non elencare la cartella per la selezione dalla galleria')
+  assert.equal(await motore.confermaCartellaFoto([scelte.file[1]]), origine)
+  assert.deepEqual(richieste, ['foto', 'cartella'])
+  assert.deepEqual(origine.permessi, [])
+  assert.deepEqual(origine.rimozioni, [])
+})
+
+test('Galleria: omonimi anche identici, selezione mista e cartella di backup bloccano lo spostamento', async () => {
+  const { origine, file, root } = scenario()
+  const altra = new Cartella(origine.name)
+  const copia = altra.aggiungi(foto('due.png', 1))
+  let scelta = origine
+  const motore = carica({}, { locks: {} }, { isSecureContext: true, showDirectoryPicker: async () => scelta })
+  await assert.rejects(motore.confermaCartellaFoto([]))
+  await assert.rejects(motore.confermaCartellaFoto([file[0], copia]), /non contiene/)
+  scelta = altra
+  await assert.rejects(motore.confermaCartellaFoto([file[1]]), /non contiene/)
+  scelta = root
+  await assert.rejects(motore.confermaCartellaFoto([root.aggiungi(foto('uno.png'))]), /archivio ARTECNA/)
+  for (const dir of [origine, altra, root]) {
+    assert.deepEqual(dir.permessi, [])
+    assert.deepEqual(dir.rimozioni, [])
+  }
+})
+
+test('Annullare il selettore foto non apre cartelle. «Da cartella» continua a funzionare separatamente', async () => {
+  const { origine } = scenario()
+  let cartelle = 0
+  const motore = carica({}, { locks: {} }, {
+    isSecureContext: true,
+    async showOpenFilePicker() { throw new DOMException('Annullato', 'AbortError') },
+    async showDirectoryPicker() { cartelle++; return origine },
+  })
+  await assert.rejects(motore.scegliOrigine('foto'), { name: 'AbortError' })
+  assert.equal(cartelle, 0)
+  assert.equal((await motore.scegliOrigine('cartella')).cartella, origine)
+  assert.equal(cartelle, 1)
+  assert.deepEqual(origine.permessi, [])
+  assert.deepEqual(origine.rimozioni, [])
+})
+
 test('Importazione in sola lettura alla fonte, eliminazione solo dopo conferma e soltanto per le foto importate', async () => {
   const x = scenario()
   const { piano, salvate, escluse, doppioni } = await x.importa()

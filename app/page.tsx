@@ -10757,6 +10757,10 @@ const eliminaFatturaEmessa = async () => {
      client={supabase} utente={idUtenteImpostazioni} sito={{ cantiere_id: sitoFoto.id, cantiere: sitoFoto.nome }}
      nomeUnivoco={nomeUnivocoFoto} categoria={categoriaFoto} nota={notaFotoCantiere}
      geolocalizzazione={geolocalizzazioneFoto} aggiorna={caricaFotoCantiere}
+     preparaCopie={caricaFotoDaInput}
+     motivoBlocco={fotoDaCaricare.length
+       ? 'Per usare «Importa e sposta», salva le foto in attesa con «Classifica e salva» o rimuovile dalle anteprime.'
+       : statoFoto === 'errore' ? 'Ricarica la galleria per usare «Importa e sposta».' : 'Attendi il caricamento della galleria.'}
      disabilitato={statoFoto !== 'pronto' || fotoDaCaricare.length > 0}
      buttonPrimary={buttonPrimary} buttonSecondary={buttonSecondary} />
  ) : null

@@ -25,20 +25,62 @@ const nomeProtetto = /^(?:ARTECNA-Foto-|(?:C-|Storico-).+_[a-f0-9]{20,32}$)/i
 const nomeValido = (nome: string) => nomeFoto.test(nome) && !nomeCopia.test(nome) &&
   !/[\\/\u202a-\u202e\u2066-\u2069]/.test(nome) && !nome.startsWith('.')
 
-export async function scegliOrigine() {
-  type Selettore = (opzioni: { mode: 'read'; id: string }) => Promise<Cartella>
-  const finestra = window as Window & { showDirectoryPicker?: Selettore }
+type Selettori = Window & {
+  showDirectoryPicker?: (opzioni: { mode: 'read'; id?: string; startIn?: FileSystemFileHandle }) => Promise<Cartella>
+  showOpenFilePicker?: (opzioni: {
+    multiple: true; startIn: 'pictures'; id: string
+    types: { description: string; accept: Record<string, string[]> }[]
+  }) => Promise<FileSystemFileHandle[]>
+}
+
+function selettori() {
+  const finestra = window as Selettori
   if (!finestra.showDirectoryPicker || !navigator.locks || !window.isSecureContext) {
     throw Error('Per spostare foto usa Edge o Chrome sul PC. Con «Aggiungi foto» puoi ancora importare una copia.')
   }
-  const cartella = await finestra.showDirectoryPicker({ mode: 'read', id: 'artecna-origine-foto' })
+  return finestra
+}
+
+async function scegliCartellaOrigine(prima?: FileSystemFileHandle) {
+  const finestra = selettori()
+  const cartella = await finestra.showDirectoryPicker!(prima
+    ? { mode: 'read', startIn: prima }
+    : { mode: 'read', id: 'artecna-origine-foto' })
   if (nomeProtetto.test(cartella.name)) throw Error('Seleziona la cartella di provenienza, esterna all’archivio ARTECNA.')
+  return cartella
+}
+
+export async function scegliOrigine(modo: 'foto' | 'cartella' = 'cartella') {
+  const finestra = selettori()
+  if (modo === 'foto' && finestra.showOpenFilePicker) {
+    const scelte = await finestra.showOpenFilePicker({
+      multiple: true, startIn: 'pictures', id: 'artecna-scelta-foto',
+      types: [{ description: 'Foto', accept: { 'image/*': ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic', '.heif'] } }],
+    })
+    const file = scelte.filter(f => f.kind === 'file' && nomeValido(f.name))
+    if (!file.length) throw Error('Seleziona foto in formato JPG, PNG, GIF, WebP, HEIC o HEIF esterne al backup ARTECNA.')
+    return { cartella: undefined, file, escluse: scelte.length - file.length }
+  }
+  const cartella = await scegliCartellaOrigine()
   const file: FileSystemFileHandle[] = []
   const voci = cartella as Cartella & { values(): AsyncIterable<FileSystemHandle> }
   for await (const voce of voci.values()) {
     if (voce.kind === 'file' && nomeValido(voce.name)) file.push(voce as FileSystemFileHandle)
   }
-  return { cartella, file: file.sort((a, b) => a.name.localeCompare(b.name, 'it', { numeric: true })) }
+  return { cartella, file: file.sort((a, b) => a.name.localeCompare(b.name, 'it', { numeric: true })), escluse: 0 }
+}
+
+// La Galleria di Windows può riunire più percorsi. Non basta trovare gli stessi nomi.
+export async function confermaCartellaFoto(file: FileSystemFileHandle[]) {
+  if (!file.length) throw Error('Seleziona almeno una foto.')
+  const cartella = await scegliCartellaOrigine(file[0])
+  for (const scelta of file) {
+    const corrente = await cartella.getFileHandle(scelta.name, { create: false }).catch(() => null)
+    if (!corrente || !await corrente.isSameEntry(scelta)) {
+      throw Error('La cartella non contiene tutte le foto selezionate. Scegli la cartella corretta o sposta le foto di una cartella alla volta.')
+    }
+  }
+  return cartella
 }
 
 async function controllaUtente(client: SupabaseClient, utente: string) {
