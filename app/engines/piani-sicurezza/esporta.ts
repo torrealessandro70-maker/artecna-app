@@ -2,12 +2,11 @@ export type DocumentoPiano = {
   tipo: 'pos' | 'pimus'
   cantiere: string
   revisione: string
+  pronto?: boolean
   sezioni: { titolo: string; righe: { etichetta: string; valore: string }[] }[]
 }
 
 const logo = '/branding/artecna-original.png'
-const stato = 'BOZZA DA VERIFICARE'
-const avviso = 'Non valida per l’uso in cantiere'
 const docx = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
 
 // I campi possono provenire da testo libero, anche incollato da altri documenti.
@@ -22,9 +21,14 @@ function contenuto(d: DocumentoPiano) {
   const titolo = d.tipo === 'pos' ? 'Piano operativo di sicurezza' : 'Piano di montaggio, uso e smontaggio del ponteggio'
   const cantiere = d.cantiere.trim() || 'Cantiere da completare'
   const revisione = d.revisione.trim() || 'Da completare'
-  const nome = `ARTECNA-${sigla}-${cantiere.slice(0, 90)}-rev${revisione.slice(0, 20)}-bozza`.replace(/[^\p{L}\p{N}.-]+/gu, '-')
+  const pronto = d.pronto === true
+  const stato = pronto ? 'PIANO PRONTO PER LA VERIFICA DEL TECNICO' : 'IN PREPARAZIONE'
+  const avviso = pronto ? 'Controlli documentali completati · In attesa del riscontro tecnico'
+    : 'Controlli documentali aperti · Non utilizzare per i lavori'
+  const suffisso = pronto ? 'per-verifica-tecnica' : 'bozza'
+  const nome = `ARTECNA-${sigla}-${cantiere.slice(0, 90)}-rev${revisione.slice(0, 20)}-${suffisso}`.replace(/[^\p{L}\p{N}.-]+/gu, '-')
   return {
-    nome, sigla, titolo,
+    nome, sigla, titolo, stato, avviso,
     riferimento: `${cantiere}   ·   Rev. ${revisione}`,
     sezioni: d.sezioni.map((sezione, i) => ({
       titolo: `${String(i + 1).padStart(2, '0')}   ${sezione.titolo}`,
@@ -42,7 +46,7 @@ function html(d: DocumentoPiano) {
 <style>
 @page {
   size: A4 portrait; margin: 16mm 18mm 20mm;
-  @bottom-left { content: "${p.sigla}   ·   ${stato}   ·   ${avviso}"; font: bold 8pt Arial; color: #92410d }
+  @bottom-left { content: "${p.sigla} · ${p.stato}\\A ${p.avviso}"; white-space: pre-line; font: bold 8pt/1.35 Arial; color: #92410d }
   @bottom-right { content: counter(page) " / " counter(pages); font: 9pt Arial; color: #163353 }
 }
 body { margin: 0 auto; max-width: 174mm; color: #203449; font: 11pt/1.35 Arial,sans-serif; overflow-wrap: anywhere }
@@ -60,12 +64,12 @@ dd { margin: .5mm 0 0; white-space: pre-wrap; widows: 2; orphans: 2 }
 footer { margin-top: 6mm; padding-top: 2mm; border-top: 1pt solid #e67c24; font-size: 9pt; color: #92410d; break-before: avoid }
 @media screen { body { padding: 5vw } }
 </style></head><body>
-<header><img src="${logo}" alt="ARTECNA"><aside><strong>${p.sigla} · ${stato}</strong><br>${avviso}</aside></header>
+<header><img src="${logo}" alt="ARTECNA"><aside><strong>${p.sigla} · ${p.stato}</strong><br>${p.avviso}</aside></header>
 <h1>${p.titolo}</h1><p>${escapeXml(p.riferimento)}</p>
 ${p.sezioni.map(s => `<section><h2>${escapeXml(s.titolo)}</h2><dl>${s.righe.map(r =>
     `<dt>${escapeXml(r.etichetta)}</dt><dd class="${r.mancante ? 'manca' : ''}">${escapeXml(r.valore)}</dd>`
   ).join('')}</dl></section>`).join('')}
-<footer>${stato} · ${avviso}</footer></body></html>`
+<footer><strong>${p.stato}</strong><br>${p.avviso}</footer></body></html>`
 }
 
 export function stampaPiano(d: DocumentoPiano): void {
@@ -147,17 +151,19 @@ async function creaWord(d: DocumentoPiano) {
   ).join('')
   xml('word/document.xml', `<w:document xmlns:w="${w}" xmlns:r="${rel}"><w:body>
     ${paragrafo(immagine ? marchio() : testo('ARTECNA', 28, blu, true), 0, true, 'E67C24')}
-    ${paragrafo(testo(`${p.sigla}   ·   ${stato}   ·   ${avviso}`, 20, ambra, true), 180, true)}
+    ${paragrafo(testo(`${p.sigla}   ·   ${p.stato}`, 20, ambra, true), 180, true)}
+    ${paragrafo(testo(p.avviso, 19, ambra), 0, true)}
     ${paragrafo(testo(p.titolo, 38, blu, true), 100, true)}
     ${paragrafo(testo(p.riferimento, 22, blu), 0)}
     ${corpo}
     <w:sectPr><w:footerReference w:type="default" r:id="footer"/>
-    <w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="960" w:right="1020" w:bottom="1200" w:left="1020" w:header="540" w:footer="580" w:gutter="0"/></w:sectPr>
+    <w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="960" w:right="1020" w:bottom="1320" w:left="1020" w:header="540" w:footer="580" w:gutter="0"/></w:sectPr>
   </w:body></w:document>`)
   const campo = (nome: string) => `<w:fldSimple w:instr="${nome}" w:dirty="true">${testo('1', 18, blu)}</w:fldSimple>`
   xml('word/footer1.xml', `<w:ftr xmlns:w="${w}"><w:p>
     <w:pPr><w:tabs><w:tab w:val="right" w:pos="9860"/></w:tabs></w:pPr>
-    ${testo(`${p.sigla}   ·   ${stato}   ·   ${avviso}`, 17, ambra, true)}
+    ${testo(`${p.sigla}   ·   ${p.stato}`, 17, ambra, true)}
+    <w:r><w:br/></w:r>${testo(p.avviso, 17, ambra)}
     <w:r><w:tab/></w:r>${campo('PAGE')}${testo(' / ', 18, blu)}${campo('NUMPAGES')}
   </w:p></w:ftr>`)
   return { nome: p.nome, blob: await zip.generateAsync({ type: 'blob', mimeType: docx, compression: 'DEFLATE' }) }

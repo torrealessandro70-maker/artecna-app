@@ -20,7 +20,20 @@ test('la stampa segnala i popup bloccati', t => {
   assert.throws(() => stampaPiano(piano), /popup/)
 })
 
-test('stampa A4 della sola bozza, con testo protetto e numerazione', t => {
+const stati = [
+  { pronto: undefined, suffisso: 'bozza', stato: 'IN PREPARAZIONE', avviso: 'Controlli documentali aperti · Non utilizzare per i lavori' },
+  { pronto: true, suffisso: 'per-verifica-tecnica', stato: 'PIANO PRONTO PER LA VERIFICA DEL TECNICO',
+    avviso: 'Controlli documentali completati · In attesa del riscontro tecnico' },
+]
+
+function verificaStato(testo, atteso) {
+  assert.ok(testo.includes(atteso.stato))
+  assert.ok(testo.includes(atteso.avviso))
+  assert.ok(!testo.includes(stati.find(s => s !== atteso).stato))
+  assert.doesNotMatch(testo, /BOZZA DA VERIFICARE|Non valida per l’uso in cantiere|approvato|conforme/i)
+}
+
+test('stampa A4 con testo protetto, stato in intestazione e piè di pagina e numerazione', t => {
   let html, stampato = false
   const popup = {
     document: { open() {}, write(s) { html = s }, close() {} },
@@ -28,20 +41,25 @@ test('stampa A4 della sola bozza, con testo protetto e numerazione', t => {
   }
   global.window = { open: () => popup }
   t.after(() => { delete global.window })
-  stampaPiano(piano)
+  for (const pronto of [undefined, false, 'true', true]) {
+    const atteso = stati[pronto === true ? 1 : 0]
+    stampaPiano({ ...piano, pronto })
+    assert.ok(html.includes('<title>ARTECNA-POS-Prova-A-B-rev02-' + atteso.suffisso + '</title>'))
+    verificaStato(html.match(/<header>.*<\/header>/)[0], atteso)
+    verificaStato(html.match(/<footer>.*<\/footer>/)[0], atteso)
+    verificaStato(html.match(/@bottom-left.*}/)[0], atteso)
+  }
   assert.equal(popup.opener, null)
   assert.ok(stampato)
   assert.match(html, /size: A4/)
   assert.match(html, /counter\(pages\)/)
-  assert.match(html, /POS · BOZZA DA VERIFICARE/)
-  assert.match(html, /Non valida per l’uso in cantiere/)
   assert.match(html, /class="manca">Da completare/)
   assert.match(html, /A&amp;B/)
   assert.doesNotMatch(html, /<script>|\u0003/)
 })
 
-for (const conLogo of [true, false]) {
-  test(`DOCX PiMUS modificabile ${conLogo ? 'con logo' : 'anche senza rete'}`, async t => {
+for (const atteso of stati) for (const conLogo of [true, false]) {
+  test(`DOCX PiMUS ${atteso.suffisso} ${conLogo ? 'con logo' : 'anche senza rete'}`, async t => {
     let blob, clic, rimosso
     const link = { click() { clic = true }, remove() { rimosso = true } }
     global.document = { createElement: () => link, body: { append() {} } }
@@ -52,10 +70,10 @@ for (const conLogo of [true, false]) {
       if (!conLogo) throw new Error('Offline')
       return new Response(readFileSync('public/branding/artecna-original.png'), { headers: { 'Content-Type': 'image/png' } })
     })
-    await scaricaWord({ ...piano, tipo: 'pimus' })
+    await scaricaWord({ ...piano, tipo: 'pimus', pronto: atteso.pronto })
     assert.deepEqual(fetch.mock.calls.map(c => c.arguments[0]), ['/branding/artecna-original.png'])
     assert.ok(clic && rimosso)
-    assert.equal(link.download, 'ARTECNA-PiMUS-Prova-A-B-rev02-bozza.docx')
+    assert.equal(link.download, 'ARTECNA-PiMUS-Prova-A-B-rev02-' + atteso.suffisso + '.docx')
     assert.match(blob.type, /wordprocessingml.document$/)
     const zip = await JSZip.loadAsync(await blob.arrayBuffer(), { checkCRC32: true })
     const xml = file => zip.file(file).async('string')
@@ -71,8 +89,8 @@ for (const conLogo of [true, false]) {
     assert.match(corpo, /Da completare/)
     assert.match(corpo, /&lt;script&gt;/)
     assert.doesNotMatch(corpo, /<script>|\u0003/)
-    assert.match(footer, /BOZZA DA VERIFICARE/)
-    assert.match(footer, /Non valida per l’uso in cantiere/)
+    verificaStato(corpo, atteso)
+    verificaStato(footer, atteso)
     assert.match(footer, /w:instr="PAGE"/)
     assert.match(footer, /w:instr="NUMPAGES"/)
   })

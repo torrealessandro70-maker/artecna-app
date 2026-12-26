@@ -1,4 +1,4 @@
-import { schede, type Campi, type TipoPiano } from './piano'
+import { rilieviDocumento, schede, type Campi, type TipoPiano } from './piano'
 
 // Si cercano etichette esplicite, senza attribuire incarichi in base alle presenze,
 // dedurre procedure dalle lavorazioni o usare l'indirizzo della sede per il cantiere.
@@ -133,16 +133,53 @@ export function estraiCampi(tipo: TipoPiano, testo: string, campi: Campi) {
     if (elenco.length < 20) elenco.push(v)
   }
 
-  const righe = testo.replace(/\r\n?/g, '\n').replace(/\u00ad/g, '').split('\n')
+  let righe = testo.replace(/\r\n?/g, '\n').replace(/\u00ad/g, '').split('\n')
     .map(r => r.replace(/\t/g, '|').replace(/\s+/g, ' ').trim()).filter(Boolean)
+  for (const [, avviso, rileva] of rilieviDocumento) {
+    if (righe.some(r => rileva.test(r))) avvisi.add(avviso)
+  }
+  // Nei fascicoli con colonne «Voce | Dati identificativi» le fasi,
+  // le firme e l'indice degli allegati non sono coppie campo/valore.
+  const intestazione = righe.slice(0, 10)
+  const vecchioPos = /^PIANO OPERATIVO DI SICUREZZA$/i.test(righe[0] || '')
+  const vecchioPimus = /^PIANO DI MONTAGGIO, USO E SMONTAGGIO$/i.test(righe[0] || '')
+  if ((vecchioPos || vecchioPimus) && intestazione.some(r => /^Voce\s*\|\s*Dati identificativi$/i.test(r))) {
+    const prima = intestazione.find(r => /^Committente\s*:/i.test(r))
+    const indirizzo = intestazione.find(r => strada.test(normalizza(r)))
+    if (indirizzo) aggiungi('indirizzo', indirizzo)
+    const celle = (chiave: string) => righe.find(r => r.toLowerCase().startsWith(chiave + ' | '))?.split('|')[1]?.trim() || ''
+    if (vecchioPos) {
+      const [ragione, sede] = celle('impresa affidataria / esecutrice').split(/\s+[–—]\s+/)
+      if (ragione) aggiungi('impresa', ragione)
+      const contatto = celle('contatti').match(/(?:\+39\s*)?\d[\d .]{7,16}\d/)?.[0]
+      if (sede) aggiungi('sede', [sede, contatto].filter(Boolean).join(' · '))
+      if (tipo === 'pos') {
+        aggiungi('attivita', celle('attività'))
+        aggiungi('organizzazione', celle('periodo e turni'))
+      }
+    } else {
+      const [azienda, datore] = celle('impresa / datore di lavoro').split(';')
+      if (azienda) aggiungi('impresa', azienda.split(',')[0])
+      if (datore) aggiungi('datore', datore.replace(/\.$/, ''))
+      if (tipo === 'pimus') {
+        aggiungi('fabbricante', celle('sistema / produttore'))
+        aggiungi('preposto', celle('preposto montaggio/smontaggio'))
+        aggiungi('squadra', celle('squadra'))
+      }
+    }
+    const ruoli = vecchioPos ? righe.filter(r => /^(?:Datore di lavoro|RSPP|RLS|Medico competente|Direttore tecnico|Capocantiere e preposto|Emergenze):/i.test(r) &&
+      r.includes('|')).map(r => r.split('|')[0].replace(/^Direttore tecnico:/i, 'Direttore tecnico di cantiere:').replace(/^Capocantiere e preposto:/i, 'Preposto:')) : []
+    righe = [prima || '', ...ruoli].filter(Boolean)
+    avvisi.add('Piano precedente. Controlla la revisione e le nomine. Firme, sequenze e calcoli non sono acquisiti.')
+  }
   // Il nostro Word usa un paragrafo per l'etichetta e uno per il valore.
   // Evita di rileggere il testo AI o le singole fasi come campi del modulo.
-  if (/bozza da verificare/i.test(testo) && righe.some(r => /^01\s+Cantiere e impresa$/i.test(r))) {
+  if (/bozza da verificare|in preparazione|piano pronto per la verifica del tecnico/i.test(testo) && righe.some(r => /^01\s+Cantiere e impresa$/i.test(r))) {
     const sezioni = [...schede.pos, ...schede.pimus]
     const titoloDiSezione = (r: string) => /^(?:\d{2,})\s+(.+)$/.exec(r)?.[1]
     const intestazione = (r: string) => {
       const t = titoloDiSezione(r)
-      return t && (sezioni.some(s => s.titolo === t) || /^(?:Fase di lavoro \d+|Sintesi tecnica da verificare|Fonti e punti di controllo)$/.test(t))
+      return t && (sezioni.some(s => s.titolo === t) || /^(?:Fase di lavoro \d+|Sintesi tecnica da verificare|Fonti e punti di controllo|Fonti esaminate|Riepilogo dei controlli documentali)$/.test(t))
     }
     let sezione
     for (let i = 0; i < righe.length; i++) {

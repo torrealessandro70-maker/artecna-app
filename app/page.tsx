@@ -12320,7 +12320,7 @@ onDocumentAction={gestisciAzioneDocumento}
     salvato={caricaEconomia} excel={generaExcelDaPreventivoAi} />
 )}
 
-<PianiSicurezza key={utente.id} db={supabase} cantieri={cantieri}
+<PianiSicurezza key={utente.id} utenteId={utente.id} db={supabase} cantieri={cantieri}
   attivo={sezioneAttiva === 'creaPos' ? 'pos' : sezioneAttiva === 'creaPimus' ? 'pimus' : null}
   chiudi={() => setSezioneAttiva('home')} />
 

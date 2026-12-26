@@ -62,10 +62,10 @@ function simulazione(opzioni = {}) {
     '../../../lib/supabaseClient': { configurazioneDesktop: () => ({ url: 'https://test.invalid', key: 'anon' }) },
   }
   const exports = {}
-  runInNewContext(route, { exports, process: { env }, Response, require: k => dipendenze[k] })
-  async function invia(body = dati, authorization = 'Bearer jwt-test') {
+  runInNewContext(route, { exports, process: { env }, Response, Buffer, TextDecoder, require: k => dipendenze[k] })
+  async function invia(body = dati, authorization = 'Bearer jwt-test', headers = {}) {
     const req = new Request('https://test.invalid/api/bozza-sicurezza', {
-      method: 'POST', headers: { authorization, 'Content-Type': 'application/json' },
+      method: 'POST', headers: { authorization, 'Content-Type': 'application/json', ...headers },
       body: typeof body === 'string' ? body : JSON.stringify(body),
     })
     const risposta = await exports.POST(req)
@@ -136,4 +136,82 @@ test('errore, interruzione, rifiuto o bozza non valida sono gestiti senza divulg
   for (const opzioni of [
     { erroreAI: true }, { stato: 'incomplete' }, { output: '' }, { output: 'dettagli privati' }, { output: '{}' },
   ]) assert.equal((await simulazione(opzioni).invia()).stato, 502)
+})
+
+// JPEG sintetico di un pixel grigio. Per i casi limite aggiungiamo segmenti
+// di commento con lunghezza esplicita senza cambiare la parte visiva.
+const pixel = Buffer.from('/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAABAAEDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAT/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAAP/EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/AJAAf//Z', 'base64')
+const prefissoJPEG = 'data:image/jpeg;base64,'
+function jpeg(size = pixel.length) {
+  const pezzi = [pixel.subarray(0, 2)]
+  for (let resto = size - pixel.length; resto > 0;) {
+    const commento = Buffer.alloc(Math.min(resto, 65536), 32)
+    commento.writeUInt16BE(0xfffe, 0)
+    commento.writeUInt16BE(commento.length - 2, 2)
+    pezzi.push(commento)
+    resto -= commento.length
+  }
+  return prefissoJPEG + Buffer.concat([...pezzi, pixel.subarray(2)]).toString('base64')
+}
+
+test('solo foto confermate senza testo, con etichette in ordine e una sola richiesta AI', async () => {
+  const { invia, chiamate } = simulazione()
+  const foto = [jpeg(), jpeg(512)]
+  assert.deepEqual(await invia({ ...dati, tipo: 'pimus', testo: '', foto, conferma_foto: true }),
+    { stato: 200, json: { tipo: 'pimus', cantiere_id, bozza } })
+  const ai = chiamate.filter(([k]) => k === 'AI')
+  assert.equal(ai.length, 1)
+  const richiesta = ai[0][1]
+  assert.equal(richiesta.model, 'gpt-4.1-mini')
+  assert.equal(richiesta.store, false)
+  assert.equal(richiesta.text.format.strict, true)
+  assert.match(richiesta.instructions, /Foto 1, Foto 2/)
+  assert.match(richiesta.instructions, /condizioni visibili/)
+  assert.match(richiesta.instructions, /identità, ruoli, autorizzazioni, misure/)
+  assert.deepEqual(JSON.parse(JSON.stringify(richiesta.input)), [{
+    role: 'user', content: [
+      { type: 'input_text', text: '{"testo":""}' },
+      { type: 'input_text', text: 'Foto 1' }, { type: 'input_image', image_url: foto[0], detail: 'high' },
+      { type: 'input_text', text: 'Foto 2' }, { type: 'input_image', image_url: foto[1], detail: 'high' },
+    ],
+  }])
+})
+
+test('rifiuta foto senza consenso, link, formati simulati, dimensioni errate o campi extra prima del provider', async () => {
+  const { invia, chiamate } = simulazione()
+  const foto = [jpeg()]
+  for (const extra of [
+    { foto }, { conferma_foto: true }, { foto, conferma_foto: false }, { foto, conferma_foto: 'true' },
+    { foto, conferma_foto: true, extra: 1 }, { foto: [], conferma_foto: true },
+    { foto: Array(4).fill(jpeg()), conferma_foto: true },
+    ...[null, 123, 'https://test.invalid/foto.jpg', 'data:image/png;base64,AAAA',
+      prefissoJPEG + Buffer.from('non è una foto').toString('base64'),
+      prefissoJPEG + '!!' + jpeg().slice(prefissoJPEG.length), jpeg().slice(0, -4),
+      jpeg(1024 * 1024 + 1)].map(v => ({ foto: [jpeg(), v], conferma_foto: true })),
+  ]) assert.equal((await invia({ ...dati, ...extra })).stato, 400)
+  assert.deepEqual(chiamate, [])
+})
+
+test('tre foto da 1 MiB e testo massimo sono accettati. Controlla la dimensione complessiva anche senza Content-Length', async () => {
+  const { invia, chiamate } = simulazione()
+  const testo = 'è'.repeat(16000)
+  const foto = Array(3).fill(jpeg(1024 * 1024))
+  assert.equal((await invia({ ...dati, testo, foto, conferma_foto: true })).stato, 200)
+  const contenuto = chiamate[4][1].input[0].content
+  assert.equal(contenuto.filter(v => v.type === 'input_image').length, 3)
+  assert.deepEqual(JSON.parse(contenuto[0].text), { testo })
+  assert.equal((await invia(dati, 'Bearer jwt-test', { 'Content-Length': '4300001' })).stato, 413)
+  assert.equal((await invia(' '.repeat(4300001))).stato, 413)
+  assert.equal(chiamate.length, 5)
+})
+
+test('neppure le foto confermate superano il controllo owner e non compaiono negli errori', async () => {
+  const foto = [jpeg()]
+  for (const [opzioni, atteso] of [[{ negato: true }, 403], [{ erroreAI: true }, 502]]) {
+    const { invia, chiamate } = simulazione(opzioni)
+    const risposta = await invia({ ...dati, foto, conferma_foto: true })
+    assert.equal(risposta.stato, atteso)
+    assert.doesNotMatch(risposta.json.error, /base64|data:image/)
+    if (atteso === 403) assert.ok(!chiamate.some(([k]) => k === 'AI'))
+  }
 })

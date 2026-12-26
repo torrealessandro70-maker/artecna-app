@@ -11,12 +11,17 @@ import {
   apriCopia, creaBozza, documento, fase, redazione, salvaCopia, schede, titoli,
   type Bozza, type Campi, type Scheda, type TipoPiano,
 } from '../engines/piani-sicurezza/piano'
+import ControlliPiani from './ControlliPiani'
+import { esamina, conEsame, registroVuoto, type Conferme } from '../engines/piani-sicurezza/controlli'
+import FotoPiani from './FotoPiani'
+import AttestatiPiani from './AttestatiPiani'
 import AssistentePiani from './AssistentePiani'
 import { domanda, suggerimenti, attivitaPreviste, type Proposte } from '../engines/piani-sicurezza/suggerimenti'
 import VistaOperativa from './VistaOperativa'
 import css from './PianiSicurezza.module.css'
 
 type Props = {
+  utenteId: string
   db: SupabaseClient
   cantieri: readonly Cantiere[]
   attivo: TipoPiano | null
@@ -35,17 +40,19 @@ export default function PianiSicurezza(props: Props) {
   </>
 }
 
-function Piano({ attivo, tipo, cantieri, db, chiudi, altro, comunica }: Props & Collegamento & { tipo: TipoPiano }) {
+function Piano({ attivo, utenteId, tipo, cantieri, db, chiudi, altro, comunica }: Props & Collegamento & { tipo: TipoPiano }) {
   const [id, seleziona] = useState('')
   const [revisione, aggiorna] = useState(0)
   const [modificato, modifica] = useState(false)
+  const [registroPendente, proteggi] = useState(false)
   const [occupato, occupa] = useState(false)
   const attiva = attivo === tipo
   const sigla = tipo === 'pos' ? 'POS' : 'PiMUS'
   const elenco = cantieri.filter(c => c.id && c.destinazione_amministrativa !== 'archivio_acquisti_personali')
     .sort((a, b) => a.nome.localeCompare(b.nome, 'it'))
   const sito = elenco.find(c => c.id === id)
-  const sostituisci = () => !modificato || window.confirm('Le modifiche non salvate andranno perse. Continuare?')
+  const sostituisci = () => !(modificato || registroPendente) ||
+    window.confirm('I dati non salvati del piano o del registro riservato andranno persi. Continuare?')
 
   useEffect(() => {
     if (!modificato) return
@@ -62,7 +69,7 @@ function Piano({ attivo, tipo, cantieri, db, chiudi, altro, comunica }: Props & 
         <div className={css.azioni}>
           <label className={css.selettore}>Seleziona il cantiere
             <select aria-label="Seleziona il cantiere" value={sito ? id : ''} disabled={occupato} onChange={e => {
-              if (sostituisci()) { seleziona(e.target.value); modifica(false) }
+              if (sostituisci()) { seleziona(e.target.value); modifica(false); proteggi(false) }
             }}>
               <option value="">Scegli dall’elenco…</option>
               {elenco.map(c => <option key={c.id} value={c.id}>{c.nome}
@@ -71,25 +78,26 @@ function Piano({ attivo, tipo, cantieri, db, chiudi, altro, comunica }: Props & 
             </select>
           </label>
           {sito && <button type="button" disabled={occupato} onClick={() => {
-            if (sostituisci()) { modifica(false); aggiorna(n => n + 1) }
+            if (sostituisci()) { modifica(false); proteggi(false); aggiorna(n => n + 1) }
           }}><RefreshCw />Ricarica dati</button>}
         </div>
         {!sito && <p>{elenco.length
           ? 'La scheda si compila con i dati disponibili. Potrai controllarli e chiedere all’AI una prima stesura.'
           : 'Nessun cantiere disponibile. Controlla l’elenco Cantieri.'}</p>}
       </div>
-      {sito && <Editor key={id + '-' + revisione} db={db} tipo={tipo} sito={sito} id={id} sigla={sigla} altro={altro} comunica={comunica}
-        modificato={modificato} modifica={modifica} occupato={occupato} occupa={occupa} />}
+      {sito && <Editor key={id + '-' + revisione} db={db} tipo={tipo} sito={sito} attiva={attiva} utenteId={utenteId} id={id} sigla={sigla} altro={altro} comunica={comunica}
+        proteggi={proteggi} modificato={modificato} modifica={modifica} occupato={occupato} occupa={occupa} />}
     </div>
   </VistaOperativa>
 }
 
 type EditorProps = Collegamento & {
+  attiva: boolean, utenteId: string, proteggi: (v: boolean) => void,
   db: SupabaseClient, tipo: TipoPiano, sito: Cantiere, id: string, sigla: string,
   modificato: boolean, modifica: (v: boolean) => void, occupato: boolean, occupa: (v: boolean) => void,
 }
 
-function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occupa, altro, comunica }: EditorProps) {
+function Editor({ db, tipo, proteggi, attiva, utenteId, sito, id, sigla, modificato, modifica, occupato, occupa, altro, comunica }: EditorProps) {
   // Il componente è legato alla chiave utente, tipo e cantiere. Un aggiornamento
   // dell'elenco generale non deve sovrascrivere una bozza in lavorazione.
   const origine = useRef(sito)
@@ -98,6 +106,11 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
   const [errore, segnala] = useState('')
   const [stato, informa] = useState('')
   const [copia, daFile] = useState(false)
+  const [conferme, verifica] = useState<Conferme>({})
+  const [registro, aggiornaRegistro] = useState(registroVuoto)
+  const [foto, impostaFoto] = useState<string[]>([])
+  const [conferma, confermaInvio] = useState(false)
+  const [primaAttiva, memorizzaAttiva] = useState(attiva)
   const [generando, genera] = useState(false)
   const file = useRef<HTMLInputElement>(null)
   const lock = useRef(false)
@@ -114,6 +127,14 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
     return () => { attuale = false; attesa.current?.abort() }
   }, [db, tipo])
 
+  function cambiaFoto(valori: string[]) {
+    confermaInvio(false)
+    impostaFoto(valori)
+  }
+  if (primaAttiva !== attiva) {
+    memorizzaAttiva(attiva)
+    if (!attiva) confermaInvio(false)
+  }
   const campiCondivisi = bozza?.campi
   useEffect(() => {
     if (campiCondivisi) comunica({ id, campi: campiCondivisi })
@@ -128,9 +149,12 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
   const previste = tipo === 'pos' ? attivitaPreviste(dati.campi) : []
   const aggiunta = terminiConfermati(dati.campi, dati.tecnico)
   const testoIntegrato = [dati.tecnico, aggiunta].filter(Boolean).join('\n')
-  const documentoAttuale = documento(tipo, dati, fontiAttuali)
+  const esame = esamina(tipo, dati, registro, conferme)
+  const documentoAttuale = conEsame(documento(tipo, dati, fontiAttuali), esame, dati.campi.referente)
+  const controlliAperti = esame.mancanti.length + esame.verifiche.filter(v => !v.confermato).length
 
   function aggiorna(valori: Partial<Bozza>) {
+    if (!valori.riscontri) verifica({})
     impostaBozza({ ...dati, ...valori })
     modifica(true)
     segnala('')
@@ -150,6 +174,9 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
     finally { lock.current = false; occupa(false) }
   }
   async function prepara() {
+    if (foto.length && (!conferma || foto.length > 3)) return
+    const immagini = foto.length ? { foto, conferma_foto: true } : {}
+    confermaInvio(false)
     const controller = new AbortController()
     attesa.current = controller
     const timer = window.setTimeout(() => controller.abort(), 65000)
@@ -161,7 +188,7 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
       const risposta = await fetch('/api/bozza-sicurezza', {
         method: 'POST', signal: controller.signal, cache: 'no-store',
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ tipo, cantiere_id: id, testo: dati.tecnico.trim() }),
+        body: JSON.stringify({ tipo, cantiere_id: id, testo: dati.tecnico.trim(), ...immagini }),
       })
       const json = await risposta.json()
       if (!risposta.ok) {
@@ -176,6 +203,8 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
     if (f.size > 5000000) throw Error()
     const contenuto = apriCopia(await f.text(), tipo, id, origine.current.nome)
     if (!window.confirm('Aprire la copia locale al posto della scheda attuale? Le modifiche non salvate andranno perse.')) return
+    cambiaFoto([])
+    verifica({})
     impostaBozza(contenuto.bozza)
     impostaFonti({ campi: {}, tecnico: '', fonti: contenuto.fonti, avvisi: contenuto.avvisi })
     daFile(true)
@@ -198,25 +227,30 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
     <div className={css.carta}>
       <div className={css.riga}>
         <h3>{copia ? 'Copia locale' : 'Dati raccolti'} · {fonti.fonti.length} fonti</h3>
-        <span className={css.stato}>Bozza da verificare</span>
+        <span className={css.stato}>{esame.pronto ? 'Piano pronto per la verifica del tecnico' : 'In preparazione · ' + controlliAperti + ' controlli aperti'}</span>
+        <button type="button" onClick={() => document.getElementById('controlli-' + tipo)?.focus()}>
+          {esame.pronto ? 'Rivedi i riscontri' : 'Vai ai controlli'}
+        </button>
       </div>
       <p>{fonti.fonti.join(' · ')}</p>
-      {fonti.avvisi.length > 0 && <details className={css.avvisi} open>
-        <summary>Punti da verificare ({fonti.avvisi.length})</summary>
+      {fonti.avvisi.length > 0 && <details className={css.avvisi} open={!esame.pronto}>
+        <summary>{esame.pronto ? 'Avvisi esaminati' : 'Punti da verificare'} ({fonti.avvisi.length})</summary>
         <ul>{fonti.avvisi.map((a, i) => <li key={i}>{a}</li>)}</ul>
       </details>}
       <p className={css.nota}>{tipo === 'pos'
         ? 'Completa con il datore di lavoro i rischi e le misure di ogni fase.'
         : 'La persona competente deve verificare la configurazione sul libretto, sul disegno e sull’eventuale progetto.'}
-        {' '}La bozza non è valida per l’uso in cantiere.{' '}
+        {' '}
         <a target="_blank" rel="noopener noreferrer" href={'https://www.gazzettaufficiale.it/eli/gu/2009/09/29/226/so/177/sg/pdf#page=' + (tipo === 'pos' ? 159 : 192)}>
           D.Lgs. 81/08 · {tipo === 'pos' ? 'All. XV, § 3.2' : 'All. XXII'}
         </a>
       </p>
     </div>
 
-    <AssistentePiani key={copia ? 'locale' : 'app'} tipo={tipo} dati={dati} proposte={proposte}
+    <AssistentePiani utenteId={utenteId} key={copia ? 'locale' : 'app'} tipo={tipo} dati={dati} proposte={proposte}
       occupato={occupato} aggiorna={aggiorna} esegui={esegui} />
+
+    <AttestatiPiani riepilogo={aggiornaRegistro} proteggi={proteggi} verifica={verifica} tipo={tipo} id={id} utenteId={utenteId} dati={dati} occupato={occupato} esegui={esegui} aggiorna={aggiornaCampi} />
 
     <div className={css.carta}>
       <h3>Prima stesura con AI</h3>
@@ -225,7 +259,7 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
         <p>Restano nella scheda locale. Riporta sotto solo i dettagli tecnici che vuoi far considerare all’AI.</p>
         <ul>{fonti.daIntegrare.map((v, i) => <li key={i}>{v}</li>)}</ul>
       </details>}
-      <p>Rivedi i termini riconosciuti e aggiungi i dettagli tecnici. Togli nomi, contatti e prezzi. Solo il testo qui sotto sarà inviato al modello quando premi il pulsante. Le modifiche ai campi del piano restano separate.</p>
+      <p>Rivedi i termini riconosciuti e aggiungi i dettagli tecnici. Togli nomi, contatti e prezzi. Premendo il pulsante invii all’AI il testo qui sotto e solo le foto che selezioni e confermi. I campi del piano e i documenti restano separati.</p>
       {aggiunta && !dati.proposta && <div className={css.proposta}>
         <p>{aggiunta}</p>
         <div className={css.azioni}>
@@ -238,8 +272,10 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
           placeholder={tipo === 'pos' ? 'Indica attività, fasi, macchine e interferenze note…' : 'Indica le caratteristiche documentate del ponteggio e dell’area…'}
           onChange={e => aggiorna({ tecnico: e.target.value })} />
       </label>
+      <FotoPiani db={db} id={id} utenteId={utenteId} foto={foto} cambia={cambiaFoto} conferma={conferma}
+        confermaInvio={confermaInvio} occupato={occupato || !!dati.proposta} esegui={esegui} />
       <div className={css.riga}>
-        <button type="button" className={css.primario} disabled={occupato || !!dati.proposta || !dati.tecnico.trim() || dati.tecnico.length > 16000}
+        <button type="button" className={css.primario} disabled={occupato || !!dati.proposta || (foto.length ? !conferma : !dati.tecnico.trim()) || dati.tecnico.length > 16000}
           onClick={() => esegui(prepara, 'Generazione non riuscita. La scheda è intatta. Riprova o prosegui a mano.')}>
           <Sparkles />{generando ? 'Preparo la bozza…' : 'Prepara bozza con AI'}
         </button>
@@ -258,6 +294,9 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
         </div>
       </div>}
       {dati.campi.redazione !== undefined && <label>Sintesi tecnica da verificare
+        {/^\s*Verifiche aperte\s*$/im.test(dati.campi.redazione) && <span className={css.nota}>
+          Risolvi i quesiti e sostituisci la sezione «Verifiche aperte» con gli esiti prima di presentare il piano.
+        </span>}
         <textarea rows={12} value={dati.campi.redazione} disabled={occupato}
           onChange={e => aggiornaCampi({ redazione: e.target.value })} />
       </label>}
@@ -302,6 +341,11 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
       </>}
     </div>
 
+    <ControlliPiani tipo={tipo} esame={esame} occupato={occupato} riferimento={(k, v) => {
+      aggiorna({ riscontri: { ...dati.riscontri, [k]: v } })
+      verifica(prev => ({ ...prev, [k]: false }))
+    }} conferma={(k, v) => verifica(prev => ({ ...prev, [k]: v }))} />
+
     <div className={css.carta}>
       <details>
         <summary>Anteprima del documento</summary>
@@ -310,7 +354,7 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
           {s.righe.map((r, i) => <p key={i} className={css.testo}><strong>{r.etichetta}</strong>{'\n'}{r.valore.trim() || 'Da completare'}</p>)}
         </div>)}
       </details>
-      <p>{dati.proposta ? 'Inserisci o scarta la proposta AI prima di esportare.' : 'I campi vuoti sono indicati come “Da completare” anche nel documento.'}</p>
+      <p>{dati.proposta ? 'Inserisci o scarta la proposta AI prima di esportare.' : esame.pronto ? 'Il documento include i riscontri confermati.' : 'La stampa riepiloga anche i controlli ancora aperti.'}</p>
       <div className={css.azioni}>
         <button type="button" disabled={occupato || !!dati.proposta} onClick={() => esegui(() => scaricaWord(documentoAttuale), 'Download Word non riuscito. Riprova.')}><Download />Scarica Word</button>
         <button type="button" disabled={occupato || !!dati.proposta} onClick={() => esegui(async () => stampaPiano(documentoAttuale), 'Consenti l’apertura della finestra di stampa e riprova.')}><Printer />Stampa / Salva PDF</button>

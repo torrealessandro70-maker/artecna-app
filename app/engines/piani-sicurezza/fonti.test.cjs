@@ -43,9 +43,10 @@ function archivio(tabelle, opzioni = {}) {
         assert.deepEqual(args, { p_cantiere_id: id })
         return this.from('varianti_cantiere')
       }
-      if (nome === 'leggi_lavorazioni_variante') {
-        assert.deepEqual(args, { p_variante_id: variante.id })
-        return this.from('variante_lavorazioni')
+      if (nome === 'leggi_lavorazioni_variante' || nome === 'leggi_sorgenti_variante') {
+        assert.ok(tabelle.varianti_cantiere.some(v => v.id === args.p_variante_id &&
+          v.cantiere_id === id && v.preventivo_contrattuale_id === 'p' && v.stato === 'approvata'))
+        return this.from(nome === 'leggi_lavorazioni_variante' ? 'variante_lavorazioni' : 'variante_sorgenti')
       }
       return opzioni.rpc(nome, args)
     },
@@ -254,4 +255,72 @@ test('solo i termini tecnici nuovi della scheda sono proponibili al modello', ()
   assert.match(testo, /facciate/)
   assert.doesNotMatch(testo, /Rossi|Bianchi|1234|1600|euro|Cappotto|Cartongesso|pittura/i)
   assert.equal(terminiConfermati(campi, 'Pittura ' + testo), '')
+})
+
+test('varianti Economia escluse alla fonte, senza leggere righe e snapshot, nessun costo in fasi o stampa', async () => {
+  const { attivitaPreviste } = require('./suggerimenti.ts')
+  const { creaBozza, documento } = require('./piano.ts')
+  const db = archivio({
+    preventivi_cantiere: [base], preventivo_lavorazioni: [riga],
+    varianti_cantiere: [variante, { ...variante, id: 'economia' }],
+    variante_sorgenti: [
+      { id: 's1', variante_id: 'v', tipo: 'preventivo_artecna' },
+      { id: 's2', variante_id: 'economia', tipo: 'raccolta_economia' },
+    ],
+    variante_lavorazioni: [
+      { id: 2, variante_id: 'v', operazione: 'nuova', descrizione: 'Fornitura e posa degli infissi' },
+      ...['Prestazione Rapportino 2026-10-06', 'Manodopera — Nome Fittizio', 'S* SHOPPER NEUTRO MEDIO BM',
+        'SCATOLA DERIVAZIONE INC KML 160x130x7', 'Cemento confezione 25 kg', 'Articolo non riconoscibile'].map((descrizione, i) =>
+        ({ id: i + 3, variante_id: 'economia', operazione: 'nuova', descrizione })),
+    ],
+  })
+  const dati = await leggiFonti(db, cantiere)
+  assert.deepEqual(dati.daIntegrare, [])
+  assert.equal(db.letture.filter(r => r.tabella === 'variante_sorgenti').length, 2)
+  assert.equal(db.letture.find(r => r.tabella === 'variante_sorgenti').colonne.includes('snapshot'), false)
+  assert.deepEqual(db.letture.filter(r => r.tabella === 'variante_lavorazioni').map(r => r.filtri.variante_id), [['v']])
+  const attivita = attivitaPreviste(dati.campi)
+  assert.equal(attivita.length, 2)
+  assert.match(attivita[0], /Cappotto/)
+  assert.match(attivita[1], /Fornitura e posa/)
+  const piano = documento('pos', creaBozza('pos', dati), dati)
+  assert.doesNotMatch(JSON.stringify({ dati, piano }), /Prestazione Rapportino|Nome Fittizio|SHOPPER|SCATOLA|cemento|Articolo non riconoscibile/i)
+})
+
+test('filtra costi e merce storici usando fonte e descrizione, conserva voci di lavoro e deduplica soltanto gli avvisi', async () => {
+  const righe = [
+    ['Prestazione Rapportino 2026-10-06', null], ['Manodopera — Nome Fittizio', 'documento'],
+    ['S* SHOPPER NEUTRO MEDIO BM', 'documento'], ['SCATOLA DERIVAZIONE INC KML 160x130x7', null],
+    ['Altro prodotto', 'fattura_fornitore'], ['Cemento da acquisto', 'materiali_cantiere'],
+    ['Altre ore di lavoro', 'rapportino'], ['Magazzino', 'materiale'], ['Incidenza', 'costi'],
+    ['Fornitura e posa di scatole di derivazione', 'documento'], ['Realizzazione opere speciali', null],
+    ['  REALIZZAZIONE   opere SPECIALI ', 'documento'], ['Manodopera per posa degli infissi', 'documento'],
+    ['SCATOLA DERIVAZIONE COMPRESA POSA', 'documento'], ['Fornitura e posa di manto', 'fornitura'],
+  ]
+  const db = archivio({
+    preventivi_cantiere: [base], preventivo_lavorazioni: righe.map(([descrizione, fonte], i) =>
+      ({ ...riga, id: i + 1, descrizione, fonte, quantita: i + 1, unita_misura: 'pz' })),
+  })
+  const dati = await leggiFonti(db, cantiere)
+  assert.equal(dati.campi.lavorazioni.split('\n').length, 6)
+  assert.ok(db.letture.find(r => r.tabella === 'preventivo_lavorazioni').colonne.includes('fonte'))
+  assert.match(dati.campi.lavorazioni, /Manodopera per posa degli infissi/)
+  assert.match(dati.campi.lavorazioni, /SCATOLA DERIVAZIONE COMPRESA POSA/)
+  assert.match(dati.campi.lavorazioni, /Fornitura e posa di manto/)
+  assert.equal(dati.daIntegrare.filter(d => /realizzazione opere speciali/i.test(d)).length, 1)
+  assert.doesNotMatch(JSON.stringify(dati), /2026-10-06|Fittizio|SHOPPER|KML|prodotto|cemento|Altre ore|Magazzino|Incidenza/i)
+})
+
+test('filtra anche le righe storiche JSON e omette varianti di origine non verificabile', async () => {
+  const db = archivio({
+    preventivi_cantiere: [{ ...base, json_voci_ai: [
+      { descrizione: 'Rasatura di pareti', fonte: 'documento' }, { descrizione: 'Riga contabile', fonte: 'fattura_fornitore' },
+    ] }],
+    varianti_cantiere: [variante], variante_sorgenti: new Error('dettagli privati'),
+    variante_lavorazioni: [{ id: 4, variante_id: 'v', operazione: 'nuova', descrizione: 'Articolo di magazzino' }],
+  })
+  const dati = await leggiFonti(db, cantiere)
+  assert.match(dati.campi.lavorazioni, /Rasatura di pareti/)
+  assert.match(dati.avvisi.join(' '), /Origine di alcune varianti/)
+  assert.doesNotMatch(JSON.stringify(dati), /Riga contabile|Articolo di magazzino|dettagli privati/)
 })

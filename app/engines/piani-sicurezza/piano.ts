@@ -6,7 +6,26 @@ export type TipoPiano = DocumentoPiano['tipo']
 export type Campi = Record<string, string>
 export type Scheda = { titolo: string, campi: [string, string, 'lungo'?][] }
 export type DocumentoLetto = { nome: string, valori: Record<string, string[]>, avvisi: string[] }
-export type Bozza = { campi: Campi, fasi: Campi[], tecnico: string, proposta: string, letture?: DocumentoLetto[] }
+export type Bozza = { campi: Campi, fasi: Campi[], tecnico: string, proposta: string, letture?: DocumentoLetto[], riscontri?: Campi }
+
+// Sono segnalazioni della fonte alla data di redazione. Nessun testo libero
+// estratto dal documento finisce automaticamente nel riepilogo dei riscontri.
+export const rilieviDocumento: [string, string, RegExp][] = [
+  ['sospensione', 'Sospensione o divieto segnalato. Verifica il provvedimento e il successivo riscontro del tecnico',
+    /\b(?:(?:montaggio|uso|lavor[io]|attivit[àa]|utilizzo|messa in servizio)(?: e (?:uso|montaggio|smontaggio))? (?:sono |è |restano |ancora )?(?:sospes[oaie]|vietat[oaie]|interdett[oaie])|(?:divieto|sospensione) (?:di |del |dei |dell[’'])(?:montaggio|lavori|uso|utilizzo))\b/i],
+  ['elaborati', 'Elaborati indicati come preliminari o mancanti. Verifica il disegno firmato, lo schema e il progetto se previsto',
+    /(?:elaborati|tavol[ae]|disegn[oi]|schema autorizzato|progetto).{0,110}\bnon (?:ancora |risulta )?(?:validat|esecutiv|dimostrat|acquisit|disponibil|firmat|approvat)/i],
+  ['verbale', 'Esito dei controlli assente o negativo nel documento. Verifica i verbali aggiornati',
+    /nessun esito favorevole|(?:esito|controllo|verifica) (?:negativ[ao]|non (?:favorevole|superat[ao]|registrat[ao]))/i],
+  ['recupero', 'Dotazioni di recupero indicate come mancanti. Verifica disponibilità e procedura di emergenza',
+    /(?:recupero in quota|kit (?:di |per il )?(?:recupero|salvataggio)).{0,150}(?:non (?:ancora |risulta )?(?:acquisit|disponibil|present)|mancant)/i],
+  ['agenti', 'Rapporti su rumore o vibrazioni indicati come mancanti. Verifica le valutazioni aggiornate',
+    /(?:rumore|vibrazioni|agenti fisici).{0,90}non (?:ancora |risulta(?:no)? )?(?:acquisit|disponibil|present)/i],
+  ['coordinamento', 'Riscontro mancante su PSC o coordinamento. Verifica il documento aggiornato e le indicazioni del coordinatore',
+    /\b(?:PSC|CSE)\b.{0,65}non (?:ancora |risulta(?:no)? )?(?:acquisit|disponibil|present|ricevut)/i],
+  ['schedeProdotti', 'Schede di sicurezza indicate come mancanti. Verifica i prodotti effettivi e le schede aggiornate',
+    /\b(?:SDS|schede di sicurezza)\b.{0,65}non (?:ancora |risulta(?:no)? )?(?:acquisit|disponibil|present)/i],
+]
 
 export const titoli = {
   pos: 'Piano operativo di sicurezza',
@@ -161,6 +180,9 @@ export function apriCopia(raw: string, tipo: TipoPiano, id: string, nome: string
   const bozza: Bozza = {
     tecnico, campi, proposta: stringa(b.proposta),
     fasi: b.fasi.map((f: unknown) => daCampi(f, fase.campi.map(([k]) => k))),
+  }
+  if (b.riscontri !== undefined) {
+    bozza.riscontri = daCampi(b.riscontri, ['figure','attestati','rischi','mezzi','psc','libretto','disegno','sequenze','controlli','allegati','fonti','ai','registro', ...rilieviDocumento.map(([id]) => id)])
   }
   if (b.letture !== undefined) {
     if (!Array.isArray(b.letture) || b.letture.length > 30) invalida()

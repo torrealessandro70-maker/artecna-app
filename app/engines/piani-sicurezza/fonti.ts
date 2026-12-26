@@ -56,6 +56,20 @@ function misura(r: Riga) {
   return Number(q).toLocaleString('it-IT', { maximumFractionDigits: 6 }) + ' ' + unita
 }
 
+// Nei preventivi storici anche un documento importato può avere righe di
+// contabilità. Nessun filtro sul solo prezzo, sull'unità o sul maiuscolo:
+// anche una lavorazione reale può essere a ore, a pezzi o fuori vocabolario.
+function registrazioneEconomica(r: Riga, descrizione: string) {
+  const fonte = testo(r.fonte).toLowerCase().replace(/[_-]+/g, ' ')
+  if (/^(?:raccolta economia|lavori in economia|economia|prestazion[ei] rapportin[oi]|rapportin[oi]|fattur[ae] fornitor[ei]|materiali cantiere|attrezzi cantiere|cost[oi] manodopera)$/.test(fonte)) return true
+  if (/^(?:prestazion[ei] (?:dal? )?rapportin[oi]\b|rapportino\s*(?:n\.?\s*)?\d|mano\s*d[’']?opera\s*[-–—:])/i.test(descrizione)) return true
+  if (/^(?:imponibile|totale (?:documento|fattura|manodopera|materiali)|iva|ritenuta|sconto|imposta di bollo|spese (?:di incasso|generali|bancarie))\b/i.test(descrizione)) return true
+  const intervento = /\b(?:posa|installazione|montaggio|smontaggio|rimozione|demolizione|realizzazione|applicazione|ripristino|sostituzione|esecuzione|manutenzione|riparazione|lavorazione|costruzione)\b/i
+  if (intervento.test(descrizione)) return false
+  if (/^(?:material[ei]|fornitur[ae]|manodopera|fattur[ae]|acquist[oi]|cost[oi]|spes[ae])$/.test(fonte)) return true
+  return /^(?:(?:\w+\*?\s+)?shopper\b|scatol[ae] (?:di )?derivazione\b|(?:sola )?fornitura (?:senza posa|di soli materiali)\b)/i.test(descrizione)
+}
+
 // La lettura desktop già in uso verifica i permessi del singolo cantiere.
 // La proiezione testuale del rapportino può essere obsoleta dopo il passaggio a V2.
 async function materialiRapportini(db: SupabaseClient, id: string, rapportini: Riga[], avvisi: Set<string>) {
@@ -138,6 +152,22 @@ export async function leggiFonti(db: SupabaseClient, cantiere: Cantiere): Promis
     return righe
   }
 
+  // La raccolta Economia genera una variante dedicata e immutabile. Il lettore
+  // delle righe da solo non distingue manodopera e acquisti da lavorazioni.
+  // Verifica la sorgente senza caricare lo snapshot con costi e nominativi.
+  async function varianteOperativa(varianteId: string) {
+    try {
+      const { data, error } = await db.rpc('leggi_sorgenti_variante', { p_variante_id: varianteId })
+        .select('id,variante_id,tipo').eq('variante_id', varianteId).eq('tipo', 'raccolta_economia').range(0, 0)
+      if (error || !Array.isArray(data) || data.some(s => s?.variante_id !== varianteId ||
+          s.tipo !== 'raccolta_economia' || !s.id)) throw Error()
+      return data.length === 0
+    } catch {
+      avvisi.add('Origine di alcune varianti non verificabile. Controlla le lavorazioni nel Registro.')
+      return false
+    }
+  }
+
   const filtro = { cantiere_id: id }
   const [preventivi, magazzino, attrezzi, rapportini, presenze] = await Promise.all([
     leggi('preventivi_cantiere', 'id,cantiere_id,natura,approvato,sopralluogo_id,cliente_ai,indirizzo_ai,variante_id,preventivo_contrattuale_id', filtro, 'Registro preventivi'),
@@ -157,11 +187,11 @@ export async function leggiFonti(db: SupabaseClient, cantiere: Cantiere): Promis
   else if (!contratto) avvisi.add('Usato l’unico preventivo approvato. Verifica il contratto e le varianti.')
   const lavorazioni: string[] = []
   const vociTecniche: string[] = []
-  const daIntegrare: string[] = []
+  const nonRiconosciute = new Map<string, string>()
   const integrativi: Riga[] = []
   function aggiungiVoce(r: Riga, modificata = false) {
     const descrizione = testo(r.descrizione)
-    if (!descrizione) return
+    if (!descrizione || registrazioneEconomica(r, descrizione)) return
     const origine = r.operazione === 'aumento' ? 'Aumento' : r.operazione === 'nuova' ? 'Variante' : 'Voce'
     const quantita = misura(r)
     const voce = [origine, quantita].filter(Boolean).join(' ')
@@ -169,19 +199,23 @@ export async function leggiFonti(db: SupabaseClient, cantiere: Cantiere): Promis
     if (modificata) return
     const riassunto = sintesi(voce, [descrizione])
     if (riassunto) vociTecniche.push(riassunto)
-    else daIntegrare.push(descrizione)
+    else {
+      const chiave = descrizione.toLowerCase()
+      if (!nonRiconosciute.has(chiave)) nonRiconosciute.set(chiave, descrizione)
+    }
   }
   const rilievi: string[] = []
   if (base) {
     const preventivo_id = testo(base.id)
     const [righe, varianti] = await Promise.all([
-      leggi('preventivo_lavorazioni', 'id,cantiere_id,preventivo_id,descrizione,quantita,unita_misura',
+      leggi('preventivo_lavorazioni', 'id,cantiere_id,preventivo_id,descrizione,quantita,unita_misura,fonte',
         { ...filtro, preventivo_id }, contratto ? 'Lavorazioni contrattuali' : 'Preventivo approvato'),
       contratto ? leggi('leggi_varianti_cantiere', 'id,cantiere_id,preventivo_contrattuale_id,stato',
         { ...filtro, preventivo_contrattuale_id: contratto, stato: 'approvata' }, 'Varianti approvate') : [],
     ])
     const aggiunte: Riga[] = []
     for (const v of varianti) {
+      if (!await varianteOperativa(testo(v.id))) continue
       integrativi.push(...preventivi.filter(p => p.natura === 'integrativo' && p.variante_id === v.id &&
         p.preventivo_contrattuale_id === contratto && p.cantiere_id === id))
       const lavori = await leggi('leggi_lavorazioni_variante',
@@ -194,19 +228,19 @@ export async function leggiFonti(db: SupabaseClient, cantiere: Cantiere): Promis
     if (rettifiche.length)
       avvisi.add('Verifica riduzioni ed eliminazioni nelle varianti. Le voci rettificate sono escluse dal testo AI.')
     for (const r of righe) aggiungiVoce(r, rettifiche.some(v => v.riferimento_preventivo_lavorazione_id === r.id))
-    if (!lavorazioni.length) {
+    if (!righe.some(r => testo(r.descrizione))) {
       // Nei preventivi storici il dettaglio può essere presente solo nel documento confermato.
       const [documento] = await leggi('preventivi_cantiere', 'id,cantiere_id,json_voci_ai',
         { ...filtro, id: preventivo_id }, 'Voci del preventivo')
       if (Array.isArray(documento?.json_voci_ai)) {
         for (const v of documento.json_voci_ai) {
           if (v && typeof v === 'object') aggiungiVoce({
-            descrizione: v.descrizione, quantita: v.quantita, unita_misura: v.unita_misura ?? v.unitaMisura ?? v.unita,
+            descrizione: v.descrizione, quantita: v.quantita, unita_misura: v.unita_misura ?? v.unitaMisura ?? v.unita, fonte: v.fonte,
           }, rettifiche.length > 0)
         }
       }
-      if (!lavorazioni.length) avvisi.add('Lavorazioni del preventivo non leggibili. Integrale a mano.')
     }
+    if (!lavorazioni.length) avvisi.add('Lavorazioni del preventivo non leggibili. Integrale a mano.')
     for (const r of aggiunte) {
       if (r.operazione === 'nuova' || r.operazione === 'aumento')
         aggiungiVoce(r, rettifiche.some(v => v.riferimento_variante_lavorazione_id === r.id))
@@ -301,6 +335,7 @@ export async function leggiFonti(db: SupabaseClient, cantiere: Cantiere): Promis
   ].filter(Boolean).join('\n')
   const tecnico = testoAI.length <= 16000 ? testoAI : testoAI.slice(0, testoAI.lastIndexOf('\n', 15999))
   if (tecnico !== testoAI) avvisi.add('Il testo per l’AI supera 16.000 caratteri. Alcune lavorazioni non sono incluse.')
+  const daIntegrare = [...nonRiconosciute.values()]
   if (daIntegrare.length) avvisi.add('Alcune lavorazioni non sono state riconosciute. Integrale nel testo per l’AI.')
   if (!tecnico) avvisi.add('Nessuna voce tecnica riconosciuta. Completa il testo per l’AI.')
   return { campi, fonti: [...fonti], avvisi: [...avvisi], tecnico, daIntegrare }

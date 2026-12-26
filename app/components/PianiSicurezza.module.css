@@ -81,3 +81,5 @@
 }
 .piano .spunta { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
 .piano .spunta input[type=checkbox] { width: 21px; height: 21px; min-height: 21px; flex: none; accent-color: var(--ao-action, #204461); }
+.modello { display: grid; gap: 8px; }
+.piano ul.avvisi { padding: 10px 14px 10px 30px; }

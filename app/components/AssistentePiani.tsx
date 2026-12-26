@@ -2,14 +2,17 @@
 
 import { useState } from 'react'
 import { ChevronRight, ListChecks } from 'lucide-react'
+import ModelloPiani from './ModelloPiani'
+import { potrebbeEssereSanitario } from '../engines/piani-sicurezza/attestati'
 import FileDropZone from './FileDropZone'
-import { schede, fase, type Bozza, type TipoPiano } from '../engines/piani-sicurezza/piano'
+import { schede, fase, rilieviDocumento, type Bozza, type TipoPiano } from '../engines/piani-sicurezza/piano'
 import { domanda, univoci, type Proposte } from '../engines/piani-sicurezza/suggerimenti'
 import { estraiCampi } from '../engines/piani-sicurezza/estrai'
 import { leggiFilePiano } from '../engines/piani-sicurezza/leggi-file'
 import css from './PianiSicurezza.module.css'
 
 type Props = {
+  utenteId: string
   tipo: TipoPiano
   dati: Bozza
   proposte: Proposte
@@ -18,7 +21,7 @@ type Props = {
   esegui: (azione: () => Promise<void>, messaggio: string) => Promise<void>
 }
 
-export default function AssistentePiani({ tipo, dati, proposte, occupato, aggiorna, esegui }: Props) {
+export default function AssistentePiani({ tipo, utenteId, dati, proposte, occupato, aggiorna, esegui }: Props) {
   const [avvio, leggo] = useState('')
   const [esiti, mostra] = useState<string[]>([])
   const [passo, vai] = useState('')
@@ -69,18 +72,23 @@ export default function AssistentePiani({ tipo, dati, proposte, occupato, aggior
         stato('Leggo il documento…')
         try {
           const lettura = await leggiFilePiano(file, stato)
+          if (potrebbeEssereSanitario(lettura.testo)) {
+            note.push('Per i documenti del medico competente usa Corsi e visite. Nessun campo importato.')
+            continue
+          }
           const risultato = estraiCampi(tipo, lettura.testo, dati.campi)
           const avvisi = [...lettura.avvisi, ...risultato.avvisi]
           if (risultato.conflitto) {
             note.push(file.name + ' — Cantiere non corrispondente. Nessun campo importato. ' + avvisi.join(' '))
             continue
           }
-          if (!Object.keys(risultato.valori).length) {
+          if (!Object.keys(risultato.valori).length && !rilieviDocumento.some(([, a]) => avvisi.includes(a))) {
             note.push(file.name + ' — Nessun campo riconosciuto. ' + avvisi.join(' '))
             continue
           }
           const candidato = { nome: file.name, valori: risultato.valori, avvisi }
-          if (nuove.some(d => d.nome === file.name && JSON.stringify(d.valori) === JSON.stringify(candidato.valori))) {
+          if (nuove.some(d => d.nome === file.name && JSON.stringify(d.valori) === JSON.stringify(candidato.valori) &&
+            JSON.stringify(d.avvisi) === JSON.stringify(avvisi))) {
             note.push(file.name + ' — Documento già letto.')
             continue
           }
@@ -104,9 +112,10 @@ export default function AssistentePiani({ tipo, dati, proposte, occupato, aggior
       <h3>Completiamo il piano</h3>
       <span className={css.stato}>{voci.length - vuoti.length} campi compilati · {proposti.length} con suggerimenti</span>
     </div>
+    <ModelloPiani tipo={tipo} utenteId={utenteId} dati={dati} occupato={occupato} esegui={esegui} aggiorna={aggiorna} />
     <FileDropZone title="Importa documenti" accept=".pdf,.docx,.txt,.jpg,.jpeg,.png,.webp" disabled={occupato}
       onFiles={files => void esegui(() => importa(files), 'Non ho potuto leggere i documenti. Riprova.')}>
-      <p className={css.nota}>Usa per esempio PSC, nomine, libretto, POS o PiMUS. PDF, Word DOCX, TXT e immagini JPG, PNG e WebP fino a 15 MB ciascuno. I file vengono letti sul dispositivo e restano fuori dall’AI.</p>
+      <p className={css.nota}>Per i documenti di questo cantiere, come PSC, nomine, libretto, POS o PiMUS. PDF, Word DOCX, TXT e immagini JPG, PNG e WebP fino a 15 MB ciascuno. I file vengono letti sul dispositivo e restano fuori dall’AI.</p>
     </FileDropZone>
     <div role="status">{avvio || esiti.map((n, i) => <p className={css.avvisi} key={i}>{n}</p>)}</div>
     {letture.map((d, i) => <div key={i} className={css.documento}>
