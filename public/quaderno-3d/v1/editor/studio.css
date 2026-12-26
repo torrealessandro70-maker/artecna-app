@@ -1,0 +1,143 @@
+:root { --head:60px }
+#top {height:var(--head)}
+#top #torna {color:#135bb8;font-weight:650}
+#studio{--side:296px;--rail:92px;display:grid;grid-template-columns:var(--rail) minmax(0,1fr) var(--side);grid-template-rows:50px minmax(0,1fr) 52px;height:calc(100dvh - var(--head));min-height:360px;isolation:isolate;background:#fff}
+#studio button{border-radius:7px;min-height:34px;gap:6px;white-space:nowrap;outline-offset:-2px}
+#studio button:hover:not(:disabled){background:#e8f1fa;color:#0b559f}
+#studio button[aria-pressed=true]{color:#fff;background:#153e69}
+#studio .cadFileBar,#studio .cadStatus{display:flex;align-items:center;justify-content:space-between;gap:14px;grid-column:1/-1;min-width:0;padding:0 16px}
+.cadFileBar{background:#102e4f;color:white;grid-row:1}
+.cadFileBar .cadTitle,.cadActions,.cadInput,.cadCluster,.cadHelp,.cadEdit{display:flex;align-items:center;gap:5px}
+.cadFileBar .cadTitle{min-width:0;gap:10px}
+.cadTitle>svg{color:#ff994e}
+#studio .cadTitle button{min-width:0;justify-content:flex-start;padding:0 4px;gap:10px;font-weight:600}
+.cadTitle button span{overflow:hidden;text-overflow:ellipsis}
+.cadTitle small{color:#c3d6e8;font-size:12px;white-space:nowrap}
+.cadActions{gap:4px}
+.cadActions button{padding:0 10px}
+#studio .cadActions button:hover:not(:disabled),#studio .cadTitle button:hover{color:white;background:#295275}
+.cadDiv{width:1px;height:20px;margin:0 6px;background:#486680}
+#cadTools{grid-column:1;grid-row:2;display:grid;grid-template-columns:1fr;grid-auto-rows:minmax(47px,1fr);padding:5px;gap:2px;max-height:100%;overflow:auto;scrollbar-width:thin;border-right:1px solid var(--line);overscroll-behavior:contain}
+#studio #cadTools button{flex-direction:column;gap:3px;font-size:12px;line-height:1.15;font-weight:560}
+#studio #cadTools button[aria-pressed=true]{background:#e1eeff;box-shadow:inset 3px 0 #1469cb;color:#0655aa;font-weight:690}
+#studio #cadTools button[data-tool=erase]{color:#af463a}
+#cadDesk{position:relative;min-width:0;min-height:0;isolation:isolate;overflow:hidden;background:#eff4f9}
+#cadCanvas{display:block;width:100%;height:100%;touch-action:none;outline-offset:-2px;user-select:none;-webkit-user-select:none}
+.cadTop,.cadBottom{position:absolute;left:16px;right:16px;display:flex;align-items:center;justify-content:space-between;pointer-events:none;gap:5px}
+.cadTop{top:14px}
+.cadBottom{bottom:14px}
+.cadCluster{pointer-events:auto;background:white;border-radius:10px;box-shadow:0 2px 6px #19344f14,0 1px 2px #19344f0a;border:1px solid #d5dfe9;padding:3px;gap:1px}
+.cadCluster button{padding:0 10px}
+#studio .cadBottom button[aria-pressed=true]{color:#105cae;background:#e4efff}
+#studio button[data-act=reset]{font-size:13px;font-variant-numeric:tabular-nums;padding:0 4px}
+#cadPanel{border-left:1px solid var(--line);grid-row:2;grid-column:3;overflow:auto;scrollbar-width:thin;overscroll-behavior:contain}
+.cadSection{padding:16px 17px;border-bottom:1px solid var(--line)}
+.cadSection h2{font-size:19px}
+.cadSection h3{font-size:16px}
+.cadSection p{font-size:13px;line-height:1.42;color:var(--muted);margin:8px 0 0}
+#cadProps>.spread{min-height:32px}
+#cadProps>.spread svg{color:#15599d}
+.cadSection .spread button{padding:0 7px}
+.cadSection.bottom{border:0}
+#studio button[data-act=preview]{width:100%;min-height:39px;background:#f4f8fc;border:1px solid #c8d8e6;color:#105297}
+.cadTotals,.cadFields{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.cadTotals{padding:12px 0;margin-top:3px;border-block:1px solid #e3eaf1}
+.cadTotals b{font-size:17px;font-weight:660;letter-spacing:-.4px}
+.cadTotals small{font-size:12px;color:#51647b;display:block;margin-bottom:4px}
+.cadFields label{font-size:13px;min-width:0}
+.cadFields label span{display:block;position:relative}
+.cadFields input{margin-top:4px;padding:7px 22px 7px 10px;font-size:15px;font-variant-numeric:tabular-nums}
+.cadFields i{position:absolute;top:13px;right:8px;font-style:normal;font-size:13px;color:var(--muted)}
+.cadEdit{gap:10px;margin-top:12px}
+.cadEdit button{flex:1;border:1px solid #d7e2ee;font-size:13px}
+.cadEdit button[data-act=remove]{color:#a53625}
+.cadColors{display:flex;gap:10px;padding:5px 2px}
+#studio .cadColors button{width:29px;min-height:29px;border:1px solid #102f501a;border-radius:50%}
+#studio .cadColors button[aria-pressed=true]{outline:2px solid #165cb5;outline-offset:2px}
+.cadRows{padding:3px 0;margin-top:6px;max-height:31dvh;overflow:auto;scrollbar-width:thin}
+#studio .cadItem{width:100%;justify-content:flex-start;font-weight:510;padding:0 8px;gap:9px}
+#studio .cadItem.door,#studio .cadItem.window{padding-left:22px;font-size:13px}
+#studio .cadItem svg{color:#537699}
+#studio .cadItem small{margin-left:auto;color:#536778;font-size:12px;font-variant-numeric:tabular-nums}
+#studio .cadItem[aria-pressed=true] *{color:white}
+.cadStatus{grid-row:3;border-top:1px solid #d8e3ee}
+.cadHelp{font-size:14px;min-width:0;gap:14px;line-height:1.3}
+.cadHelp b{color:#135ba9;white-space:nowrap}
+#cadTip{color:#3a5066}
+.cadInput{gap:7px}
+.cadInput label{white-space:nowrap;font-size:13px}
+.cadInput input{padding:6px 10px;width:144px;font-size:15px}
+#studio .cadInput button{background:#125cae;color:white;min-width:34px}
+#studio #cadComplete{padding:0 10px;background:#e7f2ff;color:#1158a8}
+#studio .cadInput button:hover{background:#074989;color:white}
+@media(min-width:940px) and (max-height:708px){
+ #studio{--rail:154px}
+ #cadTools{grid-template-columns:1fr 1fr}
+ #studio #cadTools button{font-size:11px}
+}
+@media(max-width:1090px){
+ #studio{--side:260px;--rail:84px}
+ .cadSection{padding:13px}
+ .cadActions button{padding:0 6px}
+ .cadTop,.cadBottom{left:10px;right:10px}
+ .cadCluster button{padding:0 7px}
+ .cadTitle small,.cadBottom button span{display:none}
+}
+@media(max-width:900px){
+ .cadActions span,.cadHelp b,.cadTop button[data-act=cut] span{display:none}
+ .cadActions button{min-width:32px}
+ .cadActions{gap:2px}
+ #studio .cadFileBar,#studio .cadStatus{padding:0 10px}
+ #studio .cadStatus{gap:9px}
+ .cadHelp{font-size:13px}
+ .cadTop button span{font-size:13px}
+}
+@media(max-width:800px){
+ :root{--head:52px}
+ #studio{display:flex;flex-direction:column;height:auto;min-height:calc(100dvh - var(--head))}
+ #studio .cadFileBar{height:45px;padding:0 8px;gap:6px}
+ .cadFileBar .cadTitle{gap:3px}
+ .cadTitle>svg,.cadTitle button svg,.cadDiv{display:none}
+ #studio .cadActions button{padding:0 5px}
+ #cadTools{display:grid;grid-template-columns:repeat(6,1fr);grid-template-rows:repeat(2,47px);gap:2px;padding:4px;max-height:none;overflow:visible;border-right:0;border-bottom:1px solid var(--line)}
+ #studio #cadTools button{gap:2px;font-size:12px}
+ #studio #cadTools button[aria-pressed=true]{box-shadow:inset 0 -3px #1469cb}
+ #cadDesk{height:clamp(308px,calc(100dvh - 327px),630px)}
+ .cadTop{top:8px}.cadBottom{bottom:8px}
+ .cadBottom button span,.cadTop button[data-act=cut] span{display:inline}
+ #studio .cadStatus{order:3;align-items:stretch;flex-direction:column;gap:6px;padding:8px 12px}
+ .cadHelp{min-height:32px}
+ .cadInput{justify-content:flex-end}
+ .cadInput input{width:132px}
+ #cadPanel{order:4;display:grid;grid-template-columns:1fr 1fr;overflow:visible;border:0;border-top:1px solid var(--line)}
+ #cadPanel .cadSection{padding:15px;min-width:0}
+ #cadPanel .bottom{grid-column:1/-1}
+ .cadRows{max-height:280px}
+}
+@media(max-width:570px){
+ .cadBottom button span,.cadTop button[data-act=cut] span{display:none}
+ #cadPanel{display:block}
+ #studio .cadInput{gap:4px}
+ #studio #cadComplete{padding:0 5px;font-size:12px}
+ #studio .cadInput input{width:105px;font-size:16px}
+ #studio .cadInput label{font-size:12px}
+ .cadActions svg{width:17px}
+ .cadTop,.cadBottom{left:6px;right:6px}
+ #studio #cadTools button{font-size:11px}
+ #studio #cadTools button[data-tool=pan] span{font-size:0}
+ #studio #cadTools button[data-tool=pan] span:after{content:"Pan";font-size:11px}
+}
+@media(max-width:410px){
+ .cadTop button[data-act=plan] svg,.cadTop button[data-act=iso] svg{display:none}
+ #studio .cadActions button{min-width:29px}
+ .cadCluster button{padding:0 6px}
+ #studio #cadTools button{font-size:10px}
+ .cadInput label{max-width:89px;white-space:normal;line-height:1.12}
+}
+@media(max-width:350px){
+ #studio #cadTools button{font-size:9px}
+ #studio .cadInput label{max-width:65px}
+ #studio .cadInput input{width:89px}
+}
+#toast{pointer-events:none;bottom:72px}
+@media(max-width:800px){#toast{top:calc(var(--head) + 211px);bottom:auto;max-height:30dvh;padding:9px 13px;font-size:13px}}

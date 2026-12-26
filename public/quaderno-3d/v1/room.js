@@ -2,7 +2,7 @@ import {q,qa,esc,icon,btn,save,toast,modal,euroNum as fmt,dirty} from './ui.js'
 import {pianta} from './plan.js'
 import {leggiStanze} from './import-stanza.js'
 import {disegnaFallback} from './canvas3d.js'
-const defaultRoom=()=>({nome:'Soggiorno',L:5.2,P:4.1,H:2.85,S:.16,aperture:[
+export const defaultRoom=()=>({nome:'Soggiorno',L:5.2,P:4.1,H:2.85,S:.16,aperture:[
  {tipo:'porta',lato:'ovest',centro:2.88,larghezza:.9,altezza:2.12,davanzale:0},
  {tipo:'finestra',lato:'nord',centro:3.78,larghezza:1.78,altezza:1.45,davanzale:.91}
 ],colore:'#f2ede4',pavimento:'rovere',arredi:true,taglio:true})
@@ -106,7 +106,7 @@ function refresh(newState,fields=false,mark=true){
  if(newState)room=newState
  if(mark)dirty.add('room')
  q('#titleRoom').textContent=room.nome
- q('#origin').textContent=phase==='demo'?'Esempio · 3D.1':phase==='import'?'Dal Quaderno · 3D.1':'Modello locale · 3D.1'
+ q('#origin').textContent=phase==='demo'?'Esempio':phase==='import'?'Dal Quaderno':'Stanza · Vista arredata'
  q('#metrics').innerHTML=[['Pavimento',fmt(room.L*room.P)+' m²'],['Volume',fmt(room.H*room.L*room.P)+' m³']].map(([label,value])=>'<div><span class="label">'+label+'</span><strong>'+value+'</strong></div>').join('')
  if(fields){
   q('#props').innerHTML=Object.entries(titles).map(([k,t])=>unit(k,t,room[k])).join('')
@@ -172,14 +172,15 @@ async function readFile(file){
   scegliStanza(await leggiStanze(file))
  }catch(e){modal('File non aperto','<p>'+esc(e instanceof SyntaxError?'Verifica il formato del file selezionato.':e.message)+'</p>')}
 }
-export function scegliStanza({stanze,avvisi}) {
+export function scegliStanza({stanze,avvisi},onSelect) {
   const warnings=avvisi.map(v=>'<p class="warn">'+esc(v)+'</p>').join('')
   if(!stanze.length){modal('Verifica la pianta',warnings);return}
   const choice=stanze.map((s,i)=>'<option value="'+i+'">'+esc(s.nome)+' · '+fmt(s.L)+' × '+fmt(s.P)+' m · '+s.aperture.length+' aperture</option>').join('')
-  modal('Dal Quaderno al 3D','<p>Seleziona un ambiente. Il Quaderno originale resta invariato. La stanza scelta sostituirà il modello aperto.</p><label>Stanza<select id="roomChoice">'+choice+'</select></label><p class="muted" style="margin-top:14px">Altezze, spessore e davanzali sono valori proposti. Confermali o correggili. Potrai regolare i singoli vani nella sezione Aperture.</p><div class="measure">'+unit('iH','Altezza stanza',2.8)+unit('iS','Spessore muri',.15)+unit('iD','Altezza porte',2.1)+unit('iF','Altezza finestre',1.3)+unit('iA','Davanzali',.9)+'</div>'+warnings+'<p class="error" role="alert" id="importError"></p>','Conferma e apri',()=>{
+  modal('Dal Quaderno al 3D','<p>Seleziona un ambiente. Il Quaderno originale resta invariato. La stanza scelta sostituirà il modello aperto.</p><label>Stanza<select id="roomChoice">'+choice+'</select></label><p class="muted" style="margin-top:14px">Altezze, spessore e davanzali sono valori proposti. Confermali o correggili. Potrai regolare i singoli vani dal disegno.</p><div class="measure">'+unit('iH','Altezza stanza',2.8)+unit('iS','Spessore muri',.15)+unit('iD','Altezza porte',2.1)+unit('iF','Altezza finestre',1.3)+unit('iA','Davanzali',.9)+'</div>'+warnings+'<p class="error" role="alert" id="importError"></p>','Conferma e apri',()=>{
     const v=k=>num(q('#dimi'+k).value),s=stanze[+q('#roomChoice').value]
     const r={...defaultRoom(),...s,arredi:false,H:v('H'),S:v('S'),aperture:s.aperture.map(a=>({...a,altezza:a.tipo==='porta'?v('D'):v('F'),davanzale:a.tipo==='porta'?0:v('A')}))}
-    const msg=error(r);if(msg){q('#importError').textContent=msg;return false}replace(r,'import');dirty.add('room')
+    const msg=error(r);if(msg){q('#importError').textContent=msg;return false}if(onSelect)return onSelect(r)
+    replace(r,'import');dirty.add('room')
   })
 }
 function newRoom(){
@@ -232,7 +233,7 @@ function setUp(){
  new ResizeObserver(request).observe(stage)
  refresh(null,true,false);loadView()
 }
-function useFallback(){
+function activateFallback(){
  const temp=canvas.cloneNode();canvas.replaceWith(temp);canvas=temp;interact(canvas);engine=null;q('#backend').hidden=mode==='2d';request()
 }
 export async function start(){
@@ -240,9 +241,22 @@ export async function start(){
  ready=true;setUp()
  try{
   const c=canvas.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:true,powerPreference:'low-power'})
-  if(!c){useFallback();return}
+  if(!c){activateFallback();return}
   const {creaScena}=await import('./model.js')
   engine=creaScena(canvas,c);q('#backend').hidden=true;engine.build(room);draw()
-  canvas.addEventListener('webglcontextlost',useFallback,{once:true})
- }catch(e){console.warn('Vista semplificata',e);useFallback()}
+  canvas.addEventListener('webglcontextlost',activateFallback,{once:true})
+ }catch(e){console.warn('Vista semplificata',e);activateFallback()}
+}
+
+export function validRoom(s){
+  return !!s && typeof s.nome==='string' && s.nome.length<=90 && floors.includes(s.pavimento)
+    && Object.values(colors).includes(s.colore) && typeof s.arredi==='boolean'
+    && typeof s.taglio==='boolean' && !error(s)
+}
+export async function showRoom(r){
+  await start()
+  replace(r,'local')
+}
+export function currentRoom(){
+  return q('#bad').hidden ? room : null
 }

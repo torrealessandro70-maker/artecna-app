@@ -9,17 +9,20 @@
   <title>Quaderno 3D · ARTECNA</title>
   <link rel="stylesheet" href="app.css">
   <link rel="stylesheet" href="room.css">
+  <link rel="stylesheet" href="editor/studio.css">
 </head>
 <body>
   <header id="top">
     <div class="brand"><img src="/branding/artecna-original.png" alt="ARTECNA Lavori edili"><b>Quaderno 3D</b></div>
     <div class="about">
+      <button id="torna" class="soft" hidden>Modella</button>
       <button id="pagina" class="soft" hidden>Stanze del foglio</button>
       <button id="help" class="iconbtn" aria-label="Guida al 3D" title="Guida al 3D">?</button>
       <button id="esci" class="plain" hidden>Chiudi 3D</button>
     </div>
   </header>
-  <main id="lab"></main>
+  <main id="studio"></main>
+  <main id="lab" hidden></main>
   <dialog id="modal"></dialog>
   <div id="toast" role="status" hidden></div>
   <script type="module" src="avvio.js"></script>
