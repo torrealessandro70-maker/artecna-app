@@ -38,7 +38,7 @@ export async function generaDaQuaderno(fonte: { titolo: string; testo: string },
   if (!appunti.trim()) throw Error('Scrivi nel Quaderno le lavorazioni e le misure prima di chiedere le proposte AI.')
   signal?.throwIfAborted()
   const richiesta = {
-    sopralluogo: { tipo_lavoro: istruzioni, note: appunti },
+    sopralluogo: { origine: 'quaderno', tipo_lavoro: istruzioni, note: appunti },
     foto: [],
     prezzi_riferimento: tariffeIntegrativo(appunti, prezzi),
   }

@@ -197,3 +197,28 @@ test('Prova solo listini senza salvare il Quaderno. Conserva formule, inclusioni
     assert.equal(appuntiSenzaTariffe(nonAdatto),undefined)
   }
 })
+
+test('Quaderno senza tariffe, anche con due quantità uguali ogni descrizione è quella della propria riga', async t => {
+  const { preparaMisureQuaderno } = modulo('./servizio')
+  const { appuntiSenzaTariffe } = modulo('./righe-appunti')
+  const note = appuntiSenzaTariffe(appunti)
+  const misure = quantita.map((q,i) => ({ riga:i+1, quantita:q, unita_misura:'mq', descrizione:'Ringhiera', prezzo_unitario:999 }))
+  t.mock.method(globalThis,'fetch',async (_url, init) => {
+    const { sopralluogo } = JSON.parse(init.body)
+    assert.equal(sopralluogo.origine,'quaderno')
+    const piano = preparaMisureQuaderno(sopralluogo.note)
+    assert.equal(piano.richiesta.text.format.type,'json_schema')
+    assert.doesNotMatch(JSON.stringify(piano.richiesta), /€|23,14|10,50|6,00|8,00|Materiale inventato/i)
+    assert.throws(()=>piano.verifica({voci:[...misure.slice(0,4),misure[5],misure[5]]}))
+    return Response.json(piano.verifica({voci:misure.slice().reverse()}))
+  })
+  const lista = [
+    {descrizione:'Applicazione di fissativo solo sul soffitto',unita_misura:'m2',prezzo_unitario:4,fonte:'ARTECNA'},
+    {descrizione:'Materiale inventato',unita_misura:'m2',prezzo_unitario:9,fonte:'ARTECNA'},
+  ]
+  const righe = verificaLavorazioni((await generaDaQuaderno({testo:note,titolo:''},lista,[],[])).voci)
+  verificaPerimetro(righe)
+  assert.deepEqual(righe.map(r=>r.prezzo_unitario),[0,4,0,0,0,0])
+  assert.equal(preparaMisureQuaderno('Misure da calcolare in cantiere'),undefined)
+  assert.equal(preparaMisureQuaderno('Pittura pareti 10 m² a 6 €/m² oppure 9 €/m²'),undefined)
+})
