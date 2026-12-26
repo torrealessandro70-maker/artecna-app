@@ -1,0 +1,315 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- File System Access e sessione interamente in memoria */
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const ts = require('typescript')
+/* eslint-enable @typescript-eslint/no-require-imports */
+
+function compila(nome) {
+  const codice = ts.transpileModule(fs.readFileSync(__dirname + '/' + nome + '.ts', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  return (dipendenze = {}, navigator = {}, finestra = {}) => {
+    const exports = {}
+    new Function('exports', 'require', 'navigator', 'window', codice)(exports, k => dipendenze[k], navigator, finestra)
+    return exports
+  }
+}
+
+const disco = compila('copiaLocale')()
+const carica = compila('spostamento')
+const riferimentoAnteprima = (utente, sito, id) => ({ thumbnail_url: 'https://prova.invalid/' + [utente, sito, id].join('/') })
+const id = n => '00000000-0000-4000-8000-' + String(n).padStart(12, '0')
+const utente = id(100)
+const sito = { cantiere_id: id(101), cantiere: 'Cantiere prova', data_foto: '2026-12-26', categoria: 'prima', nota: '' }
+const signal = () => new AbortController().signal
+function foto(nome, variante = 0, data = 123) {
+  const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWNgYPgPAAEDAQBdlO9aAAAAAElFTkSuQmCC', 'base64')
+  bytes[45] ^= variante
+  return new File([bytes], nome, { type: 'image/png', lastModified: data })
+}
+
+class Cartella {
+  constructor(name) { this.name = name }
+  kind = 'directory'
+  voci = new Map()
+  rimozioni = []
+  permessi = []
+  accesso = 'granted'
+  async *keys() { yield* this.voci.keys() }
+  async *values() { yield* this.voci.values() }
+  async isSameEntry(altra) { return this === altra }
+  async resolve(altra) {
+    if (this === altra) return []
+    for (const [nome, voce] of this.voci) if (voce === altra) return [nome]
+    return null
+  }
+  async queryPermission() { return this.accesso }
+  async requestPermission(opzioni) { this.permessi.push(opzioni); return this.accesso }
+  aggiungi(file) {
+    const handle = { kind: 'file', name: file.name, file, async getFile() { return this.file },
+      async isSameEntry(altro) { return this === altro } }
+    this.voci.set(file.name, handle)
+    return handle
+  }
+  async getFileHandle(nome, opzioni) {
+    assert.ok(!opzioni?.create)
+    if (this.voci.get(nome)?.kind !== 'file') throw new DOMException('Assente', 'NotFoundError')
+    return this.voci.get(nome)
+  }
+  async getDirectoryHandle(nome, opzioni) {
+    assert.ok(!opzioni?.create)
+    if (this.voci.get(nome)?.kind !== 'directory') throw new DOMException('Assente', 'NotFoundError')
+    return this.voci.get(nome)
+  }
+  async removeEntry(nome, opzioni) {
+    this.rimozioni.push(nome)
+    assert.ok(!opzioni?.recursive)
+    await this.getFileHandle(nome)
+    this.primaDiEliminare?.(nome)
+    this.voci.delete(nome)
+  }
+}
+
+function scenario(opzioni = {}) {
+  const origine = new Cartella('Da importare')
+  const root = new Cartella(disco.nomeCartellaFoto(utente))
+  const copie = new Cartella('C-Cantiere-prova_' + sito.cantiere_id.replaceAll('-', ''))
+  root.voci.set(copie.name, copie)
+  const file = [origine.aggiungi(foto('uno.png')), origine.aggiungi(foto('due.png', 1))]
+  origine.aggiungi(foto('non selezionata.png', 2))
+  const indice = []
+  const stato = { root, utente, invii: 0 }
+  const client = { auth: {
+    getSession: async () => ({ data: { session: { user: { id: stato.utente } } } }),
+    getUser: async () => ({ data: { user: { id: stato.utente } } }),
+  } }
+  const motore = carica({
+    './copiaLocale': disco,
+    './privato': { controllaDestinazione: async () => stato.root, riferimentoAnteprima },
+    './lettura': { leggiIndiceFoto: async () => indice },
+    './selezione': { async salvaFotoGalleria(_, input, blobs, nome, incompleto, ricevute, atteso) {
+      stato.invii++
+      assert.equal(atteso, utente)
+      assert.equal(input.cantiere_id, sito.cantiere_id)
+      if (opzioni.errore) throw Error('Registrazione fallita')
+      const salvate = []
+      const viste = new Set()
+      for (const blob of blobs) {
+        const hash = await disco.sha256(await blob.arrayBuffer())
+        if (viste.has(hash) || opzioni.presente === hash) continue
+        viste.add(hash)
+        const chiave = id(indice.length + 1)
+        const nomeFile = [sito.data_foto, chiave.replaceAll('-', ''), blob.size, hash].join('_') + '.png'
+        copie.aggiungi(new File([blob], nomeFile, { type: 'image/png' }))
+        indice.push({ ...sito, id: chiave, allegato_v1_id: null, ...riferimentoAnteprima(utente, sito.cantiere_id, chiave) })
+        salvate.push({ id: chiave, blob, utente, archivio: root })
+      }
+      if (opzioni.incompleto) incompleto()
+      if (salvate.length) ricevute(opzioni.ricevute ? opzioni.ricevute(salvate) : salvate)
+      return salvate.length
+    } },
+  }, { locks: { request: async (nome, avvia) => avvia() } })
+  const importa = (s = signal()) => motore.importaPerSpostamento(client, sito, origine, file, utente, sito.cantiere, s)
+  const conferma = (piano, s = signal()) => motore.confermaSpostamento(piano, s)
+  return { stato, origine, copie, root, indice, file, importa, conferma }
+}
+
+test('Selettore di sola lettura, nessuna ricorsione, nessun file nascosto, ambiguo o di backup', async () => {
+  const origine = new Cartella('Da importare')
+  const sottocartella = new Cartella('Altre foto')
+  sottocartella.aggiungi(foto('annidata.png'))
+  origine.voci.set(sottocartella.name, sottocartella)
+  for (const nome of ['10.PNG', '2.png', '.nascosta.png', 'testo.txt', '../esterna.png',
+    'testo\u202e.png', 'senza-data_' + 'f'.repeat(32) + '_200_' + 'a'.repeat(64) + '.png']) {
+    origine.aggiungi(foto(nome))
+  }
+  const finestra = { isSecureContext: true, showDirectoryPicker: async opzioni => {
+    assert.equal(opzioni.mode, 'read')
+    return origine
+  } }
+  const motore = carica({}, { locks: {} }, finestra)
+  const { cartella, file } = await motore.scegliOrigine()
+  assert.equal(cartella, origine)
+  assert.deepEqual(file.map(f => f.name), ['2.png', '10.PNG'])
+  assert.deepEqual(origine.permessi, [])
+  for (const nome of [disco.nomeCartellaFoto(utente), 'C-Prova_' + 'a'.repeat(32), 'Storico-Prova_' + 'b'.repeat(20)]) {
+    origine.name = nome
+    await assert.rejects(motore.scegliOrigine())
+  }
+  await assert.rejects(carica({}, { locks: {} }, {}).scegliOrigine())
+})
+
+test('Importazione in sola lettura alla fonte, eliminazione solo dopo conferma e soltanto per le foto importate', async () => {
+  const x = scenario()
+  const { piano, salvate, escluse, doppioni } = await x.importa()
+  assert.deepEqual([salvate, escluse, doppioni], [2, 0, 0])
+  assert.deepEqual(piano.nomi, ['uno.png', 'due.png'])
+  assert.throws(() => piano.nomi.push('non selezionata.png'))
+  assert.deepEqual((await x.conferma({ ...piano })).eliminati, [])
+  assert.deepEqual(x.origine.permessi, [])
+  assert.deepEqual(x.origine.rimozioni, [])
+  const esito = await x.conferma(piano)
+  assert.deepEqual(esito.eliminati, ['uno.png', 'due.png'])
+  assert.deepEqual(x.origine.permessi, [{ mode: 'readwrite' }])
+  assert.deepEqual([...x.origine.voci.keys()], ['non selezionata.png'])
+  assert.equal(x.copie.voci.size, 2)
+  assert.deepEqual(x.copie.rimozioni, [])
+  x.origine.aggiungi(foto('uno.png'))
+  assert.deepEqual((await x.conferma(piano)).eliminati, [])
+  assert.deepEqual(x.origine.rimozioni, ['uno.png', 'due.png'])
+})
+
+test('Un doppione in archivio, una copia rinominata e un file non valido restano alla fonte', async () => {
+  const presente = await disco.sha256(await foto('uno.png').arrayBuffer())
+  const x = scenario({ presente })
+  x.file.push(x.origine.aggiungi(foto('copia.png', 1)), x.origine.aggiungi(new File(['errore'], 'guasto.png')))
+  const esito = await x.importa()
+  assert.deepEqual([esito.salvate, esito.escluse, esito.doppioni], [1, 1, 2])
+  assert.deepEqual(esito.piano.nomi, ['due.png'])
+  await x.conferma(esito.piano)
+  assert.deepEqual(x.origine.rimozioni, ['due.png'])
+})
+
+test('Nessuna eliminazione con salvataggio fallito, confronto incompleto o ricevute incongruenti', async () => {
+  const errore = scenario({ errore: true })
+  await assert.rejects(errore.importa())
+  assert.deepEqual(errore.origine.rimozioni, [])
+  for (const opzioni of [
+    { incompleto: true }, { ricevute: () => [] },
+    { ricevute: ([a]) => [a, a] },
+    { ricevute: ([a, b]) => [a, { ...b, blob: a.blob }] },
+    { ricevute: ([a, b]) => [{ ...a, blob: b.blob }, { ...b, blob: a.blob }] },
+    { ricevute: elenco => elenco.map(r => ({ ...r, archivio: new Cartella(r.archivio.name) })) },
+    { ricevute: elenco => elenco.map(r => ({ ...r, utente: id(99) })) },
+  ]) {
+    const x = scenario(opzioni)
+    const esito = await x.importa()
+    assert.equal(esito.piano, undefined)
+    assert.deepEqual(x.origine.rimozioni, [])
+  }
+})
+
+test('Nessuna richiesta di cancellazione per una selezione interamente duplicata oppure non leggibile', async () => {
+  const x = scenario({ presente: await disco.sha256(await foto('uno.png').arrayBuffer()) })
+  x.file.pop()
+  const esito = await x.importa()
+  assert.equal(esito.doppioni, 1)
+  assert.equal(esito.piano, undefined)
+  x.origine.voci.clear()
+  const assente = await x.importa()
+  assert.equal(assente.escluse, 1)
+  assert.equal(assente.piano, undefined)
+  assert.equal(x.stato.invii, 1)
+  assert.deepEqual(x.origine.permessi, [])
+  assert.deepEqual(x.origine.rimozioni, [])
+})
+
+test('Sorgente uguale, interna o contenente il backup rifiutata prima del salvataggio', async () => {
+  for (const configura of [
+    x => { x.root.isSameEntry = async altra => altra === x.origine },
+    x => x.root.voci.set(x.origine.name, x.origine),
+    x => x.origine.voci.set(x.root.name, x.root),
+  ]) {
+    const x = scenario()
+    configura(x)
+    await assert.rejects(x.importa())
+    assert.equal(x.stato.invii, 0)
+    assert.deepEqual(x.origine.rimozioni, [])
+  }
+})
+
+test('Permesso negato o revocato, annullamento, cambio di utente, archivio, cantiere o indice bloccano la conferma', async () => {
+  for (const altera of [
+    x => { x.origine.accesso = 'denied' },
+    x => { x.origine.queryPermission = async () => 'denied' },
+    x => { x.origine.requestPermission = async () => { throw new DOMException('Negato', 'NotAllowedError') } },
+    x => { x.stato.utente = id(99) },
+    x => { x.stato.root = new Cartella(x.root.name) },
+    x => { x.indice[1].cantiere_id = id(99) },
+    x => { x.indice[1].allegato_v1_id = id(99) },
+    x => { x.indice[1].thumbnail_url = null },
+    x => { x.indice[1].thumbnail_url = x.indice[0].thumbnail_url },
+    x => { x.indice.pop() },
+    (_, c) => c.abort(),
+  ]) {
+    const x = scenario()
+    const { piano } = await x.importa()
+    assert.ok(piano)
+    const c = new AbortController()
+    altera(x, c)
+    const esito = await x.conferma(piano, c.signal)
+    assert.deepEqual(esito.eliminati, [], String(altera))
+    assert.ok(esito.motivo)
+    assert.deepEqual((await x.conferma(piano)).eliminati, [])
+    assert.deepEqual(x.origine.rimozioni, [])
+  }
+})
+
+test('Un secondo file cambiato anche a parità di peso, scomparso o sostituito protegge tutto il gruppo', async () => {
+  for (const altera of [
+    x => { x.file[1].file = foto('due.png', 3) },
+    x => { x.file[1].file = foto('due.png', 1, 999) },
+    x => { x.origine.voci.delete('due.png') },
+    x => x.origine.aggiungi(foto('due.png', 1)),
+    x => { [...x.copie.voci.values()][1].file = foto('alterata.png', 3) },
+    x => { x.copie.voci.delete([...x.copie.voci.keys()][1]) },
+  ]) {
+    const x = scenario()
+    const { piano } = await x.importa()
+    altera(x)
+    const esito = await x.conferma(piano)
+    assert.deepEqual(esito.eliminati, [], String(altera))
+    assert.deepEqual(x.origine.rimozioni, [])
+  }
+})
+
+test('Il controllo viene ripetuto file per file e segnala con precisione eventuali rimozioni parziali', async () => {
+  const x = scenario()
+  const { piano } = await x.importa()
+  x.origine.primaDiEliminare = () => { x.file[1].file = foto('due.png', 9) }
+  const esito = await x.conferma(piano)
+  assert.deepEqual(esito.eliminati, ['uno.png'])
+  assert.ok(esito.motivo)
+  assert.deepEqual(x.origine.rimozioni, ['uno.png'])
+  assert.ok(x.origine.voci.has('due.png'))
+  assert.equal(x.copie.voci.size, 2)
+})
+
+test('Una seconda conferma simultanea non richiede altri permessi e non ripete le eliminazioni', async () => {
+  const x = scenario()
+  const { piano } = await x.importa()
+  const [prima, seconda] = await Promise.all([x.conferma(piano), x.conferma(piano)])
+  assert.deepEqual(prima.eliminati, ['uno.png', 'due.png'])
+  assert.deepEqual(seconda.eliminati, [])
+  assert.equal(x.origine.permessi.length, 1)
+  assert.deepEqual(x.origine.rimozioni, prima.eliminati)
+})
+
+test('Un annullamento durante la nuova lettura interrompe lo spostamento prima della prima rimozione', async () => {
+  const x = scenario()
+  const { piano } = await x.importa()
+  const controllo = new AbortController()
+  const prima = x.file[0].file
+  let letture = 0
+  const leggi = prima.arrayBuffer.bind(prima)
+  prima.arrayBuffer = async () => {
+    if (++letture === 2) controllo.abort()
+    return leggi()
+  }
+  const esito = await x.conferma(piano, controllo.signal)
+  assert.equal(letture, 2)
+  assert.deepEqual(esito.eliminati, [])
+  assert.deepEqual(x.origine.rimozioni, [])
+})
+
+test('Errore di eliminazione sul primo file interrompe il gruppo senza toccare gli altri file', async () => {
+  const x = scenario()
+  const { piano } = await x.importa()
+  x.origine.primaDiEliminare = () => { throw new DOMException('Permesso revocato', 'NotAllowedError') }
+  const esito = await x.conferma(piano)
+  assert.deepEqual(esito.eliminati, [])
+  assert.ok(esito.motivo)
+  assert.deepEqual(x.origine.rimozioni, ['uno.png'])
+  assert.equal(x.origine.voci.size, 3)
+})

@@ -429,6 +429,7 @@ export default function CantieriSchedaPanel(props: any) {
 
                 <FotoCantiereToolbar
                   contestuale
+                  comandoSpostaFoto={p.comandoSpostaFoto}
                   caricaFotoDaInput={p.caricaFotoDaInput}
                   cameraFotoCantiereAttiva={p.cameraFotoCantiereAttiva}
                   setCameraFotoCantiereAttiva={

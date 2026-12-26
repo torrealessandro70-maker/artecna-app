@@ -2,7 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import type { FotoCantiere } from '../../types'
 import { doppioniArchivio, estensioneFoto, radiceArchivio, sha256 } from './copiaLocale'
 import { leggiIndiceFoto } from './lettura'
-import { controllaDestinazione, salvaPrivate } from './privato'
+import { controllaDestinazione, salvaPrivate, type RicevutaFoto } from './privato'
 
 type Sito = { cantiere_id: string; cantiere: string }
 type Confronto = (impronte: Set<string>, segnalaIncompleto: () => void) => Promise<Set<string>>
@@ -77,10 +77,11 @@ export function unisciFoto(attuali: string[], nuove: string[]) {
 // dopo la selezione o nel frattempo è stata usata un'altra scheda del PC.
 export async function salvaFotoGalleria(
   client: SupabaseClient, sito: Parameters<typeof salvaPrivate>[1], foto: Blob[], nomeUnivoco?: string,
-  segnalaIncompleto?: () => void
+  segnalaIncompleto?: () => void, ricevute?: (salvate: RicevutaFoto[]) => void, utenteAtteso?: string
 ) {
   const utente = (await client.auth.getSession()).data.session?.user.id
   if (!utente) throw new Error('Accesso non disponibile. Riprova.')
+  if (utenteAtteso !== undefined && utenteAtteso !== utente) throw new Error('Accesso cambiato. Riprova.')
   await controllaDestinazione(utente)
   return navigator.locks.request('artecna-galleria-' + utente + '-' + sito.cantiere_id, async () => {
     const indice = await leggiIndiceFoto(client, { tipo: 'cantiere', id: sito.cantiere_id, nomeUnivoco }, new AbortController().signal)
@@ -92,6 +93,6 @@ export async function salvaFotoGalleria(
     const presenti = await confrontaArchivio(utente, sito, indice, new Set(uniche.keys()), segnalaIncompleto)
     if ((await client.auth.getSession()).data.session?.user.id !== utente) throw new Error('Accesso cambiato. Riprova.')
     for (const impronta of presenti) uniche.delete(impronta)
-    return uniche.size ? salvaPrivate(client, sito, [...uniche.values()]) : 0
+    return uniche.size ? salvaPrivate(client, sito, [...uniche.values()], ricevute, utente) : 0
   })
 }

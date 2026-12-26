@@ -1,10 +1,11 @@
 'use client'
 
 import { IconaApp } from '../design/IconaApp'
-import { useId, useRef, useState, type CSSProperties, type ChangeEvent, type DragEvent } from 'react'
+import { useId, useRef, useState, type CSSProperties, type ChangeEvent, type DragEvent, type ReactNode } from 'react'
 
 type Props = {
   contestuale?: boolean
+  comandoSpostaFoto?: ReactNode
   caricaFotoDaInput: (files: File[]) => Promise<string>
   cameraFotoCantiereAttiva: boolean
   setCameraFotoCantiereAttiva: (v: boolean) => void
@@ -20,6 +21,7 @@ type Props = {
 
 export default function FotoCantiereToolbar({
   contestuale = false,
+  comandoSpostaFoto,
   caricaFotoDaInput,
   cameraFotoCantiereAttiva,
   setCameraFotoCantiereAttiva,
@@ -147,6 +149,7 @@ export default function FotoCantiereToolbar({
           </label>
         )}
 
+        {!letture && comandoSpostaFoto}
         <button
           type="button"
           onClick={() =>

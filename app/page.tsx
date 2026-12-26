@@ -109,6 +109,7 @@ import FotoCantiereAnteprime from './components/FotoCantiereAnteprime'
 import FotoCantiereCategoriaModal from './components/FotoCantiereCategoriaModal'
 import FotoCantiereGallery from './components/FotoCantiereGallery'
 import FotoCantiereToolbar from './components/FotoCantiereToolbar'
+import ImportaESposta from './components/ImportaESposta'
 import FotoCantiereCamera from './components/FotoCantiereCamera'
 import type { Dispatch, RefObject, SetStateAction } from 'react'
 import FotoCantiereFiltri from './components/FotoCantiereFiltri'
@@ -10751,6 +10752,14 @@ const eliminaFatturaEmessa = async () => {
    setSottoSezioneCantieri(cantiere ? 'scheda' : 'elenco')
    setSezioneAttiva('cantieri')
  }
+ const comandoSpostaFoto = sitoFoto?.id && idUtenteImpostazioni ? (
+   <ImportaESposta key={idUtenteImpostazioni + ':' + sitoFoto.id}
+     client={supabase} utente={idUtenteImpostazioni} sito={{ cantiere_id: sitoFoto.id, cantiere: sitoFoto.nome }}
+     nomeUnivoco={nomeUnivocoFoto} categoria={categoriaFoto} nota={notaFotoCantiere}
+     geolocalizzazione={geolocalizzazioneFoto} aggiorna={caricaFotoCantiere}
+     disabilitato={statoFoto !== 'pronto' || fotoDaCaricare.length > 0}
+     buttonPrimary={buttonPrimary} buttonSecondary={buttonSecondary} />
+ ) : null
  return (
 
 
@@ -11954,6 +11963,7 @@ strutturaPreventivoEsistente,
   inputStyle={inputStyle}
   buttonPrimary={buttonPrimary}
   buttonSecondary={buttonSecondary}
+  comandoSpostaFoto={comandoSpostaFoto}
   caricaFotoDaInput={caricaFotoDaInput}
   cameraFotoCantiereAttiva={cameraFotoCantiereAttiva}
   setCameraFotoCantiereAttiva={setCameraFotoCantiereAttiva}
@@ -12239,6 +12249,7 @@ onDocumentAction={gestisciAzioneDocumento}
   testoEstrattoDocumento={testoEstrattoDocumento}
   importoRilevatoDocumento={importoRilevatoDocumento}
   vociAnalizzate={vociAnalizzate}
+  comandoSpostaFoto={comandoSpostaFoto}
   caricaFotoDaInput={caricaFotoDaInput}
   cameraFotoCantiereAttiva={cameraFotoCantiereAttiva}
   setCameraFotoCantiereAttiva={setCameraFotoCantiereAttiva}

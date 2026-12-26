@@ -1,0 +1,44 @@
+.ao-sposta-foto {
+  margin: auto;
+  width: min(660px, calc(100vw - 28px));
+  max-height: 92dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  padding: clamp(14px, 3vw, 24px);
+  color: var(--ao-text);
+  background: var(--ao-surface);
+  border: 1px solid var(--ao-border);
+  border-radius: var(--ao-radius);
+  box-shadow: var(--ao-shadow);
+  overflow-wrap: anywhere;
+}
+.ao-sposta-foto::backdrop { background: rgb(15 23 42 / 55%); }
+.ao-sposta-foto h3 { margin: 0 0 12px; }
+.ao-sposta-foto p { margin: 10px 0; line-height: 1.45; }
+.ao-sposta-foto button:disabled { opacity: .58; cursor: default !important; }
+.ao-sposta-foto select { width: 100%; padding: 9px; margin-top: 5px; }
+.ao-sposta-foto .ao-sposta-azioni, .ao-sposta-percorso {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+}
+.ao-sposta-azioni { justify-content: space-between; margin: 14px 0 4px; }
+.ao-sposta-percorso, .ao-sposta-avviso, .ao-sposta-esito {
+  padding: 10px 12px; background: var(--ao-soft); border-radius: var(--ao-radius-small);
+}
+.ao-sposta-esito { flex: 1 1 100%; overflow-wrap: anywhere; font-size: 14px; }
+.ao-sposta-avviso { background: var(--ao-warning-bg); color: var(--ao-warning); font-size: 14px; }
+.ao-sposta-griglia, .ao-sposta-lista {
+  max-height: 36dvh; overflow-y: auto; margin: 12px 0; padding: 4px;
+}
+.ao-sposta-lista { padding-left: 26px; line-height: 1.6; }
+.ao-sposta-griglia {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(min(158px,100%),1fr)); gap: 8px;
+}
+.ao-sposta-griglia label {
+  display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; padding: 8px;
+  border-radius: var(--ao-radius-small); border: 1px solid var(--ao-border); font-size: 13px; cursor: pointer;
+}
+.ao-sposta-griglia label[data-selezionata=true] { border-color: var(--ao-accent); background: var(--ao-soft); }
+.ao-sposta-griglia img { width: 100%; height: 82px; object-fit: contain; }
+.ao-sposta-griglia input[type=checkbox] { width: 18px; height: 18px; margin: 0; accent-color: var(--ao-accent); }
+.ao-sposta-griglia bdi { grid-column: 1 / -1; }

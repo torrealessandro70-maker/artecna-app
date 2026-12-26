@@ -39,6 +39,7 @@ export default function FotoCantiereFascicoloPanel(props: Props) {
       </div>
 
       <FotoCantiereToolbar
+        comandoSpostaFoto={p.comandoSpostaFoto}
         caricaFotoDaInput={p.caricaFotoDaInput}
         cameraFotoCantiereAttiva={p.cameraFotoCantiereAttiva}
         setCameraFotoCantiereAttiva={p.setCameraFotoCantiereAttiva}

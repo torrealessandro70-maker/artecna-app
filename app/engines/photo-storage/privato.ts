@@ -76,16 +76,24 @@ export async function leggiPrivata(client: SupabaseClient, foto: Riferimento, si
 type Input = { cantiere_id: string; cantiere: string; nota: string; categoria: string; data_foto: string
   geolocalizzazione?: string | null; rapportino_id?: string | null }
 
+// Solo in memoria, per collegare ciascuna sorgente all'originale registrato su questo PC.
+export type RicevutaFoto = { id: string; blob: Blob; utente: string; archivio: FileSystemDirectoryHandle }
+
 // Il registro Storage riconosce le URI authenticated. file_path è riservato al vecchio bucket preventivi.
-export async function salvaPrivate(client: SupabaseClient, contesto: Input, file: Blob[]) {
+export async function salvaPrivate(
+  client: SupabaseClient, contesto: Input, file: Blob[],
+  ricevute?: (salvate: RicevutaFoto[]) => void, utenteAtteso?: string
+) {
   if (!uuid.test(contesto.cantiere_id) || !contesto.cantiere.trim() || !file.length) throw Error('Cantiere o foto mancante')
   const { data, error } = await client.auth.getUser()
   const utente = data.user?.id
   if (error || !utente || !uuid.test(utente)) throw Error('Accesso non disponibile. Riprova.')
+  if (utenteAtteso !== undefined && utenteAtteso !== utente) throw Error('Accesso cambiato. Riprova.')
   const cartella = 'utenti/' + utente + '/cantieri/' + contesto.cantiere_id + '/foto/'
   const archivio = client.storage.from(archivioFoto)
   const caricati: string[] = []
   const righe = []
+  const confermate: RicevutaFoto[] = []
   let invio = false
   let copieLocali = 0
   async function caricaAnteprima(path: string, blob: Blob) {
@@ -116,6 +124,7 @@ export async function salvaPrivate(client: SupabaseClient, contesto: Input, file
       await caricaAnteprima(piccolo, miniatura)
       righe.push({ ...contesto, id, file_url: null, file_path: null, thumbnail_url: base + piccolo,
         immagine_base64: '', storage_provider: 'cloud', sync_status: 'not_required' })
+      if (ricevute) confermate.push({ id, blob, utente, archivio: root })
     }
     if ((await client.auth.getSession()).data.session?.user.id !== utente) throw Error('Sessione cambiata. Verifica le foto.')
     invio = true
@@ -125,7 +134,6 @@ export async function salvaPrivate(client: SupabaseClient, contesto: Input, file
       if (risultato.status >= 400 && risultato.status < 500 && risultato.status !== 408) invio = false
       throw Error('Registrazione nell’elenco foto non riuscita.')
     }
-    return righe.length
   } catch (e) {
     if (invio) throw Error('Salvataggio da verificare. Ricarica l’elenco prima di riprovare.')
     if (caricati.length) {
@@ -135,6 +143,13 @@ export async function salvaPrivate(client: SupabaseClient, contesto: Input, file
     if (copieLocali) throw Error('Invio incompleto. Gli originali già copiati restano sul PC. Verifica la cartella prima di riprovare.')
     throw e
   }
+  // La registrazione è conclusa. Un errore successivo non deve rimuovere anteprime già associate.
+  if (ricevute) {
+    if ((await client.auth.getSession()).data.session?.user.id !== utente)
+      throw Error('Foto salvate. Accesso cambiato, le foto di provenienza sono rimaste nella cartella.')
+    ricevute(confermate)
+  }
+  return righe.length
 }
 
 // Prima togliere il collegamento. Se il database rifiuta l'operazione, i byte restano disponibili.
