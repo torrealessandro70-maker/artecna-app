@@ -44,12 +44,71 @@ test('risposta malformata, errore RPC, rete o identita diversa bloccano senza de
 test('doppio click concorrente: una sola RPC; nessun token persistente',async()=>{
  const m=mount('sopralluogo',{data:result('sopralluogo','bloccato'),error:null});await Promise.all([m.run(),m.run()]);assert.equal(m.trace.filter(x=>x[0]==='rpc').length,1);assert.equal(m.context.preflightInCorso.current,false)
 })
-test('DELETE diretto Sopralluogo e RPC distruttiva Cantiere rimangono invariati rispetto al parent',()=>{
- const cp=require('node:child_process'),old=cp.execFileSync('git',['show','4f147d38aef416e36c8bfe86c51f7a2239aee766:app/page.tsx'],{encoding:'utf8'}).replace(/\r/g,'')
- const slice=(s,a,b)=>s.slice(s.indexOf(a),s.indexOf(b,s.indexOf(a))).replace(/\r/g,'')
- assert.equal(slice(page,"  const conferma = confirm(\n",'const generaVociAutomatiche'),slice(old,"  const conferma = confirm(\n",'const generaVociAutomatiche'))
- const destructive=s=>{const ast=ts.createSourceFile('page.tsx',s,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);let found;const visit=n=>{if(ts.isVariableDeclaration(n)&&n.name.getText(ast)==='eseguiEliminazioneCantiere')found=n.getText(ast);ts.forEachChild(n,visit)};visit(ast);assert(found);return found}
- assert.equal(destructive(page),destructive(old))
+test('Sopralluogo: dopo la conferma elimina solo per ID e chiude la scheda solo se eliminata',async()=>{
+ const data=result('sopralluogo'),id=data.id
+ for(const [aperto,error] of [[id,null],['altro',null],[id,{message:'Errore simulato'}]]){
+  const {context,trace,run}=mount('sopralluogo',{data,error:null})
+  context.sopralluogoAperto={id:aperto}
+  context.confirm=()=>{trace.push('confirm');return true}
+  context.supabase.from=table=>{
+   trace.push(['from',table])
+   return {delete(){
+    trace.push('delete')
+    return {eq(field,target){trace.push(['eq',field,target]);return {error}}}
+   }}
+  }
+  context.setSopralluogoAperto=value=>trace.push(['aperto',value])
+  context.caricaSopralluoghi=async()=>trace.push('ricarica')
+  await run()
+  const expected=[
+   ['rpc','preflight_eliminazione_sopralluogo',{p_sopralluogo_id:id}],
+   'confirm',['from','sopralluoghi'],'delete',['eq','id',id],
+  ]
+  if(!error && aperto===id)expected.push(['aperto',null])
+  if(!error)expected.push('ricarica')
+  expected.push('alert')
+  assert.deepEqual(structuredClone(trace),expected)
+ }
+})
+test('Cantiere: richiede la seconda conferma e rifiuta una risposta per un altro ID',async()=>{
+ const data=result('cantiere')
+ const {context,trace,run}=mount('cantiere',{data,error:null})
+ await run()
+ const dialog=trace[1][1]
+ assert.equal(dialog.fase,1)
+ assert.equal(dialog.id,data.id)
+ const ast=ts.createSourceFile('page.tsx',page,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX)
+ let action
+ function visit(n){
+  if(ts.isVariableDeclaration(n)&&n.name.getText(ast)==='eseguiEliminazioneCantiere')action=n.initializer.getText(ast)
+  ts.forEachChild(n,visit)
+ }
+ visit(ast)
+ assert(action)
+ const rpc=[]
+ let errore
+ context.console={error(){}}
+ context.eliminazioneCantiere=dialog
+ context.testoConfermaCantiere='ELIMINA'
+ context.setEliminazioneCantiereInCorso=()=>{}
+ context.setErroreEliminazioneCantiere=msg=>{errore=msg}
+ context.supabase.rpc=async(name,args)=>{
+  rpc.push([name,{...args}])
+  return {data:[{eliminato:true,cantiere_id:'00000000-0000-4000-8000-000000000002'}],error:null}
+ }
+ vm.runInNewContext(compile('globalThis.invia='+action),context)
+ await context.invia()
+ assert.equal(rpc.length,0)
+ context.eliminazioneCantiere={...dialog,fase:2}
+ context.testoConfermaCantiere='ELIMINA '
+ await context.invia()
+ assert.equal(rpc.length,0)
+ context.testoConfermaCantiere='ELIMINA'
+ await context.invia()
+ assert.deepEqual(rpc,[['elimina_cantiere_definitivamente',{p_cantiere_id:data.id,p_conferma:'ELIMINA'}]])
+ assert.match(errore,/non confermata/)
+ assert.equal(context.cantieriEliminatiRef.current.size,0)
+ assert.equal(context.invioEliminazioneCantiere.current,false)
 })
 test('UI categorie leggibili; Segna come concluso apre solo la modifica locale esistente',()=>{
  const exports={},jsx=(type,props)=>({type,props})
