@@ -46,6 +46,7 @@ import { compilaVociExcelPreventivo, totaleVociExcel } from './engines/preventiv
 import { salvaVersione, leggiConfermato, verificaImporto, registraEsportazione, numeroRevisione, approvazioneInCorso, approvaConCantiere } from './engines/preventivo/salvataggio'
 import { saveAs } from 'file-saver'
 import CreaPreventivoPanel from './components/CreaPreventivoPanel'
+import VistaQuaderno3D from './components/quaderno/VistaQuaderno3D'
 import PianiSicurezza from './components/PianiSicurezza'
 import PreventivoManualePanel from './components/PreventivoManualePanel'
 import PreventivoManualeFocus from './components/PreventivoManualeFocus'
@@ -571,6 +572,7 @@ const [
 ] = useState(false)
 const [mostraRegistroPreventiviCaricati, setMostraRegistroPreventiviCaricati] =
   useState(false)
+const [mostraQuaderno3D, setMostraQuaderno3D] = useState(false)
 const [mostraTavolozzaFirma, setMostraTavolozzaFirma] = useState(false)
 const [mostraFirmaCliente, setMostraFirmaCliente] =
   useState(false)
@@ -11141,6 +11143,12 @@ textarea:not(.impostazioni-input) {
  style={{ ...menuButtonStyle(sezioneAttiva === 'quaderno'), paddingLeft: 28 }} type="button" data-nav-item="quaderno" title="Quaderno" data-nav-leaf="true" aria-current={(sezioneAttiva === 'quaderno') ? 'page' : undefined}>
  <NavIcon name="quaderno"/><span className="ao-nav-text">Quaderno</span> </button>}
 
+{menuAperto === 'strumenti' && <button type="button" data-nav-item="quaderno3D" title="Quaderno 3D" data-nav-leaf="true"
+  onClick={() => { setMenuAperto(null); setMostraQuaderno3D(true) }}
+  style={{ ...menuButtonStyle(mostraQuaderno3D), paddingLeft: 28 }}>
+  <NavIcon name="quaderno3D"/><span className="ao-nav-text">Quaderno 3D</span>
+</button>}
+
 {menuAperto === 'strumenti' && <button
   onClick={() => {
     setSezioneAttiva('prezzari')
@@ -12320,6 +12328,7 @@ onDocumentAction={gestisciAzioneDocumento}
     salvato={caricaEconomia} excel={generaExcelDaPreventivoAi} />
 )}
 
+{mostraQuaderno3D && <VistaQuaderno3D key={utente.id} chiudi={() => setMostraQuaderno3D(false)} />}
 <PianiSicurezza key={utente.id} utenteId={utente.id} db={supabase} cantieri={cantieri}
   attivo={sezioneAttiva === 'creaPos' ? 'pos' : sezioneAttiva === 'creaPimus' ? 'pimus' : null}
   chiudi={() => setSezioneAttiva('home')} />

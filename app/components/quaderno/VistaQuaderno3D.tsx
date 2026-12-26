@@ -1,0 +1,62 @@
+'use client'
+
+import { useLayoutEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import type { geometria3d } from './geometria3d'
+import css from './VistaQuaderno3D.module.css'
+
+type Props = {
+  fogli?: ReturnType<typeof geometria3d>
+  chiudi: () => void
+}
+
+export default function VistaQuaderno3D({ fogli, chiudi }: Props) {
+  const pannello = useRef<HTMLDialogElement>(null)
+  const vista = useRef<HTMLIFrameElement>(null)
+  const [stato, impostaStato] = useState<'avvio' | 'pronto' | 'errore'>('avvio')
+
+  // Il modulo 3D è locale e si carica solo quando richiesto. Ogni apertura
+  // ha un proprio documento con i relativi canvas e risorse WebGL.
+  useLayoutEffect(() => {
+    const nodo = pannello.current!
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    nodo.showModal()
+    const timer = window.setTimeout(() => {
+      impostaStato(s => s === 'avvio' ? 'errore' : s)
+    }, 20000)
+    return () => {
+      window.clearTimeout(timer)
+      nodo.close()
+      document.body.style.overflow = overflow
+    }
+  }, [])
+
+  useLayoutEffect(() => {
+    function ricevi(evento: MessageEvent) {
+      if (!vista.current || evento.source !== vista.current.contentWindow || evento.origin !== location.origin) return
+      if (evento.data?.tipo === 'quaderno3d:pronto') {
+        impostaStato('pronto')
+        vista.current.focus()
+      } else if (evento.data?.tipo === 'quaderno3d:chiuso') chiudi()
+    }
+    window.addEventListener('message', ricevi)
+    return () => window.removeEventListener('message', ricevi)
+  }, [chiudi])
+
+  return createPortal(
+    <dialog ref={pannello} className={css.pannello} aria-label="Quaderno 3D" onCancel={e => {
+      e.preventDefault()
+      if (stato !== 'pronto') chiudi()
+      else vista.current?.contentWindow?.postMessage({ tipo: 'quaderno3d:esci' }, location.origin)
+    }}>
+      <iframe ref={vista} title="Quaderno 3D" src="/quaderno-3d/v1/index.html"
+        referrerPolicy="no-referrer" onLoad={() => {
+          vista.current?.contentWindow?.postMessage({ tipo: 'quaderno3d:apri', fogli }, location.origin)
+        }} onError={() => impostaStato('errore')} />
+      {stato !== 'pronto' && <div className={css.attesa}>
+        <p role="status">{stato === 'errore' ? 'La vista 3D non si è aperta. Chiudi e riprova.' : 'Preparo la vista 3D…'}</p>
+        <button type="button" onClick={chiudi}>Chiudi 3D</button>
+      </div>}
+    </dialog>, document.body)
+}

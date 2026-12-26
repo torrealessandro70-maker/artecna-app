@@ -1,7 +1,7 @@
 'use client'
 
 import { Children, type ReactNode, createContext, useContext, useEffect, useRef, useState, type RefObject } from 'react'
-import { ArrowUpRight, Circle, CornerDownRight, Eraser, Highlighter, MapPin, Pencil, RectangleHorizontal, Slash, Type, PanelsTopLeft, PanelRight, Layers, SlidersHorizontal, PencilRuler, EyeOff, Eye, Moon, Sun, Scan, Minimize, FileSearch } from 'lucide-react'
+import { Box, ArrowUpRight, Circle, CornerDownRight, Eraser, Highlighter, MapPin, Pencil, RectangleHorizontal, Slash, Type, PanelsTopLeft, PanelRight, Layers, SlidersHorizontal, PencilRuler, EyeOff, Eye, Moon, Sun, Scan, Minimize, FileSearch } from 'lucide-react'
 import type { StrumentoDisegno } from '../note/types'
 import './quaderno-pro.css'
 
@@ -35,9 +35,9 @@ export function useVistaPro(root:RefObject<HTMLElement|null>, attiva:boolean) {
   return {value:{nascosta,scura,richiamo,visibile,davanti,portaAvanti},nascondi,tema,richiama}
 }
 
-export function ComandiPro({aperti,cambia,vista,espanso,espandi,anteprima,riordina,attivo}:{
+export function ComandiPro({aperti,cambia,vista,espanso,espandi,anteprima,riordina,attivo,apri3D}:{
   aperti:boolean[]; cambia:(i:number)=>void; vista:ReturnType<typeof useVistaPro>
-  espanso:boolean; espandi:()=>void; anteprima:()=>void; riordina:()=>void; attivo:string
+  apri3D:()=>void; espanso:boolean; espandi:()=>void; anteprima:()=>void; riordina:()=>void; attivo:string
 }) {
   const {nascosta,scura}=vista.value
   if(nascosta)return <button className="qp-show" type="button" onClick={()=>vista.nascondi(false)}><Eye size={18}/> Mostra pannelli</button>
@@ -47,6 +47,7 @@ export function ComandiPro({aperti,cambia,vista,espanso,espandi,anteprima,riordi
       const Icon=[PencilRuler,PanelRight,Layers,SlidersHorizontal][i]
       return <button type="button" key={nome} aria-pressed={aperti[i]} onClick={()=>cambia(i)}><Icon size={19}/>{nome}</button>
     })}
+    <button className="qp-3d" type="button" onClick={apri3D} title="Apri il foglio in 3D" aria-label="Apri il foglio in 3D"><Box size={20}/>3D</button>
     <span className="qp-current">{attivo}</span>
     {([
       [FileSearch,'Anteprima foglio',anteprima],

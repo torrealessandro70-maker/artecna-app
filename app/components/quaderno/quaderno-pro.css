@@ -202,3 +202,10 @@
 .qp-casa .qp-quota-vano button[aria-pressed=true]{background:#a84900;border-color:#a84900}
 .qp-casa .qp-quota-vano input::placeholder{color:#516a81;opacity:1}
 @media(max-width:760px){.qp-casa:has(.qp-quota-vano){max-height:56dvh}.qp-casa .qp-quota-vano label{display:flex;align-items:center;gap:4px}.qp-casa .qp-quota-vano input{width:80px}}
+
+.qp-nav button.qp-3d {color:white;background:#125da7;border:1px solid #6cbfff;font-weight:750}
+.qp-nav button.qp-3d:hover {background:#0b69c8}
+@media (max-width:760px) {
+  .qp-nav button.qp-3d {order:-1;min-width:44px;padding:4px;gap:2px}
+  .qp-nav button[aria-pressed] {min-width:calc((100% - 112px)/4)}
+}

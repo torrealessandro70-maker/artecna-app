@@ -16,6 +16,8 @@ import {
 } from "react";
 import { flushSync, createPortal } from "react-dom";
 import { MousePointer2, Move, Hand, Ruler, ScanLine, Scissors, FlipHorizontal, CopyPlus, MoveUpRight, Pentagon, Scale, Grid2x2, Magnet, Axis3D, Compass, CornerDownRight, ZoomIn, ZoomOut, Undo2, Redo2, Merge, Split } from 'lucide-react'
+import VistaQuaderno3D from './quaderno/VistaQuaderno3D'
+import { geometria3d } from './quaderno/geometria3d'
 import { ComandiPro, DisegnoIcon, GruppiPro, VistaPro, useVistaPro } from './quaderno/QuadernoPro'
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { apriArteCna, esportaArteCna, scaricaFile, uriBinaria, type QuadernoFile } from '../engines/quaderno/fileNativo';
@@ -5837,6 +5839,12 @@ const panStartRef = useRef({
 });
   const checklistDaFocalizzareRef = useRef<string | null>(null);
   const notaVisibile = integrato || mostraAppuntiSopralluogo;
+  const [foglio3D, setFoglio3D] = useState<ReturnType<typeof geometria3d> | null>(null)
+  function apriFoglio3D() {
+    const pagine = paginePerSalvataggio(pagineQuaderno, paginaCorrenteIndex,
+      { disegni, layers, scaleCalibration }, { workspaceCadEntities })
+    setFoglio3D(geometria3d(pagine, paginaCorrenteIndex))
+  }
   const vistaPro = useVistaPro(quadernoContainerRef, notaVisibile && !richiestaExportPdf)
   const coordinatePro = useRef<HTMLSpanElement>(null)
   const pannelliPro = [toolbarEspansa, foglioPanelAperto, layerPanelAperto, proprietaPanelAperto]
@@ -8252,7 +8260,8 @@ style={{
 
   </details>
   {vistaPro.value.visibile && !richiestaExportPdf && <Guida comando={comandoPro} aperta={aiuto} cambia={()=>guidaPro(v=>!v)} stato={esitoTasti}/>}
-  <ComandiPro vista={vistaPro} aperti={pannelliPro} attivo={comandoPro}
+  {foglio3D && <VistaQuaderno3D fogli={foglio3D} chiudi={() => setFoglio3D(null)} />}
+  <ComandiPro apri3D={apriFoglio3D} vista={vistaPro} aperti={pannelliPro} attivo={comandoPro}
     cambia={i=>{
       const compatto = window.matchMedia('(max-width: 760px)').matches
       if (!compatto && i===0 && !toolbarEspansa) {
