@@ -110,7 +110,7 @@ function scenario(opzioni = {}) {
       return salvate.length
     } },
   }, { locks: { request: async (nome, avvia) => avvia() } })
-  const importa = (s = signal()) => motore.importaPerSpostamento(client, sito, origine, file, utente, sito.cantiere, s)
+  const importa = (s = signal()) => motore.importaPerSpostamento(client, sito, opzioni.galleria ? undefined : origine, file, utente, sito.cantiere, s)
   const conferma = (piano, s = signal()) => motore.confermaSpostamento(piano, s)
   return { stato, origine, copie, root, indice, file, importa, conferma }
 }
@@ -140,7 +140,7 @@ test('Selettore di sola lettura, nessuna ricorsione, nessun file nascosto, ambig
   await assert.rejects(carica({}, { locks: {} }, {}).scegliOrigine())
 })
 
-test('Galleria: scelta multipla al primo clic, poi verifica della cartella senza leggere le altre foto', async () => {
+test('Galleria: la scelta multipla conserva gli handle senza aprire cartelle', async () => {
   const { origine, file } = scenario()
   const richieste = []
   const motore = carica({}, { locks: {} }, {
@@ -152,12 +152,7 @@ test('Galleria: scelta multipla al primo clic, poi verifica della cartella senza
       assert.ok(opzioni.types[0].accept['image/*'].includes('.jpg'))
       return [...file, origine.aggiungi(foto('esclusa.txt')), origine.aggiungi(foto('.privata.png'))]
     },
-    async showDirectoryPicker(opzioni) {
-      richieste.push('cartella')
-      assert.equal(opzioni.mode, 'read')
-      assert.equal(opzioni.startIn, file[1])
-      return origine
-    },
+    async showDirectoryPicker() { assert.fail('Nessuna seconda finestra') },
   })
   const selezione = motore.scegliOrigine('foto')
   assert.deepEqual(richieste, ['foto'])
@@ -165,28 +160,90 @@ test('Galleria: scelta multipla al primo clic, poi verifica della cartella senza
   assert.equal(scelte.cartella, undefined)
   assert.deepEqual(scelte.file, file)
   assert.equal(scelte.escluse, 2)
-  origine.values = () => assert.fail('Non elencare la cartella per la selezione dalla galleria')
-  assert.equal(await motore.confermaCartellaFoto([scelte.file[1]]), origine)
-  assert.deepEqual(richieste, ['foto', 'cartella'])
+  assert.equal(scelte.file[1], file[1])
+  assert.deepEqual(richieste, ['foto'])
   assert.deepEqual(origine.permessi, [])
   assert.deepEqual(origine.rimozioni, [])
 })
 
-test('Galleria: omonimi anche identici, selezione mista e cartella di backup bloccano lo spostamento', async () => {
-  const { origine, file, root } = scenario()
-  const altra = new Cartella(origine.name)
-  const copia = altra.aggiungi(foto('due.png', 1))
-  let scelta = origine
-  const motore = carica({}, { locks: {} }, { isSecureContext: true, showDirectoryPicker: async () => scelta })
-  await assert.rejects(motore.confermaCartellaFoto([]))
-  await assert.rejects(motore.confermaCartellaFoto([file[0], copia]), /non contiene/)
-  scelta = altra
-  await assert.rejects(motore.confermaCartellaFoto([file[1]]), /non contiene/)
-  scelta = root
-  await assert.rejects(motore.confermaCartellaFoto([root.aggiungi(foto('uno.png'))]), /archivio ARTECNA/)
-  for (const dir of [origine, altra, root]) {
-    assert.deepEqual(dir.permessi, [])
-    assert.deepEqual(dir.rimozioni, [])
+function galleria() {
+  const x = scenario({ galleria: true })
+  const altra = new Cartella('Seconda cartella')
+  const permessi = [], rimosse = []
+  function diretta(dir, voce) {
+    return Object.assign(voce, {
+      async requestPermission(opzioni) { permessi.push([this.name, opzioni.mode]); return 'granted' },
+      async queryPermission() { return 'granted' },
+      async remove() {
+        assert.equal(dir.voci.get(this.name), this)
+        dir.voci.delete(this.name)
+        rimosse.push(this.name)
+      },
+    })
+  }
+  diretta(x.origine, x.file[0])
+  x.file[1] = diretta(altra, altra.aggiungi(foto('due.png', 1)))
+  return { ...x, altra, permessi, rimosse, diretta }
+}
+
+test('Galleria: permessi solo dopo il clic, rimozione diretta in due cartelle, doppione e omonimo estraneo intatti', async () => {
+  const x = galleria()
+  x.file.push(x.diretta(x.altra, x.altra.aggiungi(foto('copia.png', 1))))
+  const { piano, salvate, doppioni } = await x.importa()
+  assert.deepEqual([salvate, doppioni], [2, 1])
+  assert.deepEqual(x.permessi, [])
+  assert.deepEqual(x.rimosse, [])
+  const conferma = x.conferma(piano)
+  assert.deepEqual(x.permessi, [['uno.png', 'readwrite'], ['due.png', 'readwrite']])
+  assert.deepEqual((await conferma).eliminati, ['uno.png', 'due.png'])
+  assert.deepEqual(x.rimosse, ['uno.png', 'due.png'])
+  assert.ok(x.origine.voci.has('due.png'))
+  assert.ok(x.altra.voci.has('copia.png'))
+  assert.equal(x.copie.voci.size, 2)
+  assert.deepEqual((await x.conferma(piano)).eliminati, [])
+  assert.equal(x.permessi.length, 2)
+  assert.deepEqual(x.origine.rimozioni, [])
+  assert.deepEqual(x.altra.rimozioni, [])
+})
+
+test('Galleria: omonimi nella selezione, API mancante e origine dentro il backup bloccano prima della scrittura', async () => {
+  for (const configura of [
+    x => x.file.push(x.diretta(x.altra, x.altra.aggiungi(foto('UNO.png', 2)))),
+    x => { delete x.file[1].remove },
+    x => { delete x.file[1].requestPermission },
+    x => { delete x.file[1].queryPermission },
+    x => x.root.voci.set(x.file[1].name, x.file[1]),
+    x => { x.root.resolve = async () => { throw Error('Percorso non verificabile') } },
+  ]) {
+    const x = galleria()
+    configura(x)
+    await assert.rejects(x.importa())
+    assert.equal(x.stato.invii, 0)
+    assert.deepEqual(x.permessi, [])
+    assert.deepEqual(x.rimosse, [])
+  }
+})
+
+test('Galleria: un solo permesso mancante o un file cambiato protegge tutto il gruppo', async () => {
+  for (const configura of [
+    x => { x.file[1].requestPermission = async () => 'denied' },
+    x => { x.file[1].requestPermission = async () => { throw new DOMException('Negato', 'SecurityError') } },
+    x => { x.file[1].queryPermission = async () => 'prompt' },
+    x => { x.file[1].file = foto('due.png', 2) },
+    x => { x.file[1].getFile = async () => { throw new DOMException('Assente', 'NotFoundError') } },
+    x => x.root.voci.set(x.file[1].name, x.file[1]),
+    x => { x.copie.voci.clear() },
+    x => { x.indice.pop() },
+    x => { x.stato.utente = id(999) },
+  ]) {
+    const x = galleria()
+    const { piano } = await x.importa()
+    assert.ok(piano)
+    configura(x)
+    const esito = await x.conferma(piano)
+    assert.ok(esito.motivo)
+    assert.deepEqual(esito.eliminati, [])
+    assert.deepEqual(x.rimosse, [])
   }
 })
 
