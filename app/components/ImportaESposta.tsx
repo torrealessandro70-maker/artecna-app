@@ -3,6 +3,7 @@
 import { useEffect, useId, useRef, useState, type CSSProperties } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { IconaApp } from '../design/IconaApp'
+import { esitoSpostamento, type RiepilogoSpostamento } from './esitoSpostamento'
 import {
   scegliOrigine, limiteGalleria, importaPerSpostamento, completaSpostamento, confermaSpostamento,
   verificaCartellaOrigine, type EsitoImportazione, type PianoSpostamento,
@@ -26,6 +27,23 @@ function riepilogo(esito: EsitoImportazione) {
     esito.doppioni === 1 ? '1 doppione scartato' : esito.doppioni && esito.doppioni + ' doppioni scartati',
     esito.escluse === 1 ? '1 file escluso o illeggibile' : esito.escluse && esito.escluse + ' file esclusi o illeggibili',
   ].filter(Boolean).join(' · ')
+}
+
+function DettagliSpostamento({ dati, compatto = false }: { dati: RiepilogoSpostamento; compatto?: boolean }) {
+  function elenco(titolo: string, nomi: string[]) {
+    if (!nomi.length) return null
+    const etichetta = titolo + ' (' + nomi.length + ')'
+    const lista = <ul className="ao-sposta-lista">{nomi.map(nome => <li key={nome}><bdi>{nome}</bdi></li>)}</ul>
+    return compatto ? <details><summary>{etichetta}</summary>{lista}</details> : <><strong>{etichetta}</strong>{lista}</>
+  }
+  return <>
+    {elenco('File da controllare', dati.restanti)}
+    {dati.istruzioni && <>
+      {dati.interrotto && <strong>Verifica separata per i file seguenti</strong>}
+      <p>{dati.istruzioni}</p>
+      {elenco('Verifica manuale', dati.daVerificare)}
+    </>}
+  </>
 }
 
 function Miniatura({ voce }: { voce: FileSystemFileHandle }) {
@@ -54,14 +72,14 @@ export default function ImportaESposta(p: Props) {
   const [origine, impostaOrigine] = useState<Origine>()
   const [ripresa, impostaRipresa] = useState(false)
   const [errore, segnalaErrore] = useState('')
-  const [fine, concludi] = useState<{ testo: string; restanti: string[]; alternativa?: PianoSpostamento }>()
+  const [fine, concludi] = useState<{ dati: RiepilogoSpostamento; alternativa?: PianoSpostamento }>()
   const [scelte, seleziona] = useState<Set<FileSystemFileHandle>>(new Set())
   const [categoria, classifica] = useState('')
   const [pagina, vai] = useState(0)
   const [esito, impostaEsito] = useState<EsitoImportazione>()
   const [messaggio, informa] = useState('')
   const [attesa, attendi] = useState('')
-  const [rimasti, indicaRimasti] = useState<string[]>([])
+  const [dettagli, indicaDettagli] = useState<RiepilogoSpostamento>()
   const piano = esito?.piano
   const totale = esito?.giaSalvate ?? esito?.salvate ?? 0
   const giaRimossi = piano ? totale - piano.nomi.length : 0
@@ -75,7 +93,7 @@ export default function ImportaESposta(p: Props) {
     if (piano) conserva.current?.focus()
   }, [origine, piano, fine])
 
-  function chiudi(testo: string, restanti: string[] = []) {
+  function chiudi(testo: string, risultato?: RiepilogoSpostamento) {
     richiesta.current?.abort()
     richiesta.current = null
     operazione.current = false
@@ -89,7 +107,7 @@ export default function ImportaESposta(p: Props) {
     vai(0)
     attendi('')
     informa(testo)
-    indicaRimasti(restanti)
+    indicaDettagli(risultato)
     if (aggiornaBackup.current) {
       aggiornaBackup.current = false
       window.dispatchEvent(new Event('artecna-foto-salvate'))
@@ -102,7 +120,7 @@ export default function ImportaESposta(p: Props) {
     richiesta.current = c
     attendi(modo === 'cartella' ? 'Lettura della cartella…' : 'Scelta delle foto…')
     informa('')
-    indicaRimasti([])
+    indicaDettagli(undefined)
     try {
       const risultato = await scegliOrigine(modo === 'completa' ? 'foto' : modo)
       if (c.signal.aborted) return
@@ -210,19 +228,17 @@ export default function ImportaESposta(p: Props) {
     operazione.current = true
     attendi('Verifica ed eliminazione dei file confermati…')
     segnalaErrore('')
-    const { eliminati, daVerificare = [], motivo, alternativa } = await confermaSpostamento(piano, signal, attendi)
+    const risultato = await confermaSpostamento(piano, signal, attendi)
     if (signal.aborted) return
-    const rimangono = piano.nomi.filter(nome => !eliminati.includes(nome))
-    const testo = [riepilogo(esito), 'File eliminati e verificati · ' + (giaRimossi + eliminati.length) + ' su ' + totale,
-      motivo, daVerificare.length && 'Rimozione non verificabile. Prima di riprovare, controlla in Esplora file se sono ancora presenti i file ' + daVerificare.join(', ')].filter(Boolean).join(' · ')
-    if (!rimangono.length) return chiudi(testo)
+    const dati = esitoSpostamento(riepilogo(esito), piano.nomi, totale, !!origine?.cartella, risultato)
+    if (!dati.interrotto && !dati.daVerificare.length) return chiudi(dati.testo)
     operazione.current = false
     attendi('')
-    concludi({ testo, restanti: rimangono, alternativa })
+    concludi({ dati, alternativa: risultato.alternativa })
   }
 
   function annulla() {
-    if (fine && !occupato && !operazione.current) return chiudi(fine.testo, fine.restanti)
+    if (fine && !occupato && !operazione.current) return chiudi(fine.dati.testo, fine.dati)
     if (giaRimossi && esito && !occupato && !operazione.current)
       return chiudi(riepilogo(esito) + ' · File eliminati e verificati · ' + giaRimossi + ' su ' + totale + ' · File rimanenti conservati.')
     if (!occupato && !operazione.current) chiudi(esito ? riepilogo(esito) + ' · File di provenienza conservati.' : '')
@@ -251,19 +267,19 @@ export default function ImportaESposta(p: Props) {
     {p.disabilitato && p.motivoBlocco && !origine && <div role="status" className="ao-sposta-esito">{p.motivoBlocco}</div>}
     {(messaggio || (!origine && attesa)) && <div role="status" className="ao-sposta-esito">
       {attesa || messaggio}
-      {!!rimasti.length && <details><summary>File da controllare ({rimasti.length})</summary>
-        <ul>{rimasti.map(nome => <li key={nome}><bdi>{nome}</bdi></li>)}</ul>
-      </details>}
+      {dettagli && <DettagliSpostamento dati={dettagli} compatto />}
     </div>}
     {origine && <dialog ref={dialogo} aria-labelledby={titolo} className="ao-sposta-foto"
       onCancel={e => { e.preventDefault(); annulla() }}>
-      <h3 id={titolo}>{fine ? 'Spostamento da controllare' : piano ? 'Eliminare i file di provenienza?' : ripresa ? 'Completa spostamento' : 'Importa e sposta'}</h3>
+      <h3 id={titolo}>{fine ? (fine.dati.interrotto ? 'Spostamento da controllare' : 'Verifica finale')
+        : piano ? 'Eliminare i file di provenienza?' : ripresa ? 'Completa spostamento' : 'Importa e sposta'}</h3>
       <p className="ao-sposta-percorso"><IconaApp nome="FolderOpen" /> <bdi>{origine.cartella?.name ?? 'Galleria'}</bdi>
         <IconaApp nome="ArrowRight" /> <strong>{p.sito.cantiere}</strong></p>
       {fine ? <>
-        <p role="alert" className="ao-sposta-avviso">{fine.testo}</p>
-        <strong>File da controllare ({fine.restanti.length})</strong>
-        <ul className="ao-sposta-lista">{fine.restanti.map(nome => <li key={nome}><bdi>{nome}</bdi></li>)}</ul>
+        <p role={fine.dati.interrotto ? 'alert' : 'status'} className={fine.dati.interrotto ? 'ao-sposta-avviso' : 'ao-sposta-esito'}>
+          {fine.dati.testo}
+        </p>
+        <DettagliSpostamento dati={fine.dati} />
         {daCartella}
         <div className="ao-sposta-azioni">
           <button ref={conserva} type="button" style={p.buttonPrimary} disabled={occupato} onClick={annulla}>Chiudi</button>
