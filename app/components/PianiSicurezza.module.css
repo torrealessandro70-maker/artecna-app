@@ -64,3 +64,20 @@
   .piano button, .selettore { width: 100%; flex-basis: 100%; }
   .piano .carta { gap: 12px; padding: 13px; }
 }
+.piano input::placeholder, .piano textarea::placeholder {
+  color: var(--ao-muted, #536879);
+  opacity: .76;
+  font-style: italic;
+}
+.piano .documento { border-inline-start: 3px solid var(--ao-action, #204461); padding-inline: 12px; }
+.piano .voce { display: grid; padding-block: 12px; border-top: 1px solid var(--ao-border, #ccd9e2); }
+.piano .estratto { flex: 1 1 220px; overflow-wrap: anywhere; }
+.piano .estratto .testo { max-height: 12em; overflow-y: auto; margin: 4px 0; }
+.piano .documento .nota, .piano .griglia .riga, .carta section .nota { margin-top: 8px; }
+.piano [role=status]:empty { display: none; }
+@media (max-width: 620px) {
+  .piano .griglia .riga button { width: auto; flex-basis: auto; }
+  .piano .griglia .estratto { flex-basis: 110px; }
+}
+.piano .spunta { display: flex; align-items: center; gap: 10px; min-height: 44px; cursor: pointer; }
+.piano .spunta input[type=checkbox] { width: 21px; height: 21px; min-height: 21px; flex: none; accent-color: var(--ao-action, #204461); }

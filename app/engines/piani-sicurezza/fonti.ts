@@ -7,6 +7,7 @@ export type FontiPiano = {
   fonti: string[]
   avvisi: string[]
   tecnico: string
+  daIntegrare?: string[]
 }
 
 type Riga = Record<string, unknown>
@@ -88,8 +89,9 @@ export async function leggiFonti(db: SupabaseClient, cantiere: Cantiere): Promis
   const campi: Record<string, string> = {
     cantiere: testo(cantiere.nome),
     periodo: [inizio && 'Inizio ' + inizio, fine && 'Fine ' + fine].filter(Boolean).join(' · '),
-    // Intestazione di public/templates/preventivo-template.xlsx (A4:A5).
-    impresa: 'ARTECNA - Impresa Edile', sede: 'Via F.lli Bandiera, 14 – 95122 Catania',
+    // Intestazione di public/templates/preventivo-template.xlsx (A4:A7).
+    impresa: 'ARTECNA - Impresa Edile · P.IVA 06218050877',
+    sede: 'Via F.lli Bandiera, 14 – 95122 Catania · Cell. 3495268537',
   }
   avvisi.add('Verifica impresa e sede del modello aziendale e completa i ruoli di sicurezza.')
 
@@ -138,10 +140,10 @@ export async function leggiFonti(db: SupabaseClient, cantiere: Cantiere): Promis
 
   const filtro = { cantiere_id: id }
   const [preventivi, magazzino, attrezzi, rapportini, presenze] = await Promise.all([
-    leggi('preventivi_cantiere', 'id,cantiere_id,natura,approvato,sopralluogo_id,cliente_ai,indirizzo_ai', filtro, 'Registro preventivi'),
+    leggi('preventivi_cantiere', 'id,cantiere_id,natura,approvato,sopralluogo_id,cliente_ai,indirizzo_ai,variante_id,preventivo_contrattuale_id', filtro, 'Registro preventivi'),
     leggi('materiali_cantiere', 'id,cantiere_id,descrizione', filtro, 'Materiali'),
     leggi('attrezzi_cantiere', 'id,cantiere_id,descrizione', filtro, 'Attrezzature'),
-    leggi('rapportini', 'id,cantiere_id,data,operai,materiali,versione_materiali', filtro, 'Rapportini'),
+    leggi('rapportini', 'id,cantiere_id,data,operai,materiali,versione_materiali,note', filtro, 'Rapportini'),
     leggi('timbrature', 'id,cantiere_id,operaio_nome,operaio_id', filtro, 'Timbrature'),
   ])
   const operaiId = distinti(presenze.map(p => testo(p.operaio_id)))
@@ -155,6 +157,8 @@ export async function leggiFonti(db: SupabaseClient, cantiere: Cantiere): Promis
   else if (!contratto) avvisi.add('Usato l’unico preventivo approvato. Verifica il contratto e le varianti.')
   const lavorazioni: string[] = []
   const vociTecniche: string[] = []
+  const daIntegrare: string[] = []
+  const integrativi: Riga[] = []
   function aggiungiVoce(r: Riga, modificata = false) {
     const descrizione = testo(r.descrizione)
     if (!descrizione) return
@@ -162,7 +166,10 @@ export async function leggiFonti(db: SupabaseClient, cantiere: Cantiere): Promis
     const quantita = misura(r)
     const voce = [origine, quantita].filter(Boolean).join(' ')
     lavorazioni.push((modificata ? 'Da verificare dopo rettifica' : voce) + ' — ' + descrizione)
-    if (!modificata) vociTecniche.push(sintesi(voce, [descrizione]))
+    if (modificata) return
+    const riassunto = sintesi(voce, [descrizione])
+    if (riassunto) vociTecniche.push(riassunto)
+    else daIntegrare.push(descrizione)
   }
   const rilievi: string[] = []
   if (base) {
@@ -175,6 +182,8 @@ export async function leggiFonti(db: SupabaseClient, cantiere: Cantiere): Promis
     ])
     const aggiunte: Riga[] = []
     for (const v of varianti) {
+      integrativi.push(...preventivi.filter(p => p.natura === 'integrativo' && p.variante_id === v.id &&
+        p.preventivo_contrattuale_id === contratto && p.cantiere_id === id))
       const lavori = await leggi('leggi_lavorazioni_variante',
         'id,variante_id,operazione,descrizione,quantita_delta,unita_misura,riferimento_preventivo_lavorazione_id,riferimento_variante_lavorazione_id',
         { variante_id: testo(v.id) }, 'Lavorazioni delle varianti')
@@ -209,10 +218,13 @@ export async function leggiFonti(db: SupabaseClient, cantiere: Cantiere): Promis
   if (!visita && visite.length > 1) avvisi.add('Più sopralluoghi collegati. Nessuno selezionato automaticamente.')
   let sopralluogo: Riga | undefined
   if (visita) {
-    const [collegato] = await leggi('sopralluoghi', 'id,cliente,indirizzo,tipo_lavoro,note', { id: visita }, 'Sopralluogo')
+    const [collegato] = await leggi('sopralluoghi', 'id,cliente,indirizzo,tipo_lavoro,note,data_inizio_lavori', { id: visita }, 'Sopralluogo')
     sopralluogo = collegato
     if (!sopralluogo) avvisi.add('Sopralluogo collegato non disponibile.')
     else {
+      const indicativa = data(testo(sopralluogo.data_inizio_lavori))
+      if (!inizio && indicativa)
+        campi.periodo = ['Inizio indicativo da sopralluogo ' + indicativa, campi.periodo].filter(Boolean).join(' · ')
       rilievi.push(testo(sopralluogo.tipo_lavoro))
       rilievi.push(sintesi('Note del sopralluogo, termini da verificare', [testo(sopralluogo.note)]))
       try {
@@ -227,17 +239,27 @@ export async function leggiFonti(db: SupabaseClient, cantiere: Cantiere): Promis
       } catch { avvisi.add('Quaderno non disponibile o ambiguo. Verifica gli appunti del sopralluogo.') }
     }
   }
-  function concorde(a: unknown, b: unknown, etichetta: string) {
-    const x = testo(a), y = testo(b)
-    if (x && y && x.toLowerCase() !== y.toLowerCase()) {
-      avvisi.add(etichetta + ' discordante tra preventivo e sopralluogo. Compila a mano.')
+  function concorde(etichetta: string, valori: unknown[], campo: 'cliente_ai' | 'indirizzo_ai') {
+    const principali = valori.map(testo).filter(Boolean)
+    const secondari = integrativi.map(p => testo(p[campo])).filter(Boolean)
+    const candidati = principali.length ? principali : secondari
+    if (new Set(candidati.map(s => s.toLowerCase())).size > 1) {
+      avvisi.add(etichetta + ' discordante tra le fonti. Compila a mano.')
       return ''
     }
-    return x || y
+    if (!principali.length && secondari.length) fonti.add('Preventivi integrativi di varianti approvate')
+    if (principali.length && secondari.some(s => s.toLowerCase() !== principali[0].toLowerCase()))
+      avvisi.add(etichetta + ' discordante nei preventivi integrativi. Verifica il dato principale.')
+    return candidati[0] || ''
   }
-  campi.committente = concorde(base?.cliente_ai, sopralluogo?.cliente, 'Committente')
-  campi.indirizzo = concorde(base?.indirizzo_ai, sopralluogo?.indirizzo, 'Indirizzo')
-  campi.rilievi = distinti(rilievi).join('\n')
+  // Alcune schede includono campi anagrafici espliciti oltre a quelli comuni a tutti i cantieri.
+  const sito = cantiere as Cantiere & Partial<Record<'cliente' | 'cliente_ai' | 'committente' | 'indirizzo' | 'indirizzo_cantiere', string>>
+  campi.committente = concorde('Committente',
+    [sito.committente, sito.cliente, sito.cliente_ai, base?.cliente_ai, sopralluogo?.cliente], 'cliente_ai')
+  campi.indirizzo = concorde('Indirizzo',
+    [sito.indirizzo_cantiere, sito.indirizzo, base?.indirizzo_ai, sopralluogo?.indirizzo], 'indirizzo_ai')
+  const storico = sintesi('Rapportini, citazioni storiche da verificare', rapportini.map(r => testo(r.note)))
+  campi.rilievi = distinti([...rilievi, storico]).join('\n')
   campi.lavorazioni = lavorazioni.join('\n')
 
   const anagrafica = new Map((await qualifiche).map(r => [r.id, r]))
@@ -272,13 +294,25 @@ export async function leggiFonti(db: SupabaseClient, cantiere: Cantiere): Promis
     sintesi('Materiali registrati, da verificare', materiali),
     sintesi('Attrezzature registrate, da verificare', attrezzature),
     sintesi('Sopralluogo e Quaderno, termini citati da verificare', rilievi),
+    storico,
     riferimenti.length ? 'Ponteggio citato. Impiego e configurazione da verificare.' : '',
-    vociTecniche.some(Boolean) ? 'Termini e quantità delle singole lavorazioni da verificare, senza sommare le voci' : '',
+    vociTecniche.length ? 'Termini e quantità delle singole lavorazioni da verificare, senza sommare le voci' : '',
     ...vociTecniche,
   ].filter(Boolean).join('\n')
   const tecnico = testoAI.length <= 16000 ? testoAI : testoAI.slice(0, testoAI.lastIndexOf('\n', 15999))
   if (tecnico !== testoAI) avvisi.add('Il testo per l’AI supera 16.000 caratteri. Alcune lavorazioni non sono incluse.')
-  if (vociTecniche.includes('')) avvisi.add('Alcune lavorazioni non sono state riconosciute. Integrale nel testo per l’AI.')
+  if (daIntegrare.length) avvisi.add('Alcune lavorazioni non sono state riconosciute. Integrale nel testo per l’AI.')
   if (!tecnico) avvisi.add('Nessuna voce tecnica riconosciuta. Completa il testo per l’AI.')
-  return { campi, fonti: [...fonti], avvisi: [...avvisi], tecnico }
+  return { campi, fonti: [...fonti], avvisi: [...avvisi], tecnico, daIntegrare }
+}
+
+// Suggerisci solo termini tecnici dei campi che l'utente ha già compilato o
+// accettato. Mai il testo del file, i suggerimenti pendenti o un'identità.
+export function terminiConfermati(campi: Record<string, string>, tecnico: string) {
+  const chiavi = ['attivita', 'opere', 'macchine', 'sostanze', 'materiali', 'attrezzature', 'ponteggio',
+    'tipo', 'mezzi', 'interferenze', 'montaggio', 'trasformazione', 'smontaggio', 'ancoraggi', 'appoggio']
+  const righe = chiavi.flatMap(k => (campi[k] || '').split('\n')).filter(v => !v.startsWith('Da verificare dopo rettifica'))
+  const aggiunti = termini.filter(([termine, re]) => !tecnico.toLowerCase().includes(termine.toLowerCase()) &&
+    righe.some(r => re.test(r))).map(([termine]) => termine)
+  return aggiunti.length ? 'Termini citati nella scheda da verificare — ' + aggiunti.join(', ') : ''
 }

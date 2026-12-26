@@ -5,7 +5,8 @@ import type { BozzaAI } from './genera'
 export type TipoPiano = DocumentoPiano['tipo']
 export type Campi = Record<string, string>
 export type Scheda = { titolo: string, campi: [string, string, 'lungo'?][] }
-export type Bozza = { campi: Campi, fasi: Campi[], tecnico: string, proposta: string }
+export type DocumentoLetto = { nome: string, valori: Record<string, string[]>, avvisi: string[] }
+export type Bozza = { campi: Campi, fasi: Campi[], tecnico: string, proposta: string, letture?: DocumentoLetto[] }
 
 export const titoli = {
   pos: 'Piano operativo di sicurezza',
@@ -160,6 +161,18 @@ export function apriCopia(raw: string, tipo: TipoPiano, id: string, nome: string
   const bozza: Bozza = {
     tecnico, campi, proposta: stringa(b.proposta),
     fasi: b.fasi.map((f: unknown) => daCampi(f, fase.campi.map(([k]) => k))),
+  }
+  if (b.letture !== undefined) {
+    if (!Array.isArray(b.letture) || b.letture.length > 30) invalida()
+    const campiValidi = new Set(schede[tipo].flatMap(s => s.campi.map(([k]) => k)))
+    bozza.letture = b.letture.map((d: DocumentoLetto) => {
+      if (!d?.valori || typeof d.valori !== 'object' || Array.isArray(d.valori)) invalida()
+      const valori = Object.fromEntries(Object.entries(d.valori).map(([k, lista]) => {
+        if (!campiValidi.has(k) || ['cantiere', 'data', 'revisione'].includes(k)) invalida()
+        return [k, elenco(lista)]
+      }))
+      return { nome: stringa(d.nome), avvisi: elenco(d.avvisi), valori }
+    })
   }
   return { bozza, fonti: elenco(dati.fonti), avvisi: elenco(dati.avvisi) }
 }

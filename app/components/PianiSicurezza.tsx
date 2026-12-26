@@ -4,13 +4,15 @@ import { useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Download, FileText, FolderOpen, Printer, RefreshCw, Save, Sparkles } from 'lucide-react'
 import type { Cantiere } from '../types'
-import { leggiFonti, type FontiPiano } from '../engines/piani-sicurezza/fonti'
+import { leggiFonti, terminiConfermati, type FontiPiano } from '../engines/piani-sicurezza/fonti'
 import { leggiBozzaAI } from '../engines/piani-sicurezza/genera'
 import { scaricaWord, stampaPiano } from '../engines/piani-sicurezza/esporta'
 import {
   apriCopia, creaBozza, documento, fase, redazione, salvaCopia, schede, titoli,
   type Bozza, type Campi, type Scheda, type TipoPiano,
 } from '../engines/piani-sicurezza/piano'
+import AssistentePiani from './AssistentePiani'
+import { domanda, suggerimenti, attivitaPreviste, type Proposte } from '../engines/piani-sicurezza/suggerimenti'
 import VistaOperativa from './VistaOperativa'
 import css from './PianiSicurezza.module.css'
 
@@ -21,11 +23,19 @@ type Props = {
   chiudi: () => void
 }
 
+type Condivisi = { id: string, campi: Campi }
+type Collegamento = { altro?: Condivisi, comunica: (v?: Condivisi) => void }
+
 export default function PianiSicurezza(props: Props) {
-  return <>{(['pos', 'pimus'] as const).map(tipo => <Piano key={tipo} {...props} tipo={tipo} />)}</>
+  const [pos, aggiornaPos] = useState<Condivisi>()
+  const [pimus, aggiornaPimus] = useState<Condivisi>()
+  return <>
+    <Piano {...props} tipo="pos" altro={pimus} comunica={aggiornaPos} />
+    <Piano {...props} tipo="pimus" altro={pos} comunica={aggiornaPimus} />
+  </>
 }
 
-function Piano({ attivo, tipo, cantieri, db, chiudi }: Props & { tipo: TipoPiano }) {
+function Piano({ attivo, tipo, cantieri, db, chiudi, altro, comunica }: Props & Collegamento & { tipo: TipoPiano }) {
   const [id, seleziona] = useState('')
   const [revisione, aggiorna] = useState(0)
   const [modificato, modifica] = useState(false)
@@ -68,18 +78,18 @@ function Piano({ attivo, tipo, cantieri, db, chiudi }: Props & { tipo: TipoPiano
           ? 'La scheda si compila con i dati disponibili. Potrai controllarli e chiedere all’AI una prima stesura.'
           : 'Nessun cantiere disponibile. Controlla l’elenco Cantieri.'}</p>}
       </div>
-      {sito && <Editor key={id + '-' + revisione} db={db} tipo={tipo} sito={sito} id={id} sigla={sigla}
+      {sito && <Editor key={id + '-' + revisione} db={db} tipo={tipo} sito={sito} id={id} sigla={sigla} altro={altro} comunica={comunica}
         modificato={modificato} modifica={modifica} occupato={occupato} occupa={occupa} />}
     </div>
   </VistaOperativa>
 }
 
-type EditorProps = {
+type EditorProps = Collegamento & {
   db: SupabaseClient, tipo: TipoPiano, sito: Cantiere, id: string, sigla: string,
   modificato: boolean, modifica: (v: boolean) => void, occupato: boolean, occupa: (v: boolean) => void,
 }
 
-function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occupa }: EditorProps) {
+function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occupa, altro, comunica }: EditorProps) {
   // Il componente è legato alla chiave utente, tipo e cantiere. Un aggiornamento
   // dell'elenco generale non deve sovrascrivere una bozza in lavorazione.
   const origine = useRef(sito)
@@ -104,10 +114,20 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
     return () => { attuale = false; attesa.current?.abort() }
   }, [db, tipo])
 
+  const campiCondivisi = bozza?.campi
+  useEffect(() => {
+    if (campiCondivisi) comunica({ id, campi: campiCondivisi })
+    return () => comunica(undefined)
+  }, [campiCondivisi, comunica, id])
+
   if (!bozza || !fonti) return errore ? <p role="alert">{errore}</p>
     : <p role="status">Raccolgo i dati del cantiere…</p>
   const dati = bozza
   const fontiAttuali = fonti
+  const proposte = suggerimenti(tipo, dati, fonti.avvisi, altro?.id === id ? altro.campi : undefined)
+  const previste = tipo === 'pos' ? attivitaPreviste(dati.campi) : []
+  const aggiunta = terminiConfermati(dati.campi, dati.tecnico)
+  const testoIntegrato = [dati.tecnico, aggiunta].filter(Boolean).join('\n')
   const documentoAttuale = documento(tipo, dati, fontiAttuali)
 
   function aggiorna(valori: Partial<Bozza>) {
@@ -195,9 +215,24 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
       </p>
     </div>
 
+    <AssistentePiani key={copia ? 'locale' : 'app'} tipo={tipo} dati={dati} proposte={proposte}
+      occupato={occupato} aggiorna={aggiorna} esegui={esegui} />
+
     <div className={css.carta}>
       <h3>Prima stesura con AI</h3>
+      {!!fonti.daIntegrare?.length && <details className={css.avvisi}>
+        <summary>Voci da sintetizzare nel testo tecnico ({fonti.daIntegrare.length})</summary>
+        <p>Restano nella scheda locale. Riporta sotto solo i dettagli tecnici che vuoi far considerare all’AI.</p>
+        <ul>{fonti.daIntegrare.map((v, i) => <li key={i}>{v}</li>)}</ul>
+      </details>}
       <p>Rivedi i termini riconosciuti e aggiungi i dettagli tecnici. Togli nomi, contatti e prezzi. Solo il testo qui sotto sarà inviato al modello quando premi il pulsante. Le modifiche ai campi del piano restano separate.</p>
+      {aggiunta && !dati.proposta && <div className={css.proposta}>
+        <p>{aggiunta}</p>
+        <div className={css.azioni}>
+          <button type="button" disabled={occupato || testoIntegrato.length > 16000}
+            onClick={() => aggiorna({ tecnico: testoIntegrato })}>Aggiungi al testo tecnico</button>
+        </div>
+      </div>}
       <label>Testo tecnico per l’AI
         <textarea rows={5} maxLength={16000} disabled={occupato || !!dati.proposta} value={dati.tecnico}
           placeholder={tipo === 'pos' ? 'Indica attività, fasi, macchine e interferenze note…' : 'Indica le caratteristiche documentate del ponteggio e dell’area…'}
@@ -246,10 +281,18 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
         <button type="button" disabled={occupato} onClick={() => file.current?.click()}><FolderOpen />Apri bozza</button>
       </div>
       {schede[tipo].map((s, i) => <Gruppo key={s.titolo} scheda={s} dati={dati.campi} aggiorna={aggiornaCampi}
-        iniziale={i === 0} bloccato={occupato} />)}
+        iniziale={i === 0} bloccato={occupato} proposte={proposte} />)}
       {tipo === 'pos' && <>
+        {previste.length > 0 && previste.length <= 100 && dati.fasi.length === 1 &&
+          !Object.values(dati.fasi[0]).some(v => v.trim()) &&
+          <div className={css.azioni}>
+            <button type="button" disabled={occupato} onClick={() => aggiorna({ fasi: previste.map(attivita => ({ attivita })) })}>
+              Crea fasi dalle lavorazioni ({previste.length})
+            </button>
+            <span className={css.nota}>Una fase per voce. Controlla attività, rischi e misure.</span>
+          </div>}
         {dati.fasi.map((valori, i) => <Gruppo key={i} scheda={{ ...fase, titolo: fase.titolo + ' ' + (i + 1) }}
-          dati={valori} iniziale={i > 0} bloccato={occupato}
+          dati={valori} iniziale={i > 0 && i === dati.fasi.length - 1} bloccato={occupato}
           aggiorna={v => aggiorna({ fasi: dati.fasi.map((f, j) => i === j ? { ...f, ...v } : f) })}
           rimuovi={dati.fasi.length > 1 ? () => {
             if (window.confirm('Eliminare questa fase dalla bozza?')) aggiorna({ fasi: dati.fasi.filter((_, j) => j !== i) })
@@ -277,18 +320,39 @@ function Editor({ db, tipo, sito, id, sigla, modificato, modifica, occupato, occ
   </>
 }
 
-function Gruppo({ scheda, dati, aggiorna, bloccato, iniziale, rimuovi }: {
+function Gruppo({ scheda, dati, aggiorna, bloccato, iniziale, rimuovi, proposte = {} }: {
+  proposte?: Proposte
   scheda: Scheda, dati: Campi, aggiorna: (v: Campi) => void, bloccato: boolean, iniziale: boolean, rimuovi?: () => void
 }) {
   const presenti = scheda.campi.filter(([k]) => dati[k]?.trim()).length
   return <details className={css.gruppo} open={iniziale}>
     <summary><FileText /> {scheda.titolo} <span className={css.nota}> · {presenti}/{scheda.campi.length} campi compilati</span></summary>
     <div className={css.griglia}>
-      {scheda.campi.map(([k, nome, lungo]) => <label key={k} className={lungo && css.lungo}>{nome}
-        {lungo
-          ? <textarea disabled={bloccato} rows={k === 'lavorazioni' ? 6 : 3} placeholder="Da completare" value={dati[k] || ''} onChange={e => aggiorna({ [k]: e.target.value })} />
-          : <input disabled={bloccato} readOnly={k === 'cantiere'} placeholder="Da completare" value={dati[k] || ''} onChange={e => aggiorna({ [k]: e.target.value })} />}
-      </label>)}
+      {scheda.campi.map(([k, nome, lungo]) => {
+        const opzioni = !dati[k]?.trim() ? proposte[k] || [] : []
+        const unico = opzioni.length === 1 ? opzioni[0] : undefined
+        const attributi = {
+          disabled: bloccato, value: dati[k] || '', 'aria-label': nome,
+          placeholder: unico?.valore || (opzioni.length ? 'Più valori disponibili. Scegline uno.' : domanda(k, nome)),
+          title: unico ? 'Doppio clic per usare il dato da ' + unico.fonte : domanda(k, nome),
+          onDoubleClick: () => { if (!bloccato && unico) aggiorna({ [k]: unico.valore }) },
+          onChange: (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => aggiorna({ [k]: e.target.value }),
+        }
+        return <div key={k} className={lungo && css.lungo}>
+          <label>{nome}
+            {lungo
+              ? <textarea {...attributi} rows={k === 'lavorazioni' ? 6 : 3} />
+              : <input {...attributi} readOnly={k === 'cantiere'} />}
+          </label>
+          {opzioni.map((p, i) => <div key={i} className={css.riga}>
+            <div className={css.estratto}>
+              <span className={css.nota}>{p.fonte}</span>
+              {(!unico || p.valore.length > 42) && <details><summary>Vedi il dato</summary><p className={css.testo}>{p.valore}</p></details>}
+            </div>
+            <button type="button" disabled={bloccato} onClick={() => aggiorna({ [k]: p.valore })}>Usa</button>
+          </div>)}
+        </div>
+      })}
       {rimuovi && <button type="button" disabled={bloccato} onClick={rimuovi}>Elimina fase</button>}
     </div>
   </details>
