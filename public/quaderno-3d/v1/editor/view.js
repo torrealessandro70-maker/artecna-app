@@ -375,6 +375,19 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
   }
   if(guide?.snap){
     const p=at(guide.snap)
+    if(guide.loop){
+      const poly=guide.loop.map(v=>at(v))
+      for(let j=0;j<poly.length;j++){
+        const a=poly[j],b=poly[(j+1)%poly.length]
+        line(a,b,'#ffffffcd',4)
+        line(a,b,teal,2.3)
+      }
+      if(guide.grip){
+        line(guide.grip,p,'#ffffffdd',4,[8,5])
+        line(guide.grip,p,teal,2.2,[8,5])
+        dot(guide.grip,5,teal)
+      }
+    }
     if(guide.origin)line(guide.origin,p,teal,1.8,[5,4])
     dot(p,6,teal)
   }

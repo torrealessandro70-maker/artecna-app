@@ -11,8 +11,9 @@ import {pageImage} from './base-pdf.js'
 import {sameScene,closedLine} from './project.js'
 import {wallAxis,resizeWall,screenAxis} from './wall-pull.js'
 import {wallSnap} from './wall-snap.js'
+import {pullingPlane,parallelPlanes,solidSnap} from './solid-snap.js'
 import {leggiStanze} from '../import-stanza.js'
-import {boolean,offset,follow,asMesh,push,faceNormal,convexParts,extrudePlane} from './kernel.js'
+import {boolean,offset,follow,asMesh,push,convexParts,extrudePlane} from './kernel.js'
 import {finishes,copy,meta,cleanup,check,classic,visible,center,transform,fresh,group,symbol,replacePart,surface,path,rectify,circle,arc,number} from './project.js'
 
 const point=p=>({x:p.x,y:p.y})
@@ -116,8 +117,8 @@ export function studio({initial,preview,choose,validRoom}){
    const pointed=hoverFace&&find(scene,hover)
    const measure=pointed?.kind==='wall'?wallAxis(pointed,hoverFace):wallMeasure()
    const direction=measure&&screenAxis(cam,measure)
-   const guide=direction?{...direction,origin:hoverPoint,snap:target?.point}:marker?{snap:marker}:null
-   if(guide&&drag?.k==='pull'){
+   const guide=direction?{...direction,origin:hoverPoint,snap:target?.point}:target?{snap:target.point,loop:target.loop,grip:drag.grip}:marker?{snap:marker}:null
+   if(direction&&drag?.k==='pull'){
      const size=wallAxis(sel,drag.fi).size
      const pixels=(size-measure.size)*direction.pixels
      guide.origin={x:drag.p.x+pixels*direction.x,y:drag.p.y+pixels*direction.y}
@@ -154,6 +155,7 @@ export function studio({initial,preview,choose,validRoom}){
    q('#cadComplete').hidden=!start&&!corner
    q('#cadComplete').textContent=tool==='solid'?'Chiudi':corner?'Annulla':'Termina'
    if(axis)q('#cadTip').textContent='Trascina o digita la misura finale. La faccia opposta resta ferma.'+(opts.snap?' Rilascia su «A filo».':'')
+   else if(tool==='pull'&&opts.snap)q('#cadTip').textContent='Trascina fino alla quota o punta una faccia distante. Rilascia su «A filo». Alt sospende gli agganci.'
    if(tool==='select'&&opts.multi)q('#cadTip').textContent='Aggiungi oggetti o riquadri. → interi, ← anche parziali.'
    if(moving)q('#cadTip').textContent='Indica la destinazione. Esc annulla lo spostamento.'
    const controls=q('#cadAxis')
@@ -720,23 +722,40 @@ export function studio({initial,preview,choose,validRoom}){
        const value=d.snap?.value??clamp(rounded,axis.min,axis.max)
        resizeWall(i,d.fi,value)
        reading=axis.label+' '+lengthText(value)+(d.snap?' · A filo':'')
-     }else if(i.kind==='solid'&&(!i.h||d.fi===1||d.fi===null)){
-       const change=-dy/(cam.unit*Math.max(.2,Math.cos(cam.el)))
-       i.h=clamp(round(i.h+change),.02,20)
-       reading='Altezza '+lengthText(i.h)
      }else{
-       let points=i.points
-       if(i.kind!=='face'){
-         const m=asMesh(i),f=m.faces[d.fi]
-         if(!f)fail('Scegli una faccia visibile.')
-         points=f.map(j=>m.vertices[j])
-       }
-       const n=faceNormal(points)
-       const dir=screenAxis(cam,n)
+       const height=i.kind==='solid'&&(!i.h||d.fi===1||d.fi===null)
+       const plane=d.plane??=pullingPlane(i,d.fi)
+       const dir=screenAxis(cam,plane.normal)
        const t=(dx*dir.x+dy*dir.y)/dir.pixels
-       const x=round(t);reading='Spinta '+lengthText(x)
-       if(!x)return next
-       extrusion(i,d.fi,x)
+       d.snap=null
+       if(opts.snap&&!e.altKey){
+         const planes=d.planes??=parallelPlanes(plane,i.id,visible(scene).items,clamp(70/cam.unit,.25,2),cam)
+         const min=height ? .02-i.h : -Infinity,max=height ? 20-i.h : Infinity
+         // Il puntamento usa la scena di partenza, anche quando il solido
+         // in anteprima copre il riferimento durante lo spostamento.
+         const probe=d.probe??=pick
+         const id=probe(p.x,p.y)
+         if(id&&id!==i.id){
+           const fi=probe.face(p.x,p.y)
+           const ref=planes.find(q=>q.far&&q.id===id&&q.fi===fi&&q.delta>=min&&q.delta<=max)
+           if(ref)d.snap=d.reference=ref
+         }
+         d.snap??=solidSnap(planes,t,dir.pixels,min,max,d.reference)
+       }
+       const travel=d.snap?.delta
+       if(d.snap)d.grip={x:d.p.x+dir.x*dir.pixels*travel,y:d.p.y+dir.y*dir.pixels*travel}
+       if(height){
+         i.h=clamp(d.snap?i.h+travel:round(i.h+t),.02,20)
+         reading='Altezza '+lengthText(i.h)
+       }else{
+         const x=travel??round(t)
+         reading='Spinta '+lengthText(x)
+         if(x)extrusion(i,d.fi,x)
+       }
+       if(d.snap){
+         reading+=' · A filo'
+         if(d.snap.far&&Math.abs(plane.normal.z)>.999999)reading+=' · Z '+lengthText(d.snap.point.z)
+       }
      }
      return next
    }

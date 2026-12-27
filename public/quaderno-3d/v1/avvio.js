@@ -18,6 +18,7 @@ q('#esci').innerHTML=icon('x',17)+'Chiudi 3D'
 q('#esci').onclick=esci
 q('#help').innerHTML=icon('circle-question-mark')
 q('#help').onclick=()=>modal('Quaderno 3D · Strumenti',
+  '<h3>Solidi a filo</h3><p>Attiva Aggancio e trascina una faccia con Spingi/Tira. Avvicinati alla quota di un altro solido o, tenendo premuto, punta direttamente la sommità o il fianco parallelo di un solido distante. La linea verde tratteggiata unisce le due facce. Rilascia quando leggi “A filo” per confermare la misura esatta. Tieni premuto Alt per oltrepassarla.</p>'+
   '<h3>Allineamento con un altro punto</h3><p>Con Linea e Aggancio attivi, indica il primo punto. Passa senza cliccare sul vertice da usare come riferimento, poi spostati fino alla guida viola tratteggiata. Fai clic per confermare. Puoi anche bloccare X, Y o Z prima di allinearti. Alt sospende gli agganci.</p>'+
   '<h3>Pianta PDF in scala</h3><p>In Disegna scegli Pianta PDF e seleziona la pagina. Traccia un segmento fra gli estremi di una quota nota, con due tocchi o trascinando. Scrivi la distanza reale, ad esempio 4,20 m, e premi Applica scala. Controlla una seconda quota con Metro prima di disegnare i muri. Il primo punto indica l’origine sul piano XY.</p>'+
   '<p>Da Misura → Calibra pianta PDF puoi correggere la scala del solo sfondo. Nascondi la pianta per escluderla anche da PNG e stampa. Il modello salvato contiene l’immagine della pagina scelta, anche se nascosta. Rimuovila prima di condividere il modello se vuoi escluderla.</p>'+
