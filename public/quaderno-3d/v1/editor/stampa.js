@@ -1,5 +1,6 @@
 import { camera, overlays } from './view.js'
 import { geometry, render } from './render.js'
+import {pageCorners} from './base-pdf.js'
 import { unit, lengthText } from '../units.js'
 
 // Il foglio si misura in millimetri. La risoluzione di stampa è indipendente
@@ -31,6 +32,7 @@ function extents(scene) {
     minX=Math.min(minX,x); minY=Math.min(minY,y)
     maxX=Math.max(maxX,x); maxY=Math.max(maxY,y)
   }
+  pageCorners(scene.underlay).forEach(add)
   // Anche i giunti obliqui e l'apertura della porta possono superare gli assi.
   const {faces,floors,symbols}=geometry({plan:true,az:0,el:Math.PI/2},scene,{})
   for(const face of [...faces,...floors])face.v.forEach(add)

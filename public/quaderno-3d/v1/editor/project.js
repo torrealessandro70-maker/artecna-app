@@ -1,4 +1,5 @@
 import {id,validate,toRoom,area,dist} from './geometry.js'
+import {checkBase} from './base-pdf.js'
 
 export const finishes={
   intonaco:['Intonaco','#f2ede4'],cemento:['Cemento','#afbbc1'],mattone:['Mattone','#bc715b'],
@@ -10,7 +11,18 @@ export const pointsOf=i=>i.kind==='wall'?[i.a,i.b]:i.kind==='mesh'?i.vertices:i.
 // Nei disegni salvati prima delle linee 3D i vertici hanno solo x e y.
 export const distance3=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y,(b.z??0)-(a.z??0))
 export const lineLength=pts=>pts.reduce((sum,p,k)=>k?sum+distance3(pts[k-1],p):0,0)
-export const copy=o=>structuredClone(o)
+// Le revisioni condividono solo la sorgente JPEG, validata e immutabile.
+export function copy(o){
+ if(!o?.underlay)return structuredClone(o)
+ const next=structuredClone({...o,underlay:{...o.underlay,source:null}})
+ next.underlay.source=o.underlay.source
+ return next
+}
+export function sameScene(a,b){
+ if(a.underlay?.source!==b.underlay?.source)return false
+ const small=s=>s.underlay?{...s,underlay:{...s.underlay,source:null}}:s
+ return JSON.stringify(small(a))===JSON.stringify(small(b))
+}
 export const number=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b
 const text=(t,len)=>typeof t==='string'&&t.trim()&&t.length<=len&&!/[\u0000-\u001f]/.test(t)
 const key=k=>typeof k==='string'&&/^[a-zA-Z0-9_-]{1,96}$/.test(k)&&!Object.hasOwn(Object.prototype,k)
@@ -61,7 +73,11 @@ function checkItems(s,ids){
 }
 
 export function check(s){
- if(!plain(s,['name','items','meta'])||!text(s.name,90))return 'Il disegno deve avere un nome valido.'
+ if(!plain(s,['name','items','meta','underlay'])||!text(s.name,90))return 'Il disegno deve avere un nome valido.'
+ if('underlay'in s){
+   const problem=checkBase(s.underlay)
+   if(problem)return problem
+ }
  const ids=new Set(),issue=checkItems(s,ids)
  if(issue||!('meta'in s))return issue
  const m=s.meta

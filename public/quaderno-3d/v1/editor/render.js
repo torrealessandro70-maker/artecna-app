@@ -1,5 +1,6 @@
 // Orthographic solid modelling on Canvas 2D. Geometry is in metres, picking in CSS pixels.
 import { convexParts, faceNormal } from './kernel.js'
+import {paintBase} from './base-pdf.js'
 import { ShapeUtils, Vector2 } from '../vendor/three.triangulation.min.js'
 
 const EPS = 1e-7
@@ -440,6 +441,7 @@ export function render(ctx,scene,camera,opts={}) {
   ctx.save()
   ctx.lineCap=ctx.lineJoin='round'
   grid(ctx,c,opts.grid!==false)
+  paintBase(ctx,c,scene.underlay)
   const {faces,floors,shadows,symbols}=geometry(c,scene,opts)
   function paint(face) {
     const {v,detail,id,shade}=face

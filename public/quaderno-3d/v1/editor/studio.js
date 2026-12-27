@@ -3,10 +3,12 @@ import {q,qa,esc,save,toast,modal,dirty} from '../ui.js'
 import {id,dist,along,projectWall,makeWall,makeRoom,fromRoom} from './geometry.js'
 import {targetAt} from './agganci.js'
 import {capture,prepare,translated,deltaTo} from './trasferisci.js'
-import {camera,fit,overlays,snap,lineCursor,distance3,boxKeys,clamp,fmt,clean,vertices,linePick,wallPoint} from './view.js'
+import {camera,fit,overlays,snap,lineCursor,alignLine,distance3,boxKeys,clamp,fmt,clean,vertices,linePick,wallPoint} from './view.js'
 import {tools,markup,properties,layers,extent,side,paletteMenu,action} from './panel.js'
 import {pianoFaccia} from './faccia.js'
 import {render,wallHeight} from './render.js'
+import {pageImage} from './base-pdf.js'
+import {sameScene} from './project.js'
 import {wallAxis,resizeWall,screenAxis} from './wall-pull.js'
 import {wallSnap} from './wall-snap.js'
 import {leggiStanze} from '../import-stanza.js'
@@ -64,6 +66,7 @@ function updateRoom(s,r){
    if(old.label)i.label=old.label
  }
  if(s.meta)next.meta=copy(s.meta)
+ if(s.underlay)next.underlay=s.underlay
  return next
 }
 export function studio({initial,preview,choose,validRoom}){
@@ -76,7 +79,7 @@ export function studio({initial,preview,choose,validRoom}){
  let scene=fromRoom(initial),saved=scene,history=[],future=[],demo=true,keys=[],hover=null,face=null
  let tool='select',draft=[],cursor=null,ruler=null,drag=null,ghost=null,reading='',pick=()=>null
  let lock=null,cam,frame=0,lastSize='',gesture=null,tab='info',sceneKey={},axes=null,edit=null,placeable=null,corner=null,faceRect=null,pathPreview=null
- let clipboard=null,batch=null,moving=null,marker=null
+ let clipboard=null,batch=null,moving=null,marker=null,reference=null
  const fingers=new Map()
  const sourcePoint=p=>tool==='line'?vertex(p):point(p)
  const tracing=()=>tool==='line'&&draft.length>1
@@ -134,7 +137,7 @@ export function studio({initial,preview,choose,validRoom}){
  function draw(){if(!frame)frame=requestAnimationFrame(paint)}
  function reframe(){lastSize='';draw()}
  function cancel(){
-   batch=null;moving=null;marker=null
+   batch=null;moving=null;marker=null;reference=null
    hoverFace=null;hoverPoint=null
    lock=null;draft=[];ruler=null;cursor=null;hover=null;drag=null;ghost=null;reading='';input.value='';corner=null;faceRect=null;pathPreview=null;placeable=null
  }
@@ -144,7 +147,7 @@ export function studio({initial,preview,choose,validRoom}){
     room:'Tocca l’angolo opposto o scrivi le misure interne, es. 4m × 3m.',
     wall:'Indica il punto successivo oppure punta e digita la lunghezza.',
     solid:'Continua il profilo. Chiudi sul punto di partenza o con Invio.',
-    line:'Esc conserva la linea. Torna al punto iniziale per chiudere. ↑ blocca Z.',
+    line:'Passa su un punto per allinearti. ↑ blocca Z. Esc conserva la linea.',
     measure:'Tocca il secondo punto per leggere la distanza sul piano.'
    })[tool]||tools[tool][3]:tools[tool][3]
    q('#cadActive').textContent=tools[tool][1]+(lock?' · '+lock:'')
@@ -187,6 +190,11 @@ export function studio({initial,preview,choose,validRoom}){
    if(scene===saved&&draft.length<2)dirty.delete('cad');else dirty.add('cad')
    q('#cadName').textContent=scene.name
    q('#cadState').textContent=scene!==saved?'Modificato':demo?'Esempio':'Locale'
+   const base=scene.underlay
+   const pdfBtn=actEl('pdf')
+   pdfBtn.title=base?'Gestisci pianta PDF':'Importa pianta PDF'
+   pdfBtn.setAttribute('aria-label',pdfBtn.title)
+   pdfBtn.setAttribute('aria-pressed',String(!!base&&!base.hidden))
    actEl('undo').disabled=!history.length&&!draft.length
    actEl('redo').disabled=!future.length
    for(const k of ['snap','ortho','grid','cut','plan','iso','multi','wide','shadow','section'])
@@ -202,6 +210,10 @@ export function studio({initial,preview,choose,validRoom}){
    if(!more.hidden)more.innerHTML=exitEdit+side(tab,scene,keys,opts)
    const g=groupOf(current())
    q('#cadProps').innerHTML=exitEdit+(keys.length>1||(g&&g.id!==edit)?'<h2>'+esc(g&&g.ids.length===keys.length?g.name:'Selezione')+'</h2><p>'+keys.length+' elementi selezionati</p><div class="cadOptions">'+(g?action('editGroup','Pencil','Modifica gruppo','Modifica gruppo'):action('group','Group','Crea gruppo','Raggruppa'))+action('duplicate','Copy','Duplica','Duplica')+action('remove','Trash2','Rimuovi','Elimina')+'</div>':properties(active(),defaults,state,tool))
+   if(base)q('#cadProps').insertAdjacentHTML('beforeend',
+     '<div class="cadBase"><span>Pianta PDF · pag. '+base.source.page+' · '+lengthText(base.metres)+'</span><div class="cadOptions">'+
+     action('togglePDF',base.hidden?'EyeOff':'Eye',base.hidden?'Mostra pianta PDF':'Nascondi pianta PDF',base.hidden?'Mostra':'Nascondi')+
+     action('pdf','PencilRuler','Gestisci scala e opacità','Calibra')+action('removePDF','Trash2','Rimuovi pianta PDF')+'</div></div>')
    const offset=q('.cadRows')?.scrollTop||0
    q('#cadList').innerHTML=layers(state,new Set(keys))
    q('.cadRows').scrollTop=offset
@@ -293,7 +305,7 @@ export function studio({initial,preview,choose,validRoom}){
  function commit(next,key=keys){
    const issue=check(next)
    if(issue){toast(issue);draw();return false}
-   if(JSON.stringify(scene)!==JSON.stringify(next)){
+   if(!sameScene(scene,next)){
      history.push(scene);if(history.length>60)history.shift()
      scene=next;future=[]
    }
@@ -396,6 +408,7 @@ export function studio({initial,preview,choose,validRoom}){
  }
  function pointAt(raw){
    const p=sourcePoint(raw),a=draft.at(-1)
+   reference=null
    if(!a){draft=[p];keys=[];ruler=null;cursor=null;sync();return}
    const length=tool==='line'?distance3:dist
    if(['line','solid','free'].includes(tool)&&draft.length>=3&&length(draft[0],p)*cam.unit<10&&
@@ -605,7 +618,7 @@ export function studio({initial,preview,choose,validRoom}){
  function toggleAxis(axis){
    lock=axis&&axis!==lock?axis:null
    if(lock==='Z'&&v.plan){v.plan=false;reframe()}
-   cursor=null;marker=null;ghost=null;reading='';tips();draw()
+   cursor=null;marker=null;ghost=null;reading='';sync()
  }
  function cursorAt(p,e){
    const a=draft.at(-1)
@@ -618,7 +631,18 @@ export function studio({initial,preview,choose,validRoom}){
      }
      const target=!use?null:cam.plan?snap(p,cam,state,null,true,false,opts.step,axes):
        targetAt(p,cam,state,{...opts,faces:!a})
-     return lineCursor(p,cam,a,{snap:use,ortho,step:opts.step},axes,lock,target?.hint?target:null)
+     if(a&&use&&e.type==='pointermove'){
+       if(['Vertice','Punto medio','Intersezione','Riferimento PDF'].includes(target?.hint)){
+         reference=vertex(target)
+       }else{
+         for(let j=draft.length-2;j>=0;j--){
+           const r=draft[j]
+           if(dist(p,cam.project(r.x,r.y,r.z))<9){reference=r;break}
+         }
+       }
+     }
+     const pos=lineCursor(p,cam,a,{snap:use,ortho,step:opts.step},axes,lock,target?.hint?target:null)
+     return use&&a&&!target?.hint?alignLine(p,cam,pos,draft,state,axes,reference):pos
    }
    const pos=snap(p,cam,visible(scene),a,opts.snap&&!e.altKey&&tool!=='free',opts.ortho||e.shiftKey,opts.step,axes)
    if(!a||!lock||lock==='Z')return pos
@@ -830,13 +854,41 @@ export function studio({initial,preview,choose,validRoom}){
    }
    modal('Apri modello','<p>Aprire <strong>'+esc(next.name)+'</strong> al posto del disegno attuale?'+(scene!==saved?' Le modifiche non salvate andranno perse.':'')+'</p>','Apri',()=>replace(next,{modified}))
  }
+ async function openPDF(file){
+   if(!file&&!scene.underlay){q('#cadPdfFile').click();return}
+   if(draft.length>1)return toast('Completa prima il tracciamento.')
+   const before=scene
+   try{
+     const {calibrate}=await import('./calibra-pdf.js')
+     if(before!==scene||q('dialog[open]'))return
+     const example=demo&&scene===saved
+     calibrate(file,scene.underlay,example,underlay=>{
+       if(scene!==before)fail('Il disegno è cambiato. Riapri Pianta PDF.')
+       const next=example?{name:'Progetto da pianta',items:[],underlay}:{...scene,underlay}
+       if(new Blob([JSON.stringify(next)]).size>16e6-128)fail('Il modello supererebbe 16 MB. Scegli una pagina più leggera.')
+       if(!commit(next,[]))return false
+       cancel();face=null;edit=null;tool='select';tab='info';opts.multi=false
+       v.plan=true;reframe();sync()
+       toast('Scala applicata. Controlla una seconda quota con Metro.')
+       return true
+     })
+   }catch{toast('Impossibile aprire Pianta PDF. Ricarica la pagina e riprova.')}
+ }
  async function fileRead(file){
    if(!file)return
    try{
+     if(file.name.toLowerCase().endsWith('.pdf'))return openPDF(file)
      if(file.name.toLowerCase().endsWith('.artecna')){choose(await leggiStanze(file));return}
      if(file.size>16e6)throw Error('Modello troppo grande.')
      const obj=JSON.parse(await file.text())
-     if(['ARTECNA-MODELLO-2','ARTECNA-MODELLO-3'].includes(obj?.formato))ask(obj.scene)
+     if(['ARTECNA-MODELLO-2','ARTECNA-MODELLO-3'].includes(obj?.formato)){
+       if(obj.scene?.underlay){
+         const issue=check(obj.scene)
+         if(issue)fail(issue)
+         await pageImage(obj.scene.underlay.source)
+       }
+       ask(obj.scene)
+     }
      else if(obj?.formato==='ARTECNA-STANZA-1'&&validRoom(obj.stanza))ask(fromRoom(obj.stanza),true)
      else throw Error('Scegli un file .artecna o un modello JSON del Quaderno 3D.')
    }catch(e){modal('File non aperto','<p>'+esc(e instanceof SyntaxError?'JSON non valido.':e.message)+'</p>')}
@@ -856,10 +908,12 @@ export function studio({initial,preview,choose,validRoom}){
  }
  function undo(redo=false){
    if(placing()){done();return}
-   if(!redo&&draft.length){draft.pop();cursor=null;sync();return}
+   if(!redo&&draft.length){draft.pop();cursor=null;reference=null;sync();return}
    const pop=redo?future:history
    if(!pop.length)return
+   const base=scene.underlay
    cancel();(redo?history:future).push(scene);scene=pop.pop()
+   if(base?.source!==scene.underlay?.source||base?.metres!==scene.underlay?.metres)reframe()
    keys=[];edit=null;face=null;tool='select';sync()
  }
  function requireItems(){
@@ -989,7 +1043,7 @@ export function studio({initial,preview,choose,validRoom}){
        const {apriCatalogo}=await import('./catalogo.js')
        return apriCatalogo(data=>{chooseTool('place');placeable=data;window.scrollTo(0,0)})
      }
-     if(!visible(scene).items.length)fail('Inserisci prima un elemento visibile nel progetto.')
+     if(!visible(scene).items.length&&!(k==='print'&&scene.underlay&&!scene.underlay.hidden))fail('Inserisci prima un elemento visibile nel progetto.')
      if(k==='print'){
        if(draft.length>1)fail('Termina il tracciamento prima di stampare la pianta.')
        const {apriStampa}=await import('./stampa.js')
@@ -1016,11 +1070,22 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='paste'||k==='pasteQuick')return beginPaste()
    if(k==='grip'){requireItems();return chooseTool('grip')}
    if(k==='open')return q('#cadFile').click()
+   if(k==='pdf')return openPDF()
+   if(k==='togglePDF'&&scene.underlay){
+     const hidden=!scene.underlay.hidden
+     if(commit({...scene,underlay:{...scene.underlay,hidden}})&&!scene.items.length&&!hidden)reframe()
+     return
+   }
+   if(k==='removePDF'&&scene.underlay)return modal('Rimuovi pianta PDF','<p>Le linee, i muri e i solidi resteranno al loro posto.</p>','Rimuovi',()=>{
+     const next={...scene}
+     delete next.underlay
+     return commit(next)
+   })
    if(k==='rename')return nameBox('Rinomina disegno',scene.name,name=>commit({...scene,name}))
    if(k==='new')return modal('Nuovo disegno','<p>Inizia su una pianta vuota.'+(scene!==saved?' Le modifiche non salvate al disegno attuale andranno perse.':'')+'</p><label>Nome<input id="cadNewName" maxlength="90" value="Nuovo progetto"></label>','Crea disegno',()=>replace({name:q('#cadNewName').value.trim()||'Nuovo progetto',items:[]},{plan:true}))
    if(k==='save'){
      if(draft.length>1)return toast('Chiudi la forma o interrompi il tracciamento prima di salvare.')
-     const extended=scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||'z'in i)
+     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||'z'in i)
      const file=new Blob([JSON.stringify({formato:extended?'ARTECNA-MODELLO-3':'ARTECNA-MODELLO-2',scene})],{type:'application/json'})
      if(file.size>16e6)fail('Modello oltre 16 MB. Riduci la complessità delle copie prima di esportare.')
      save(file,'ARTECNA-modello-3D.json')
@@ -1104,6 +1169,7 @@ export function studio({initial,preview,choose,validRoom}){
      else root.classList.toggle('noSide')
    }
    if(['snap','grid','ortho','cut','multi'].includes(k))opts[k]=!opts[k]
+   if(k==='snap'){reference=null;cursor=null}
    if(k==='cut'&&opts.cut)opts.section=null
    if(k==='multi'){tool='select';cancel()}
    if(['plan','iso'].includes(k)||/^view[0-5]$/.test(k)){
@@ -1140,6 +1206,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(d.paint)change(current(),i=>{i.color=d.paint;delete i.material})
  })
  q('#cadFile').onchange=e=>{fileRead(e.target.files[0]);e.target.value=''}
+ q('#cadPdfFile').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)openPDF(file)}
  root.onchange=protect(e=>{
    if(e.target.id==='cadUnit'){
      const pending=!scalarInput()&&input.value.trim()?splitValues(input.value).map(t=>parseLength(t)):null

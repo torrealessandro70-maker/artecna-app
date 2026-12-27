@@ -2,6 +2,7 @@ import {lengthText} from '../units.js'
 import {dist, projectWall} from './geometry.js'
 import {pointsOf,angleAt,rectify,arc,circle,distance3} from './project.js'
 import {geometry} from './render.js'
+import {pageCorners,pageBox} from './base-pdf.js'
 export {distance3}
 
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
@@ -27,7 +28,7 @@ export function camera(w, h, v) {
 }
 
 export function fit(v, scene, w, h) {
-  const cloud=[]
+  const cloud=pageCorners(scene.underlay)
   for(const item of scene.items) for(const p of vertices(item)){
     if(item.kind==='mesh')cloud.push(p)
     else if(item.kind==='path')cloud.push('z' in p?p:{...p,z:0})
@@ -57,6 +58,13 @@ export function snap(p, cam, scene, anchor, enabled, ortho, stepSize=.05, axes=n
       if(!cam.plan&&i.kind==='path'&&a.z)continue
       const d=dist(cam.project(a.x,a.y),p)
       if(d<best){point={...a,hint:'Vertice'};best=d}
+    }
+    if(cam.plan && !ortho && scene.underlay && !scene.underlay.hidden){
+      const base=scene.underlay,box=pageBox(base)
+      for(const end of [base.a,base.b]){
+        const x=box.x+end.x*box.scale,y=box.y+end.y*box.scale,d=dist(cam.project(x,y),p)
+        if(d<best){point={x,y,hint:'Riferimento PDF'};best=d}
+      }
     }
     if(point && !ortho) return {x:point.x,y:point.y,hint:point.hint}
     const near=[]
@@ -149,6 +157,53 @@ export function lineCursor(p,cam,anchor,opts,axes,lock,target){
   const base=anchor||axes,a=pos.x-base.x,b=pos.y-base.y,c=Math.cos(axes.angle),s=Math.sin(axes.angle)
   const x=round(c*a+s*b),y=round(-s*a+c*b)
   return {x:base.x+x*c-y*s,y:base.y+x*s+y*c,z,hint:''}
+}
+
+// Allinea in coordinate del modello, anche con assi ruotati e vista obliqua.
+// La distanza di attivazione è sempre misurata sullo schermo. L'asse della
+// linea ha precedenza: con X bloccato si può variare esclusivamente X.
+export function alignLine(p,cam,cursor,draft,scene,axes,reference){
+  const anchor=draft.at(-1)
+  if(!anchor||!cursor||cursor.hint&&!cursor.axis)return cursor
+  const screen=t=>cam.project(t.x,t.y,t.z??0)
+  const start=screen(anchor),tip=screen(cursor)
+  const dirs=lineAxes(cam,axes).filter(d=>cursor.axis?d.name===cursor.axis:d.name!=='Z')
+  let best=null,score=Infinity
+  function tryPoint(r,priority){
+    if(!r)return
+    const ref=screen(r)
+    if(ref.x<0||ref.x>cam.w||ref.y<0||ref.y>cam.h||dist(ref,start)<8||dist(ref,tip)<10)return
+    for(const dir of dirs){
+      if(dir.pixels<1e-6)continue
+      const {x,y,z,name}=dir
+      const delta=(r.x-cursor.x)*x+(r.y-cursor.y)*y+((r.z??0)-cursor.z)*z
+      const next={x:cursor.x+x*delta,y:cursor.y+y*delta,z:cursor.z+z*delta}
+      const end=screen(next)
+      const miss=cursor.axis?Math.abs(((p.x-end.x)*dir.dx+(p.y-end.y)*dir.dy)/dir.pixels):dist(p,end)
+      if(miss>(priority===0?9:6)||dist(start,end)<5||dist(ref,end)<8)continue
+      // Evita la guida sovrapposta al tratto in corso.
+      if(Math.abs((ref.x-end.x)*(start.y-end.y)-(ref.y-end.y)*(start.x-end.x))/dist(start,end)<5)continue
+      const rank=priority*12+miss+dist(ref,end)/Math.max(cam.w,cam.h)
+      if(rank>=score)continue
+      score=rank
+      best={...cursor,...next,align:{ref:r,name},hint:name==='Z'?'Stessa quota':'Allineato · '+name}
+    }
+  }
+  tryPoint(reference,0)
+  if(!best)for(let k=draft.length-2;k>=0;k--)tryPoint(draft[k],1)
+  // Sulle piante fitte si acquisisce il riferimento passando sul punto.
+  if(!best&&scene.items.length<=100){
+    let remaining=512
+    for(const i of scene.items){
+      const points=vertices(i)
+      if((remaining-=points.length)<0)break
+      for(const v of points){
+        if(!cam.plan&&(i.kind==='wall'||i.kind==='solid'))tryPoint({...v,z:(i.z||0)+i.h},2)
+        tryPoint(v.z!=null?v:{...v,z:i.z||0},2)
+      }
+    }
+  }
+  return best||cursor
 }
 
 export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, scene, reading, guide, visibleH, dragging, sides=6, axes, faceRect, showAxis=true, selectedMark, pathPreview, lock, selection}){
@@ -281,6 +336,15 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
   for(const p of draft)dot(at(p),5)
   if(cursor&&!dragging){
     const p=at(cursor)
+    if(tool==='line'&&cursor.align){
+      const {ref,name}=cursor.align,from=at(ref),color='#8425b9'
+      const via=cam.plan||name==='Z'?from:at(ref,cursor.z)
+      for(const [a,b] of [[from,via],[via,p]])if(dist(a,b)>1){
+        line(a,b,'#ffffffdd',4)
+        line(a,b,color,2,[7,4])
+      }
+      dot(from,5,color)
+    }
     if(draft.length){
       const a=draft.at(-1),b=at(a)
       if(tool==='room'||tool==='rect'){
@@ -297,7 +361,7 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
         dimension(b,p,-18,color,note+lengthText(distance3(a,cursor)))
       }
     }
-    dot(p,5,cursor.hint?orange:blue)
+    dot(p,5,cursor.align?'#8425b9':cursor.hint?orange:blue)
     if(cursor.hint&&(tool!=='line'||!draft.length))label({x:p.x,y:p.y+24},cursor.hint,'#fff3df','#8b4108')
   }
   if(guide?.origin){

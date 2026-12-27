@@ -50,9 +50,9 @@ export const toolButton=k=>{
 }
 const toolList=s=>s.split(' ').map(toolButton).join('')
 const topTools={
- Disegna:toolList('line free rect rotated circle poly arc solid')+sep+toolList('wall room opening relief'),
+ Disegna:action('pdf','Image','Importa pianta PDF','Pianta PDF')+sep+toolList('line free rect rotated circle poly arc solid')+sep+toolList('wall room opening relief'),
  Modifica:action('copy','Copy','Copia (Ctrl + C)','Copia')+action('paste','Clipboard','Incolla (Ctrl + V)','Incolla')+toolList('move')+cmd('grip','Crosshair','Copia con punto')+sep+toolList('pull rotate scale')+cmd('offset','SquareStack','Offset')+cmd('follow','Route','Seguimi')+cmd('duplicate','Copy','Duplica')+cmd('intersect','Blend','Interseca')+cmd('subtract','Scissors','Sottrai')+cmd('union','Combine','Unisci')+toolList('erase'),
- Misura:toolList('measure dim angle guide')+cmd('print','Printer','Scala di stampa')+cmd('axes','Axis3d','Imposta assi')+cmd('clearMarks','Trash2','Pulisci quote'),
+ Misura:toolList('measure dim angle guide')+cmd('pdf','PencilRuler','Calibra pianta PDF')+cmd('print','Printer','Scala di stampa')+cmd('axes','Axis3d','Imposta assi')+cmd('clearMarks','Trash2','Pulisci quote'),
  Organizza:cmd('group','Group','Raggruppa')+cmd('ungroup','Ungroup','Separa')+cmd('component','Component','Crea componente')+cmd('tag','Tag','Nuovo tag')+cmd('catalog','LibraryBig','Libreria')+cmd('all','BoxSelect','Seleziona tutto'),
  Visualizza:toolList('orbit pan')+cmd('perspective','Focus','Prospettiva')+cmd('walk','Footprints','Cammina')+cmd('section','Slice','Piano di sezione')+cmd('shadow','Sun','Ombre')+cmd('scene','Camera','Salva scena')+cmd('render','Aperture','Rendering')+cmd('preview','Sofa','Vista arredata')
 }
@@ -62,7 +62,7 @@ export function markup(){
  const units='<select id="cadUnit" aria-label="Unità di misura" title="Unità di misura">'+
   ['cm','m','mm'].map(u=>'<option value="'+u+'"'+(u===unit()?' selected':'')+'>'+u+'</option>').join('')+'</select>'
  const file=action('new','FilePlus2','Nuovo disegno')+action('open','FolderOpen','Apri disegno o Quaderno')+action('save','Save','Salva modello su dispositivo','Salva')+action('png','ImageDown','Esporta immagine PNG','PNG')+action('print','Printer','Stampa in scala / PDF','Stampa')+sep+action('undo','Undo2','Annulla (Ctrl + Z)')+action('redo','Redo2','Ripeti (Ctrl + Y)')
- return '<div class="cadFileBar"><div class="cadTitle">'+glyph('Cuboid',23)+'<button data-act="rename" title="Rinomina disegno"><span id="cadName"></span>'+glyph('SquarePen',16)+'</button><small id="cadState"></small></div><div class="cadMenus">'+bar+'</div><div class="cadActions">'+file+'</div><input type="file" id="cadFile" accept=".json,.artecna" hidden></div>'+
+ return '<div class="cadFileBar"><div class="cadTitle">'+glyph('Cuboid',23)+'<button data-act="rename" title="Rinomina disegno"><span id="cadName"></span>'+glyph('SquarePen',16)+'</button><small id="cadState"></small></div><div class="cadMenus">'+bar+'</div><div class="cadActions">'+file+'</div><input type="file" id="cadFile" accept=".json,.artecna,.pdf" hidden><input type="file" id="cadPdfFile" accept=".pdf,application/pdf" hidden></div>'+
  '<div class="cadRibbon"><div class="ribbonScroll">'+Object.entries(topTools).map(([k,b])=>'<div class="ribbonPanel" data-ribbon="'+k+'" hidden>'+b+'</div>').join('')+'</div><div class="pinned">'+action('catalog','LibraryBig','Libreria oggetti','Libreria')+action('render','Aperture','Apri rendering','Rendering')+action('bill','Calculator','Computo e preventivo','Computo')+'</div></div>'+
  '<div id="cadTools" role="toolbar" aria-label="Strumenti di modellazione">'+toolList('select wall room door window line rect solid pull move rotate scale paint measure erase orbit pan')+action('palette','LayoutGrid','Tutti gli strumenti','Tutti')+'</div>'+
  '<div id="cadDesk"><canvas id="cadCanvas" tabindex="0" aria-label="Modello 3D modificabile. Scegli uno strumento per disegnare."></canvas>'+

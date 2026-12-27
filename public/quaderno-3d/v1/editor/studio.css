@@ -292,3 +292,51 @@
  #cadAxis b{padding:0 3px}
  #cadAxis button span{font-size:12px}
 }
+
+/* Pianta PDF. La pagina e il segmento condividono la stessa trasformazione. */
+#studio .cadRibbon [data-act=pdf] svg{color:#bd4d14}
+#studio .cadBase{margin-top:14px;border-top:1px solid #d5e0ec;padding-top:12px;color:#23486c;font-size:13px;font-weight:600}
+#studio .cadBase .cadOptions{grid-template-columns:1fr 1fr auto;margin:7px 0}
+#studio .cadBase button[data-act=removePDF]{min-width:34px;color:#a53625}
+#calibraPDF{width:min(1140px,96vw);max-width:98vw;max-height:96dvh;overscroll-behavior:contain}
+#calibraPDF header,#calibraPDF footer,.pdfTools,.pdfTools>div,.pdfValues,#calibraPDF details>div{display:flex;align-items:center;gap:8px}
+#calibraPDF header,#calibraPDF footer,.pdfTools,.pdfValues{padding:10px 18px}
+#calibraPDF header h2{margin-right:auto}
+#calibraPDF button{padding:6px 11px;min-height:36px;font-size:13px}
+#calibraPDF input,#calibraPDF select{padding:7px 9px;margin-top:3px}
+#calibraPDF select{padding-right:29px}
+.pdfTools{justify-content:space-between;flex-wrap:wrap;font-size:14px}
+.pdfTools #pdfPage{width:4.7em;margin:0 0 0 4px}
+#pdfPrev svg{transform:rotate(180deg)}
+#pdfPan[aria-pressed=true]{color:white;background:#143d66}
+#pdfFit{min-width:87px}
+.pdfBoard{position:relative;background:#dfe8f1}
+.pdfBoard canvas{display:block;width:100%;height:clamp(218px,calc(94dvh - 322px),720px);touch-action:none}
+#pdfLoading{position:absolute;inset:0;display:grid;place-items:center;background:#edf3fa;color:#34546e}
+#pdfGuide{background:#eaf4ff;color:#154478;font-size:14px;font-weight:600;padding:8px 18px}
+.pdfValues{align-items:flex-end;column-gap:14px}
+.pdfValues label:first-child{width:170px}
+.pdfValues label:nth-child(3){width:165px}
+#calibraPDF #pdfAlpha{display:block;padding:0;min-height:37px;accent-color:#175caa}
+#pdfSize{margin:auto 0 auto auto;color:#086655;font-size:14px;font-weight:600}
+#calibraPDF details{font-size:13px;color:#47627d;padding:0 18px 10px}
+#calibraPDF summary{cursor:pointer;width:fit-content}
+#calibraPDF details>div{margin-top:6px;max-width:340px}
+#pdfError:not(:empty){padding:0 18px 10px;color:#a52e11;font-size:14px}
+#calibraPDF footer small{margin-right:auto;color:#475f78;max-width:61%;font-size:13px}
+#calibraPDF footer button{white-space:nowrap;min-height:42px}
+@media(max-width:700px){
+ #calibraPDF header,#calibraPDF footer,.pdfTools,.pdfValues,#pdfGuide{padding:7px 10px}
+ #calibraPDF h2{font-size:16px}
+ #calibraPDF button{padding:6px 8px;gap:4px}
+ .pdfTools>div{gap:4px}.pdfTools{gap:6px;justify-content:center}
+ .pdfBoard canvas{height:clamp(208px,calc(94dvh - 400px),540px)}
+ .pdfValues{display:grid;grid-template-columns:minmax(0,1.3fr) auto minmax(0,1fr);gap:8px}
+ .pdfValues label{max-width:100%;min-width:0;font-size:12px}
+ #pdfSize{grid-column:1/-1;font-size:12px;margin:0}
+ #pdfSize:empty{display:none}
+ #calibraPDF footer{flex-wrap:wrap}
+ #calibraPDF footer small{max-width:none;flex-basis:100%;font-size:12px}
+ #pdfGuide{font-size:13px}
+ #calibraPDF details{padding:0 10px 7px}
+}
