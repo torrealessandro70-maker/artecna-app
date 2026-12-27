@@ -69,7 +69,7 @@ function checkItems(s,ids){
  for(const i of s.items){
    if(!obj(i)||!unique(i.id)||typeof i.color!=='string'||!/^#[0-9a-f]{6}$/i.test(i.color))return 'Nome, colore o identificativo non valido.'
    if(('label'in i&&!text(i.label,70))||('material'in i&&(typeof i.material!=='string'||!Object.hasOwn(finishes,i.material))))return 'Finitura non valida.'
-   if('z'in i&&(!['floor','solid'].includes(i.kind)||!number(i.z,-100,100)))return 'Quota di base fuori intervallo.'
+   if('z'in i&&(!['floor','solid','wall'].includes(i.kind)||!number(i.z,-100,100)))return 'Quota di base fuori intervallo.'
    if('hidden' in i&&typeof i.hidden!=='boolean')return 'Visibilità non valida.'
    if('display'in i&&!validDisplay(i))return 'Stile dell’elemento non valido.'
    if(i.kind==='wall'&&list(i.openings,30)&&i.openings.some(o=>obj(o)&&'display'in o&&!validDisplay(o)))
@@ -236,7 +236,7 @@ export function transform(items,{x=0,y=0,z=0,angle=0,scale=1,origin=center(items
      p.x=origin.x+x+c*a-d*b;p.y=origin.y+y+d*a+c*b
      if(i.kind==='mesh'||i.kind==='face'||(i.kind==='path'&&(z||'z'in p)))p.z=(p.z??0)*scale+z
    }
-   if(['solid','floor'].includes(i.kind)&&(z||i.z))i.z=(i.z||0)*scale+z
+   if(['solid','floor','wall'].includes(i.kind)&&(z||i.z))i.z=(i.z||0)*scale+z
    if('h'in i)i.h*=scale
    if(i.kind==='wall'){
      i.t*=scale

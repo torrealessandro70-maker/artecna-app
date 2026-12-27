@@ -363,12 +363,12 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
   const item=scene.items.find(i=>i.id===selected)
   if(item && !draft.length && !dragging){
     const pts=vertices(item)
-    if(pts.length<100)for(const p of pts)dot(at(p))
+    if(pts.length<100)for(const p of pts)dot(at(p,item.kind==='wall'?item.z||0:p.z))
     if((item.kind==='path'||item.kind==='face'&&!cam.plan)&&pts.length<=9)for(let k=1;k<pts.length+Number(item.kind==='face');k++){
       const a=pts[k-1],b=pts[k%pts.length]
       dimension(at(a),at(b),-18,blue,lengthText(distance3(a,b)))
     }
-    if(item.kind==='wall') dimension(at(item.a),at(item.b),-24,blue,lengthText(dist(item.a,item.b)))
+    if(item.kind==='wall') dimension(at(item.a,item.z||0),at(item.b,item.z||0),-24,blue,lengthText(dist(item.a,item.b)))
     if(!cam.plan&&item.kind!=='floor'&&item.h&&visibleH===item.h){
       const p=pts[0]
       dimension(at(p,item.z||0),at(p,(item.z||0)+item.h),-18,blue,lengthText(item.h))
@@ -543,8 +543,10 @@ export function boxKeys(scene,cam,a,b,opts={}){
       result.set(item.id,enclosed?points.every(inside):intersects(points,false))
     }
   }
-  const {faces,floors}=geometry(cam,scene,opts)
-  for(const face of [...faces,...floors]){
+  const {faces,floors,symbols}=geometry(cam,scene,opts)
+  // Un vano a tutta larghezza in pianta può essere l'unica parte visibile.
+  const openingsInPlan=symbols.map(({o,i,j,pt})=>({id:o.id,v:[pt(i,-1),pt(j,-1),pt(j,1),pt(i,1)]}))
+  for(const face of [...faces,...floors,...openingsInPlan]){
     const id=openings.get(face.id)||face.id
     if(result.get(id)===!enclosed)continue
     const points=face.v.map(project)
@@ -557,11 +559,12 @@ export function wallPoint(cam,wall,p,step=0){
  const {a,b,t}=wall,L=dist(a,b),u=(b.x-a.x)/L,v=(b.y-a.y)/L
  const sign=Math.sign(u*Math.cos(cam.az)-v*Math.sin(cam.az))||1
  const origin={x:a.x-sign*v*t/2,y:a.y+sign*u*t/2}
- const A=cam.project(origin.x,origin.y),B=cam.project(origin.x+u,origin.y+v)
+ const base=wall.z||0
+ const A=cam.project(origin.x,origin.y,base),B=cam.project(origin.x+u,origin.y+v,base)
  if(Math.abs(B.x-A.x)<.01||cam.plan)throw Error('Ruota la vista per vedere la parete di fronte.')
  const raw=(p.x-A.x)/(B.x-A.x)
  const at=clamp(gridValue(raw,step),0,L)
  const z=clamp(gridValue((A.y+raw*(B.y-A.y)-p.y)/Math.cos(cam.el)/cam.unit,step),0,wall.h)
- const pos=(d,h)=>({x:origin.x+d*u,y:origin.y+d*v,z:h})
+ const pos=(d,h)=>({x:origin.x+d*u,y:origin.y+d*v,z:base+h})
  return {at,z,pos}
 }

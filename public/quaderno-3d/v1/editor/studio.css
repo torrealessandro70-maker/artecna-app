@@ -587,3 +587,22 @@
  #cadLevels header,#cadLevels footer{padding-block:3px}
  #cadLevels .levelTabs button{min-height:36px}
 }
+
+#cadAxis:has([data-act=toWall]){flex-wrap:wrap;justify-content:flex-end}
+#studio #cadAxis [data-act=toWall]{background:#125d9a;color:#fff;border-color:#125d9a}
+#studio #cadAxis [data-act=toWall] span{display:inline}
+#modal[open]:has(.q3wallConvert){display:flex;flex-direction:column;max-height:94dvh}
+#modal:has(.q3wallConvert) .modalBody{overflow:auto;min-height:0}
+#modal:has(.q3wallConvert) :is(header,footer){flex-shrink:0}
+.q3wallConvert canvas{background:#eef5fa;display:block;width:100%;height:auto;border-radius:10px}
+.q3wallConvert #convertSummary{margin:12px 0;color:#194666}
+.q3wallConvert :is(p,details){margin:7px 0;line-height:1.4}
+.q3wallConvert summary{cursor:pointer;font-weight:600}
+.q3wallConvert :is(ul,ol){max-height:148px;overflow:auto;padding-left:22px}
+.q3wallConvert :is(.q3skipped,.q3attention){background:#fff5e3;border-radius:8px;color:#764408;padding:8px 12px}
+.q3wallConvert .muted{font-size:13px}
+@media (max-width:500px){
+ #modal:has(.q3wallConvert) :is(header,footer,.modalBody){padding:12px}
+ #modal:has(.q3wallConvert) footer button{font-size:13px;padding:8px 10px}
+ .q3wallConvert .measure{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

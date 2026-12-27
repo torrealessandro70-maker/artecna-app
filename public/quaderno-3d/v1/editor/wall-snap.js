@@ -47,6 +47,8 @@ export function wallSnap(wall, role, proposed, items, tolerance, rounded = propo
   if (Math.abs(proposed-current) <= EPS) return null
   for (const other of items) {
     if (other.kind !== 'wall' || other.id === wall.id || !(dist(other.a,other.b) > EPS)) continue
+    const base=wall.z||0,low=Math.max(base,other.z||0),high=Math.min(base+wall.h,(other.z||0)+other.h)
+    if(!top&&high<=low+EPS)continue
     const box = corners(other).map(local)
     if (!top && (box.every(p=>p.y >= half-EPS) || box.every(p=>p.y <= -half+EPS))) {
       // Due muri in prosecuzione hanno un bordo in comune, senza sovrapporsi.
@@ -56,7 +58,7 @@ export function wallSnap(wall, role, proposed, items, tolerance, rounded = propo
         const value = Math.max(box[0].x,box[2].x), error = Math.abs(proposed-value)
         if (edge && Math.min(box[0].x,box[2].x) < current-EPS && value >= min && value <= axis.max &&
             (value-current)*(proposed-current) > 0 && error <= tolerance && (!alignment || error < Math.abs(proposed-alignment.value))) {
-          alignment = {value,point:world(value,edge.y,Math.min(wall.h,other.h)/2),id:other.id}
+          alignment = {value,point:world(value,edge.y,(low+high)/2),id:other.id}
         }
       }
       continue
@@ -67,7 +69,7 @@ export function wallSnap(wall, role, proposed, items, tolerance, rounded = propo
 
     // La prima intersezione della fascia con l'ingombro reale può anche
     // essere uno spigolo obliquo. Un secondo muro oltre il primo è nascosto.
-    const value = top ? other.h : Math.min(...points.map(p=>p.x))
+    const value = top ? (other.z||0)+other.h-base : Math.min(...points.map(p=>p.x))
     const flush = Math.abs(value-current) <= EPS
     if (flush ? (top || proposed < current) : (value-current)*(proposed-current) < 0) continue
     if (value < min-EPS || value > axis.max+EPS) continue
@@ -75,7 +77,7 @@ export function wallSnap(wall, role, proposed, items, tolerance, rounded = propo
     const contact = top ? points : points.filter(p=>Math.abs(p.x-value) <= EPS)
     const mean = key => contact.reduce((sum,p)=>sum+p[key],0)/contact.length
     const point = world(top ? clamp(mean('x'),0,size) : value, clamp(mean('y'),-half,half),
-      top ? value : Math.min(wall.h,other.h)/2)
+      top ? base+value : (low+high)/2)
     best = {value:flush?current:clamp(value,axis.min,axis.max), point, id:other.id}
   }
   // Né il trascinamento veloce né un passo di griglia ampio devono superare il primo muro.

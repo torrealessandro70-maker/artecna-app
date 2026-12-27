@@ -1,0 +1,127 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- node:test */
+const {test,before}=require('node:test')
+const assert=require('node:assert/strict')
+let prismaMuro,pareteVerticale,muroConVani,asMesh,meshStats,boolean,extrudePlane,closedLine,validate,makeWall
+before(async()=>{
+  const base='../../../public/quaderno-3d/v1/editor/'
+  ;({prismaMuro,pareteVerticale,muroConVani}=await import(base+'prisma-muro.js'))
+  ;({asMesh,meshStats,boolean,extrudePlane}=await import(base+'kernel.js'))
+  ;({closedLine}=await import(base+'project.js'))
+  ;({validate,makeWall}=await import(base+'geometry.js'))
+})
+const point=(x,y,z=0)=>({x,y,z})
+const box=(x=0,y=0,z=3,l=6,t=.2,h=3)=>({
+  id:'m',kind:'solid',h,z,color:'#edccba',
+  points:[{x,y},{x:x+l,y},{x:x+l,y:y+t},{x,y:y+t}]
+})
+const near=(x,y)=>assert.ok(Math.abs(x-y)<1e-7,x+' ≠ '+y)
+const len=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
+function rotate(body,r){
+  const c=Math.cos(r),s=Math.sin(r)
+  return {...body,vertices:body.vertices.map(({x,y,z})=>point(50+x*c-y*s,-12+x*s+y*c,z))}
+}
+function triangulate(m){
+  return {...m,faces:m.faces.flatMap(f=>f.length===4?[[f[0],f[1],f[2]],[f[0],f[2],f[3]]]:[f])}
+}
+function validWall(item,w){
+  const {a,b,t,h,openings}=w
+  const wall=makeWall(a,b,h,t)
+  wall.openings=openings.map((o,i)=>({...o,id:'foro'+i}))
+  assert.equal(validate({name:'Parete',items:[wall]}),'')
+  near(meshStats(item).volume,t*(len(a,b)*h-openings.reduce((n,o)=>n+o.w*o.h,0)))
+}
+const cut=(m,x,sill,w,h)=>boolean(m,box(x,-.1,3+sill,w,.4,h),'subtract')
+
+test('Parete verticale · usa i due estremi della base, compresi i segmenti collineari',()=>{
+  const face=closedLine([point(1,2,-1),point(4,6,-1),point(7,10,-1),point(7,10,1.8),point(1,2,1.8)])
+  const source=structuredClone(face),r=pareteVerticale(face)
+  assert.deepEqual(face,source)
+  assert.deepEqual(r,{a:{x:1,y:2},b:{x:7,y:10},z:-1,h:2.8})
+  assert.deepEqual(pareteVerticale({...face,points:face.points.slice().reverse()}),{...r,a:r.b,b:r.a})
+})
+test('Parete verticale · conserva la sagoma dopo spinta in uno dei due versi',()=>{
+  const face=closedLine([point(0,0,.4),point(3,4,.4),point(3,4,3.2),point(0,0,3.2)])
+  for(const d of [.15,-.15]){
+    const body=extrudePlane(face,d)
+    const result=prismaMuro(body)
+    near(result.z,.4);near(result.h,2.8)
+    assert.equal(result.points.length,4)
+    for(const p of result.points){
+      assert.deepEqual(Object.keys(p),['x','y'])
+      assert(body.vertices.some(v=>len(v,p)<1e-8))
+    }
+  }
+})
+test('Corpo 3D · base concava e facce triangolate ruotate in pianta',()=>{
+  const item=box()
+  item.points=[{x:0,y:0},{x:4,y:0},{x:4,y:.2},{x:.2,y:.2},{x:.2,y:3},{x:0,y:3}]
+  for(const src of [asMesh(item),triangulate(asMesh(box()))]){
+    const body=rotate(src,.35),copy=structuredClone(body)
+    const r=prismaMuro(body)
+    assert.deepEqual(body,copy)
+    assert.equal(r.points.length,src.vertices.length/2)
+    near(meshStats({...item,...r}).volume,meshStats(body).volume)
+  }
+})
+test('Parete verticale · nessuna proiezione forzata di piani inclinati o trapezi',()=>{
+  for(const ps of [
+    [point(0,0),point(4,0),point(4,.01,2.8),point(0,.01,2.8)],
+    [point(0,0),point(4,0),point(4,0,2.8),point(0,0,2.7)],
+    [point(0,0),point(4,0),point(4,1),point(0,1)]
+  ])assert.throws(()=>pareteVerticale(closedLine(ps)),/verticale/)
+})
+test('Vani · porta e finestre passanti in un muro a quota positiva anche ruotato',()=>{
+  const m=cut(cut(cut(asMesh(box()),1,-.05,.9,2.15),3,.8,1.3,1.5),4.8,1.2,.7,.9)
+  for(const angle of [0,.63,Math.PI/2,Math.PI,4.81]){
+    const item=rotate(m,angle),before=structuredClone(item)
+    assert.throws(()=>prismaMuro(item))
+    const result=muroConVani(item)
+    assert.deepEqual(item,before)
+    const {a,b,t,h,z,openings}=result
+    near(len(a,b),6);near(t,.2);near(z,3);near(h,3)
+    const direct=Math.cos(angle)>=-1e-7
+    const list=direct?openings:openings.slice().reverse()
+    assert.deepEqual(list.map(i=>i.kind),['door','window','window'])
+    for(const [j,[at,w,sill,height]] of [[1.45,.9,0,2.1],[3.65,1.3,.8,1.5],[5.15,.7,1.2,.9]].entries()){
+      const opening=list[j]
+      near(opening.at,direct?at:6-at)
+      near(opening.h,height);near(opening.w,w);near(opening.sill,sill)
+    }
+    validWall(item,result)
+  }
+})
+test('Vani · conserva un foro singolo al centro senza modificare lo spessore',()=>{
+  const item=cut(asMesh(box()),2.5,.9,1,1.3)
+  const result=muroConVani(item)
+  validWall(item,result)
+  assert.equal(result.openings.length,1)
+  near(result.openings[0].at,3)
+  near(result.a.y,.1);near(result.b.y,.1)
+})
+test('Vani · le dimensioni al limite restano valide dopo una rotazione',()=>{
+  for(const t of [.04,.8]){
+    const body=boolean(box(0,0,3,6,t,3),box(1,-.1,4,.1,t+.2,.1),'subtract')
+    const item=rotate(body,.49),result=muroConVani(item)
+    assert.equal(result.t,t)
+    assert.equal(result.openings[0].w,.1)
+    assert.equal(result.openings[0].h,.1)
+    validWall(item,result)
+  }
+})
+test('Corpo 3D · nicchie, vuoti interni, fori verticali, falde e corpi slegati rimangono inalterati',()=>{
+  const m=asMesh(box()),slope=structuredClone(m)
+  for(const p of slope.vertices)if(p.z===6)p.z+=p.x/10
+  for(const body of [
+    boolean(m,box(1,-.1,4,1,.2,1),'subtract'),
+    boolean(m,box(1,.05,4,1,.1,1),'subtract'),
+    boolean(m,box(1,.05,2,1,.1,5),'subtract'),
+    boolean(m,box(8,0,3,1,.2,3),'union'),
+    cut(cut(m,1,.5,1,.5),1,1.5,1,.5),
+    {...m,faces:m.faces.slice(1)},slope
+  ]){
+    const original=structuredClone(body)
+    assert.throws(()=>prismaMuro(body))
+    assert.throws(()=>muroConVani(body))
+    assert.deepEqual(body,original)
+  }
+})

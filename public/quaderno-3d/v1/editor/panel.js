@@ -9,8 +9,8 @@ export const tools={
  select:['MousePointer2','Seleziona','V','Trascina verso destra per includere gli oggetti interi, verso sinistra anche quelli toccati. Maiusc aggiunge.'],
  wall:['BrickWall','Muro','M','Scegli il lato del muro e indica il primo punto. Orto (F8) vincola il tratto agli assi.'],
  room:['House','Stanza','R','Indica gli angoli opposti o scrivi le misure interne, es. 4m × 3m.'],
- door:['DoorOpen','Porta','P','Tocca un muro nel punto dove vuoi il centro della porta.'],
- window:['PanelsTopLeft','Finestra','F','Tocca un muro nel punto dove vuoi il centro della finestra.'],
+ door:['DoorOpen','Porta','P','Tocca un muro o una parete da trasformare nel punto dove vuoi il centro della porta.'],
+ window:['PanelsTopLeft','Finestra','F','Tocca un muro o una parete da trasformare nel punto dove vuoi il centro della finestra.'],
  relief:['SquareStack','Su faccia','B','Su un solido, scegli due angoli della faccia per creare un rilievo o uno scavo.'],
  opening:['SquareDashed','Foro muro','F2','Indica due angoli opposti sulla stessa parete per disegnare il vano.'],
  line:['PenLine','Linea','L','Indica il primo punto. Usa Orto (F8) oppure → X, ← Y o ↑ Z. Termina conserva la linea aperta.'],
@@ -46,6 +46,7 @@ export function glyph(k,size=19){
 }
 export const action=(k,ic,name,label='')=>'<button type="button" data-act="'+k+'" title="'+name+'" aria-label="'+name+'">'+glyph(ic)+(label?'<span>'+label+'</span>':'')+'</button>'
 const cmd=(k,ic,name)=>action(k,ic,name,name)
+export const toWallButton=cmd('toWall','BrickWall','Trasforma in muro')
 const transparency=cmd('transparency','Transparency','Trasparenza')
 export const orthoButton=action('ortho','Ortho','Orto · Vincola agli assi (F8)','Orto')
 export function measureControls(tool,mode,hasReading){
@@ -73,7 +74,7 @@ export const toolButton=k=>{
 const toolList=s=>s.split(' ').map(toolButton).join('')
 const topTools={
  Disegna:action('pdf','Image','Importa pianta PDF','Pianta PDF')+sep+toolList('line free rect rotated circle poly arc solid')+sep+toolList('wall room opening relief'),
- Modifica:action('copy','Copy','Copia (Ctrl + C)','Copia')+action('paste','Clipboard','Incolla (Ctrl + V)','Incolla')+toolList('move')+cmd('grip','Crosshair','Copia con punto')+sep+toolList('pull rotate scale')+cmd('offset','SquareStack','Offset')+cmd('follow','Route','Seguimi')+cmd('duplicate','Copy','Duplica')+cmd('intersect','Blend','Interseca')+cmd('subtract','Scissors','Sottrai')+cmd('union','Combine','Unisci')+toolList('erase'),
+ Modifica:toWallButton+sep+action('copy','Copy','Copia (Ctrl + C)','Copia')+action('paste','Clipboard','Incolla (Ctrl + V)','Incolla')+toolList('move')+cmd('grip','Crosshair','Copia con punto')+sep+toolList('pull rotate scale')+cmd('offset','SquareStack','Offset')+cmd('follow','Route','Seguimi')+cmd('duplicate','Copy','Duplica')+cmd('intersect','Blend','Interseca')+cmd('subtract','Scissors','Sottrai')+cmd('union','Combine','Unisci')+toolList('erase'),
  Misura:toolList('measure tape dim angle guide')+cmd('pdf','PencilRuler','Calibra pianta PDF')+cmd('print','Printer','Scala di stampa')+cmd('axes','Axis3d','Imposta assi')+cmd('clearMarks','Trash2','Pulisci quote e guide'),
  Organizza:cmd('levels','Layers','Livelli')+cmd('group','Group','Raggruppa')+cmd('ungroup','Ungroup','Separa')+cmd('component','Component','Crea componente')+cmd('tag','Tag','Nuovo tag')+cmd('catalog','LibraryBig','Libreria')+cmd('all','BoxSelect','Seleziona tutto'),
  Visualizza:transparency+cmd('styles','Box','Stile solidi')+cmd('hide','EyeOff','Nascondi')+cmd('show','Eye','Mostra')+cmd('showAll','Layers2','Mostra tutto')+sep+toolList('orbit pan')+cmd('perspective','Focus','Prospettiva')+cmd('walk','Footprints','Cammina')+cmd('section','Slice','Piano di sezione')+cmd('shadow','Sun','Ombre')+cmd('scene','Camera','Salva scena')+cmd('render','Aperture','Rendering')+cmd('preview','Sofa','Vista arredata')
@@ -135,7 +136,7 @@ export function properties(item,defaults,scene,tool){
     }else if(tool==='door'||tool==='window'){
       const d=defaults[tool]
       fields=numField('w','Larghezza',d.w)+numField('h','Altezza',d.h)+(tool==='window'?numField('sill','Davanzale',d.sill):'')
-      desc='Misure delle prossime aperture'
+      desc='Tocca un muro, una linea o un solido. Puoi trasformare la parete e inserire il vano insieme.'
     }else if(['paste','grip','line','tape','measure','dim'].includes(tool)){
       desc=tools[tool][3]
     }else if(tool==='poly'){
@@ -163,7 +164,7 @@ export function properties(item,defaults,scene,tool){
     if(w)fields+=numField('length','Lunghezza',dist(item.a,item.b))
     if(opening)fields+=numField('w','Larghezza',item.w)
     if('h' in item)fields+=numField('h',item.kind==='floor'?'Spessore':'Altezza',item.h)
-    if(w)fields+=numField('t','Spessore',item.t)
+    if(w)fields+=numField('t','Spessore',item.t)+numField('z','Quota base',item.z||0)
     if(opening)fields+=numField('at','Centro da inizio',item.at)
     if(item.kind==='window')fields+=numField('sill','Davanzale',item.sill)
     if(item.kind==='solid'||item.kind==='floor'){

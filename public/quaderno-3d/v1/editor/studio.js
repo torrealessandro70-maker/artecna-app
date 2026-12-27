@@ -4,7 +4,9 @@ import {id,dist,along,projectWall,makeWall,makeRoom,fromRoom} from './geometry.j
 import {targetAt,wallTarget} from './agganci.js'
 import {capture,prepare,translated,deltaTo} from './trasferisci.js'
 import {camera,fit,overlays,snap,lineCursor,alignLine,distance3,boxKeys,clamp,fmt,clean,vertices,linePick,wallPoint} from './view.js'
-import {tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands,wallSides,wallControls,orthoButton,measureControls,info} from './panel.js'
+import {trasformabile,contienePunto,vanoSotto} from './trasforma-muro.js'
+import {pannelloMuri} from './pannello-muri.js'
+import {toWallButton,tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands,wallSides,wallControls,orthoButton,measureControls,info} from './panel.js'
 import {pianoFaccia} from './faccia.js'
 import {render,wallHeight} from './render.js'
 import {pageImage} from './base-pdf.js'
@@ -242,6 +244,7 @@ export function studio({initial,preview,choose,validRoom}){
    }else if(tool==='select'&&(opts.multi||keys.length||clipboard)){
      const copyable=keys.length&&!keys.some(k=>open(find(scene,k)))
      controls.innerHTML=(opts.multi||keys.length?'<b>'+keys.length+' sel.</b>':'')+
+       (selectedItems().some(trasformabile)?toWallButton:'')+
        (copyable?action('copyQuick','Copy','Copia selezione','Copia'):'')+
        (clipboard?action('pasteQuick','Clipboard','Incolla selezione','Incolla'):'')
    }else controls.innerHTML=''
@@ -305,6 +308,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(selectedGuide)q('#cadProps').innerHTML='<h2>Guida</h2><p>Trascina la linea tratteggiata oppure scegli un comando. Serie crea più copie alla stessa distanza.</p><div class="cadOptions">'+guideCommands()+'</div>'
    const selected=selectedItems()
    if(keys.length)q('#cadProps').insertAdjacentHTML('beforeend','<div class="cadOptions">'+
+     (selected.some(trasformabile)?toWallButton:'')+
      (selected.length>1&&selected.length===keys.length&&selected.every(editableLine)?action('makeFace','Square','Crea faccia dalle linee selezionate','Crea faccia'):'')+
      (keys.some(key=>canTransparency(find(scene,key)))?action('transparency','Transparency','Trasparenza','Trasparenza'):'')+
      (selected.some(canStyle)?action('styles','Box','Stile solidi','Stile solidi'):'')+
@@ -788,17 +792,40 @@ export function studio({initial,preview,choose,validRoom}){
    })
    else toast('Seleziona il comando con cui vuoi applicare la misura.')
  }
+ function convertWalls(ids,request=null){
+   return pannelloMuri({scene,keys:ids,request,defaults,side:wallSide,field,val,askForm,apply:({next,selection})=>{
+     if(!commit(next,selection))return false
+     done()
+     toast(request?(request.kind==='door'?'Porta inserita':'Finestra inserita'):
+       (selection.length===1?'Muro creato':selection.length+' muri creati'))
+     return true
+   }})
+ }
  function place(p,key,e){
    const pos=cam.ground(p)
    let w=owner(scene,key)
    if(w?.kind!=='wall'){
+     // Un asse tracciato sopra un muro esistente non deve duplicarlo.
+     const clicked=w,native=owner(scene,pick(p.x,p.y))
      let best=14
+     if(native?.kind==='wall'){w=native;best=0}
      for(const wall of visible(scene).items.filter(i=>i.kind==='wall')){
        const a=projectWall(wall,pos),delta=dist(p,cam.project(a.x,a.y))
        if(delta<best){best=delta;w=wall}
      }
+     if(best>0&&!(w?.kind==='wall'&&contienePunto(w,pos))){
+       // Se la traccia è rimasta sopra un solido, apri prima la parete
+       // di spessore reale. Una base larga scartata lascia spazio alla linea.
+       const targets=[...new Set([native,clicked].filter(trasformabile))]
+       for(const [index,target] of targets.entries()){
+         const fallback=index+1<targets.length||w?.kind==='wall'
+         const proposed=convertWalls([target.id],{kind:tool,pos,step:gridStep(e),fallback})
+         if(proposed)return proposed
+       }
+     }
    }
    if(w?.kind!=='wall')return toast('Tocca il tratto di muro su cui inserire l’apertura.')
+   if(vanoSotto(w,defaults[tool]))return convertWalls([w.id],{kind:tool,pos,step:gridStep(e),architrave:w})
    const o={id:id(),kind:tool,...defaults[tool]}
    const len=dist(w.a,w.b)
    o.at=clamp(gridValue(projectWall(w,pos).at,gridStep(e)),o.w/2,len-o.w/2)
@@ -1563,6 +1590,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='cancelOp')return escape()
    if(tracing()&&!['grid','gridSnap','snap','ortho','wide','in','out','fit','reset','sidebar','cut','plan','iso','palette'].includes(k)&&!finish())return
    if(placing()&&!['grid','gridSnap','snap','wide','in','out','fit','reset','sidebar','cut','plan','iso','ortho'].includes(k))done()
+   if(k==='toWall')return convertWalls(keys)
    if(k==='keepDim'&&ruler){
      const next=copy(scene)
      meta(next).marks.push({id:id(),type:'dim',points:ruler.map(point),offset:28})

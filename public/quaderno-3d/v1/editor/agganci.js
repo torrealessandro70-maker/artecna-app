@@ -148,7 +148,11 @@ export function basePoint(items){
     for(const p of i.vertices||i.points||[])add({x:p.x,y:p.y,z:p.z??z})
   }
   if(walls.length){
-    const {shadows}=geometry({plan:true,az:0,el:Math.PI/2},{items:walls},{})
+    // Anche un muro interamente sotto lo zero ha un punto di presa.
+    // Per ottenere l'impronta con i raccordi basta alzare la sommità
+    // delle copie usate qui, senza spostarne né la base né gli spigoli.
+    const items=walls.map(w=>w.z+w.h<=0?{...w,h:1-w.z}:w)
+    const {shadows}=geometry({plan:true,az:0,el:Math.PI/2},{items},{})
     for(const {v} of shadows)for(const p of v)add(xyz(p))
   }
   return base||{x:0,y:0,z:0}
