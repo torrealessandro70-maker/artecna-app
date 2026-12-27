@@ -1,7 +1,8 @@
 import {glyph,paletteMenu} from './panel.js'
 import {esc,toast} from '../ui.js'
 
-const preference='artecna.quaderno3d.barra.v1'
+const preference='artecna.quaderno3d.barra.v2'
+const previous='artecna.quaderno3d.barra.v1'
 const code=b=>b.dataset.tool?'tool:'+b.dataset.tool:'action:'+b.dataset.act
 const commands=el=>Array.from(el.querySelectorAll('button[data-act],button[data-tool]'))
 
@@ -25,6 +26,18 @@ export function moveTool(order,id,destination){
   }
   return next
 }
+// Solo la barra della versione precedente riceve il nuovo pulsante.
+// La prima personalizzazione successiva conserva anche l'eventuale rimozione.
+export function toolbarOrder(storage,allowed,defaults){
+  try{
+    const data=storage.getItem(preference)
+    if(data!==null)return readOrder(data,allowed,defaults)
+    const old=readOrder(storage.getItem(previous),allowed,defaults)
+    const key='action:transparency',index=defaults.indexOf(key)
+    if(index>=0&&!old.includes(key))old.splice(index,0,key)
+    return old
+  }catch{return defaults.slice()}
+}
 
 export function setupToolbar(rail,sync){
   const template=document.createElement('template')
@@ -32,9 +45,8 @@ export function setupToolbar(rail,sync){
   const available=new Map(commands(template.content).map(b=>[code(b),b]))
   const palette=rail.querySelector('[data-act=palette]')
   const defaults=commands(rail).map(code).filter(k=>available.has(k))
-  let data
-  try{data=globalThis.localStorage.getItem(preference)}catch{ /* Solo sessione. */ }
-  let order=readOrder(data,available,defaults)
+  let order=defaults.slice()
+  try{order=toolbarOrder(globalThis.localStorage,available,defaults)}catch{ /* Solo sessione. */ }
   const name=k=>available.get(k).textContent.trim()
   const icon=k=>available.get(k).querySelector('svg').outerHTML
   function display(){
@@ -43,7 +55,9 @@ export function setupToolbar(rail,sync){
       b.draggable=true
       return b
     }),palette)
-    rail.classList.toggle('manyTools',order.length>17)
+    rail.classList.toggle('manyTools',order.length>18)
+    rail.classList.toggle('fullRail',order.length===18)
+    rail.classList.toggle('compactRail',order.length>=16&&order.length<=18)
     rail.classList.toggle('fewTools',order.length<9)
   }
   display()

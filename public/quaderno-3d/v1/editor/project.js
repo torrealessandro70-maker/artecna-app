@@ -32,15 +32,31 @@ const plain=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.includes(t))
 const pt=p=>plain(p,['x','y'])&&number(p.x,-200,200)&&number(p.y,-200,200)
 const vec=p=>plain(p,['x','y','z'])&&number(p.x,-200,200)&&number(p.y,-200,200)&&number(p.z,-200,200)
 const list=(l,max)=>Array.isArray(l)&&l.length<=max
-const exact=(xs,ids)=>list(xs,640)&&xs.length>0&&xs.every(x=>ids.has(x))&&new Set(xs).size===xs.length
+const exact=(xs,ids,empty=false)=>list(xs,640)&&(empty||xs.length>0)&&xs.every(x=>ids.has(x))&&new Set(xs).size===xs.length
 const complexity='Progetto troppo complesso. Salva un gruppo in un file separato.'
+function validDisplay(i){
+ const d=i.display
+ return plain(d,['mode','opacity'])&&typeof d.mode==='string'&&
+   (canStyle(i)?Object.hasOwn(displayModes,d.mode):canTransparency(i)&&d.mode==='transparent')&&
+   Number.isInteger(d.opacity)&&number(d.opacity,0,100)
+}
 function base(i){
  const item={...i}
  for(const k of ['material','z','label','display','hidden'])delete item[k]
+ // Il formato geometrico classico deve continuare a controllare ogni altro
+ // campo dei vani. Lo stile, già verificato a parte, non cambia le misure.
+ if(item.kind==='wall'&&list(item.openings,30)&&item.openings.some(o=>obj(o)&&'display'in o)){
+   item.openings=item.openings.map(o=>{
+     if(!obj(o)||!('display'in o))return o
+     const opening={...o}
+     delete opening.display
+     return opening
+   })
+ }
  return item
 }
 export function classic(s){
- if(s.items.length!==5||s.items.some(i=>i.z||i.kind==='mesh'||i.kind==='path'||i.kind==='face'))return null
+ if(s.meta?.storeys?.length>1||s.items.length!==5||s.items.some(i=>i.z||i.kind==='mesh'||i.kind==='path'||i.kind==='face'))return null
  return toRoom({name:s.name,items:s.items.map(base)})
 }
 function checkItems(s,ids){
@@ -55,11 +71,9 @@ function checkItems(s,ids){
    if(('label'in i&&!text(i.label,70))||('material'in i&&(typeof i.material!=='string'||!Object.hasOwn(finishes,i.material))))return 'Finitura non valida.'
    if('z'in i&&(!['floor','solid'].includes(i.kind)||!number(i.z,-100,100)))return 'Quota di base fuori intervallo.'
    if('hidden' in i&&typeof i.hidden!=='boolean')return 'Visibilità non valida.'
-   if('display' in i){
-     const d=i.display
-     if(!canStyle(i)||!plain(d,['mode','opacity'])||typeof d.mode!=='string'||!Object.hasOwn(displayModes,d.mode)||
-       !Number.isInteger(d.opacity)||!number(d.opacity,0,100))return 'Stile del solido non valido.'
-   }
+   if('display'in i&&!validDisplay(i))return 'Stile dell’elemento non valido.'
+   if(i.kind==='wall'&&list(i.openings,30)&&i.openings.some(o=>obj(o)&&'display'in o&&!validDisplay(o)))
+     return 'Trasparenza del vano non valida.'
    const b=base(i)
    if(i.kind==='face'){
      if(!plain(b,['kind','points','color','id'])||!list(i.points,256)||i.points.length<3||!i.points.every(vec))return 'Contorno 3D non valido.'
@@ -92,7 +106,7 @@ export function check(s){
  const ids=new Set(),issue=checkItems(s,ids)
  if(issue||!('meta'in s))return issue
  const m=s.meta
- if(!plain(m,['groups','tags','marks','scenes','parts','prices']))return 'Dati di progetto non supportati.'
+ if(!plain(m,['groups','tags','marks','scenes','parts','prices','storeys','activeStorey']))return 'Dati di progetto non supportati.'
  const primary=new Set(s.items.map(i=>i.id)),used=new Set()
  const invalid='Verifica gruppi, tag e componenti del disegno.'
  if(!list(m.groups,320)||!list(m.tags,80)||!list(m.marks,512)||!list(m.scenes,60)||!list(m.parts,60))return invalid
@@ -109,10 +123,29 @@ export function check(s){
      (g.component!==null&&!m.parts.some(t=>t.id===g.component))||!number(g.angle,-100000,100000)||!number(g.scale,.0001,10000))return invalid
    g.ids.forEach(k=>used.add(k))
  }
- for(const t of m.tags)if(!plain(t,['id','name','ids','hidden'])||!exact(t.ids,primary)||typeof t.hidden!=='boolean')return invalid
+ if('storeys'in m||'activeStorey'in m){
+   if(!list(m.storeys,80)||!m.storeys.length||!key(m.activeStorey))return 'Indica un piano attivo e da 1 a 80 piani.'
+   const assigned=new Map()
+   for(const level of m.storeys){
+     if(!plain(level,['id','name','z','ids','hidden'])||!key(level.id)||names.has(level.id)||!text(level.name,70)||
+       typeof level.hidden!=='boolean'||!list(level.ids,640))return 'Verifica nome, identificativo e visibilità dei piani.'
+     if(!number(level.z,-200,200))return 'Indica una quota del piano compresa tra −200 e 200 m.'
+     names.add(level.id)
+     for(const k of level.ids){
+       if(!primary.has(k)||assigned.has(k))return 'Elemento assente o ripetuto nei piani.'
+       assigned.set(k,level.id)
+     }
+   }
+   if(!m.storeys.some(l=>l.id===m.activeStorey&&!l.hidden))return 'Il piano attivo deve esistere ed essere visibile.'
+   // Gli elementi ancora in anteprima appartengono al piano di lavoro.
+   for(const g of m.groups)if(new Set(g.ids.map(k=>assigned.get(k)??m.activeStorey)).size>1)
+     return 'Tutti gli elementi di un gruppo devono stare sullo stesso piano.'
+ }
+ for(const t of m.tags)if(!plain(t,['id','name','ids','hidden'])||!exact(t.ids,primary,!!m.storeys)||typeof t.hidden!=='boolean')return invalid
  for(const a of m.marks)if(!plain(a,['id','type','points','offset'])||!key(a.id)||!['guide','dim','angle'].includes(a.type)||!list(a.points,3)||a.points.length!==(a.type==='angle'?3:2)||!a.points.every(pt)||!number(a.offset,-300,300))return 'Quota o guida non valida.'
  for(const f of m.scenes){
-   if(!plain(f,['id','name','plan','az','el','unit','center','dx','dy','width','height','hidden','cut','section','sun'])||
+   if(!plain(f,['id','name','plan','az','el','unit','center','dx','dy','width','height','hidden','cut','section','sun','storey'])||
+     ('storey'in f&&!m.storeys?.some(l=>l.id===f.storey))||
      !vec(f.center)||!number(f.az,-1e5,1e5)||!number(f.el,.1,1.56)||!number(f.unit,.1,2000)||!number(f.dx,-1e7,1e7)||!number(f.dy,-1e7,1e7)||
      !number(f.width,1,20000)||!number(f.height,1,20000)||!list(f.hidden,80)||!f.hidden.every(key)||[f.plan,f.cut].some(b=>typeof b!=='boolean')||
      !(f.section===null||number(f.section,-100,100))||!(f.sun===null||number(f.sun,-10,10)))return 'Parametri della vista non validi.'
@@ -126,11 +159,43 @@ export function meta(s){
 export function cleanup(s){
  if(!s.meta)return s
  const keys=new Set(s.items.map(i=>i.id))
- for(const k of ['groups','tags'])s.meta[k]=s.meta[k].map(g=>({...g,ids:g.ids.filter(x=>keys.has(x))})).filter(g=>g.ids.length)
+ const prune=g=>({...g,ids:g.ids.filter(x=>keys.has(x))})
+ s.meta.groups=s.meta.groups.map(prune).filter(g=>g.ids.length)
+ s.meta.tags=s.meta.tags.map(prune).filter(t=>t.ids.length||s.meta.storeys)
+ if(s.meta.storeys)s.meta.storeys=s.meta.storeys.map(prune)
  return s
 }
 export const displayModes={materials:'Materiali',shaded:'Ombreggiato',mono:'Monocromatico',hidden:'Linee nascoste',wire:'Solo spigoli',xray:'Raggi X',transparent:'Trasparente'}
 export const canStyle=i=>['solid','mesh','face'].includes(i.kind)
+export const canTransparency=i=>!!i&&(canStyle(i)||['wall','floor','door','window'].includes(i.kind))
+export function transparencyItems(scene){
+ return scene.items.flatMap(i=>i.kind==='wall'?[i,...i.openings]:[i]).filter(canTransparency)
+}
+
+// L'utente indica la trasparenza, il formato salva l'opacità. I vani
+// appartengono al muro ma sono selezionabili ciascuno con il proprio id.
+export function withTransparency(scene,ids,percent){
+ if(!Number.isInteger(percent)||!number(percent,0,100))throw Error('Indica una trasparenza intera da 0 a 100%.')
+ const opacity=100-percent
+ function update(i){
+   if(!canTransparency(i)||!ids.has(i.id))return i
+   if(percent===0){
+     if(!('display'in i))return i
+     const next={...i}
+     delete next.display
+     return next
+   }
+   if(i.display?.mode==='transparent'&&i.display.opacity===opacity)return i
+   return {...i,display:{mode:'transparent',opacity}}
+ }
+ const items=scene.items.map(i=>{
+   const next=update(i)
+   if(i.kind!=='wall'||!i.openings.some(o=>ids.has(o.id)))return next
+   const openings=i.openings.map(update)
+   return openings.some((o,j)=>o!==i.openings[j])?{...next,openings}:next
+ })
+ return items.some((i,j)=>i!==scene.items[j])?{...scene,items}:scene
+}
 export function withDisplay(s,ids,mode,opacity){
  if(!Object.hasOwn(displayModes,mode)||!Number.isInteger(opacity)||opacity<0||opacity>100)throw Error('Stile non valido.')
  return {...s,items:s.items.map(i=>{
@@ -141,8 +206,12 @@ export function withDisplay(s,ids,mode,opacity){
    return next
  })}
 }
-export function visible(s,includeHidden=false){
+export function visible(s,includeHidden=false,building=false){
  const hidden=new Set(s.meta?.tags.filter(t=>t.hidden).flatMap(t=>t.ids))
+ for(const level of s.meta?.storeys||[]){
+   if(level.hidden||(!building&&!includeHidden&&level.id!==s.meta.activeStorey))
+     for(const k of level.ids)hidden.add(k)
+ }
  if(!includeHidden)for(const i of s.items)if(i.hidden)hidden.add(i.id)
  return hidden.size?{...s,items:s.items.filter(i=>!hidden.has(i.id))}:s
 }
@@ -194,7 +263,8 @@ export function replacePart(s,part){
    const current=s.items.filter(i=>g.ids.includes(i.id)),pos=center(current)
    const next=transform(fresh(part.items),{angle:g.angle,scale:g.scale,origin:{x:0,y:0}})
    const c=center(next);transform(next,{x:pos.x-c.x,y:pos.y-c.y})
-   for(const t of m.tags)if(t.ids.some(k=>g.ids.includes(k)))t.ids.push(...next.map(i=>i.id))
+   // Le istanze collegate possono trovarsi anche su piani diversi da quello attivo.
+   for(const t of [...m.tags,...(m.storeys||[])])if(t.ids.some(k=>g.ids.includes(k)))t.ids.push(...next.map(i=>i.id))
    s.items=s.items.filter(i=>!g.ids.includes(i.id)).concat(next);g.ids=next.map(i=>i.id)
  }
  return cleanup(s)

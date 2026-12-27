@@ -2,6 +2,7 @@ import {guideSeries,offsetGuide,guideDistance} from './riferimenti.js'
 import {guideTarget} from './guide-snap.js'
 import {wallTarget} from './agganci.js'
 import {lengthText} from '../units.js'
+import {gridValue} from './scatto.js'
 
 export function adjustedMarks(marks,op,distance){
   const {source,mode,step,count}=op
@@ -30,7 +31,7 @@ export function guideTravel(p,cam,scene,op,snap,opts){
     }
   }
   const distance=guideDistance(source,cam.ground(p))-(op.grab||0)
-  return {distance:step?distance:Math.round(distance*1000)/1000}
+  return {distance:step?distance:gridValue(distance,opts.gridSnap?opts.step:0)}
 }
 export function guideReading(op,d,size,hit){
   if(op.step)return size+(size===1?' copia':' copie')+' × '+lengthText(op.step)+' · '+lengthText(size*op.step)

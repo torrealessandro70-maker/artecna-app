@@ -136,7 +136,7 @@ export function apriComputo(scene,{prices={},onPrices=()=>{}}={}){
    '<details><summary>Criteri di misura</summary><p></p></details></div>'+
    '<footer><div class="q3total" aria-live="polite"></div><div class="q3export"><button class="plain" data-out="csv">CSV</button><button class="plain" data-out="xlsx">Excel</button><button class="plain" data-out="print">Stampa / PDF</button><button class="primary" data-out="save">Applica prezzi</button></div><span class="q3warn" role="alert"></span></footer>'
   const el=k=>d.querySelector(k),all=k=>d.querySelectorAll(k)
-  el('header p').textContent=scene.name+' · Sono esclusi solo gli elementi dei tag nascosti'
+  el('header p').textContent=scene.name+' · '+(scene.meta?.storeys?'Piani accesi · ':'')+'Categorie nascoste escluse'
   const note='Sviluppo dei muri in asse. La finitura riguarda le due facce e detrae i vani. Il volume di muratura usa lo spessore di ciascun muro. Gli oggetti di libreria raggruppati sono conteggiati a pezzo oppure per materiale. Le somme geometriche includono le superfici a contatto e le eventuali sovrapposizioni. Verifica le quantità e applica un prezzo solo alle voci da includere.'
   el('details p').textContent=note
   function pricesChanged(){

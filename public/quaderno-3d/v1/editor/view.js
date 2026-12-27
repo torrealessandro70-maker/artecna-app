@@ -1,4 +1,5 @@
 import {lengthText} from '../units.js'
+import {gridValue} from './scatto.js'
 import {dist,area,projectWall} from './geometry.js'
 import {pointsOf,angleAt,rectify,arc,circle,distance3} from './project.js'
 import {geometry} from './render.js'
@@ -50,7 +51,7 @@ export function fit(v, scene, w, h) {
   v.fit=v.unit
 }
 
-export function snap(p, cam, scene, anchor, enabled, ortho, stepSize=.05, axes=null){
+export function snap(p, cam, scene, anchor, enabled, ortho, stepSize=.05, axes=null, gridSnap=enabled){
   const pos=cam.ground(p)
   if(enabled){
     let best=12, point=null
@@ -91,13 +92,12 @@ export function snap(p, cam, scene, anchor, enabled, ortho, stepSize=.05, axes=n
     }
     if(point&&!ortho)return point
   }
-  const step = enabled ? stepSize : .001
-  const round = x=>clean(Math.round(x/step)*step)
+  const round=x=>gridValue(x,gridSnap?stepSize:0)
   if(axes){
     const c=Math.cos(axes.angle),s=Math.sin(axes.angle),base=anchor||axes
     const a=pos.x-base.x,b=pos.y-base.y
     let x=round(c*a+s*b),y=round(-s*a+c*b),hint=''
-    if(anchor&&(ortho||(enabled&&Math.min(Math.abs(x),Math.abs(y))*cam.unit<7))){
+    if(anchor&&(ortho||(!cam.plan&&enabled&&Math.min(Math.abs(x),Math.abs(y))*cam.unit<7))){
       if(Math.abs(x)>Math.abs(y)){y=0;hint='Asse X'}else{x=0;hint='Asse Y'}
     }
     return {x:base.x+x*c-y*s,y:base.y+x*s+y*c,hint}
@@ -105,7 +105,7 @@ export function snap(p, cam, scene, anchor, enabled, ortho, stepSize=.05, axes=n
   const result={x:round(pos.x),y:round(pos.y)}
   if(anchor){
     const dx=Math.abs(result.x-anchor.x),dy=Math.abs(result.y-anchor.y)
-    if(ortho || (enabled && Math.min(dx,dy)*cam.unit<7)){
+    if(ortho || (!cam.plan && enabled && Math.min(dx,dy)*cam.unit<7)){
       if(dx>dy){result.y=anchor.y;result.hint='Asse X'}
       else{result.x=anchor.x;result.hint='Asse Y'}
     }
@@ -131,8 +131,8 @@ function lineAxes(cam,axes){
 // Misura il gesto lungo le proiezioni degli assi. Un punto esatto di un altro
 // oggetto prevale sull'inferenza, salvo il vincolo esplicito di asse o ortogonale.
 export function lineCursor(p,cam,anchor,opts,axes,lock,target){
-  const step=opts.snap?(opts.step||.05):.001
-  const round=n=>clean(step*Math.round(n/step))
+  const step=(opts.gridSnap??opts.snap)?(opts.step??.05):0
+  const round=n=>gridValue(n,step)
   const z=anchor?.z??0
   const hit=opts.snap&&target?{x:target.x,y:target.y,z:cam.plan?z:target.z??0,hint:target.hint||'Vertice'}:null
   if(hit&&(!anchor||!lock&&!opts.ortho))return hit
@@ -144,7 +144,10 @@ export function lineCursor(p,cam,anchor,opts,axes,lock,target){
       const error=Math.abs(u*dir.dy-v*dir.dx)/dir.pixels
       if(error<miss){best=dir;miss=error}
     }
-    if(best&&(lock||opts.ortho||opts.snap&&miss<8&&Math.hypot(u,v)>4)){
+    // In pianta, con Orto spento, segnala solo un asse già esatto.
+    // In 3D resta l'inferenza di profondità lungo gli assi proiettati.
+    const inferred=opts.snap&&miss<(cam.plan?1e-8:8)&&Math.hypot(u,v)>4
+    if(best&&(lock||opts.ortho||inferred)){
       const {x,y,z:dz,dx,dy,pixels,name}=best
       const distance=hit?(hit.x-anchor.x)*x+(hit.y-anchor.y)*y+(hit.z-z)*dz:round((u*dx+v*dy)/(pixels*pixels))
       return {x:anchor.x+x*distance,y:anchor.y+y*distance,z:z+dz*distance,
@@ -519,14 +522,15 @@ export function boxKeys(scene,cam,a,b,opts={}){
   return scene.items.filter(i=>result.get(i.id)).map(i=>i.id)
 }
 
-export function wallPoint(cam,wall,p){
+export function wallPoint(cam,wall,p,step=0){
  const {a,b,t}=wall,L=dist(a,b),u=(b.x-a.x)/L,v=(b.y-a.y)/L
  const sign=Math.sign(u*Math.cos(cam.az)-v*Math.sin(cam.az))||1
  const origin={x:a.x-sign*v*t/2,y:a.y+sign*u*t/2}
  const A=cam.project(origin.x,origin.y),B=cam.project(origin.x+u,origin.y+v)
  if(Math.abs(B.x-A.x)<.01||cam.plan)throw Error('Ruota la vista per vedere la parete di fronte.')
- const at=clamp(Math.round((p.x-A.x)/(B.x-A.x)*100)/100,0,L)
- const z=clamp(Math.round((A.y+at*(B.y-A.y)-p.y)/Math.cos(cam.el)/cam.unit*100)/100,0,wall.h)
+ const raw=(p.x-A.x)/(B.x-A.x)
+ const at=clamp(gridValue(raw,step),0,L)
+ const z=clamp(gridValue((A.y+raw*(B.y-A.y)-p.y)/Math.cos(cam.el)/cam.unit,step),0,wall.h)
  const pos=(d,h)=>({x:origin.x+d*u,y:origin.y+d*v,z:h})
  return {at,z,pos}
 }

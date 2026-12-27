@@ -1,5 +1,8 @@
 // Lucide icons · ../vendor/LICENSE-lucide.txt
 export const glyphs = {
+  "GridSnap": "<path d='M3 5h18M3 12h5m8 0h5M3 19h18M5 3v18M12 3v5m0 8v5M19 3v18'/><circle cx='12' cy='12' r='2.5' fill='currentColor'/>",
+  "Ortho": "<path d='M4 3v17h17M4 13h7v7M2 5l2-2 2 2m13 13 2 2-2 2'/>",
+  "Transparency": "<circle cx=\"12\" cy=\"12\" r=\"9\"/><path fill=\"currentColor\" stroke=\"none\" d=\"M12 3a9 9 0 0 0 0 18Z\"/><path d=\"M15 8h.1M18 11h.1M15 14h.1M17 17h.1\"/>",
   "MousePointer2": "<path d=\"M4.037 4.688a.495.495 0 0 1 .651-.651l16 6.5a.5.5 0 0 1-.063.947l-6.124 1.58a2 2 0 0 0-1.438 1.435l-1.579 6.126a.5.5 0 0 1-.947.063z\"></path>",
   "BrickWall": "<rect width=\"18\" height=\"18\" x=\"3\" y=\"3\" rx=\"2\"></rect><path d=\"M12 9v6\"></path><path d=\"M16 15v6\"></path><path d=\"M16 3v6\"></path><path d=\"M3 15h18\"></path><path d=\"M3 9h18\"></path><path d=\"M8 15v6\"></path><path d=\"M8 3v6\"></path>",
   "RectangleHorizontal": "<rect width=\"20\" height=\"12\" x=\"2\" y=\"6\" rx=\"2\"></rect>",

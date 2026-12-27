@@ -15,7 +15,7 @@ const norm = v => Math.hypot(v.x, v.y)
 const vector = (a,b) => {const v = sub(b,a), s = norm(v) || 1; return {x:v.x/s,y:v.y/s}}
 const normal = v => ({x:-v.y,y:v.x})
 const P = (c, a) => c.project(a.x, a.y, a.z || 0)
-const key = p => Math.round(p.x*1e4)+':'+Math.round(p.y*1e4)
+const key = (p,wall) => Math.round(p.x*1e4)+':'+Math.round(p.y*1e4)+':'+(wall.z??0)
 function tint(hex, light, white = 0) {
   const rgb = parseInt(hex.slice(1),16)
   return 'rgb('+[16,8,0].map(k=>Math.round(bound(((rgb>>k)&255)*light + white,0,255))).join(',')+')'
@@ -74,7 +74,7 @@ function bounds(items) {
   return {x:(x+X)/2,y:(y+Y)/2,ends}
 }
 function height(w,c,opts,center) {
-  if(Number.isFinite(opts.section))return Math.min(w.h,Math.max(0,opts.section))
+  if(Number.isFinite(opts.section))return Math.min(w.h,Math.max(0,opts.section-(w.z??0)))
   if(!opts.cut || c.plan) return w.h
   const n=normal(vector(w.a,w.b)), front=dot(n,eye(c))
   // Internal partitions have other walls on both sides. Retain them.
@@ -222,14 +222,14 @@ function wallJoins(walls) {
   const links=new Map()
   for(const w of walls) {
     for(const [a,b] of [[w.a,w.b],[w.b,w.a]]) {
-      const k=key(a)
+      const k=key(a,w)
       if(!links.has(k))links.set(k,[])
       links.get(k).push({w,v:vector(a,b)})
     }
   }
   // Mitre joints only at a shared endpoint. T joints keep their square cut.
   return (wall,at,dir,u,n,max)=>{
-    const pair=links.get(key(at))
+    const pair=links.get(key(at,wall))
     if(pair.length!==2)return 0
     const adj=pair.find(x=>x.w!==wall)
     if(!adj)return 0
@@ -292,7 +292,7 @@ function build(c,scene,opts,styles) {
     const z0=base-(floor?item.h:0),z1=Math.min(limit,base+(floor?0:item.h))
     const flat=!floor&&item.h===0&&z0<=limit
     if(!flat&&z1<=z0+EPS)continue
-    group=floor&&base<=0?floors:faces
+    group=floor&&base<=0&&!opts.building?floors:faces
     const sign=Math.sign(ps.reduce((s,p,i)=>s+cross(p,ps[(i+1)%ps.length]),0))
     if(!sign)continue
     for(let i=0;i<ps.length;i++){
@@ -315,6 +315,7 @@ function build(c,scene,opts,styles) {
   }
   group=faces;faceIndex=null
   for(const w of walls) {
+    const wallBase=w.z??0
     material=w.material
     const {a,b,id}=w,L=norm(sub(b,a))
     if(!(L>EPS))continue
@@ -328,9 +329,17 @@ function build(c,scene,opts,styles) {
     const x1=join(w,b,-1,u,n,last?L-last.at-last.w/2:L/2)
     function pt(x,s,z=0,edge=true){
       const offset=x===0?x0:x===L?x1:0
-      return point(a.x+(x+s*offset)*u.x+s*T*n.x,a.y+(x+s*offset)*u.y+s*T*n.y,z,edge)
+      return point(a.x+(x+s*offset)*u.x+s*T*n.x,a.y+(x+s*offset)*u.y+s*T*n.y,z+wallBase,edge)
     }
-    shadows.push({v:[pt(0,-1),pt(L,-1),pt(L,1),pt(0,1)],h:H})
+    // Anche i gradienti e gli infissi seguono la quota assoluta del piano.
+    function wallVertical(a,b,bottom,top,key,color,edges,detail,low=bottom,high=top,darken){
+      vertical(a,b,bottom+wallBase,top+wallBase,key,color,edges,detail,low+wallBase,high+wallBase,darken)
+    }
+    if(wallBase+H>0){
+      const shadow={v:[pt(0,-1),pt(L,-1),pt(L,1),pt(0,1)],h:wallBase+H}
+      if(wallBase)shadow.z=wallBase
+      castShadow(shadows,styles?.get(id),shadow)
+    }
     function lid(i,j) {
       faceIndex=H>=w.h-EPS?'top':null
       if(j-i>EPS)top([pt(i,-1,H),pt(j,-1,H),pt(j,1,H),pt(i,1,H)],id,cap)
@@ -338,13 +347,13 @@ function build(c,scene,opts,styles) {
     }
     function panel(i,j,z0,z1,left=true,right=true) {
       faceIndex=front>0?'side+':'side-'
-      if(j-i>EPS)vertical(pt(i,front),pt(j,front),z0,z1,id,col,[true,right,true,left],null,0,H)
+      if(j-i>EPS)wallVertical(pt(i,front),pt(j,front),z0,z1,id,col,[true,right,true,left],null,0,H)
       faceIndex=null
     }
     for(const x of [0,L]){
       const A=pt(x,-1),B=pt(x,1)
       faceIndex=x===0?'a':'b'
-      if(cross(sub(B,A),view)*(x===0?1:-1)>0)vertical(A,B,0,H,id,col)
+      if(cross(sub(B,A),view)*(x===0?1:-1)>0)wallVertical(A,B,0,H,id,col)
       faceIndex=null
     }
     let from=0,lastTop=0
@@ -361,11 +370,11 @@ function build(c,scene,opts,styles) {
         panel(i,j,0,low,false,false)
         panel(i,j,high,H,false,false)
         const x=end>0?i:j
-        vertical(pt(x,1),pt(x,-1),low,Math.min(high,H),id,col,undefined,null,0,H,.88)
+        wallVertical(pt(x,1),pt(x,-1),low,Math.min(high,H),id,col,undefined,null,0,H,.88)
         if(low>0) {
           const ext=1+.04/T
           top([pt(i,-ext,low),pt(j,-ext,low),pt(j,ext,low),pt(i,ext,low)],o.id,'#f8f6ee')
-          vertical(pt(i,front*ext),pt(j,front*ext),Math.max(0,low-.03),low,o.id,'#deded8')
+          wallVertical(pt(i,front*ext),pt(j,front*ext),Math.max(0,low-.03),low,o.id,'#deded8')
         } else {
           top([pt(i,-1),pt(j,-1),pt(j,1),pt(i,1)],o.id,'#dfcdb5')
         }
@@ -374,12 +383,12 @@ function build(c,scene,opts,styles) {
             const left=Math.max(.001,i-.048),right=Math.min(L-.001,j+.048)
             const f=front*(1+.013/T), head=Math.min(high+.048,H)
             const trim=(start,finish,z,h) => {
-              if(finish>start)vertical(pt(start,f),pt(finish,f),z,h,o.id,'#c79870',undefined,null,0,H)
+              if(finish>start)wallVertical(pt(start,f),pt(finish,f),z,h,o.id,'#c79870',undefined,null,0,H)
             }
             trim(left,i,0,high);trim(j,right,0,high);trim(left,right,high,head)
           }
           const A=pt(i,0,high),B=pt(j,0,high)
-          vertical(A,B,low,high,o.id,'#f4f3ef',undefined,{A,B,o})
+          wallVertical(A,B,low,high,o.id,'#f4f3ef',undefined,{A,B,o})
         }
       }
       from=j
@@ -460,7 +469,17 @@ function shade(ctx,c,polys,opts) {
 
 function displayStyles(scene){
   const styles=new Map()
+  function architectural(item){
+    if(item.display?.mode!=='transparent')return
+    const alpha=bound(item.display.opacity/100,0,1)
+    if(alpha<1)styles.set(item.id,{mode:'transparent',alpha,shadow:alpha,fadeEdges:true})
+  }
   for(const item of scene.items){
+    if(item.kind==='wall'||item.kind==='floor'){
+      architectural(item)
+      for(const opening of item.openings||[])architectural(opening)
+      continue
+    }
     if(!item.display||!['solid','mesh','face'].includes(item.kind))continue
     const {mode,opacity}=item.display
     if(!['shaded','mono','hidden','wire','transparent','xray'].includes(mode))continue
@@ -471,6 +490,40 @@ function displayStyles(scene){
     styles.set(item.id,{mode,alpha,shadow,color,rear,plain:mode!=='transparent'})
   }
   return styles
+}
+
+// Il telaio, il vetro e le trame hanno più strati sovrapposti. Componili
+// prima a piena opacità, poi applica la trasparenza una volta sola. Riusa
+// il ritaglio in pixel fisici anche nel PNG e nelle tavole di stampa.
+const patches=new WeakMap()
+function composite(ctx,vs,alpha,paint){
+  if(!ctx.canvas?.ownerDocument&&!globalThis.OffscreenCanvas)return false
+  const {a,b,c,d,e,f}=ctx.getTransform()
+  const xs=vs.map(p=>p.x*a+p.y*c+e),ys=vs.map(p=>p.x*b+p.y*d+f)
+  const left=Math.max(0,Math.floor(Math.min(...xs))-1),top=Math.max(0,Math.floor(Math.min(...ys))-1)
+  const w=Math.min(ctx.canvas.width,Math.ceil(Math.max(...xs))+1)-left
+  const h=Math.min(ctx.canvas.height,Math.ceil(Math.max(...ys))+1)-top
+  if(w<=0||h<=0)return true
+  let layer=patches.get(ctx)
+  if(!layer){
+    const surface=globalThis.OffscreenCanvas?new OffscreenCanvas(w,h):ctx.canvas.ownerDocument.createElement('canvas')
+    layer=surface.getContext('2d')
+    if(!layer)return false
+    patches.set(ctx,layer)
+  }
+  const canvas=layer.canvas
+  if(canvas.width<w)canvas.width=w
+  if(canvas.height<h)canvas.height=h
+  layer.resetTransform()
+  layer.clearRect(0,0,w,h)
+  layer.setTransform(a,b,c,d,e-left,f-top)
+  paint(layer)
+  ctx.save()
+  ctx.resetTransform()
+  ctx.globalAlpha*=alpha
+  ctx.drawImage(canvas,0,0,w,h,left,top,w,h)
+  ctx.restore()
+  return true
 }
 
 // Le facce posteriori entrano nell'ordinamento in profondità, senza riempimento
@@ -514,7 +567,7 @@ export function render(ctx,scene,camera,opts={}) {
   paintBase(ctx,c,scene.underlay)
   const styles=displayStyles(scene)
   const {faces,floors,shadows,symbols}=build(c,scene,opts,styles)
-  function interior(face,vs,sel,over,mode,alpha) {
+  function interior(ctx,face,vs,sel,over,mode,alpha,seams=alpha===1) {
     const {detail,shade}=face
     path(ctx,vs)
     let fill=mode==='hidden'?'#ffffff':face.fill
@@ -529,7 +582,7 @@ export function render(ctx,scene,camera,opts={}) {
     if(alpha<1)ctx.globalAlpha=inherited*alpha
     ctx.fillStyle=fill;ctx.fill()
     // Close antialiasing gaps between coplanar patches without drawing seams.
-    if(alpha===1){ctx.strokeStyle=fill;ctx.lineWidth=.85;ctx.stroke()}
+    if(seams){ctx.strokeStyle=fill;ctx.lineWidth=.85;ctx.stroke()}
     if(detail) {
       ctx.save();ctx.clip()
       if(detail==='plank')plank(ctx,c,face)
@@ -553,7 +606,7 @@ export function render(ctx,scene,camera,opts={}) {
     const vs=v.map(p=>P(c,p))
     if(vs.every(p=>p.x<0)||vs.every(p=>p.y<0)||vs.every(p=>p.x>c.w)||vs.every(p=>p.y>c.h))return
     const sel=opts.selected===id||opts.selection?.has(id),over=opts.hover===id
-    const {mode,alpha=1}=styles.get(id)||{}
+    const {mode,alpha=1,fadeEdges}=styles.get(id)||{}
     const flat=face.flat&&!['hidden','wire','xray'].includes(mode)
     const edge=sel?'#0476dd':over?'#3095dd':mode==='hidden'?'#202934':mode==='wire'?'#233c51':
       mode==='xray'?back?'#236e9a':'#155777':flat?'#39728e':c.plan?'#33495a':'#344658b5'
@@ -563,7 +616,17 @@ export function render(ctx,scene,camera,opts={}) {
       ctx.strokeStyle=edge;ctx.lineWidth=sel?2.1:over?1.8:1.35;ctx.stroke()
       return
     }
-    if(alpha>0&&!back)interior(face,vs,sel,over,mode,alpha)
+    if(alpha>0&&!back){
+      const layered=fadeEdges&&(face.detail||face.material)&&
+        composite(ctx,vs,alpha,layer=>interior(layer,face,vs,sel,over,mode,1,false))
+      if(!layered)interior(ctx,face,vs,sel,over,mode,alpha)
+    }
+    if(!back)hits.push({id,vs,faceIndex:face.faceIndex??null})
+    // Anche a opacità zero conserviamo la presa e il contorno di selezione.
+    const fade=fadeEdges&&!sel&&!over
+    if(fade&&alpha===0)return
+    const inherited=ctx.globalAlpha
+    if(fade)ctx.globalAlpha=inherited*alpha
     ctx.beginPath()
     for(let i=0;i<v.length;i++) {
       if(!v[i].edge)continue
@@ -574,19 +637,24 @@ export function render(ctx,scene,camera,opts={}) {
     if(flat||dashed)ctx.setLineDash(dashed?[4,3]:[6,3])
     ctx.strokeStyle=edge;ctx.lineWidth=sel?2.1:over||flat?1.55:c.plan||mode==='wire'||mode==='hidden'||mode==='xray'?1.05:.75;ctx.stroke()
     if(flat||dashed)ctx.setLineDash([])
-    if(!back)hits.push({id,vs,faceIndex:face.faceIndex??null})
+    if(fade)ctx.globalAlpha=inherited
   }
   painter(floors,paint)
   shade(ctx,c,shadows,opts)
   painter(withRearEdges(faces,styles),paint)
   for(const {o,i,j,base,u,n,s,T,pt} of symbols) {
     const sel=opts.selected===o.id||opts.selection?.has(o.id),over=opts.hover===o.id
+    const alpha=styles.get(o.id)?.alpha??1,inherited=ctx.globalAlpha
+    if(alpha<1)ctx.globalAlpha=inherited*alpha
     const edge=sel?'#006cdd':over?'#278dcf':'#344f61'
     const vs=[pt(i,-1),pt(j,-1),pt(j,1),pt(i,1)].map(p=>P(c,p))
     const A=P(c,base)
     path(ctx,vs)
     ctx.fillStyle=sel?'#acdafa':over?'#ccedff':o.kind==='door'?'#fffbef':'#acd7ed'
-    ctx.lineWidth=sel?2:1;ctx.strokeStyle=edge;ctx.fill();ctx.stroke()
+    ctx.lineWidth=sel?2:1;ctx.strokeStyle=edge
+    if(alpha>0)ctx.fill()
+    if(alpha<1&&(sel||over))ctx.globalAlpha=inherited
+    ctx.stroke()
     if(o.kind==='door') {
       const arc=[A]
       for(let k=0;k<=24;k++){
@@ -607,6 +675,7 @@ export function render(ctx,scene,camera,opts={}) {
         ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()
       }
     }
+    if(alpha<1)ctx.globalAlpha=inherited
     const tol=Math.max(1,5/(T*c.unit))
     hits.push({id:o.id,vs:[pt(i,-tol),pt(j,-tol),pt(j,tol),pt(i,tol)].map(p=>P(c,p))})
   }
