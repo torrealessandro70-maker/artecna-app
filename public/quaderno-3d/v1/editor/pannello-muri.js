@@ -188,6 +188,7 @@ export function pannelloMuri({scene,keys,request,defaults,side,field,val,askForm
         vano={wallId:w.id,kind,w:width,
           h:exact('convertOpeningHeight',initial.h,.1),
           sill:door?0:exact('convertSill',initial.sill),at:manual?val('convertAt',0):initial.at}
+        if(door&&opening.glazing)vano.glazing=opening.glazing
       }
       q('#convertSummary').innerHTML=riepilogo(current)
       anteprima(canvas,current,hit?.index,vano,plan)

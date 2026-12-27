@@ -9,6 +9,7 @@ import {pannelloMuri} from './pannello-muri.js'
 import {toWallButton,doorControls,tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands,wallSides,wallControls,orthoButton,measureControls,info} from './panel.js'
 import {pianoFaccia} from './faccia.js'
 import {render,wallHeight,doorSwing} from './render.js'
+import {disegnaRotazione} from './guida-rotazione.js'
 import {pageImage} from './base-pdf.js'
 import {sameScene,closedLine,replaceContour,canStyle,withDisplay,canTransparency,transparencyItems,withTransparency} from './project.js'
 import {joinedContour,selectedContour} from './contorno.js'
@@ -100,6 +101,7 @@ function updateRoom(s,r){
        if(prev?.display)o.display={...prev.display}
        if(prev?.swing)o.swing=reversed?-prev.swing:prev.swing
        if(prev&&(prev.hinge==='end')!==reversed)o.hinge='end'
+       if(prev?.glazing)o.glazing=prev.glazing
      }
    }
  }
@@ -205,7 +207,14 @@ export function studio({initial,preview,choose,validRoom}){
    const wallPreview=tool==='wall'&&cursor&&draft.length&&dist(draft[0],cursor)>.001?
      {...wallAxisPoints(draft[0],cursor,defaults.t,wallSide),t:defaults.t,start:chain.length>=2?chain[0].from:null}:null
    const selectedMark=ghost&&guideOp?guideOp.preview:selectedGuide?.id
-   overlays(ctx,cam,{draft,cursor,tool,ruler,lock,selection,selected:preview.length===1?selected:null,dims:!preview.length,scene:state,reading:value,guide,visibleH,dragging:!!drag&&!!ghost,sides:defaults.sides,axes,faceRect,pathPreview,wallPreview,selectedMark,guideMode,guideOp})
+   const rotating=tool==='rotate'&&keys.length&&selectedItems().length>0
+   overlays(ctx,cam,{draft,cursor,tool,ruler,lock,selection,selected:preview.length===1?selected:null,dims:!preview.length,scene:state,reading:rotating&&!drag?.issue?'':value,guide,visibleH,dragging:!!drag&&!!ghost,sides:defaults.sides,axes,faceRect,pathPreview,wallPreview,selectedMark,guideMode,guideOp,showAxis:!rotating})
+   if(rotating){
+     const d=drag?.k==='rotate'?drag:null
+     const degrees=input.value.trim()?dec(input.value):0
+     disegnaRotazione(ctx,cam,{origin:d?.pivot??center(selectedItems()),start:d?.world,axes,
+       angle:d?.angle??(Number.isFinite(degrees)?degrees%360*Math.PI/180:0)})
+   }
    if(drag?.box&&drag.end){
      const {p,end}=drag,inside=end.x>=p.x
      ctx.save();ctx.fillStyle=inside?'#126cca33':'#07945838'
@@ -599,6 +608,20 @@ export function studio({initial,preview,choose,validRoom}){
    commit(cleanup(s),null)
  }
  function prop(el){
+   if(el.dataset.prop==='glazing'){
+     if(!['solid','clear','frosted'].includes(el.value))return sync()
+     const setLeaf=door=>{
+       if(el.value==='solid')delete door.glazing
+       else door.glazing=el.value
+     }
+     if(active()?.kind==='door'){
+       if(!change(current(),setLeaf))sync()
+     }else if(!active()&&tool==='door'){
+       setLeaf(defaults.door)
+       sync()
+     }
+     return
+   }
    const k=el.dataset.prop,n=k==='sides'?dec(el.value):parseLength(el.value)
    if(!el.value.trim()||!number(n,['z','distance'].includes(k)?-100:k==='sill'?0:.001,400)){toast(k==='sides'?'Indica il numero di lati.':'Controlla la misura. Puoi usare m, cm o mm.');sync();return}
    if(active()){
@@ -1217,8 +1240,10 @@ export function studio({initial,preview,choose,validRoom}){
        reading='Scala × '+fmt(x);return transformed({scale:x})
      }
      const angle=Math.atan2(world.y-c.y,world.x-c.x)-Math.atan2(d.world.y-c.y,d.world.x-c.x)
-     const deg=Math.round(angle*180/Math.PI/(e.shiftKey?15:1))*(e.shiftKey?15:1)
-     reading=deg+'°';return transformed({angle:deg*Math.PI/180})
+     const stepAngle=e.shiftKey?15:1
+     const deg=Math.round(Math.atan2(Math.sin(angle),Math.cos(angle))*180/Math.PI/stepAngle)*stepAngle
+     d.angle=deg*Math.PI/180
+     return transformed({angle:d.angle})
    }
    if(open(active())){
      const x=round(world.x-d.world.x),y=round(world.y-d.world.y)
@@ -1756,7 +1781,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='new')return modal('Nuovo disegno','<p>Inizia su una pianta vuota.'+(scene!==saved?' Le modifiche non salvate al disegno attuale andranno perse.':'')+'</p><label>Nome<input id="cadNewName" maxlength="90" value="Nuovo progetto"></label>','Crea disegno',()=>replace({name:q('#cadNewName').value.trim()||'Nuovo progetto',items:[]},{plan:true}))
    if(k==='save'){
      if(draft.length>1)return toast('Chiudi la forma o interrompi il tracciamento prima di salvare.')
-     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.openings?.some(o=>o.display||o.swing||o.hinge)||i.hidden||'z'in i||'cutA'in i)
+     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.openings?.some(o=>o.display||o.swing||o.hinge||o.glazing)||i.hidden||'z'in i||'cutA'in i)
      const file=new Blob([JSON.stringify({formato:extended?'ARTECNA-MODELLO-3':'ARTECNA-MODELLO-2',scene})],{type:'application/json'})
      if(file.size>16e6)fail('Modello oltre 16 MB. Riduci la complessità delle copie prima di esportare.')
      save(file,'ARTECNA-modello-3D.json')
@@ -1923,6 +1948,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(e.target.id==='customColor'){opts.color=e.target.value;opts.material=null;chooseTool('paint')}
  })
  input.onfocus=()=>input.select()
+ input.addEventListener('input',()=>{if(tool==='rotate')draw()})
  function escape(){
    if(!styleBox.hidden){closeStyles();return true}
    if(drag?.box){drag=null;reading='';draw();return true}

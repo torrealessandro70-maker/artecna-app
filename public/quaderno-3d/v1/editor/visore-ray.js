@@ -140,6 +140,17 @@ export function creaMotore(scene,cfg){
     const fresnel=.04+.96*pow(1-sat(vDot),5)
     if(mat.kind==='vetro'){
       if(depth>=2)return [.45,.64,.76]
+      if(mat.rough>.1){
+        // Il satinato diffonde la luce. Campionare il piano della lastra
+        // verticale mantiene il raggio trasmesso oltre il vetro da entrambi i lati.
+        const phi=TAU*rnd(),r=mat.rough*.42*sqrt(rnd())
+        const tx=dx-ny*r*cos(phi),ty=dy+nx*r*cos(phi),tz=dz+r*sin(phi)
+        const inv=1/sqrt(tx*tx+ty*ty+tz*tz)
+        const through=trace(x+dx*.0001,y+dy*.0001,z+dz*.0001,tx*inv,ty*inv,tz*inv,0,depth+1)
+        const diffuse=.56*sky+.22*light*abs(nx*sx+ny*sy+nz*sz)
+        const reflected=atmosphere(rx,ry,rz)
+        return through.map((v,k)=>mix(rgb[k]*mix(v,diffuse,.78),reflected[k],fresnel))
+      }
       const a=trace(x+dx*.0001,y+dy*.0001,z+dz*.0001,dx,dy,dz,mode,depth+1)
       const b=mode?trace(bx,by,bz,rx,ry,rz,0,2):atmosphere(rx,ry,rz)
       return a.map((v,k)=>mix(v*(.72+.25*rgb[k]),b[k],.09+.91*fresnel))

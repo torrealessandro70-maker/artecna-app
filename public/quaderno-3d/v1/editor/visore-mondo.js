@@ -107,6 +107,7 @@ export function preparaMondo(scene,settings={}){
   const cutZ=settings.section??Infinity
   const wood=surface('noce','#a9774d'),frame=surface('metallo','#e1e6e5')
   const glass=surface('vetro','#b0d7dc'),knob=surface('metallo','#d9ad62')
+  const frosted={...surface('vetro','#d8e9eb'),rough:.64}
   function tri(a,b,c,mat){
     const u=sub(b,a),v=sub(c,a),n=cross(u,v),length=Math.hypot(...n)
     if(length<EPS||!Number.isFinite(length))return
@@ -185,7 +186,15 @@ export function preparaMondo(scene,settings={}){
         const trim=t+.015
         block(x,x+s,0,top,-trim,trim,wood);block(X-s,X,0,top,-trim,trim,wood)
         block(x+s,X-s,top-s,top,-trim,trim,wood)
-        block(x+s,X-s,.008,top-s,-.023,.023,wood)
+        if(o.glazing==='clear'||o.glazing==='frosted'){
+          // I montanti sostengono anche la serratura quando si cambiano le cerniere.
+          const l=x+3.25*s,r=X-3.25*s,b=.008+2.8*s,h=top-2.2*s
+          block(x+s,l,.008,top-s,-.023,.023,wood)
+          block(r,X-s,.008,top-s,-.023,.023,wood)
+          block(l,r,.008,b,-.023,.023,wood)
+          block(l,r,h,top-s,-.023,.023,wood)
+          quad(P(l,0,b),P(r,0,b),P(r,0,h),P(l,0,h),o.glazing==='clear'?glass:frosted)
+        }else block(x+s,X-s,.008,top-s,-.023,.023,wood)
         if(o.h>.93){
           const reverse=o.hinge==='end'
           block(reverse?x+2*s:X-3*s,reverse?x+3*s:X-2*s,.85,.96,-.064,.064,knob)

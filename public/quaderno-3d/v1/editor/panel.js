@@ -26,7 +26,7 @@ export const tools={
  paste:['Clipboard','Incolla','','Indica dove posare la copia. Alt sospende gli agganci. Esc annulla.'],
  parallel:['SquareStack','Offset','','Indica il lato della parallela. Puoi digitare un’altra distanza o annullare con Esc.'],
  grip:['Crosshair','Copia con punto','','Scegli il punto di presa sulla selezione, poi indica la destinazione.'],
- rotate:['RotateCw','Ruota','U','Trascina intorno alla selezione oppure digita i gradi.'],
+ rotate:['RotateCw','Ruota','U','Trascina intorno al centro degli assi o digita i gradi. Maiusc per scatti di 15°.'],
  scale:['Scaling','Scala','Z','Trascina dal centro verso l’esterno o scrivi un fattore, es. 1,25.'],
  paint:['PaintBucket','Riempi','I','Scegli una finitura, poi tocca l’elemento da rivestire.'],
  measure:['Ruler','Metro','T','Misura fra due punti sul piano, poi scegli se lasciare una quota o una guida.'],
@@ -125,6 +125,11 @@ function numField(k,label,v){
   const suffix=count?'':'<i>'+unit()+'</i>'
   return '<label>'+label+'<span><input type="text" maxlength="24" inputmode="'+(count?'numeric':'text')+'" autocomplete="off" data-prop="'+k+'" value="'+value+'">'+suffix+'</span></label>'
 }
+function doorLeaf(door){
+ const choices=[['solid','Piena'],['clear','Vetro trasparente'],['frosted','Vetro satinato']]
+ return '<label class="cadLeaf">Anta<select data-prop="glazing">'+choices.map(([key,label])=>
+   '<option value="'+key+'"'+((door.glazing||'solid')===key?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'
+}
 const palette=['#f2ede4','#ffffff','#e0c3a7','#a3b8a2','#a1bbd3','#d18b70']
 export function properties(item,defaults,scene,tool){
  let title='Strumento', content='',fields='',desc='',buttons=''
@@ -137,7 +142,7 @@ export function properties(item,defaults,scene,tool){
       desc='Misure interne e spessore dei muri'
     }else if(tool==='door'||tool==='window'){
       const d=defaults[tool]
-      fields=numField('w','Larghezza',d.w)+numField('h','Altezza',d.h)+(tool==='window'?numField('sill','Davanzale',d.sill):'')
+      fields=numField('w','Larghezza',d.w)+numField('h','Altezza',d.h)+(tool==='window'?numField('sill','Davanzale',d.sill):doorLeaf(d))
       desc='Tocca un muro, una linea o un solido. Puoi trasformare la parete e inserire il vano insieme.'
     }else if(['paste','grip','line','tape','measure','dim'].includes(tool)){
       desc=tools[tool][3]
@@ -169,7 +174,10 @@ export function properties(item,defaults,scene,tool){
     if(w)fields+=numField('t','Spessore',item.t)+numField('z','Quota base',item.z||0)
     if(opening)fields+=numField('at','Centro da inizio',item.at)
     if(item.kind==='window')fields+=numField('sill','Davanzale',item.sill)
-    if(item.kind==='door')buttons='<div class="cadOptions cadDoor">'+doorControls+'</div>'
+    if(item.kind==='door'){
+      fields+=doorLeaf(item)
+      buttons='<div class="cadOptions cadDoor">'+doorControls+'</div>'
+    }
     if(item.kind==='solid'||item.kind==='floor'){
       fields+=numField('z','Quota base',item.z||0)
       fields+=numField('sizeX','Ingombro X',extent(item,'x'))+numField('sizeY','Ingombro Y',extent(item,'y'))

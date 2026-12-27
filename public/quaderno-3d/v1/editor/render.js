@@ -198,7 +198,34 @@ function frame(ctx,c,a,b,z,opening) {
   function rect(x,y,w,h,fill) {ctx.fillStyle=fill;ctx.fillRect(x,y,w,h)}
   function grad(x,y) {return ctx.createLinearGradient(0,0,x,y)}
   const m=Math.min(W*.11,H*.1,.065)
-  if(opening.kind==='door') {
+  if(opening.kind==='door'&&opening.glazing){
+    // Il vano è già ritagliato nel muro. Dipingi solo i montanti e i
+    // traversi opachi, lasciando trasparente la superficie della lastra.
+    const s=Math.min(.047,W*.11,H*.09)
+    const l=3.25*s,r=W-l,t=2.2*s,b=H-.008-2.8*s
+    const wood=grad(W,H)
+    wood.addColorStop(0,'#a16d47');wood.addColorStop(.54,'#d7ad84');wood.addColorStop(1,'#a47955')
+    rect(0,0,l,H,wood);rect(r,0,l,H,wood)
+    rect(l,0,r-l,t,wood);rect(l,b,r-l,H-b,wood)
+    rect(0,0,W,s,'#976443');rect(0,s,s,H-s,'#805233');rect(W-s,s,s,H-s,'#885839')
+    rect(s,s,W-2*s,s*.16,'#f3d9b8')
+    rect(s,s,s*.15,H-s,'#604633');rect(W-s*1.15,s,s*.15,H-s,'#604633')
+    const satin=opening.glazing==='frosted',glass=grad(W*.92,H*.23)
+    const stops=satin?[[0,'#bbd2dfd9'],[.46,'#eff8ffda'],[1,'#acc8d4de']]:
+      [[0,'#74abc34d'],[.26,'#d5efff32'],[.32,'#ffffff8c'],[.345,'#e1f6ff33'],[.62,'#83bed625'],[1,'#4e8cab52']]
+    for(const [at,color] of stops)glass.addColorStop(at,color)
+    rect(l,t,r-l,b-t,glass)
+    const trim=.20*s
+    rect(l-trim,t-trim,r-l+2*trim,trim,'#513828')
+    rect(l-trim,t,trim,b-t,'#694631');rect(r,t,trim,b-t,'#f6dab7')
+    rect(l-trim,b,r-l+2*trim,trim,'#f6dab7')
+    if(opening.hinge==='end'){ctx.translate(W,0);ctx.scale(-1,1)}
+    if(H>.93){
+      const x=W-3*s,y=H-.96
+      rect(x,y,s,.11,'#556068');rect(x-2*s,y+.03,3*s,.022,'#3b454b')
+      rect(x-2*s,y+.03,3*s,.007,'#e7edf1')
+    }
+  }else if(opening.kind==='door') {
     rect(0,0,W,H,'#704f39')
     rect(.009,.009,W-.018,H,'#b38962')
     rect(m,m,W-2*m,H,'#59422e')
@@ -616,9 +643,11 @@ export function render(ctx,scene,camera,opts={}) {
     }
     const inherited=ctx.globalAlpha
     if(alpha<1)ctx.globalAlpha=inherited*alpha
-    ctx.fillStyle=fill;ctx.fill()
-    // Close antialiasing gaps between coplanar patches without drawing seams.
-    if(seams){ctx.strokeStyle=fill;ctx.lineWidth=.85;ctx.stroke()}
+    if(!detail?.o?.glazing||opts.xray){
+      ctx.fillStyle=fill;ctx.fill()
+      // Close antialiasing gaps between coplanar patches without drawing seams.
+      if(seams){ctx.strokeStyle=fill;ctx.lineWidth=.85;ctx.stroke()}
+    }
     if(detail&&!opts.xray) {
       ctx.save();ctx.clip()
       if(detail==='plank')plank(ctx,c,face)
@@ -705,6 +734,13 @@ export function render(ctx,scene,camera,opts={}) {
       const B=arc[arc.length-1]
       ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y)
       ctx.lineWidth=bound(c.unit*.035,1.8,5);ctx.stroke()
+      if(o.glazing&&!opts.xray){
+        const margin=Math.min(.047,o.w*.11,o.h*.09)*3.25/o.w
+        const pane=k=>ctx.lineTo(A.x+k*(B.x-A.x),A.y+k*(B.y-A.y))
+        ctx.beginPath();pane(margin);pane(1-margin)
+        ctx.lineWidth*=.52;ctx.strokeStyle=o.glazing==='clear'?'#86def7':'#effaff';ctx.stroke()
+        ctx.strokeStyle=edge
+      }
       ctx.beginPath();ctx.moveTo(arc[1].x,arc[1].y)
       for(const p of arc.slice(2))ctx.lineTo(p.x,p.y)
       ctx.lineWidth=sel?1.8:1;ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([])
