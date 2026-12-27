@@ -124,3 +124,6 @@
 .modale span,.modale .form label{color:inherit}
 .modale .form input{background:#fff!important;color:var(--ink)!important;border-color:#acbfd1!important;margin-bottom:0}
 .modale .form input::placeholder{color:#60748a!important}
+
+.modale.licenza{width:min(510px,calc(100% - 24px));max-height:calc(100dvh - 28px);overflow-y:auto;overscroll-behavior:contain;border-top:4px solid #ed8236}
+.modale.licenza::backdrop{background:#edf4fa}

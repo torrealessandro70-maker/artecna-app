@@ -8,6 +8,7 @@ import { cifra } from './archivio'
 import { etichette, nuova, profiloVuoto, descrivi, registri, scarica, type Azienda } from './azienda'
 import { leggiOnline } from './online'
 import { Segreto, Riepilogo, password, Limiti } from './Elementi'
+import GestioneLicenze from './GestioneLicenze'
 import css from './Avvio.module.css'
 
 type Props={db:SupabaseClient,utente:string,nome:string}
@@ -17,6 +18,7 @@ export default function BackupOnline(props:Props) {
     <button className={css.apriBackup} type="button" onClick={()=>mostra(true)}>
       <Archive size={16} aria-hidden/> Aziende e backup
     </button>
+    <GestioneLicenze key={props.utente} db={props.db} utente={props.utente}/>
     {aperto && createPortal(<Finestra key={props.utente} {...props} chiudi={()=>mostra(false)}/>,document.body)}
   </>
 }

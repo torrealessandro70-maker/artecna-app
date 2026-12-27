@@ -10,7 +10,7 @@ import { CampiProfilo, profilo } from './Elementi'
 import css from './Avvio.module.css'
 
 type Archivio={azienda:Azienda,chiave:string,testo:string}
-type Props={iniziale:Archivio,voce:VoceLocale,esci:()=>void}
+type Props={iniziale:Archivio,voce:VoceLocale,esci:()=>void,verifica:()=>Promise<boolean>}
 const schede:Record<string,string[]>={
   cantieri:['nome','indirizzo','data_inizio_lavori','data_fine_lavori','preventivo'],
   sopralluoghi:['cliente','telefono','indirizzo','data_sopralluogo','tipo_lavoro','note'],
@@ -48,7 +48,7 @@ function testo(v:unknown):string{
   return /^\d{4}-\d{2}-\d{2}$/.test(s)?s.split('-').reverse().join('/'):s
 }
 
-export default function AziendaLocale({iniziale,voce,esci}:Props){
+export default function AziendaLocale({iniziale,voce,esci,verifica}:Props){
   const [locale,imposta]=useState({...iniziale,voce})
   const [vista,mostra]=useState<'registri'|'elenco'|'dettaglio'|'modifica'|'profilo'>('registri')
   const [registro,seleziona]=useState('cantieri')
@@ -93,6 +93,7 @@ export default function AziendaLocale({iniziale,voce,esci}:Props){
         if(r.ora_inizio && r.ora_fine && String(r.ora_fine)<=String(r.ora_inizio))throw new Error('Indica un orario di fine successivo all’inizio.')
         aggiornata.dati={...a.dati,[registro]:corrente?elenco.map(x=>x===corrente?r:x):[r,...elenco]}
       }
+      if(!await verifica())return
       const contenuto=await cifra(valida(aggiornata),locale.chiave)
       const nome=locale.voce.titolo===p.nome?aggiornata.profilo.nome:locale.voce.titolo
       const indice=await aggiorna(locale.voce,nome,contenuto)

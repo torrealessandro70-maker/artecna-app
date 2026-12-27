@@ -8,6 +8,7 @@ import { aggiungi, cifra, decifra, elenco, leggi, MAX_FILE, type VoceLocale } fr
 import { dataOra, descrivi, nuova, profiloVuoto, valida, type Azienda } from './azienda'
 import { CampiProfilo, Limiti, password, profilo, Riepilogo, Segreto } from './Elementi'
 import AziendaLocale from './AziendaLocale'
+import AccessoLocale, { useLicenza } from './AccessoLocale'
 import css from './Avvio.module.css'
 
 type Passo='scelta'|'nuova'|'importa'|'sblocca'|'anteprima'|'locale'|'online'
@@ -65,6 +66,7 @@ export default function AvvioArtecna({children,daLink=false}:{children:ReactNode
 
 function Percorso({children}:{children:ReactNode}) {
   const [passo,vai]=useState<Passo>(ingresso)
+  const licenza=useLicenza()
   const [locali,lista]=useState<VoceLocale[]>([])
   const [voce,scegli]=useState<VoceLocale>()
   const [aperta,apri]=useState<Aperta>()
@@ -93,6 +95,8 @@ function Percorso({children}:{children:ReactNode}) {
     occupato.current=true
     avvisa('')
     try{
+      segnala('Verifica della licenza…')
+      if(!await licenza.controlla())return
       if(passo==='anteprima' && aperta){
         if(!nomeCopia.trim())throw new Error('Dai un nome alla copia sul dispositivo.')
         segnala('Salvataggio della copia…')
@@ -127,14 +131,13 @@ function Percorso({children}:{children:ReactNode}) {
     finally{occupato.current=false;segnala('')}
   }
   if(passo==='online')return <>{children}<Aggiornamento/></>
-  if(passo==='locale' && aperta && voce)return <>
-    <AziendaLocale key={voce.id} iniziale={aperta} voce={voce} esci={()=>pagina('scelta')}/>
-    <Aggiornamento/>
-  </>
   const scelta=passo==='scelta'
+  const esci=()=>pagina('scelta')
   const titoloVista=passo==='nuova'?'Configura nuova azienda':passo==='importa'?'Importa da backup':
     passo==='sblocca'?voce?.titolo:passo==='anteprima'?'Verifica il backup':'Come vuoi iniziare?'
-  return <main className={css.sfondo}>
+  const interfaccia=passo==='locale' && aperta && voce?
+    <AziendaLocale key={voce.id} iniziale={aperta} voce={voce} esci={esci} verifica={licenza.controlla}/>:
+    <main className={css.sfondo}>
     <header className={css.testa}>
       <div className={css.logo}><BrandLogo/></div>
       <InstallaApp compact/>
@@ -201,6 +204,11 @@ function Percorso({children}:{children:ReactNode}) {
       </section>
       {scelta && <p className={css.piede}>Usi già ARTECNA su un altro dispositivo? Scegli l’accesso all’azienda esistente.</p>}
     </div>
-    <Aggiornamento/>
   </main>
+  return <>
+    {scelta?interfaccia:<AccessoLocale inUso={passo==='locale'} indietro={esci} licenza={licenza}>
+      {interfaccia}
+    </AccessoLocale>}
+    <Aggiornamento/>
+  </>
 }

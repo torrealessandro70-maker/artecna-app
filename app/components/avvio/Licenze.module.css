@@ -1,0 +1,67 @@
+dialog.pannello {
+  width:min(752px,calc(100vw - 22px)); max-width:752px; border-top:4px solid #ed8236;
+}
+.pannello h2 {margin-bottom:18px}
+.pannello h3 {font-size:17px}
+.colonna,.dettagli,.scheda summary,.numeri {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:14px; min-width:0;
+}
+.numeri {
+  grid-template-columns:repeat(3,minmax(0,1fr)); gap:0; border-radius:12px;
+  color:#e0eefa; background:var(--navy); font-size:14px; line-height:1.35;
+}
+.numeri div {margin:14px 0; padding:0 16px}
+.numeri div + div {border-left:1px solid #ffffff50}
+.numeri b {
+  display:block; font-size:25px; line-height:1.2; margin-bottom:4px; color:white; font-variant-numeric:tabular-nums;
+}
+.pannello .nuova {background:#f1f7fc; border:1px solid var(--stroke); border-radius:13px; padding:17px}
+.pannello select,.pannello .nuova input,.pannello textarea {
+  min-width:0; max-width:100%; min-height:45px; line-height:1.35;
+  font-family:inherit; font-size:16px; font-weight:400; margin:0;
+  background:#fff!important; color:var(--ink)!important;
+  padding:9px 11px; border:1px solid #acbfd1!important; border-radius:9px;
+}
+.pannello .nuova input::placeholder {color:#576d81!important}
+.pannello select:focus-visible,.pannello textarea:focus-visible {outline:3px solid #1681cb; outline-offset:3px}
+.scheda {border:1px solid var(--stroke); border-radius:13px; min-width:0}
+.scheda summary {
+  position:relative; gap:5px; list-style:none; padding:14px 44px 14px 17px;
+  border-radius:inherit; cursor:pointer;
+}
+.scheda summary::-webkit-details-marker {display:none}
+.scheda[open] summary {border-radius:12px 12px 0 0}
+.scheda[open] summary,.scheda summary:hover {background:#f2f8fc}
+.scheda summary>svg {position:absolute; top:calc(50% - 9px); right:14px; color:var(--accent)}
+.scheda[open] summary>svg {transform:rotate(180deg)}
+.scheda summary strong {min-width:0}
+.scheda summary span {font-size:13px; font-weight:650; border-radius:15px; padding:3px 11px}
+.scheda .valida {background:#dcf4ea; color:#145c46}
+.scheda .inattiva {background:#fbe8e6; color:#962e28}
+.dettagli {padding:16px; border-top:1px solid var(--stroke); gap:12px}
+.dettagli h3 {margin-top:5px}
+.dettagli button {font-size:14px; padding:9px 12px}
+.dettagli .blocca {color:#932b25; border-color:#e4b7b2}
+.dettagli .riattiva {color:#145c46; border-color:#99ccba}
+.dettagli .blocca:hover {background:#fff3f1}
+.dettagli .riattiva:hover {background:#e8f7ef}
+.dispositivo,.rinnovo {display:flex; align-items:center; flex-wrap:wrap; gap:9px}
+.dispositivo {border-top:1px solid var(--stroke); padding-top:12px; font-size:15px; justify-content:space-between}
+.dispositivo>div {min-width:0}
+.dispositivo strong {display:block; margin-bottom:3px}
+.rinnovo select {width:auto; flex:0 1 190px}
+.codice {
+  display:block; border:1px dashed #7ea5c1; color:var(--navy); background:#f1f7fc;
+  padding:17px; font:650 20px/1.5 ui-monospace,monospace; text-align:center;
+  border-radius:12px; white-space:normal; user-select:all; -webkit-user-select:all;
+}
+@media(max-width:540px){
+  .numeri {font-size:12px}
+  .numeri div {margin:11px 0; padding:0 8px}
+  .numeri b {font-size:21px}
+  .pannello .nuova,.dettagli {padding:12px}
+  .scheda summary {padding:12px 33px 12px 12px}
+  .scheda summary>svg {right:10px}
+  .dettagli button,.rinnovo select {flex:1 1 140px}
+  .codice {font-size:16px; padding:12px}
+}
