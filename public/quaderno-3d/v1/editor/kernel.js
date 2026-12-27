@@ -143,6 +143,35 @@ export function faceNormal(ps){
   if(length(v)<E*E)invalid()
   return unit(v)
 }
+
+// Keep the full 3D area, even when the footprint is just a line. Omitting
+// the dominant normal coordinate gives a non-singular view for contour().
+export function planeArea(points){
+  if(!Array.isArray(points)||points.length<3)degenerate()
+  if(points.length>limit)tooComplex()
+  for(const p of points)if(!finite(p)||!Number.isFinite(p.z))degenerate()
+  const vector=vectorArea(points),area=length(vector)
+  if(!Number.isFinite(area)||area<E*E)degenerate()
+  const normal=mul(vector,1/area)
+  if(points.some(p=>Math.abs(dot(normal,sub(p,points[0])))>2*E))err('La faccia non è planare.')
+  const x=Math.abs(normal.x),y=Math.abs(normal.y),z=Math.abs(normal.z)
+  const flat=x>=y&&x>=z?points.map(p=>V(p.y,p.z)):y>=z?points.map(p=>V(p.x,p.z)):points
+  // Faces close implicitly. A repeated last vertex would create a null edge.
+  if(contour(flat).length!==points.length)degenerate()
+  return area
+}
+
+export function extrudePlane(item,distance){
+  if(item?.kind!=='face')err('Scegli una faccia piana.')
+  if(!Number.isFinite(distance)||Math.abs(distance)<E)err('Indica una spinta positiva o negativa.')
+  const ps=item.points
+  if(ps?.length>256)tooComplex()
+  planeArea(ps)
+  const delta=mul(faceNormal(ps),distance)
+  const vertices=ps.concat(ps.map(p=>add(p,delta)))
+  return asMesh(model(vertices,ringFaces(ps.length,2,false),item))
+}
+
 function stats({vertices,faces}){
   let area=0,volume=0
   for(const f of faces){

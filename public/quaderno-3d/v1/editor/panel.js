@@ -2,10 +2,11 @@ import {glyphs} from './glyphs.js'
 import {dist,area} from './geometry.js'
 import {unit,formatLength,lengthText,areaText} from '../units.js'
 import {esc} from '../ui.js'
-import {classic,finishes,pointsOf,lineLength} from './project.js'
+import {classic,finishes,pointsOf,lineLength,distance3} from './project.js'
+import {planeArea} from './kernel.js'
 
 export const tools={
- select:['MousePointer2','Seleziona','V','Scegli un elemento. Usa Multipla o Maiusc per aggiungere oggetti o tracciare un riquadro.'],
+ select:['MousePointer2','Seleziona','V','Trascina verso destra per includere gli oggetti interi, verso sinistra anche quelli toccati. Maiusc aggiunge.'],
  wall:['BrickWall','Muro','M','Indica due punti sull’asse del muro. Continua il tracciato o premi Esc.'],
  room:['House','Stanza','R','Indica gli angoli opposti o scrivi le misure interne, es. 4m × 3m.'],
  door:['DoorOpen','Porta','P','Tocca un muro nel punto dove vuoi il centro della porta.'],
@@ -37,7 +38,7 @@ export const tools={
  axes:['Axis3d','Assi di lavoro','F3','Indica l’origine e poi la direzione dell’asse X.'],
  place:['Component','Posiziona','','Tocca il punto del piano in cui inserire l’oggetto.']
 }
-const names={wall:'Muro',door:'Porta',window:'Finestra',floor:'Pavimento',solid:'Solido',mesh:'Corpo 3D',path:'Linea'}
+const names={wall:'Muro',door:'Porta',window:'Finestra',floor:'Pavimento',solid:'Solido',mesh:'Corpo 3D',path:'Linea',face:'Faccia 3D'}
 export function glyph(k,size=19){
  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="'+size+'" height="'+size+'">'+glyphs[k]+'</svg>'
 }
@@ -78,6 +79,7 @@ export function info(i){
   if(i.kind==='wall')return lengthText(dist(i.a,i.b))
   if(i.kind==='door'||i.kind==='window')return formatLength(i.w)+' × '+lengthText(i.h)
   if(i.kind==='path')return lengthText(lineLength(i.points))
+  if(i.kind==='face')return areaText(planeArea(i.points))
   if(i.kind==='mesh')return i.faces.length+' facce'
   return areaText(area(i.points))
 }
@@ -120,6 +122,9 @@ export function properties(item,defaults,scene,tool){
  }else{
     title=item.kind==='solid'&&!item.h?'Faccia':names[item.kind]
     desc=info(item)
+    if(item.kind==='face')desc+=' · Spingi/Tira per dare spessore.'
+    if(item.kind==='path'&&item.points.length>=4&&distance3(item.points[0],item.points.at(-1))<1e-6)
+      buttons=action('makeFace','Square','Crea faccia dal contorno chiuso','Crea faccia')
     const w=item.kind==='wall',opening=['door','window'].includes(item.kind)
     if(w)fields+=numField('length','Lunghezza',dist(item.a,item.b))
     if(opening)fields+=numField('w','Larghezza',item.w)

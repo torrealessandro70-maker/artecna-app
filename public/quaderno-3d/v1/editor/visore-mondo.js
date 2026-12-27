@@ -54,8 +54,8 @@ export function ingombro(scene){
     if(i.kind==='path')continue
     if(i.kind==='wall'){
       for(const p of [i.a,i.b]){include({x:p.x-i.t/2,y:p.y-i.t/2},z);include({x:p.x+i.t/2,y:p.y+i.t/2},z+i.h)}
-    }else if(i.kind==='mesh'){
-      for(const p of i.vertices)include(p,p.z)
+    }else if(i.kind==='mesh'||i.kind==='face'){
+      for(const p of i.kind==='face'?i.points:i.vertices)include(p,p.z)
     }else if(['solid','floor'].includes(i.kind)) {
       for(const p of i.points){include(p,z);include(p,i.kind==='floor'?z-i.h:z+i.h)}
       if(!interno&&i.kind==='floor'){
@@ -95,8 +95,10 @@ export function preparaMondo(scene,settings={}){
   }
   function quad(a,b,c,d,mat){tri(a,b,c,mat);tri(a,c,d,mat)}
   function mesh(i,mat){
-    const vertices=i.vertices.map(p=>xyz(p))
-    for(const f of i.faces){
+    // Il visore interseca i triangoli da entrambi i lati. Non duplicare la faccia.
+    const open=i.kind==='face',vertices=(open?i.points:i.vertices).map(p=>xyz(p))
+    const faces=open?[vertices.map((_,j)=>j)]:i.faces
+    for(const f of faces){
       const ps=f.map(k=>vertices[k])
       for(const indexes of triangola(ps)){
         const poly=indexes.map(j=>ps[j])
@@ -187,7 +189,7 @@ export function preparaMondo(scene,settings={}){
     const defaultFloor=i.color==='#956844'?'noce':i.color==='#c9c8c3'?'pietra':'rovere'
     const kind=i.material||(floor?defaultFloor:'intonaco')
     const m=surface(kind,i.color),z=i.z||0
-    if(i.kind==='mesh')mesh(i,m)
+    if(i.kind==='mesh'||i.kind==='face')mesh(i,m)
     else if(i.kind==='wall')wall(i,m)
     else if(floor||i.kind==='solid')prism(i.points,floor?z-i.h:z,floor?z:z+i.h,m)
   }

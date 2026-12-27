@@ -270,7 +270,7 @@ export function geometry(c,scene,opts) {
       shade:{low,high,color,light}})
   }
   for(const item of scene.items) {
-    if(item.kind==='mesh'){
+    if(item.kind==='mesh'||item.kind==='face'){
       meshGeometry(item,c,opts,angle,limit,faces,shadows)
       continue
     }
@@ -450,6 +450,11 @@ export function render(ctx,scene,camera,opts={}) {
     const sel=opts.selected===id||opts.selection?.has(id),over=opts.hover===id
     const edge=sel?'#0476dd':over?'#3095dd':face.flat?'#39728e':c.plan?'#33495a':'#344658b5'
     path(ctx,vs)
+    if(face.edgeOnly){
+      // In pianta una faccia verticale si proietta su un segmento.
+      ctx.strokeStyle=edge;ctx.lineWidth=sel?2.1:over?1.8:1.35;ctx.stroke()
+      return
+    }
     let fill=face.fill
     if(shade) {
       const {low,high,color,light}=shade
@@ -589,7 +594,9 @@ function sectionLoops(segments){
 }
 
 function meshGeometry(item,c,opts,angle,limit,faces,shadows){
-  const {vertices,faces:polys,id,color,material}=item
+  const {id,color,material}=item
+  const open=item.kind==='face',vertices=open?item.points:item.vertices
+  const polys=open?[vertices.map((_,i)=>i)]:item.faces
   if(Number.isFinite(limit)&&vertices.every(p=>p.z<=limit+EPS))limit=Infinity
   const direction=eye(c),view={x:direction.x*Math.cos(c.el),y:direction.y*Math.cos(c.el),z:Math.sin(c.el)}
   const segments=[]
@@ -600,6 +607,10 @@ function meshGeometry(item,c,opts,angle,limit,faces,shadows){
     let pieces,n
     try{n=faceNormal(loop);pieces=convexParts(loop)}catch{continue}
     const facing=planeDot(view,n)
+    // Orient only the lighting and BSP normal. The contour and the direction
+    // used for extrusion must stay unchanged when viewing the reverse side.
+    if(open&&facing<0)n={x:-n.x,y:-n.y,z:-n.z}
+    const edgeOnly=open&&Math.abs(facing)<=EPS
     const illumination=Math.cos(angle)*n.x+Math.sin(angle)*n.y
     const light=bound(.87+.16*illumination+.17*n.z,.61,1.08)
     const edges=new Map(loop.map((p,i)=>[p,loop[(i+1)%loop.length]]))
@@ -609,13 +620,13 @@ function meshGeometry(item,c,opts,angle,limit,faces,shadows){
       if(v.length<3)continue
       for(const p of v)highest=Math.max(highest,p.z)
       silhouette.push(v)
-      if(facing<=EPS)continue
-      const plane=n.z>1-EPS?{}:{n,d:planeDot(n,loop[0])}
+      if(!open&&facing<=EPS)continue
+      const plane=edgeOnly?{edgeOnly:true}:n.z>1-EPS?{}:{n,d:planeDot(n,loop[0])}
       faces.push({id,v,...plane,fill:tint(color,light),material,faceIndex:ix})
     }
   }
   if(highest>EPS&&silhouette.length)shadows.push({h:highest,mesh:silhouette})
-  if(!segments.length)return
+  if(open||!segments.length)return
   const loops=sectionLoops(segments)
   const depth=loops.map(p=>loops.filter(q=>q!==p&&inside(p[0].x,p[0].y,q)).length)
   const convert=p=>new Vector2(p.x,p.y)

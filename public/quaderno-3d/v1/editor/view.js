@@ -1,5 +1,5 @@
 import {lengthText} from '../units.js'
-import {dist, projectWall} from './geometry.js'
+import {dist,area,projectWall} from './geometry.js'
 import {pointsOf,angleAt,rectify,arc,circle,distance3} from './project.js'
 import {geometry} from './render.js'
 import {pageCorners,pageBox} from './base-pdf.js'
@@ -30,7 +30,7 @@ export function camera(w, h, v) {
 export function fit(v, scene, w, h) {
   const cloud=pageCorners(scene.underlay)
   for(const item of scene.items) for(const p of vertices(item)){
-    if(item.kind==='mesh')cloud.push(p)
+    if(item.kind==='mesh'||item.kind==='face')cloud.push(p)
     else if(item.kind==='path')cloud.push('z' in p?p:{...p,z:0})
     else cloud.push({...p,z:item.z||0},{...p,z:(item.z||0)+(item.kind==='floor'?-item.h:item.h||0)})
   }
@@ -55,7 +55,7 @@ export function snap(p, cam, scene, anchor, enabled, ortho, stepSize=.05, axes=n
   if(enabled){
     let best=12, point=null
     for(const i of scene.items) for(const a of vertices(i)){
-      if(!cam.plan&&i.kind==='path'&&a.z)continue
+      if(!cam.plan&&(i.kind==='path'||i.kind==='face')&&a.z)continue
       const d=dist(cam.project(a.x,a.y),p)
       if(d<best){point={...a,hint:'Vertice'};best=d}
     }
@@ -310,8 +310,9 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
   if(item && !draft.length && !dragging){
     const pts=vertices(item)
     if(pts.length<100)for(const p of pts)dot(at(p))
-    if(item.kind==='path'&&pts.length<=9)for(let k=1;k<pts.length;k++){
-      dimension(at(pts[k-1]),at(pts[k]),-18,blue,lengthText(distance3(pts[k-1],pts[k])))
+    if((item.kind==='path'||item.kind==='face'&&!cam.plan)&&pts.length<=9)for(let k=1;k<pts.length+Number(item.kind==='face');k++){
+      const a=pts[k-1],b=pts[k%pts.length]
+      dimension(at(a),at(b),-18,blue,lengthText(distance3(a,b)))
     }
     if(item.kind==='wall') dimension(at(item.a),at(item.b),-24,blue,lengthText(dist(item.a,item.b)))
     if(!cam.plan&&item.kind!=='floor'&&item.h&&visibleH===item.h){
@@ -393,7 +394,7 @@ function* segments(scene,plan){
    const n=pts.length-Number(i.kind==='wall'||i.kind==='path')
    for(let j=0;j<n;j++){
      const a=pts[j],b=pts[(j+1)%pts.length]
-     if(i.kind==='path'&&(!plan&&(a.z||b.z)||!dist(a,b)))continue
+     if((i.kind==='path'||i.kind==='face')&&(!plan&&(a.z||b.z)||!dist(a,b)))continue
      yield {a,b}
    }
  }
@@ -408,8 +409,12 @@ function intersection(l,k){
 }
 export function linePick(cam,scene,p){
  let best=8,key=null
- for(const item of scene.items)if(item.kind==='path'){
+ for(const item of scene.items)if(item.kind==='path'||item.kind==='face'){
    const ps=item.points.map(a=>cam.project(a.x,a.y,a.z))
+   if(item.kind==='face'){
+     if(area(ps)>1e-6)continue
+     ps.push(ps[0])
+   }
    for(let i=1;i<ps.length;i++){
      const a=projectWall({a:ps[i-1],b:ps[i]},p),d=dist(a,p)
      if(d<best){key=item.id;best=d}

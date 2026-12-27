@@ -1,6 +1,6 @@
 import {area,dist} from './geometry.js'
 import {lineLength} from './project.js'
-import {meshStats} from './kernel.js'
+import {meshStats,planeArea} from './kernel.js'
 import {catalogo} from './catalogo.js'
 import {excel} from './computo-xlsx.js'
 
@@ -58,8 +58,8 @@ export function compute(scene,prices={},{byMaterial=false}={}){
       const l=lineLength(i.points)
       stats.paths+=l
       add('tracciato','Sviluppo dei percorsi','m',l,i)
-    }else if(i.kind==='solid'&&i.h===0){
-      const a=area(i.points);stats.faces+=a
+    }else if(i.kind==='face'||i.kind==='solid'&&i.h===0){
+      const a=i.kind==='face'?planeArea(i.points):area(i.points);stats.faces+=a
       add('faccia','Superfici piane, una faccia','m²',a,i)
     }else if(i.kind==='mesh'||i.kind==='solid'){
       const metrics=i.kind==='mesh'?meshStats(i):{

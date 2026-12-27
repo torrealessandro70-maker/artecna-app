@@ -52,7 +52,7 @@ function fits(profile,face){
 export function pianoFaccia(item,index,cam){
   if(!Number.isInteger(index)||index<0||!cam||typeof cam.project!=='function')
     throw Error('Seleziona una faccia visibile del solido.')
-  if(item?.kind==='solid'&&!item.h)throw Error('Dai prima uno spessore alla faccia con Spingi/Tira.')
+  if(item?.kind==='face'||item?.kind==='solid'&&!item.h)throw Error('Dai prima uno spessore alla faccia con Spingi/Tira.')
   const base=asMesh(item),ids=base.faces[index]
   if(!ids)throw Error('La faccia selezionata non esiste più.')
   const loop=ids.map(i=>base.vertices[i])

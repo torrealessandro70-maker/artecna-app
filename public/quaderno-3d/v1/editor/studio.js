@@ -8,11 +8,11 @@ import {tools,markup,properties,layers,extent,side,paletteMenu,action} from './p
 import {pianoFaccia} from './faccia.js'
 import {render,wallHeight} from './render.js'
 import {pageImage} from './base-pdf.js'
-import {sameScene} from './project.js'
+import {sameScene,closedLine} from './project.js'
 import {wallAxis,resizeWall,screenAxis} from './wall-pull.js'
 import {wallSnap} from './wall-snap.js'
 import {leggiStanze} from '../import-stanza.js'
-import {boolean,offset,follow,asMesh,push,faceNormal,convexParts} from './kernel.js'
+import {boolean,offset,follow,asMesh,push,faceNormal,convexParts,extrudePlane} from './kernel.js'
 import {finishes,copy,meta,cleanup,check,classic,visible,center,transform,fresh,group,symbol,replacePart,surface,path,rectify,circle,arc,number} from './project.js'
 
 const point=p=>({x:p.x,y:p.y})
@@ -25,7 +25,7 @@ const splitValues=text=>text.trim().split(/\s*[x×;*]\s*/i)
 const actEl=a=>q('#studio [data-act="'+a+'"]')
 const drawing=k=>['wall','room','line','free','rect','rotated','circle','poly','arc','solid','measure','dim','guide','angle','axes'].includes(k)
 const open=i=>i&&['window','door'].includes(i.kind)
-const body=i=>i&&['solid','floor','mesh'].includes(i.kind)
+const body=i=>i&&['solid','floor','mesh','face'].includes(i.kind)
 const owner=(s,key)=>s.items.find(i=>i.id===key||i.openings?.some(o=>o.id===key))
 const find=(s,key)=>{const i=owner(s,key);return i?.id===key?i:i?.openings?.find(o=>o.id===key)}
 const fail=msg=>{throw Error(msg)}
@@ -94,7 +94,7 @@ export function studio({initial,preview,choose,validRoom}){
  const scalarInput=()=>tool==='rotate'||tool==='scale'
  const measureType=()=>tool==='rotate'?'Gradi (°)':tool==='scale'?'Fattore':withUnit(
    lock?'Asse '+lock:tool==='move'?(open(active())?'Δ':'ΔX × Y × Z'):
-   tool==='room'||tool==='rect'?'L × P':tool==='pull'?(active()?.kind==='mesh'||face>=2?'Spinta':active()?.kind==='solid'?'Altezza':'Misura'):
+   tool==='room'||tool==='rect'?'L × P':tool==='pull'?(active()?.kind==='face'?'Spessore':active()?.kind==='mesh'||face>=2?'Spinta':active()?.kind==='solid'?'Altezza':'Misura'):
    ['circle','poly'].includes(tool)?'Raggio':draft.length?'Lunghezza':active()?.kind==='wall'?'Asse':open(active())?'Centro':'Misura')
  function paint(){
    frame=0
@@ -127,7 +127,7 @@ export function studio({initial,preview,choose,validRoom}){
    overlays(ctx,cam,{draft,cursor,tool,ruler,lock,selection,selected:preview.length===1?selected:null,dims:!preview.length,scene:state,reading:value,guide,visibleH,dragging:!!drag&&!!ghost,sides:defaults.sides,axes,faceRect,pathPreview})
    if(drag?.box&&drag.end){
      const {p,end}=drag,inside=end.x>=p.x
-     ctx.save();ctx.fillStyle=inside?'#126cca1c':'#07856821'
+     ctx.save();ctx.fillStyle=inside?'#126cca33':'#07945838'
      ctx.fillRect(p.x,p.y,end.x-p.x,end.y-p.y)
      ctx.setLineDash(inside?[]:[6,4]);ctx.strokeStyle=inside?'#125cae':'#057366';ctx.lineWidth=1.6
      ctx.strokeRect(p.x,p.y,end.x-p.x,end.y-p.y);ctx.restore()
@@ -154,13 +154,14 @@ export function studio({initial,preview,choose,validRoom}){
    q('#cadComplete').hidden=!start&&!corner
    q('#cadComplete').textContent=tool==='solid'?'Chiudi':corner?'Annulla':'Termina'
    if(axis)q('#cadTip').textContent='Trascina o digita la misura finale. La faccia opposta resta ferma.'+(opts.snap?' Rilascia su «A filo».':'')
-   if(tool==='select'&&opts.multi)q('#cadTip').textContent='Tocca gli oggetti o trascina. → interi, ← anche parziali.'
+   if(tool==='select'&&opts.multi)q('#cadTip').textContent='Aggiungi oggetti o riquadri. → interi, ← anche parziali.'
    if(moving)q('#cadTip').textContent='Indica la destinazione. Esc annulla lo spostamento.'
    const controls=q('#cadAxis')
    const stop=action('cancelOp','X','Annulla posizionamento','Annulla')
    if(tool==='paste'||tool==='grip')controls.innerHTML='<b>'+(tool==='grip'?'Presa':'Incolla')+'</b>'+stop
    else if(tool==='line'||tool==='move'&&!open(i)){
      controls.innerHTML=['X','Y','Z'].map(k=>'<button data-axis="'+k+'" title="Blocca asse '+k+'" aria-label="Blocca asse '+k+'" aria-pressed="'+(k===lock)+'">'+k+'</button>').join('')+(moving?stop:'')
+     if(tool==='line'&&draft.length>=3)controls.insertAdjacentHTML('beforeend',action('closeLine','Square','Chiudi faccia','Chiudi faccia'))
    }else if(tool==='select'&&(opts.multi||keys.length||clipboard)){
      const copyable=keys.length&&!keys.some(k=>open(find(scene,k)))
      controls.innerHTML=(opts.multi||keys.length?'<b>'+keys.length+' sel.</b>':'')+
@@ -234,7 +235,7 @@ export function studio({initial,preview,choose,validRoom}){
  }
  function boxSelect(d,p){
    const hit=boxKeys(visible(scene),cam,d.p,p,opts)
-   const result=new Set(keys)
+   const result=new Set(d.additive?keys:[])
    for(const id of hit){
      const g=groupOf(id)
      for(const k of g&&g.id!==edit?g.ids:[id])result.add(k)
@@ -395,13 +396,18 @@ export function studio({initial,preview,choose,validRoom}){
  function finish(close=false){
    if(['solid','line','free'].includes(tool)&&draft.length>1){
      let pts=draft.map(sourcePoint)
-     const space=tool==='line'&&pts.some(p=>Math.abs(p.z-pts[0].z)>1e-6)
-     if(close&&space){
-       if(pts.length>=512){toast('Termina la linea prima di aggiungere altri punti.');return false}
-       pts.push(pts[0]);close=false
+     let i
+     if(close&&tool==='line'){
+       try{i=closedLine(pts)}
+       catch(e){
+         if(pts.length>=512){toast('Termina la linea prima di aggiungere altri punti.');return false}
+         i=path([...pts,pts[0]])
+         toast(e.message+' Contorno conservato come linea.')
+       }
+     }else{
+       if(close&&pts.length>60)pts=Array.from({length:60},(_,j)=>pts[Math.floor(j*pts.length/60)])
+       i=tool==='solid'||close?surface(pts,tool==='solid'?defaults.solidHeight:0):path(pts)
      }
-     if(close&&pts.length>60)pts=Array.from({length:60},(_,j)=>pts[Math.floor(j*pts.length/60)])
-     const i=tool==='solid'||close?surface(pts,tool==='solid'?defaults.solidHeight:0):path(pts)
      if(!add([i],i.id))return false
    }
    done();return true
@@ -458,8 +464,8 @@ export function studio({initial,preview,choose,validRoom}){
    if(i.kind==='solid'&&(!i.h||fi===1||fi==null)){
      i.h=d;return
    }
-   if(!body(i)||fi==null)fail('Seleziona la faccia da spingere.')
-   const next=push(i,fi,d)
+   if(!body(i)||fi==null&&i.kind!=='face')fail('Seleziona la faccia da spingere.')
+   const next=i.kind==='face'?extrudePlane(i,d):push(i,fi,d)
    for(const k of Object.keys(i))delete i[k]
    Object.assign(i,next)
  }
@@ -507,7 +513,7 @@ export function studio({initial,preview,choose,validRoom}){
      if(keys.length!==1||groupOf(i.id)&&groupOf(i.id).id!==edit)fail('Apri il gruppo con la matita, poi scegli la faccia.')
      if(drag?.k==='pull'){drag=null;ghost=null;reading='';tips();draw()}
      if(change(i.id,o=>extrusion(o,face,x))&&i.kind!=='wall')face=null
-   }else if(keys.length===1&&x>0&&!['mesh','path'].includes(i.kind))change(i.id,o=>{
+   }else if(keys.length===1&&x>0&&!['mesh','path','face'].includes(i.kind))change(i.id,o=>{
      if(o.kind==='wall')o.b=along(o,x)
      else if(open(o))o.at=x
      else o.h=x
@@ -625,9 +631,14 @@ export function studio({initial,preview,choose,validRoom}){
    if(tool==='line'){
      const use=opts.snap&&!e.altKey,ortho=opts.ortho||e.shiftKey
      const state=visible(scene)
-     if(use&&!lock&&draft.length>=3){
+     if(use&&draft.length>=3){
        const start=draft[0]
-       if(dist(p,cam.project(start.x,start.y,start.z))<10)return {...start,hint:'Chiudi'}
+       if(dist(p,cam.project(start.x,start.y,start.z))<10){
+         const dir=lock&&axisVector(1)
+         const compatible=!dir||(lock==='Z'?dist(a,start)<1e-6:
+           Math.abs(a.z-start.z)<1e-6&&Math.abs((a.x-start.x)*dir.y-(a.y-start.y)*dir.x)<1e-6)
+         if(compatible)return {...start,hint:'Chiudi'}
+       }
      }
      const target=!use?null:cam.plan?snap(p,cam,state,null,true,false,opts.step,axes):
        targetAt(p,cam,state,{...opts,faces:!a})
@@ -676,10 +687,10 @@ export function studio({initial,preview,choose,validRoom}){
    const i=find(scene,key)
    hover=null;hoverFace=null;hoverPoint=null
    let k=e.button===1||e.button===2?(e.shiftKey||v.plan?'pan':'orbit'):tool
-   if(k==='select'&&open(i)&&!opts.multi&&!multiKey(e))k='move'
    if(k==='pull'&&(!body(i)&&!(i?.kind==='wall'&&typeof fi==='string')||groupOf(key)&&groupOf(key).id!==edit))k='badPull'
    drag={k,p,key,anchor:cursorAt(p,e),world:cam.ground(p),moved:false,dx:v.dx,dy:v.dy,az:v.az,el:v.el,fi}
-   drag.box=k==='select'&&(opts.multi||multiKey(e))
+   drag.box=k==='select'
+   drag.additive=opts.multi||multiKey(e)
    if(k==='badPull')select(null)
    if(['move','rotate','scale','pull'].includes(k)){
      if(k==='pull'||!keys.includes(key))select(key,false,drag.fi)
@@ -714,9 +725,13 @@ export function studio({initial,preview,choose,validRoom}){
        i.h=clamp(round(i.h+change),.02,20)
        reading='Altezza '+lengthText(i.h)
      }else{
-       const m=asMesh(i),f=m.faces[d.fi]
-       if(!f)fail('Scegli una faccia visibile.')
-       const n=faceNormal(f.map(j=>m.vertices[j]))
+       let points=i.points
+       if(i.kind!=='face'){
+         const m=asMesh(i),f=m.faces[d.fi]
+         if(!f)fail('Scegli una faccia visibile.')
+         points=f.map(j=>m.vertices[j])
+       }
+       const n=faceNormal(points)
        const dir=screenAxis(cam,n)
        const t=(dx*dir.x+dy*dir.y)/dir.pixels
        const x=round(t);reading='Spinta '+lengthText(x)
@@ -785,9 +800,9 @@ export function studio({initial,preview,choose,validRoom}){
      if(d.k==='free'&&draft.length<510&&dist(draft.at(-1),cursor)*cam.unit>5)draft.push(point(cursor))
    }else if((d.k==='opening'||d.k==='relief')){
      try{if(!corner)openingAt(d.p,d.key);openingAt(p,d.key,true)}catch{/* nessun muro puntato */}
-   }else if(d.k==='pan'||(d.k==='select'&&v.plan)){
+   }else if(d.k==='pan'){
      v.dx=d.dx+dx;v.dy=d.dy+dy
-   }else if(d.k==='orbit'||d.k==='select'){
+   }else if(d.k==='orbit'){
      v.az=d.az-dx*.008;v.el=clamp(d.el+dy*.007,.115,1.52)
    }else if(d.key&&['move','rotate','scale','pull'].includes(d.k)){
      try{
@@ -1062,6 +1077,7 @@ export function studio({initial,preview,choose,validRoom}){
  function act(k){
    if(k==='undo'||k==='redo')return undo(k==='redo')
    if(k==='done')return finish()
+   if(k==='closeLine'&&tool==='line'&&draft.length>=3)return finish(true)
    if(k==='apply')return precise()
    if(k==='cancelOp')return escape()
    if(tracing()&&!['grid','snap','ortho','wide','in','out','fit','reset','sidebar','cut','plan','iso','palette'].includes(k)&&!finish())return
@@ -1070,6 +1086,12 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='paste'||k==='pasteQuick')return beginPaste()
    if(k==='grip'){requireItems();return chooseTool('grip')}
    if(k==='open')return q('#cadFile').click()
+   if(k==='makeFace'&&keys.length===1&&active()?.kind==='path'){
+     return change(current(),item=>{
+       const next=closedLine(item.points)
+       Object.assign(item,next,{id:item.id})
+     })
+   }
    if(k==='pdf')return openPDF()
    if(k==='togglePDF'&&scene.underlay){
      const hidden=!scene.underlay.hidden
@@ -1114,7 +1136,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='follow')return followTool()
    if(['union','intersect','subtract'].includes(k)){
      const [a,b]=selectedItems()
-     if(keys.length!==2||!body(a)||!body(b)){
+     if(keys.length!==2||!body(a)||!body(b)||a.kind==='face'||b.kind==='face'){
        opts.multi=true;sync();return toast('Scegli due solidi con Multipla. Sottrai toglie il secondo dal primo.')
      }
      const result=boolean(a,b,k),s=copy(scene)
@@ -1225,6 +1247,7 @@ export function studio({initial,preview,choose,validRoom}){
  })
  input.onfocus=()=>input.select()
  function escape(){
+   if(drag?.box){drag=null;reading='';draw();return true}
    if(tracing()){finish();return true}
    if(placing()){done();return true}
    if(draft.length||tool!=='select'||keys.length||ruler||edit||opts.multi){
