@@ -43,6 +43,25 @@ export function makeWall(a, b, h = 2.8, t = .15) {
   return { id: id(), kind: 'wall', a: copy(a), b: copy(b), h, t, color: '#efede4', openings: [] }
 }
 
+// Le due estremità sono misurate in asse. Il taglio, in metri, è positivo
+// lungo A → B sul fianco +n e ha segno opposto sull'altro fianco.
+export function wallCorners(w) {
+  const {a,b,t}=w, L=dist(a,b)
+  const u=(b.x-a.x)/L, v=(b.y-a.y)/L
+  const end=(p,cut,s)=>point(p.x+s*(u*cut-v*t/2),p.y+s*(v*cut+u*t/2))
+  const {cutA=0,cutB=0}=w
+  return [end(a,cutA,1),end(b,cutB,1),end(b,cutB,-1),end(a,cutA,-1)]
+}
+
+// Un'apertura deve rientrare fra i due spigoli più interni delle testate.
+export function openingRange(w) {
+  return {start:Math.abs(w.cutA??0),end:dist(w.a,w.b)-Math.abs(w.cutB??0)}
+}
+export function openingCenter(w,at,width) {
+  const {start,end}=openingRange(w)
+  return end-start<width?(start+end)/2:Math.min(Math.max(at,start+width/2),end-width/2)
+}
+
 function rectangle(a, b, margin = 0) {
   const x = Math.min(a.x, b.x) - margin, y = Math.min(a.y, b.y) - margin
   const X = Math.max(a.x, b.x) + margin, Y = Math.max(a.y, b.y) + margin
@@ -96,6 +115,14 @@ function checkWall(wall, unique) {
   const length = dist(wall.a, wall.b)
   if (length < .1 - EPS) return 'Il muro deve essere lungo almeno 10 cm.'
   if (!between(wall.t, .04, .8)) return 'Lo spessore del muro deve essere compreso tra 4 e 80 cm.'
+  if ('cutA' in wall || 'cutB' in wall) {
+    const max=1.5*wall.t+EPS
+    if (![wall.cutA,wall.cutB].every(c=>between(c,-max,max)) ||
+        Math.abs(wall.cutA)+Math.abs(wall.cutB)>length-.001+EPS)
+      return 'I tagli obliqui non sono compatibili con le misure del muro.'
+    if (!wallCorners(wall).every(p=>between(p.x,-200-EPS,200+EPS)&&between(p.y,-200-EPS,200+EPS)))
+      return 'Le estremità del muro superano i limiti del disegno.'
+  }
   if (!Array.isArray(wall.openings) || wall.openings.length > 30) return 'Massimo 30 aperture per muro.'
   for (let i = 0; i < wall.openings.length; i++) {
     const o = wall.openings[i]
@@ -107,6 +134,9 @@ function checkWall(wall, unique) {
     if (!between(o.sill, 0, 20) || (o.kind === 'door' && o.sill !== 0) ||
         o.sill + o.h > wall.h + EPS) return 'Controlla la quota da terra e l’altezza del vano.'
     if (!between(o.at, o.w / 2 - EPS, length - o.w / 2 + EPS)) return 'L’apertura esce dal muro.'
+    const {start,end}=openingRange(wall)
+    if (!between(o.at, start+o.w/2-EPS, end-o.w/2+EPS))
+      return 'L’apertura incontra un taglio obliquo. Spostala verso il centro o riduci la larghezza.'
     for (let j = 0; j < i; j++) {
       const other = wall.openings[j]
       if (Math.abs(o.at - other.at) < (o.w + other.w) / 2 - EPS) return 'Due aperture si sovrappongono sul muro.'
@@ -129,7 +159,9 @@ export function validate(scene) {
   for (const item of scene.items) {
     const wall = item?.kind === 'wall'
     if (!wall && !['floor', 'solid'].includes(item?.kind)) return 'Tipo di elemento non riconosciuto.'
-    if (!shape(item, wall ? ['id', 'kind', 'a', 'b', 'h', 't', 'color', 'openings'] : ['id', 'kind', 'points', 'h', 'color']) ||
+    const keys=wall ? ['id', 'kind', 'a', 'b', 'h', 't', 'color', 'openings'] : ['id', 'kind', 'points', 'h', 'color']
+    if (wall && ('cutA' in item || 'cutB' in item)) keys.push('cutA','cutB')
+    if (!shape(item, keys) ||
         !unique(item.id)) return 'Elemento non valido o identificativo ripetuto.'
     if (typeof item.color !== 'string' || !/^#[a-fA-F0-9]{6}$/.test(item.color)) return 'Colore non valido.'
     if (!between(item.h, wall ? .1 : .02, 20)) return wall
@@ -183,7 +215,7 @@ export function toRoom(scene) {
   if (validate(scene) || scene.items.length !== 5) return null
   const floor = scene.items.find(i => i.kind === 'floor')
   const walls = scene.items.filter(i => i.kind === 'wall')
-  if (floor?.points.length !== 4 || walls.length !== 4) return null
+  if (floor?.points.length !== 4 || walls.length !== 4 || walls.some(w=>'cutA' in w)) return null
   const { t: S, h: H } = walls[0], color = walls[0].color.toLowerCase()
   if (!between(H, 1.5, 6) || walls.some(w => w.t !== S || w.h !== H || w.color.toLowerCase() !== color)) return null
   const xs = floor.points.map(p => p.x), ys = floor.points.map(p => p.y)

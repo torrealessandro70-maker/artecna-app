@@ -228,6 +228,9 @@ function frame(ctx,c,a,b,z,opening) {
 function wallJoins(walls) {
   const links=new Map()
   for(const w of walls) {
+    // Un profilo ricostruito ha già le sue testate, anche quando una
+    // delle due è diritta. Non raccordare nuovamente il muro adiacente.
+    if('cutA' in w)continue
     for(const [a,b] of [[w.a,w.b],[w.b,w.a]]) {
       const k=key(a,w)
       if(!links.has(k))links.set(k,[])
@@ -333,8 +336,8 @@ function build(c,scene,opts,styles) {
     const col=style?.color||w.color||'#efede4',cap=c.plan?tint(col,.64,26):tint(col,.56,112)
     const cuts=[...(w.openings||[])].sort((a,b)=>a.at-b.at)
     const first=cuts[0],last=cuts[cuts.length-1]
-    const x0=join(w,a,1,u,n,first?first.at-first.w/2:L/2)
-    const x1=join(w,b,-1,u,n,last?L-last.at-last.w/2:L/2)
+    const x0=w.cutA??join(w,a,1,u,n,first?first.at-first.w/2:L/2)
+    const x1=w.cutB??join(w,b,-1,u,n,last?L-last.at-last.w/2:L/2)
     function pt(x,s,z=0,edge=true){
       const offset=x===0?x0:x===L?x1:0
       return point(a.x+(x+s*offset)*u.x+s*T*n.x,a.y+(x+s*offset)*u.y+s*T*n.y,z+wallBase,edge)
@@ -395,7 +398,7 @@ function build(c,scene,opts,styles) {
         }
         if(high<=H+EPS) {
           if(o.kind==='door') {
-            const left=Math.max(.001,i-.048),right=Math.min(L-.001,j+.048)
+            const left=Math.max(.001,Math.abs(w.cutA||0),i-.048),right=Math.min(L-.001,L-Math.abs(w.cutB||0),j+.048)
             const f=front*(1+.013/T), head=Math.min(high+.048,H)
             const trim=(start,finish,z,h) => {
               if(finish>start)wallVertical(pt(start,f),pt(finish,f),z,h,o.id,'#c79870',undefined,null,0,H)

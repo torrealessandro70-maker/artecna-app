@@ -1,4 +1,4 @@
-import {dist,along} from './geometry.js'
+import {dist,along,openingCenter,wallCorners} from './geometry.js'
 import {gridValue} from './scatto.js'
 import {lengthText,formatLength} from '../units.js'
 import {q,esc} from '../ui.js'
@@ -7,7 +7,7 @@ import {analizzaPareti,creaPareti,vicino,trattoIndicato,applicaPareti,vanoSotto}
 const span=w=>dist(w.a,w.b)
 function centroVano(w,request,width){
   const at=gridValue(vicino([w],request.pos).at,request.step)
-  return span(w)<width?span(w)/2:Math.min(Math.max(at,width/2),span(w)-width/2)
+  return openingCenter(w,at,width)
 }
 function misure(w){
   return lengthText(span(w))+' × '+lengthText(w.t)+' · altezza '+lengthText(w.h)+(w.z?' · base '+lengthText(w.z):'')
@@ -28,9 +28,9 @@ function anteprima(canvas,walls,index,vano,plan){
   const ctx=canvas.getContext('2d'),width=canvas.width,height=canvas.height
   ctx.clearRect(0,0,width,height)
   let x=Infinity,y=Infinity,X=-Infinity,Y=-Infinity
-  for(const w of [...walls,...plan.existing])for(const p of [w.a,w.b]){
-    x=Math.min(x,p.x-w.t/2);X=Math.max(X,p.x+w.t/2)
-    y=Math.min(y,p.y-w.t/2);Y=Math.max(Y,p.y+w.t/2)
+  for(const w of [...walls,...plan.existing])for(const p of wallCorners(w)){
+    x=Math.min(x,p.x);X=Math.max(X,p.x)
+    y=Math.min(y,p.y);Y=Math.max(Y,p.y)
   }
   const traces=plan.pending.map(({source})=>source.vertices||source.points)
   for(const ps of traces)for(const p of ps){
@@ -42,10 +42,17 @@ function anteprima(canvas,walls,index,vano,plan){
     ctx.beginPath();ctx.moveTo(...xy(a));ctx.lineTo(...xy(b));ctx.lineWidth=Math.max(2,size*scale)
     ctx.strokeStyle=color;ctx.stroke()
   }
-  for(const w of plan.existing)stroke(w.a,w.b,'#536479',w.t)
+  function drawWall(w,color){
+    if(!('cutA'in w))return stroke(w.a,w.b,color,w.t)
+    const [a,...rest]=wallCorners(w)
+    ctx.beginPath();ctx.moveTo(...xy(a))
+    for(const p of rest)ctx.lineTo(...xy(p))
+    ctx.closePath();ctx.fillStyle=color;ctx.fill()
+  }
+  for(const w of plan.existing)drawWall(w,'#536479')
   const colors=plan.ready.flatMap(e=>e.tratti.map(()=>e.rettifica?'#ae6400':'#008065'))
   for(const [j,w] of walls.entries()){
-    stroke(w.a,w.b,index===j?'#115caa':colors[j],w.t)
+    drawWall(w,index===j?'#115caa':colors[j])
     for(const o of w.openings)stroke(along(w,o.at-o.w/2),along(w,o.at+o.w/2),'#9fdcfe',w.t)
   }
   for(const [n,ps] of traces.entries()){

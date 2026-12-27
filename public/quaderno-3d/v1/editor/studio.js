@@ -1,6 +1,6 @@
 import {unit,setUnit,parseLength,formatLength,lengthText} from '../units.js'
 import {q,qa,esc,save,toast,modal,dirty} from '../ui.js'
-import {id,dist,along,projectWall,makeWall,makeRoom,fromRoom} from './geometry.js'
+import {id,dist,along,projectWall,makeWall,makeRoom,fromRoom,openingCenter} from './geometry.js'
 import {targetAt,wallTarget} from './agganci.js'
 import {capture,prepare,translated,deltaTo} from './trasferisci.js'
 import {camera,fit,overlays,snap,lineCursor,alignLine,distance3,boxKeys,clamp,fmt,clean,vertices,linePick,wallPoint} from './view.js'
@@ -863,8 +863,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(vanoSotto(w,defaults[tool])||openingSelection.includes(w.id))
      return convertWalls([w.id],{kind:tool,pos,step:gridStep(e),architrave:w})
    const o={id:id(),kind:tool,...defaults[tool]}
-   const len=dist(w.a,w.b)
-   o.at=clamp(gridValue(projectWall(w,pos).at,gridStep(e)),o.w/2,len-o.w/2)
+   o.at=openingCenter(w,gridValue(projectWall(w,pos).at,gridStep(e)),o.w)
    const next=copy(scene)
    find(next,w.id).openings.push(o)
    if(commit(next,o.id))done()
@@ -1212,7 +1211,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(open(active())){
      const x=round(world.x-d.world.x),y=round(world.y-d.world.y)
      const next=copy(scene),i=find(next,current()),w=owner(next,current()),a=along(w,i.at)
-     i.at=clamp(round(projectWall(w,{x:a.x+x,y:a.y+y}).at),i.w/2,dist(w.a,w.b)-i.w/2)
+     i.at=openingCenter(w,round(projectWall(w,{x:a.x+x,y:a.y+y}).at),i.w)
      reading='Centro '+lengthText(i.at);return next
    }
    return destination(d.origin,p,e,false)
@@ -1716,7 +1715,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='new')return modal('Nuovo disegno','<p>Inizia su una pianta vuota.'+(scene!==saved?' Le modifiche non salvate al disegno attuale andranno perse.':'')+'</p><label>Nome<input id="cadNewName" maxlength="90" value="Nuovo progetto"></label>','Crea disegno',()=>replace({name:q('#cadNewName').value.trim()||'Nuovo progetto',items:[]},{plan:true}))
    if(k==='save'){
      if(draft.length>1)return toast('Chiudi la forma o interrompi il tracciamento prima di salvare.')
-     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.openings?.some(o=>o.display||o.swing)||i.hidden||'z'in i)
+     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.openings?.some(o=>o.display||o.swing)||i.hidden||'z'in i||'cutA'in i)
      const file=new Blob([JSON.stringify({formato:extended?'ARTECNA-MODELLO-3':'ARTECNA-MODELLO-2',scene})],{type:'application/json'})
      if(file.size>16e6)fail('Modello oltre 16 MB. Riduci la complessità delle copie prima di esportare.')
      save(file,'ARTECNA-modello-3D.json')

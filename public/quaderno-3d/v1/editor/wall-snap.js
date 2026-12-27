@@ -1,17 +1,10 @@
-import {dist} from './geometry.js'
+import {dist,wallCorners} from './geometry.js'
 import {wallAxis} from './wall-pull.js'
 
 // Coordinate locali in metri: x dalla faccia fissa verso quella in movimento,
 // y lungo la faccia. Il ritaglio evita agganci alle infinite rette dei muri.
 const EPS = 1e-8
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x))
-
-function corners(w) {
-  const scale = w.t / (2 * dist(w.a,w.b))
-  const dx = (w.a.y-w.b.y)*scale, dy = (w.b.x-w.a.x)*scale
-  const corner = (p,s) => ({x:p.x+s*dx, y:p.y+s*dy})
-  return [corner(w.a,1), corner(w.b,1), corner(w.b,-1), corner(w.a,-1)]
-}
 
 function clip(polygon, distance) {
   const out = []
@@ -40,8 +33,10 @@ export function wallSnap(wall, role, proposed, items, tolerance, rounded = propo
   const world = (x,y,z) => ({x:ox+x*nx-y*ny, y:oy+x*ny+y*nx, z})
   const gap = top ? .1 : 0
   // Un vano non può essere tagliato da un accorciamento o un abbassamento.
+  const cutA=Math.abs(wall.cutA||0),cutB=Math.abs(wall.cutB||0)
   const min = (wall.openings || []).reduce((limit,o)=>Math.max(limit,top ? o.sill+o.h :
-    axis.key === 't' ? 0 : (role === 'a' ? L-o.at : o.at)+o.w/2),axis.min)
+    axis.key === 't' ? 0 : (role === 'a' ? L-o.at+cutA : o.at+cutB)+o.w/2),
+    axis.key==='length'?Math.max(axis.min,cutA+cutB+.001):axis.min)
   const reference = top ? proposed : current
   let best = null, alignment = null
   if (Math.abs(proposed-current) <= EPS) return null
@@ -49,7 +44,7 @@ export function wallSnap(wall, role, proposed, items, tolerance, rounded = propo
     if (other.kind !== 'wall' || other.id === wall.id || !(dist(other.a,other.b) > EPS)) continue
     const base=wall.z||0,low=Math.max(base,other.z||0),high=Math.min(base+wall.h,(other.z||0)+other.h)
     if(!top&&high<=low+EPS)continue
-    const box = corners(other).map(local)
+    const box = wallCorners(other).map(local)
     if (!top && (box.every(p=>p.y >= half-EPS) || box.every(p=>p.y <= -half+EPS))) {
       // Due muri in prosecuzione hanno un bordo in comune, senza sovrapporsi.
       // Si può allineare il fianco al tratto adiacente con spessore diverso.

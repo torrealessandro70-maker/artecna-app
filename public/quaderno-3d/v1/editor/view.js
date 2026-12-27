@@ -1,6 +1,6 @@
 import {lengthText} from '../units.js'
 import {gridValue} from './scatto.js'
-import {dist,area,projectWall} from './geometry.js'
+import {dist,area,projectWall,wallCorners,openingRange} from './geometry.js'
 import {pointsOf,angleAt,rectify,arc,circle,distance3} from './project.js'
 import {geometry} from './render.js'
 import {guideAxis,guideEnds,guidePoints} from './riferimenti.js'
@@ -31,7 +31,7 @@ export function camera(w, h, v) {
 
 export function fit(v, scene, w, h) {
   const cloud=pageCorners(scene.underlay)
-  for(const item of scene.items) for(const p of vertices(item)){
+  for(const item of scene.items) for(const p of item.kind==='wall'&&'cutA'in item?wallCorners(item):vertices(item)){
     if(item.kind==='mesh'||item.kind==='face')cloud.push(p)
     else if(item.kind==='path')cloud.push('z' in p?p:{...p,z:0})
     else cloud.push({...p,z:item.z||0},{...p,z:(item.z||0)+(item.kind==='floor'?-item.h:item.h||0)})
@@ -563,7 +563,8 @@ export function wallPoint(cam,wall,p,step=0){
  const A=cam.project(origin.x,origin.y,base),B=cam.project(origin.x+u,origin.y+v,base)
  if(Math.abs(B.x-A.x)<.01||cam.plan)throw Error('Ruota la vista per vedere la parete di fronte.')
  const raw=(p.x-A.x)/(B.x-A.x)
- const at=clamp(gridValue(raw,step),0,L)
+ const {start,end}=openingRange(wall)
+ const at=clamp(gridValue(raw,step),start,end)
  const z=clamp(gridValue((A.y+raw*(B.y-A.y)-p.y)/Math.cos(cam.el)/cam.unit,step),0,wall.h)
  const pos=(d,h)=>({x:origin.x+d*u,y:origin.y+d*v,z:base+h})
  return {at,z,pos}

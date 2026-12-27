@@ -1,7 +1,8 @@
-import {dist,id,makeWall,projectWall} from './geometry.js'
+import {dist,id,makeWall,projectWall,openingRange} from './geometry.js'
 import {check,copy,distance3,visible} from './project.js'
 import {wallAxisPoints,joinWallAxes} from './wall-side.js'
 import {profiloMuro} from './profilo-muro.js'
+import {risvolti} from './risvolti.js'
 import {corpiParete,prismaMuro,pareteVerticale,muroConVani,anelloMuro} from './prisma-muro.js'
 
 const eps=1e-7
@@ -14,13 +15,23 @@ const sameLevel=ps=>ps.every(p=>Math.abs((p.z??0)-(ps[0].z??0))<eps)
 export function vanoSotto(w,apertura){
   if(!(w.z>=1.5&&w.z+w.h<=20&&w.h<apertura.h+apertura.sill&&
        w.z>=apertura.sill+.1&&!w.openings.length))return null
-  const width=dist(w.a,w.b)
-  return {at:width/2,w:width,h:w.z-apertura.sill,sill:apertura.sill}
+  const {start,end}=openingRange(w)
+  if(end-start<.1)return null
+  return {at:(start+end)/2,w:end-start,h:w.z-apertura.sill,sill:apertura.sill}
 }
 
 function descrivi(source,adatta){
   const ps=source.points
-  const profilo=points=>profiloMuro(points,{adatta})
+  const profilo=points=>{
+    try{return profiloMuro(points,{adatta})}
+    catch(error){
+      const tratti=risvolti(points,{adatta})
+      if(tratti)return tratti
+      if(error.message.includes('a squadra'))
+        throw Error('Il contorno non si può dividere in muri di spessore costante entro 5 mm. Controlla rientri, incroci e parallelismo dei fianchi.')
+      throw error
+    }
+  }
   if(source.kind==='mesh'){
     // Un'apertura a tutta altezza lascia più corpi nello stesso oggetto.
     // Ogni tratto conserva le proprie quote e i propri vani.
@@ -73,6 +84,7 @@ function creaTratti(entry,params){
   for(const tratto of tratti){
     const {a,b}=tratto.t?tratto:wallAxisPoints(tratto.a,tratto.b,params.t,params.side)
     const w=makeWall(a,b,tratto.h??(h||params.h),tratto.t||params.t)
+    if('cutA'in tratto){w.cutA=tratto.cutA;w.cutB=tratto.cutB}
     if(!walls.length)w.id=source.id
     if(tratto.z??z)w.z=tratto.z??z
     w.color=source.color
@@ -142,8 +154,9 @@ export function creaPareti(plan,params){
 
 export function contienePunto(w,p){
   const len=dist(w.a,w.b)
-  const at=((p.x-w.a.x)*(w.b.x-w.a.x)+(p.y-w.a.y)*(w.b.y-w.a.y))/len
-  return at>=-eps&&at<=len+eps&&dist(projectWall(w,p),p)<=w.t/2+eps
+  const u=(w.b.x-w.a.x)/len,v=(w.b.y-w.a.y)/len
+  const x=p.x-w.a.x,y=p.y-w.a.y,at=x*u+y*v,side=2*(y*u-x*v)/w.t
+  return Math.abs(side)<=1+eps&&at>=side*(w.cutA??0)-eps&&at<=len+side*(w.cutB??0)+eps
 }
 
 export function vicino(walls,p){

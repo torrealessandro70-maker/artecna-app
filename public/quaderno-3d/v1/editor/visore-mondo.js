@@ -42,6 +42,21 @@ export function direzioneInterna(scene,[x,y,z]){
   return heading
 }
 
+// Gli scarti delle testate sono misurati sul fianco positivo del muro.
+// Il fianco opposto ha lo stesso scarto a segno cambiato.
+function asseMuro(w){
+  const {a,b}=w,t=w.t/2,z=w.z||0,len=Math.hypot(b.x-a.x,b.y-a.y)
+  const u=(b.x-a.x)/(len||1),v=(b.y-a.y)/(len||1)
+  function P(x,y,h,muratura=false){
+    if(muratura&&t>EPS){
+      const scarto=x===0?w.cutA:x===len?w.cutB:0
+      if(scarto)x+=scarto*y/t
+    }
+    return [a.x+x*u-y*v,a.y+x*v+y*u,h+z]
+  }
+  return {len,t,u,v,P}
+}
+
 export function ingombro(scene){
   const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity]
   let interno
@@ -53,7 +68,13 @@ export function ingombro(scene){
     const z=i.z||0
     if(i.kind==='path')continue
     if(i.kind==='wall'){
-      for(const p of [i.a,i.b]){include({x:p.x-i.t/2,y:p.y-i.t/2},z);include({x:p.x+i.t/2,y:p.y+i.t/2},z+i.h)}
+      if(i.cutA||i.cutB){
+        const {len,t,P}=asseMuro(i)
+        for(const x of [0,len])for(const y of [-t,t]){
+          const [X,Y]=P(x,y,0,true)
+          include({x:X,y:Y},z);include({x:X,y:Y},z+i.h)
+        }
+      }else for(const p of [i.a,i.b]){include({x:p.x-i.t/2,y:p.y-i.t/2},z);include({x:p.x+i.t/2,y:p.y+i.t/2},z+i.h)}
     }else if(i.kind==='mesh'||i.kind==='face'){
       for(const p of i.kind==='face'?i.points:i.vertices)include(p,p.z)
     }else if(['solid','floor'].includes(i.kind)) {
@@ -135,20 +156,19 @@ export function preparaMondo(scene,settings={}){
   }
   const ends=scene.items.filter(i=>i.kind==='wall').flatMap(i=>[i.a,i.b])
   function wall(w,mat){
-    const a=w.a,b=w.b,t=w.t/2,len=Math.hypot(b.x-a.x,b.y-a.y)
+    const a=w.a,{t,len,u,v,P}=asseMuro(w)
     if(len<EPS)return
-    const u=(b.x-a.x)/len,v=(b.y-a.y)/len
     const side=p=>(p.x-a.x)*-v+(p.y-a.y)*u
     const facing=-v*Math.sin(settings.az)+u*Math.cos(settings.az)
     const cut=settings.cut&&abs(facing)>.06&&ends.every(p=>side(p)*Math.sign(facing)<t+EPS)
       &&side({x:box.center[0],y:box.center[1]})*Math.sign(facing)<-t
     const z=w.z||0,H=min(cutZ-z,cut ? .26 : w.h)
     if(H<=EPS)return
-    function P(x,y,h){return [a.x+x*u-y*v,a.y+x*v+y*u,h+z]}
     function block(x,X,h,hh,y=-t,Y=t,m=mat){
       const high=min(H,hh)
       if(high<=h+EPS||X<=x+EPS||Y<=y+EPS)return
-      const p=[P(x,y,h),P(x,Y,h),P(X,Y,h),P(X,y,h)]
+      const muro=m===mat
+      const p=[P(x,y,h,muro),P(x,Y,h,muro),P(X,Y,h,muro),P(X,y,h,muro)]
       const q=p.map(([x,y])=>[x,y,high+z])
       quad(...p,m);quad(...q,m)
       for(let i=0;i<4;i++){const j=(i+1)%4;quad(p[i],p[j],q[j],q[i],m)}
