@@ -48,6 +48,13 @@ export const action=(k,ic,name,label='')=>'<button type="button" data-act="'+k+'
 const cmd=(k,ic,name)=>action(k,ic,name,name)
 const transparency=cmd('transparency','Transparency','Trasparenza')
 export const orthoButton=action('ortho','Ortho','Orto · Vincola agli assi (F8)','Orto')
+export function measureControls(tool,mode,hasReading){
+ if(tool==='tape')return [['across','Perpendicolare'],['along','Lungo il tratto']].map(([key,title])=>
+   '<button type="button" data-guide-mode="'+key+'" aria-pressed="'+(mode===key)+'">'+title+'</button>').join('')+orthoButton
+ if(!hasReading)return orthoButton
+ return action('keepDim','AlignHorizontalJustifyCenter','Crea quota','Crea quota')+
+   action('keepGuide','PencilRuler','Crea guida dalla misura','Crea guida')+orthoButton
+}
 export const wallSides={left:'Sinistra',center:'Centro',right:'Destra'}
 export function wallControls(side){
  return Object.entries(wallSides).map(([k,label])=>
@@ -147,8 +154,10 @@ export function properties(item,defaults,scene,tool){
     title=item.kind==='solid'&&!item.h?'Faccia':names[item.kind]
     desc=info(item)
     if(item.kind==='face')desc+=' · Spingi/Tira per dare spessore.'
-    if(item.kind==='path'&&item.points.length>=4&&distance3(item.points[0],item.points.at(-1))<1e-6)
-      buttons=action('makeFace','Square','Crea faccia dal contorno chiuso','Crea faccia')
+    if(item.kind==='path'&&item.points.length>=3){
+      const closed=distance3(item.points[0],item.points.at(-1))<1e-6
+      buttons=action('makeFace','Square',closed?'Crea faccia dal contorno chiuso':'Unisci gli estremi e crea una faccia',closed?'Crea faccia':'Chiudi faccia')
+    }
     const w=item.kind==='wall',opening=['door','window'].includes(item.kind)
     if(w)fields+=numField('length','Lunghezza',dist(item.a,item.b))
     if(opening)fields+=numField('w','Larghezza',item.w)

@@ -284,13 +284,37 @@ export function closedLine(pts){
  const points=pts.map(({x,y,z=0})=>({x,y,z}))
  if(points.length>2&&distance3(points[0],points.at(-1))<1e-6)points.pop()
  if(points.length<3)throw Error('Indica almeno tre vertici.')
- if(points.every(p=>Math.abs(p.z-points[0].z)<=1e-6)){
-   if(points.length>60)throw Error('Per una faccia orizzontale usa fino a 60 vertici.')
-   return surface(points)
+ if(points.length<=60&&points.every(p=>Math.abs(p.z-points[0].z)<=1e-6)){
+   const face=surface(points)
+   const issue=check({name:'Faccia',items:[face]})
+   if(issue)throw Error(issue)
+   return face
  }
  if(points.length>256)throw Error('Per una faccia 3D usa fino a 256 vertici.')
  planeArea(points)
  return {kind:'face',id:id(),points,color:'#abc7dc'}
+}
+
+// Sostituisci solo i lati usati dal contorno. Conserva le appartenenze
+// senza duplicare nel computo il perimetro come insieme di linee aperte.
+export function replaceContour(scene,{face,ids}){
+ const used=new Set(ids)
+ const items=visible(scene).items.filter(i=>used.has(i.id))
+ if(!used.size||items.length!==used.size||items.some(i=>i.kind!=='path'))
+   throw Error('Scegli linee visibili sullo stesso piano.')
+ for(const g of scene.meta?.groups||[]){
+   const count=g.ids.filter(k=>used.has(k)).length
+   if(count&&count!==used.size)throw Error('Scegli linee dello stesso gruppo.')
+ }
+ const next=copy(scene)
+ next.items=next.items.filter(i=>!used.has(i.id))
+ next.items.push(face)
+ if(next.meta){
+   for(const group of [...next.meta.groups,...next.meta.tags,...(next.meta.storeys||[])]){
+     if(group.ids.some(k=>used.has(k)))group.ids=[...group.ids.filter(k=>!used.has(k)),face.id]
+   }
+ }
+ return next
 }
 export function rectify(a,b,c=null){
  if(!c)return [a,{x:b.x,y:a.y},b,{x:a.x,y:b.y}]

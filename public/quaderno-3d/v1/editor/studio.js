@@ -4,11 +4,12 @@ import {id,dist,along,projectWall,makeWall,makeRoom,fromRoom} from './geometry.j
 import {targetAt,wallTarget} from './agganci.js'
 import {capture,prepare,translated,deltaTo} from './trasferisci.js'
 import {camera,fit,overlays,snap,lineCursor,alignLine,distance3,boxKeys,clamp,fmt,clean,vertices,linePick,wallPoint} from './view.js'
-import {tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands,wallSides,wallControls,orthoButton} from './panel.js'
+import {tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands,wallSides,wallControls,orthoButton,measureControls,info} from './panel.js'
 import {pianoFaccia} from './faccia.js'
 import {render,wallHeight} from './render.js'
 import {pageImage} from './base-pdf.js'
-import {sameScene,closedLine,canStyle,withDisplay,canTransparency,transparencyItems,withTransparency} from './project.js'
+import {sameScene,closedLine,replaceContour,canStyle,withDisplay,canTransparency,transparencyItems,withTransparency} from './project.js'
+import {joinedContour,selectedContour} from './contorno.js'
 import {wallAxis,resizeWall,screenAxis} from './wall-pull.js'
 import {wallSnap} from './wall-snap.js'
 import {wallAxisPoints,joinWallAxes} from './wall-side.js'
@@ -121,6 +122,7 @@ export function studio({initial,preview,choose,validRoom}){
  const placing=()=>tool==='paste'||tool==='grip'||!!moving||!!parallel||!!guideOp
  const current=()=>keys.at(-1), active=()=>find(scene,current())
  const groupOf=key=>scene.meta?.groups.find(g=>g.ids.includes(key))
+ const editableLine=i=>i.kind==='path'&&(groupOf(i.id)?.id??null)===edit
  const selectedItems=(s=scene)=>keys.map(k=>s.items.find(i=>i.id===k)).filter(Boolean)
  const drawScene=()=>visible(stylePreview||ghost||scene)
  const drawingName=()=>{
@@ -214,13 +216,9 @@ export function studio({initial,preview,choose,validRoom}){
    }else if(selectedGuide){
      controls.innerHTML=guideCommands()
      q('#cadTip').textContent='Trascina per spostare. Usa Copia per una parallela o Serie per più copie.'
-   }else if(tool==='tape'){
-     controls.innerHTML=[['across','Perpendicolare'],['along','Lungo il tratto']].map(([key,title])=>
-       '<button type="button" data-guide-mode="'+key+'" aria-pressed="'+(guideMode===key)+'">'+title+'</button>').join('')
-   }else if(tool==='measure'&&ruler){
-     controls.innerHTML=action('keepDim','AlignHorizontalJustifyCenter','Crea quota','Crea quota')+
-       action('keepGuide','PencilRuler','Crea guida dalla misura','Crea guida')
-     q('#cadTip').textContent='Crea una quota o una guida, oppure indica il primo punto di una nuova misura.'
+   }else if(tool==='tape'||tool==='measure'){
+     controls.innerHTML=measureControls(tool,guideMode,!!ruler)
+     if(tool==='measure'&&ruler)q('#cadTip').textContent='Crea una quota o una guida, oppure indica il primo punto di una nuova misura.'
    }else if(tool==='paste'||tool==='grip')controls.innerHTML='<b>'+(tool==='grip'?'Presa':'Incolla')+'</b>'+stop
    else if(parallel)controls.innerHTML='<b>Offset · '+lengthText(lastDistance)+'</b>'+stop
    else if(tool==='wall')controls.innerHTML=wallControls(wallSide)
@@ -294,6 +292,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(selectedGuide)q('#cadProps').innerHTML='<h2>Guida</h2><p>Trascina la linea tratteggiata oppure scegli un comando. Serie crea più copie alla stessa distanza.</p><div class="cadOptions">'+guideCommands()+'</div>'
    const selected=selectedItems()
    if(keys.length)q('#cadProps').insertAdjacentHTML('beforeend','<div class="cadOptions">'+
+     (selected.length>1&&selected.length===keys.length&&selected.every(editableLine)?action('makeFace','Square','Crea faccia dalle linee selezionate','Crea faccia'):'')+
      (keys.some(key=>canTransparency(find(scene,key)))?action('transparency','Transparency','Trasparenza','Trasparenza'):'')+
      (selected.some(canStyle)?action('styles','Box','Stile solidi','Stile solidi'):'')+
      (selected.length?action('hide','EyeOff','Nascondi selezione','Nascondi'):'')+'</div>')
@@ -605,6 +604,12 @@ export function studio({initial,preview,choose,validRoom}){
  function done(){
    cancel();tool='select';face=null;sync()
  }
+ function mergeFace(match){
+   if(!commit(replaceContour(scene,match),match.face.id))return false
+   done()
+   toast('Faccia creata · '+info(match.face))
+   return true
+ }
  function finish(close=false){
    if(['solid','line','free'].includes(tool)&&draft.length>1){
      let pts=draft.map(sourcePoint)
@@ -621,6 +626,7 @@ export function studio({initial,preview,choose,validRoom}){
        i=tool==='solid'||close?surface(pts,tool==='solid'?defaults.solidHeight:0):path(pts)
      }
      if(!add([i],i.id))return false
+     if(close&&tool==='line'&&i.kind!=='path')toast('Faccia creata · '+info(i))
    }
    done();return true
  }
@@ -632,6 +638,10 @@ export function studio({initial,preview,choose,validRoom}){
    if(['line','solid','free'].includes(tool)&&draft.length>=3&&length(draft[0],p)*cam.unit<10&&
       (tool!=='line'||length(draft[0],p)<1e-6))return finish(true)
    if(length(a,p)<.005)return
+   if(tool==='line'){
+     const match=joinedContour(visible(scene).items.filter(editableLine),[...draft,p])
+     if(match)return mergeFace(match)
+   }
    if(tool==='room'){
      if(Math.min(Math.abs(a.x-p.x),Math.abs(a.y-p.y))<.2)return toast('Ogni lato della stanza deve misurare almeno 20 cm.')
      const wasEmpty=visible(scene).items.length===0
@@ -932,7 +942,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(tool==='line'){
      const use=opts.snap&&!e.altKey,ortho=opts.ortho||e.shiftKey
      const state=visible(scene)
-     if(use&&draft.length>=3){
+     if(!e.altKey&&draft.length>=3){
        const start=draft[0]
        if(dist(p,cam.project(start.x,start.y,start.z))<10){
          const projected=lock||ortho?lineCursor(p,cam,a,{snap:true,ortho},axes,lock,start):start
@@ -1555,11 +1565,13 @@ export function studio({initial,preview,choose,validRoom}){
      return
    }
    if(k==='open')return q('#cadFile').click()
+   if(k==='makeFace'&&keys.length>1)return mergeFace(selectedContour(requireItems()))
    if(k==='makeFace'&&keys.length===1&&active()?.kind==='path'){
-     return change(current(),item=>{
+     if(change(current(),item=>{
        const next=closedLine(item.points)
        Object.assign(item,next,{id:item.id})
-     })
+     }))toast('Faccia creata · '+info(active()))
+     return
    }
    if(k==='pdf')return openPDF()
    if(k==='togglePDF'&&scene.underlay){

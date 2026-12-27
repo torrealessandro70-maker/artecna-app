@@ -239,7 +239,7 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
     ctx.fillStyle=bg;ctx.beginPath();ctx.roundRect(x,y,w,h,5);ctx.fill()
     ctx.fillStyle=fg;ctx.textAlign='center';ctx.textBaseline='middle';ctx.fillText(text,x+w/2,y+h/2+.5)
   }
-  function dimension(a,b,offset,col,text){
+  function dimension(a,b,offset,col,text,ends=false){
     const l=dist(a,b)
     if(l<1)return
     const dx=-(b.y-a.y)/l,dy=(b.x-a.x)/l
@@ -247,7 +247,16 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
     const first=move(a,offset),last=move(b,offset)
     line(first,last,col,1)
     for(const p of [a,b])line(move(p,offset+5),move(p,offset-6),col,1.3)
-    label({x:(first.x+last.x)/2,y:(first.y+last.y)/2},text,col)
+    const center={x:(first.x+last.x)/2,y:(first.y+last.y)/2}
+    if(ends){
+      for(const p of [a,b])dot(p,4,col)
+      ctx.font='600 12px Inter, Arial'
+      if(Math.abs(a.x-b.x)<ctx.measureText(text).width+26&&Math.abs(a.y-b.y)<36){
+        const top=Math.min(a.y,b.y)
+        center.y=top>=36?top-20:Math.max(a.y,b.y)+20
+      }
+    }
+    label(center,text,col)
   }
   ctx.save()
   function trace(points,col,closed=false){
@@ -354,8 +363,7 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
     }
   }
   if(ruler){
-    dimension(at(ruler[0]),at(ruler[1]),0,teal,lengthText(dist(...ruler)))
-    ruler.forEach(p=>dot(at(p),4,teal))
+    dimension(at(ruler[0]),at(ruler[1]),0,teal,lengthText(dist(...ruler)),true)
   }
   function wallGuide(p){
     if(!p?.raised||cam.plan)return
