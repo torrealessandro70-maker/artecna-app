@@ -7,7 +7,7 @@ import {planeArea} from './kernel.js'
 
 export const tools={
  select:['MousePointer2','Seleziona','V','Trascina verso destra per includere gli oggetti interi, verso sinistra anche quelli toccati. Maiusc aggiunge.'],
- wall:['BrickWall','Muro','M','Scegli dove mettere lo spessore rispetto al verso del tratto. Indica il primo punto.'],
+ wall:['BrickWall','Muro','M','Scegli il lato del muro e indica il primo punto. Orto (F8) vincola il tratto agli assi.'],
  room:['House','Stanza','R','Indica gli angoli opposti o scrivi le misure interne, es. 4m × 3m.'],
  door:['DoorOpen','Porta','P','Tocca un muro nel punto dove vuoi il centro della porta.'],
  window:['PanelsTopLeft','Finestra','F','Tocca un muro nel punto dove vuoi il centro della finestra.'],
@@ -47,6 +47,12 @@ export function glyph(k,size=19){
 export const action=(k,ic,name,label='')=>'<button type="button" data-act="'+k+'" title="'+name+'" aria-label="'+name+'">'+glyph(ic)+(label?'<span>'+label+'</span>':'')+'</button>'
 const cmd=(k,ic,name)=>action(k,ic,name,name)
 const transparency=cmd('transparency','Transparency','Trasparenza')
+export const orthoButton=action('ortho','Ortho','Orto · Vincola agli assi (F8)','Orto')
+export const wallSides={left:'Sinistra',center:'Centro',right:'Destra'}
+export function wallControls(side){
+ return Object.entries(wallSides).map(([k,label])=>
+   '<button type="button" data-wall-side="'+k+'" title="'+(k==='center'?'Spessore a metà sui due lati':'Spessore a '+label.toLowerCase()+' nel verso del tracciamento')+'" aria-pressed="'+(k===side)+'">'+label+'</button>').join('')+orthoButton
+}
 export const guideCommands=()=>
   action('guideMove','Move','Sposta guida','Sposta')+
   action('guideCopy','Copy','Copia guida','Copia')+
@@ -88,7 +94,7 @@ export function markup(){
  action('grid','Grid2x2','Mostra o nascondi la griglia','Griglia')+
  action('gridSnap','GridSnap','Scatto alla griglia (F9)','Scatto griglia')+
  action('snap','Magnet','Snap a oggetti e guide','Snap oggetti')+
- action('ortho','Ortho','Orto · Vincola agli assi (F8)','Orto')+'</div><div class="cadCluster">'+units+action('out','Minus','Riduci zoom')+'<button data-act="reset" title="Ripristina zoom">100%</button>'+action('in','Plus','Aumenta zoom')+'</div></div>'+
+ orthoButton+'</div><div class="cadCluster">'+units+action('out','Minus','Riduci zoom')+'<button data-act="reset" title="Ripristina zoom">100%</button>'+action('in','Plus','Aumenta zoom')+'</div></div>'+
  '</div><aside id="cadPanel"><div class="cadTabRow">'+Object.entries(tabs).map(([k,[ic,t]])=>'<button data-tab="'+k+'" title="'+t+'">'+glyph(ic,18)+t+'</button>').join('')+'</div>'+
  '<div id="cadInfo"><div class="cadSection" id="cadProps"></div><div class="cadSection" id="cadList"></div></div><div id="cadMore" class="cadSection" hidden></div></aside>'+
  '<div class="cadStatus"><div class="cadHelp"><b id="cadActive"></b><span id="cadTip"></span></div><div class="cadInput"><button id="cadComplete" data-act="done" hidden>Termina</button><label id="cadLabel" for="cadValue">Misura</label><input id="cadValue" type="text" autocomplete="off" placeholder="Misura" maxlength="64"><button data-act="apply" aria-label="Applica misura" title="Applica misura (Invio)">'+glyph('Check',17)+'</button></div></div>'

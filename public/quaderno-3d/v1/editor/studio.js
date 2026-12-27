@@ -4,7 +4,7 @@ import {id,dist,along,projectWall,makeWall,makeRoom,fromRoom} from './geometry.j
 import {targetAt,wallTarget} from './agganci.js'
 import {capture,prepare,translated,deltaTo} from './trasferisci.js'
 import {camera,fit,overlays,snap,lineCursor,alignLine,distance3,boxKeys,clamp,fmt,clean,vertices,linePick,wallPoint} from './view.js'
-import {tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands} from './panel.js'
+import {tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands,wallSides,wallControls,orthoButton} from './panel.js'
 import {pianoFaccia} from './faccia.js'
 import {render,wallHeight} from './render.js'
 import {pageImage} from './base-pdf.js'
@@ -26,7 +26,6 @@ import {finishes,copy,meta,cleanup,check,classic,visible,center,transform,fresh,
 
 const point=p=>({x:p.x,y:p.y})
 const vertex=p=>({...point(p),z:p.z??0})
-const wallSides={left:'Sinistra',center:'Centro',right:'Destra'}
 const sideKey='artecna.quaderno3d.latoMuro.v1'
 function preferredSide(){
   try{
@@ -193,7 +192,7 @@ export function studio({initial,preview,choose,validRoom}){
    const i=active(),start=!!draft.length,axis=wallMeasure()
    q('#cadTip').textContent=corner?'Tocca l’angolo opposto sulla stessa superficie.':start?({
     room:'Tocca l’angolo opposto o scrivi le misure interne, es. 4m × 3m.',
-    wall:'Indica il punto successivo o digita la lunghezza sulla linea tracciata. Esc termina.',
+    wall:'Indica il punto successivo o digita la lunghezza. Orto ON/OFF (F8) · Esc termina.',
     solid:'Continua il profilo. Chiudi sul punto di partenza o con Invio.',
     line:lock?'Premi di nuovo '+lock+' per liberare l’asse. Esc conserva la linea.':'Orto ON/OFF (F8) · Maiusc vincola il tratto. Esc conserva la linea.',
     measure:'Indica il secondo punto o scrivi la distanza e premi Invio.',
@@ -224,15 +223,10 @@ export function studio({initial,preview,choose,validRoom}){
      q('#cadTip').textContent='Crea una quota o una guida, oppure indica il primo punto di una nuova misura.'
    }else if(tool==='paste'||tool==='grip')controls.innerHTML='<b>'+(tool==='grip'?'Presa':'Incolla')+'</b>'+stop
    else if(parallel)controls.innerHTML='<b>Offset · '+lengthText(lastDistance)+'</b>'+stop
-   else if(tool==='wall'){
-     controls.innerHTML=Object.entries(wallSides).map(([k,label])=>
-       '<button type="button" data-wall-side="'+k+'" title="'+(k==='center'?'Spessore a metà sui due lati':'Spessore a '+label.toLowerCase()+' nel verso del tracciamento')+'" aria-pressed="'+(k===wallSide)+'">'+label+'</button>').join('')
-   }
+   else if(tool==='wall')controls.innerHTML=wallControls(wallSide)
    else if(tool==='line'||tool==='move'&&!open(i)){
      controls.innerHTML=['X','Y','Z'].map(k=>'<button data-axis="'+k+'" title="Blocca asse '+k+'" aria-label="Blocca asse '+k+'" aria-pressed="'+(k===lock)+'">'+k+'</button>').join('')+(moving?stop:'')
-     if(tool==='line'){
-       controls.insertAdjacentHTML('beforeend',action('ortho','Ortho','Orto · Vincola agli assi (F8)','Orto'))
-     }
+     if(tool==='line')controls.insertAdjacentHTML('beforeend',orthoButton)
      if(tool==='line'&&draft.length>=3)controls.insertAdjacentHTML('beforeend',action('closeLine','Square','Chiudi faccia','Chiudi faccia'))
    }else if(tool==='select'&&(opts.multi||keys.length||clipboard)){
      const copyable=keys.length&&!keys.some(k=>open(find(scene,k)))
@@ -960,23 +954,21 @@ export function studio({initial,preview,choose,validRoom}){
      const pos=lineCursor(p,cam,a,{snap:use,ortho,gridSnap:!!gridStep(e),step:opts.step},axes,lock,target?.hint?target:null)
      return use&&a&&!target?.hint?alignLine(p,cam,pos,draft,state,axes,reference):pos
    }
-   if(tool==='wall'&&a&&chain.length>=2&&opts.snap&&!e.altKey){
-     const first=chain[0].from,dir=lock&&axisVector(1)
-     if(dist(p,cam.project(first.x,first.y))<11&&(!dir||Math.abs((first.x-a.x)*dir.y-(first.y-a.y)*dir.x)<1e-6))
-       return {...first,hint:'Chiudi'}
-   }
    const state=visible(scene),enabled=opts.snap&&!e.altKey&&tool!=='free',ortho=opts.ortho||e.shiftKey
    if(['wall','measure','dim','tape','guide'].includes(tool)&&enabled){
-     const hit=withGuides(p,wallTarget(p,cam,state,opts))
-     if(hit){
-       if(!a||!lock&&!ortho)return hit
-       const dx=hit.x-a.x,dy=hit.y-a.y
-       const compatible=k=>{
-         const u=axisVector(1),x=k==='X'?u.x:-u.y,y=k==='X'?u.y:u.x
-         return Math.abs(dx*y-dy*x)<1e-6
-       }
-       if(compatible('X')||(!lock&&compatible('Y')))return hit
+     // Anche il ritorno al primo punto deve rispettare Orto e gli assi ruotati.
+     const compatible=hit=>{
+       if(!a||!lock&&!ortho)return true
+       const dx=hit.x-a.x,dy=hit.y-a.y,r=axes?.angle||0,c=Math.cos(r),s=Math.sin(r)
+       const alongX=Math.abs(dx*s-dy*c)<1e-6,alongY=Math.abs(dx*c+dy*s)<1e-6
+       return lock==='X'?alongX:lock==='Y'?alongY:alongX||alongY
      }
+     if(tool==='wall'&&a&&chain.length>=2){
+       const first=chain[0].from
+       if(dist(p,cam.project(first.x,first.y))<11&&compatible(first))return {...first,hint:'Chiudi'}
+     }
+     const hit=withGuides(p,wallTarget(p,cam,state,opts))
+     if(hit&&compatible(hit))return hit
    }
    const raw=snap(p,cam,state,a,enabled,ortho,opts.step,axes,tool!=='free'&&!!gridStep(e))
    const pos=enabled&&!ortho?withGuides(p,raw):raw

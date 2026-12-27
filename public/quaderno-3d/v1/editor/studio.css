@@ -296,6 +296,7 @@
 }
 #cadAxis:empty{display:none}
 #cadScenes:has(+ #cadAxis:not(:empty)){max-width:calc(100% - 260px)}
+#cadScenes:has(+ #cadAxis [data-wall-side]){max-width:max(0px,calc(100% - 380px))}
 #cadScenes:has(+ #cadAxis [data-act=closeLine]){max-width:max(0px,calc(100% - 390px))}
 #studio #cadAxis button{padding:0 9px;min-width:32px;font-size:13px;font-weight:600;min-height:32px}
 #cadAxis b{padding:0 6px;color:#23486c;font-size:13px;white-space:nowrap}
@@ -306,6 +307,7 @@
 #studio #cadAxis [data-axis][aria-pressed=true]{color:white;background:var(--axis)}
 #studio #cadAxis [data-act=cancelOp]{color:#a53625}
 #studio #cadAxis [data-act=ortho]{border:1px solid #97b3cd;min-width:58px}
+#studio #cadAxis:has([data-wall-side]) [data-act=ortho]{min-height:36px}
 #cadAxis [data-act=ortho] span{display:inline}
 @container(max-width:400px){
  #cadAxis :is([data-act=closeLine],[data-act=ortho]) svg{display:none}
@@ -329,6 +331,9 @@
  #studio #cadAxis button{padding-inline:7px;gap:4px}
  #cadAxis b{padding:0 3px}
  #cadAxis button span{font-size:12px}
+}
+@container(max-width:350px){
+ #studio #cadAxis:has([data-wall-side]) button{font-size:12px;padding-inline:5px}
 }
 
 /* Pianta PDF. La pagina e il segmento condividono la stessa trasformazione. */

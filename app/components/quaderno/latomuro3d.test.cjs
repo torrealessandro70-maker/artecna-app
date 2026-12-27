@@ -16,6 +16,27 @@ function wall(start,end,side='right',t=.2){
 }
 const footprints=items=>geometry({plan:true,az:0,el:Math.PI/2},{items},{}).shadows.map(s=>s.v)
 
+test('Muro · Orto è accanto a Destra e indipendente dal lato selezionato',async()=>{
+  const prior=Object.getOwnPropertyDescriptor(globalThis,'window')
+  try{
+    globalThis.window={addEventListener(){}}
+    const {wallControls,markup,orthoButton}=await import('../../../public/quaderno-3d/v1/editor/panel.js')
+    assert.ok(markup().includes(orthoButton))
+    for(const side of ['left','center','right']){
+      const buttons=wallControls(side).match(/<button\b[^>]*>.*?<\/button>/g)
+      assert.equal(buttons.length,4)
+      const sides=buttons.slice(0,3)
+      assert.deepEqual(sides.map(b=>b.match(/data-wall-side="(\w+)"/)[1]),['left','center','right'])
+      assert.deepEqual(sides.filter(b=>b.includes('aria-pressed="true"')),sides.filter(b=>b.includes('data-wall-side="'+side+'"')))
+      assert.equal(buttons[3],orthoButton)
+      assert.match(buttons[3],/data-act="ortho".*F8.*<span>Orto<\/span>/)
+    }
+  }finally{
+    if(prior)Object.defineProperty(globalThis,'window',prior)
+    else delete globalThis.window
+  }
+})
+
 test('Muro • destra e sinistra seguono il verso del tratto in pianta',()=>{
   const a=Object.freeze(p(0,0)),b=Object.freeze(p(4,0))
   const axis=wallAxisPoints(a,b,.2)
