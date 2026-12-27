@@ -207,6 +207,7 @@ function frame(ctx,c,a,b,z,opening) {
     rect(m+.012,m+.012,W-2*m-.024,H-m-.028,wood)
     for(let i=0;i<18;i++)rect(m+.016+(W-2*m-.035)*i/18,m+.02,.003,H-m-.04,'#422a1d1b')
     for(let i=1;i<=3;i++)rect(m+.012,(H-m)*i/4+m,W-2*m-.024,.009,'#78533475')
+    if(opening.hinge==='end'){ctx.translate(W,0);ctx.scale(-1,1)}
     const y=H-Math.min(1.02,H*.53),x=Math.max(.06,W-m-.09)
     rect(x-.018,y-.035,.039,.127,'#5d6161')
     rect(x-.13,y,.16,.031,'#404a51');rect(x-.13,y,.16,.011,'#e4e6df')
@@ -383,7 +384,10 @@ function build(c,scene,opts,styles) {
       if(c.plan || high>=H-EPS){lid(lastTop,i);lastTop=j}
       if(c.plan) {
         const s=swingSide(o,n,a,center)
-        symbols.push({o,i,j,base:pt(i,0),u,n,s,T,pt})
+        // Il lato cerniere determina il perno e la direzione dell’anta
+        // chiusa. La normale governa separatamente il verso di apertura.
+        const reverse=o.hinge==='end'
+        symbols.push({o,i,j,base:pt(reverse?j:i,0),u:reverse?{x:-u.x,y:-u.y}:u,n,s,T,pt})
       } else {
         panel(i,j,0,low,false,false)
         panel(i,j,high,H,false,false)

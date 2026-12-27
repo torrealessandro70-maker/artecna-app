@@ -42,7 +42,13 @@ function sourceOK(src) {
   return false
 }
 export function checkBase(base) {
-  if(!fields(base,['source','a','b','metres','x','y','opacity','hidden']) || !sourceOK(base.source))
+  const keys=['source','a','b','metres','x','y','opacity','hidden']
+  for(const key of ['storey','tag']){
+    if(!base||!Object.hasOwn(base,key))continue
+    if(typeof base[key]!=='string'||!base[key]||base[key].length>96)return 'Livello della pianta PDF non valido.'
+    keys.push(key)
+  }
+  if(!fields(base,keys) || !sourceOK(base.source))
     return 'Immagine della pianta non valida.'
   const {source:{width,height},a,b,metres,x,y,opacity,hidden}=base
   if(!point(a,width,height)||!point(b,width,height)||Math.hypot(b.x-a.x,b.y-a.y)<2)

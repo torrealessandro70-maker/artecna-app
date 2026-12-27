@@ -99,6 +99,7 @@ function updateRoom(s,r){
          Math.abs((reversed?dist(old.a,old.b)-p.at:p.at)-old.t/2-(o.at-i.t/2))<1e-6)
        if(prev?.display)o.display={...prev.display}
        if(prev?.swing)o.swing=reversed?-prev.swing:prev.swing
+       if(prev&&(prev.hinge==='end')!==reversed)o.hinge='end'
      }
    }
  }
@@ -132,6 +133,14 @@ export function studio({initial,preview,choose,validRoom}){
  const styleBox=q('#cadStyle'),scope=q('#styleScope'),opacityInput=q('#styleTransparency')
  let stylePreview=null,transparencyPanel=false
  const levels=q('#transparencyLevels')
+ let levelPanel=null
+ const levelIDs=()=>[...new Set(keys.map(key=>owner(scene,key)?.id).filter(Boolean))]
+ function levelButtons(){
+   for(const b of qa('[data-act=levels],[data-act=levelPDF]',root)){
+     b.setAttribute('aria-controls','cadLevels')
+     b.setAttribute('aria-expanded',String(!!levelPanel?.open))
+   }
+ }
  const fingers=new Map()
  const sourcePoint=p=>tool==='line'?vertex(p):tool==='tape'?vertex(v.plan?point(p):p):tool==='wall'&&p.raised?{...point(p),raised:p.raised}:point(p)
  const tracing=()=>tool==='line'&&draft.length>1
@@ -304,7 +313,7 @@ export function studio({initial,preview,choose,validRoom}){
    const pdfBtn=actEl('pdf')
    pdfBtn.title=base?'Gestisci pianta PDF':'Importa pianta PDF'
    pdfBtn.setAttribute('aria-label',pdfBtn.title)
-   pdfBtn.setAttribute('aria-pressed',String(!!base&&!base.hidden))
+   pdfBtn.setAttribute('aria-pressed',String(!!state.underlay&&!base.hidden))
    actEl('undo').disabled=!history.length&&!draft.length
    actEl('redo').disabled=!future.length
    for(const k of ['snap','gridSnap','grid','cut','plan','iso','multi','wide','shadow','section'])
@@ -337,13 +346,16 @@ export function studio({initial,preview,choose,validRoom}){
    if(base)q('#cadProps').insertAdjacentHTML('beforeend',
      '<div class="cadBase"><span>Pianta PDF · pag. '+base.source.page+' · '+lengthText(base.metres)+'</span><div class="cadOptions">'+
      action('togglePDF',base.hidden?'EyeOff':'Eye',base.hidden?'Mostra pianta PDF':'Nascondi pianta PDF',base.hidden?'Mostra':'Nascondi')+
-     action('pdf','PencilRuler','Gestisci scala e opacità','Calibra')+action('removePDF','Trash2','Rimuovi pianta PDF')+'</div></div>')
+     action('pdf','PencilRuler','Gestisci scala e opacità','Calibra')+action('removePDF','Trash2','Rimuovi pianta PDF')+
+     action('levelPDF','Layers','Assegna il PDF a un piano e a una categoria','Assegna PDF a Livelli')+'</div></div>')
    const offset=q('.cadRows')?.scrollTop||0
    q('#cadList').innerHTML=hiddenList(scene)+layers(state,new Set(keys))
    q('.cadRows').scrollTop=offset
    const level=scene.meta?.storeys&&activeStorey(scene)
    const floorButton=level?action('levels','Layers','Livelli · Piano attivo',esc(level.name)+' · '+lengthText(level.z)):''
    q('#cadScenes').innerHTML=floorButton+(scene.meta?.scenes||[]).map((s,i)=>'<button data-org="scene" data-key="'+s.id+'" title="'+esc(s.name)+'">'+(i+1)+'</button>').join('')
+   if(levelPanel?.open)levelPanel.refresh(scene,levelIDs(),sceneKey)
+   levelButtons()
    tips();draw()
  }
  function styleButtons(){
@@ -1349,10 +1361,13 @@ export function studio({initial,preview,choose,validRoom}){
    const before=scene
    try{
      const {calibrate}=await import('./calibra-pdf.js')
-     if(before!==scene||q('dialog[open]'))return
+     if(before!==scene||q('dialog[open]:not(#cadLevels)'))return
      const example=demo&&scene===saved
      calibrate(file,scene.underlay,example,underlay=>{
        if(scene!==before)fail('Il disegno è cambiato. Riapri Pianta PDF.')
+       if(underlay.source===scene.underlay?.source){
+         for(const k of ['storey','tag','hidden'])if(k in scene.underlay)underlay[k]=scene.underlay[k]
+       }
        const next=example?{name:'Progetto da pianta',items:[],underlay}:{...scene,underlay}
        if(new Blob([JSON.stringify(next)]).size>16e6-128)fail('Il modello supererebbe 16 MB. Scegli una pagina più leggera.')
        if(!commit(next,[]))return false
@@ -1406,7 +1421,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(!pop.length)return
    const base=scene.underlay,floor=scene.meta?.activeStorey
    cancel();remainingWalls=[];(redo?history:future).push(scene);scene=pop.pop()
-   if(base?.source!==scene.underlay?.source||base?.metres!==scene.underlay?.metres||floor!==scene.meta?.activeStorey)reframe()
+   if(base?.source!==scene.underlay?.source||base?.metres!==scene.underlay?.metres||base?.storey!==scene.underlay?.storey||floor!==scene.meta?.activeStorey)reframe()
    keys=[];edit=null;face=null;tool='select';sync()
  }
  function requireItems(){
@@ -1509,6 +1524,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='assign')t.ids=[...new Set([...t.ids,...requireItems().map(i=>i.id)])]
    if(k==='dropTag'){
      m.tags=m.tags.filter(i=>i!==t)
+     if(s.underlay?.tag===key)delete s.underlay.tag
      for(const view of m.scenes)view.hidden=view.hidden.filter(id=>id!==key)
    }
    if(k==='dropScene')m.scenes=m.scenes.filter(i=>i!==f)
@@ -1562,22 +1578,40 @@ export function studio({initial,preview,choose,validRoom}){
  }
  async function launch(k){
    try{
-     if(k==='levels'){
-       const before=scene
+     if(k==='levels'||k==='levelPDF'){
+       if(levelPanel?.open){
+         if(k==='levelPDF')q('#levelsPDF',levelPanel).click()
+         else levelPanel.close()
+         return
+       }
        const {apriLivelli}=await import('./pannello-livelli.js')
-       if(scene!==before||q('dialog[open]'))return
-       const ids=[...new Set(keys.map(key=>owner(scene,key)?.id).filter(Boolean))]
+       if(root.hidden||q('dialog[open]'))return
        const setLevel=(next,selection)=>{
+         if(draft.length||placing()||drag)fail('Termina il comando in corso prima di modificare i livelli.')
          const switched=activeStorey(scene).id!==activeStorey(next).id
          cancel();edit=null;face=null;tool='select'
-         if(switched||!visible(scene).items.length&&visible(next).items.length)reframe()
+         const before=visible(scene),after=visible(next)
+         if(switched||!before.items.length&&after.items.length||!before.underlay&&after.underlay&&!after.underlay.hidden)reframe()
          if(next===scene){
-           keys=selection
+           keys=selection??keys
            sync()
          }else if(!commit(next,selection??(switched?[]:keys)))fail('Controlla i dati del livello.')
          return scene
        }
-       return apriLivelli(scene,ids,(action,params)=>setLevel(levelChange(scene,action,params)),()=>launch('building'),setLevel)
+       levelPanel=apriLivelli(scene,levelIDs(),(action,params)=>setLevel(levelChange(scene,action,params)),()=>launch('building'),setLevel,{
+         project:sceneKey,pdf:k==='levelPDF',
+         closed:panel=>{if(panel===levelPanel){levelPanel=null;levelButtons()}},
+         openPDF:toggle=>{
+           if(draft.length||placing()||drag)return toast('Termina il comando in corso prima di modificare la pianta.')
+           act(toggle?'togglePDF':'pdf')
+         },
+         assignPDF:(id,tag)=>{
+           const next=levelChange(scene,'pdf',{id})
+           setLevel(levelChange(next,'pdfTag',{id:tag}))
+         }
+       })
+       levelButtons()
+       return
      }
      if(k==='building'){
        const state=visible(scene,false,true)
@@ -1592,7 +1626,8 @@ export function studio({initial,preview,choose,validRoom}){
        return apriCatalogo(data=>{chooseTool('place');placeable=data;window.scrollTo(0,0)},
          {selection:selection.length===keys.length?selection:[],name})
      }
-     if(!visible(scene,k==='bill').items.length&&!(k==='print'&&scene.underlay&&!scene.underlay.hidden))fail('Inserisci prima un elemento visibile nel progetto.')
+     const state=visible(scene,k==='bill')
+     if(!state.items.length&&!(k==='print'&&state.underlay&&!state.underlay.hidden))fail('Inserisci prima un elemento visibile nel progetto.')
      if(k==='print'){
        if(draft.length>1)fail('Termina il tracciamento prima di stampare la pianta.')
        const {apriStampa}=await import('./stampa.js')
@@ -1609,6 +1644,7 @@ export function studio({initial,preview,choose,validRoom}){
    }catch(e){toast(e.message)}
  }
  function act(k){
+   if(k==='levels'||k==='levelPDF')return launch(k)
    if(k==='xray'){
      // La preferenza riguarda la vista, anche durante il disegno o la posa.
      opts.xray=!opts.xray
@@ -1626,9 +1662,14 @@ export function studio({initial,preview,choose,validRoom}){
    if(tracing()&&!['grid','gridSnap','snap','ortho','wide','in','out','fit','reset','sidebar','cut','plan','iso','palette'].includes(k)&&!finish())return
    if(placing()&&!['grid','gridSnap','snap','wide','in','out','fit','reset','sidebar','cut','plan','iso','ortho'].includes(k))done()
    if(k==='toWall')return convertWalls(openingSelection.length?openingSelection:keys)
-   if(k==='flipDoor'){
+   if(k==='flipDoor'||k==='flipHinge'){
      const door=active(),wall=owner(scene,current())
      if(keys.length!==1||door?.kind!=='door'||wall?.kind!=='wall')return toast('Seleziona una porta.')
+     if(k==='flipHinge'){
+       if(change(door.id,o=>{if(o.hinge==='end')delete o.hinge;else o.hinge='end'}))
+         toast('Cerniere spostate sul lato opposto. Verso di apertura invariato.')
+       return
+     }
      const swing=-doorSwing(visible(scene),wall,door)
      if(change(door.id,o=>{o.swing=swing}))toast(v.plan?'Apertura invertita.':'Apertura invertita. Controlla l’arco in Pianta 2D.')
      return
@@ -1715,7 +1756,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='new')return modal('Nuovo disegno','<p>Inizia su una pianta vuota.'+(scene!==saved?' Le modifiche non salvate al disegno attuale andranno perse.':'')+'</p><label>Nome<input id="cadNewName" maxlength="90" value="Nuovo progetto"></label>','Crea disegno',()=>replace({name:q('#cadNewName').value.trim()||'Nuovo progetto',items:[]},{plan:true}))
    if(k==='save'){
      if(draft.length>1)return toast('Chiudi la forma o interrompi il tracciamento prima di salvare.')
-     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.openings?.some(o=>o.display||o.swing)||i.hidden||'z'in i||'cutA'in i)
+     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.openings?.some(o=>o.display||o.swing||o.hinge)||i.hidden||'z'in i||'cutA'in i)
      const file=new Blob([JSON.stringify({formato:extended?'ARTECNA-MODELLO-3':'ARTECNA-MODELLO-2',scene})],{type:'application/json'})
      if(file.size>16e6)fail('Modello oltre 16 MB. Riduci la complessità delle copie prima di esportare.')
      save(file,'ARTECNA-modello-3D.json')
@@ -1728,7 +1769,7 @@ export function studio({initial,preview,choose,validRoom}){
      if(draft.length>1)return toast('Completa prima il tracciamento.')
      return preview(r)
    }
-   if(['levels','render','walk','perspective','catalog','bill','print'].includes(k))return launch(k)
+   if(['render','walk','perspective','catalog','bill','print'].includes(k))return launch(k)
    if(k==='palette'){
      const el=modal('Tutti gli strumenti','<button class="soft" data-customize>Personalizza barra</button>'+paletteMenu())
      el.querySelector('[data-customize]').onclick=()=>{el.close();customizeToolbar()}
@@ -1893,7 +1934,7 @@ export function studio({initial,preview,choose,validRoom}){
    return false
  }
  document.addEventListener('keydown',protect(e=>{
-   if(root.hidden||q('dialog[open]')||e.isComposing||e.target.id==='cadUnit')return
+   if(root.hidden||q('dialog[open]:not(#cadLevels)')||e.isComposing||e.target.id==='cadUnit')return
    const key=e.key.toLowerCase()
    if(!styleBox.hidden&&key==='escape'){e.preventDefault();closeStyles();return}
    if(e.target.matches('input,select,textarea')){

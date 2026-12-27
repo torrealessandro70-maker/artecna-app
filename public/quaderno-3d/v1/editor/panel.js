@@ -47,7 +47,8 @@ export function glyph(k,size=19){
 export const action=(k,ic,name,label='')=>'<button type="button" data-act="'+k+'" title="'+name+'" aria-label="'+name+'">'+glyph(ic)+(label?'<span>'+label+'</span>':'')+'</button>'
 const cmd=(k,ic,name)=>action(k,ic,name,name)
 export const toWallButton=cmd('toWall','BrickWall','Trasforma in muro')
-export const doorControls=cmd('flipDoor','FlipVertical','Inverti direzione')
+export const doorControls=cmd('flipDoor','FlipVertical','Inverti direzione')+
+ action('flipHinge','FlipHorizontal2','Cambia lato cerniere da sinistra a destra e viceversa','Cerniere DX/SX')
 const transparency=cmd('transparency','Transparency','Trasparenza')
 export const orthoButton=action('ortho','Ortho','Orto · Vincola agli assi (F8)','Orto')
 export function measureControls(tool,mode,hasReading){

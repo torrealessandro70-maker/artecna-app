@@ -365,6 +365,7 @@
 #studio .cadBase{margin-top:14px;border-top:1px solid #d5e0ec;padding-top:12px;color:#23486c;font-size:13px;font-weight:600}
 #studio .cadBase .cadOptions{grid-template-columns:1fr 1fr auto;margin:7px 0}
 #studio .cadBase button[data-act=removePDF]{min-width:34px;color:#a53625}
+#studio .cadBase button[data-act=levelPDF]{grid-column:1/-1;color:#124f99;background:#edf5ff}
 #calibraPDF{width:min(1140px,96vw);max-width:98vw;max-height:96dvh;overscroll-behavior:contain}
 #calibraPDF header,#calibraPDF footer,.pdfTools,.pdfTools>div,.pdfValues,#calibraPDF details>div{display:flex;align-items:center;gap:8px}
 #calibraPDF header,#calibraPDF footer,.pdfTools,.pdfValues{padding:10px 18px}
@@ -533,22 +534,42 @@
 }
 
 /* Livelli del progetto */
-#cadLevels{width:min(650px,95vw);max-height:92dvh;overflow:hidden}
+#cadLevels{
+ position:fixed;inset:auto;z-index:10;margin:0;max-width:none;max-height:none;overflow:hidden;
+ border:1px solid #bdcfe1;border-radius:14px;box-shadow:0 12px 35px #0f244735,0 2px 6px #15335c14;
+ container:livelli / inline-size
+}
 #cadLevels[open]{display:flex;flex-direction:column}
-#cadLevels header,#cadLevels footer{padding:10px 18px}
+#studio[hidden] ~ #cadLevels{display:none}
+#cadLevels header,#cadLevels footer{padding:7px 14px;flex-shrink:0}
+#cadLevels header,#levelsResize{touch-action:none;user-select:none;outline-offset:-3px}
+#cadLevels header{cursor:grab;background:#f3f8fd}
+#cadLevels header:active{cursor:grabbing}
+#cadLevels header i{height:12px;width:32px;background:radial-gradient(#91a9bf 1.2px,transparent 1.4px) 0 0/6px 6px}
+#levelsResize{position:absolute;bottom:0;right:0;width:31px;height:31px;cursor:nwse-resize}
+#levelsResize:after{content:'';position:absolute;right:5px;bottom:5px;width:17px;height:17px;background:linear-gradient(135deg,transparent 42%,#507795 42% 50%,transparent 50% 63%,#507795 63% 71%,transparent 71%)}
+#levelsResize:hover,#levelsResize:focus-visible{background:#e2f1ff;border-top-left-radius:9px}
+#studio [data-act=levels][aria-expanded=true]{color:#174c95;background:#dcedff;box-shadow:inset 0 0 0 1px #85b7e5}
 #cadLevels h2,#cadLevels .levelTabs,#cadLevels .levelIcons,#cadLevels .levelOptions,#cadLevels .levelConfirm,#cadLevels .levelActions{display:flex;align-items:center;gap:6px}
 #cadLevels h2{font-size:20px;gap:10px}
 #cadLevels h2 svg{color:#1765a9}
 #cadLevels button{padding:6px 12px;border-radius:8px;gap:6px;min-height:40px}
 #cadLevels header button,#cadLevels .levelIcons button{padding:0;width:38px;min-height:38px}
-#cadLevels footer{justify-content:space-between}
+#cadLevels footer{justify-content:space-between;padding-right:37px}
 #cadLevels footer button:first-child,#cadLevels [data-level-action=activate]{color:#145293;background:#eaf3ff}
 #cadLevels footer button:last-child,#cadLevels .levelActions button{background:#1059ac;color:white}
 #cadLevels footer button:last-child{min-width:82px}
-#cadLevels .levelTabs{padding:0 18px;border-bottom:1px solid var(--line);gap:10px}
-#cadLevels .levelTabs button{flex:1;min-height:44px;border-radius:0;color:#526078}
+#cadLevels .levelTabs{padding:0 10px;border-bottom:1px solid var(--line);gap:2px;flex-shrink:0}
+#cadLevels .levelTabs button{flex:1 1 auto;padding:5px;min-height:42px;border-radius:0;color:#526078;white-space:nowrap;font-size:14px}
 #cadLevels .levelTabs [aria-selected=true]{color:#1257ae;box-shadow:inset 0 -3px #1472c5}
-#levelsPanel{padding:14px 18px;overflow:auto;overscroll-behavior:contain}
+#levelsPanel{padding:12px 14px;overflow:auto;overscroll-behavior:contain;flex:1;min-height:0;scrollbar-width:thin}
+#cadLevels .levelBadge{min-height:26px;padding:2px 6px;color:#1059ac;border:1px solid #b1cbea;font-size:12px;background:white}
+#cadLevels .levelPage{display:flex;gap:12px;align-items:center;margin-bottom:12px}
+#cadLevels .levelPage img{width:64px;height:56px;object-fit:contain;border:1px solid #d5e0eb;border-radius:7px}
+#cadLevels .levelPage div{min-width:0;flex:1;overflow-wrap:anywhere}
+#cadLevels .levelPage small{display:block}
+#cadLevels #levelsPDFForm select{display:block;margin-top:3px;max-width:100%;width:100%;padding:8px;background:white;border-radius:7px;border:1px solid #b1c5d8;font-size:15px}
+#cadLevels #levelsPDFForm{grid-template-columns:minmax(0,1fr)}
 #cadLevels .levelHint,#cadLevels .levelEmpty,#cadLevels .levelActions span,#cadLevels small{font-size:13px;color:#495d73}
 #cadLevels .levelEmpty{border:1px dashed #aec4dc;border-radius:12px;padding:24px;text-align:center}
 #cadLevels .levelActions{justify-content:space-between;margin:12px 0}
@@ -572,11 +593,14 @@
 #cadLevels form .levelInclude{display:flex;gap:10px;align-items:center;min-height:42px}
 #levelInclude{width:20px;height:20px;margin:0;accent-color:#1257ae}
 #cadLevels .levelConfirm{justify-content:flex-end;margin-top:8px}
-#cadLevels [role=alert]:not(:empty),#cadLevels [role=status]:not(:empty){font-size:14px;padding:8px 18px;overflow-wrap:anywhere;color:#225577;background:#eef7ff}
+#cadLevels [role=alert]:not(:empty),#cadLevels [role=status]:not(:empty){font-size:13px;padding:6px 12px;max-height:20%;overflow:auto;overflow-wrap:anywhere;color:#225577;background:#eef7ff}
 #cadLevels [role=alert]:not(:empty){color:#9c311c;background:#fff2ed}
-@media(max-width:640px){
- #cadLevels header,#cadLevels footer,#levelsPanel{padding:8px 10px}
- #cadLevels .levelTabs{padding-inline:10px}
+@container livelli (max-width:640px){
+ #cadLevels header,#levelsPanel{padding:6px 10px}
+ #cadLevels footer{padding:5px 37px 5px 10px}
+ #cadLevels .levelTabs{padding-inline:5px}
+ #cadLevels .levelTabs button{font-size:13px;padding-inline:3px}
+ #cadLevels .levelActions{margin:5px 0 9px}
  #cadLevels .levelOptions{order:2;flex-basis:100%}
  #cadLevels .levelOptions button{flex:1;padding-inline:5px;min-height:42px}
  #cadLevels .levelActions button{flex:none}
@@ -586,6 +610,11 @@
 @media(max-height:460px){
  #cadLevels header,#cadLevels footer{padding-block:3px}
  #cadLevels .levelTabs button{min-height:36px}
+}
+@container livelli (max-width:370px){
+ #cadLevels .levelTabs svg,#cadLevels .levelHint{display:none}
+ #cadLevels .levelOptions button{font-size:12px;padding-inline:2px}
+ #cadLevels .levelActions button{padding-inline:5px}
 }
 
 #cadAxis:has([data-act=toWall]){flex-wrap:wrap;justify-content:flex-end}
@@ -621,6 +650,7 @@
  #modal:has(.q3wallConvert) footer button{white-space:normal;line-height:1.2}
  #studio #cadAxis :is([data-act=remainingWalls],[data-act=toWall]) svg{display:none}
 }
-#studio #cadAxis [data-act=flipDoor] span{display:inline}
-#studio :is(.cadDoor,#cadAxis) [data-act=flipDoor]{background:#e8f3ff;color:#115690;border:1px solid #97bfdf}
+#studio #cadAxis :is([data-act=flipDoor],[data-act=flipHinge]) span{display:inline}
+#studio :is(.cadDoor,#cadAxis) :is([data-act=flipDoor],[data-act=flipHinge]){background:#e8f3ff;color:#115690;border:1px solid #97bfdf}
+#studio .cadOptions.cadDoor{grid-template-columns:1fr}
 #cadAxis:has([data-act=flipDoor]){flex-wrap:wrap;justify-content:flex-end}

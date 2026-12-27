@@ -102,6 +102,10 @@ export function check(s){
  if('underlay'in s){
    const problem=checkBase(s.underlay)
    if(problem)return problem
+   if(s.underlay.storey&&(!list(s.meta?.storeys,80)||!s.meta.storeys.some(l=>l?.id===s.underlay.storey)))
+     return 'Il piano della pianta PDF non esiste.'
+   if(s.underlay.tag&&(!list(s.meta?.tags,80)||!s.meta.tags.some(t=>t?.id===s.underlay.tag)))
+     return 'La categoria della pianta PDF non esiste.'
  }
  const ids=new Set(),issue=checkItems(s,ids)
  if(issue||!('meta'in s))return issue
@@ -166,7 +170,7 @@ export function cleanup(s){
  const keys=new Set(s.items.map(i=>i.id))
  const prune=g=>({...g,ids:g.ids.filter(x=>keys.has(x))})
  s.meta.groups=s.meta.groups.map(prune).filter(g=>g.ids.length)
- s.meta.tags=s.meta.tags.map(prune).filter(t=>t.ids.length||s.meta.storeys)
+ s.meta.tags=s.meta.tags.map(prune).filter(t=>t.ids.length||s.meta.storeys||t.id===s.underlay?.tag)
  if(s.meta.storeys)s.meta.storeys=s.meta.storeys.map(prune)
  return s
 }
@@ -218,7 +222,14 @@ export function visible(s,includeHidden=false,building=false){
      for(const k of level.ids)hidden.add(k)
  }
  if(!includeHidden)for(const i of s.items)if(i.hidden)hidden.add(i.id)
- return hidden.size?{...s,items:s.items.filter(i=>!hidden.has(i.id))}:s
+ const pdf=s.underlay
+ const hidePDF=pdf?.storey&&pdf.storey!==s.meta?.activeStorey||
+   pdf?.tag&&s.meta?.tags.some(t=>t.id===pdf.tag&&t.hidden)
+ if(!hidden.size&&!hidePDF)return s
+ const state={...s}
+ if(hidden.size)state.items=s.items.filter(i=>!hidden.has(i.id))
+ if(hidePDF)delete state.underlay
+ return state
 }
 export function center(items){
  const b=[Infinity,Infinity,-Infinity,-Infinity]

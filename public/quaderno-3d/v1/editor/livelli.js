@@ -56,6 +56,17 @@ function title(name){
   return name.trim()
 }
 
+// Il PDF rimane un riferimento calibrato. Non inserire un identificativo
+// fittizio negli elementi da selezionare, trasferire o computare.
+function assignPDF(scene,key,id){
+  if(!scene.underlay)throw Error('Importa prima una pianta PDF.')
+  const floor=key==='storey',rows=floor?scene.meta.storeys:scene.meta.tags
+  if(id!==''&&!rows.some(l=>l.id===id))throw Error(floor?'Piano non trovato.':'Categoria non trovata.')
+  scene.underlay={...scene.underlay}
+  if(id)scene.underlay[key]=id
+  else delete scene.underlay[key]
+}
+
 export function levelChange(s,action,{id,name,z,ids=[]}={}){
   const draft={...s}
   if(!s.meta?.storeys){
@@ -63,7 +74,9 @@ export function levelChange(s,action,{id,name,z,ids=[]}={}){
     draft.meta={...data,storeys:storeys(s),activeStorey:'base',scenes:data.scenes.map(f=>({...f,storey:'base'}))}
   }
   const next=syncStoreys(draft),m=next.meta
-  if(action==='add'){
+  if(action==='pdf'||action==='pdfTag'){
+    assignPDF(next,action==='pdf'?'storey':'tag',id)
+  }else if(action==='add'){
     const level={id:newId(),name:title(name),z,ids:[],hidden:false}
     m.storeys.push(level)
     m.activeStorey=level.id
@@ -87,6 +100,7 @@ export function levelChange(s,action,{id,name,z,ids=[]}={}){
       if(m.storeys.length===1)throw Error('Conserva almeno un piano nel progetto.')
       if(level.ids.length)throw Error('Sposta gli elementi su un altro piano prima di eliminare questo.')
       m.storeys=m.storeys.filter(l=>l!==level)
+      if(next.underlay?.storey===id)assignPDF(next,'storey','')
       if(m.activeStorey===id){
         const other=m.storeys.find(l=>!l.hidden)??m.storeys[0]
         other.hidden=false
@@ -103,6 +117,7 @@ export function levelChange(s,action,{id,name,z,ids=[]}={}){
     if(!old)throw Error('Categoria non trovata.')
     if(action==='removeTag'){
       m.tags=m.tags.filter(t=>t!==old)
+      if(next.underlay?.tag===id)assignPDF(next,'tag','')
       m.scenes=m.scenes.map(f=>f.hidden.includes(id)?{...f,hidden:f.hidden.filter(k=>k!==id)}:f)
     }else{
       const tag={...old}

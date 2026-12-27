@@ -187,8 +187,9 @@ export function preparaMondo(scene,settings={}){
         block(x+s,X-s,top-s,top,-trim,trim,wood)
         block(x+s,X-s,.008,top-s,-.023,.023,wood)
         if(o.h>.93){
-          block(X-3*s,X-2*s,.85,.96,-.064,.064,knob)
-          for(const y of [-.074,.052])block(X-5*s,X-2*s,.91,.93,y,y+.022,knob)
+          const reverse=o.hinge==='end'
+          block(reverse?x+2*s:X-3*s,reverse?x+3*s:X-2*s,.85,.96,-.064,.064,knob)
+          for(const y of [-.074,.052])block(reverse?x+2*s:X-5*s,reverse?x+5*s:X-2*s,.91,.93,y,y+.022,knob)
         }
       }else{
         block(x,X,low,low+s,-d,d,frame);block(x,X,top-s,top,-d,d,frame)

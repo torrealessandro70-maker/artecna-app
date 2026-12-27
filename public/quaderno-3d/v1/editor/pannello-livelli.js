@@ -3,6 +3,7 @@ import {visible} from './project.js'
 import {glyph} from './panel.js'
 import {esc} from '../ui.js'
 import {unit,formatLength,lengthText,parseLength} from '../units.js'
+import {finestraLivelli} from './finestra-livelli.js'
 
 const count=n=>n===1?'1 elemento':n+' elementi'
 const actions={
@@ -14,19 +15,22 @@ function button(action,label,icon='',text='',disabled=false){
    (disabled?' disabled':'')+'>'+(icon?glyph(icon,17):'')+esc(text)+'</button>'
 }
 
-export function apriLivelli(scene,ids,apply,building,setSelection){
+export function apriLivelli(scene,ids,apply,building,setSelection,options){
  const dialog=document.createElement('dialog')
  dialog.id='cadLevels'
  dialog.setAttribute('aria-labelledby','levelsTitle')
- dialog.innerHTML='<header><h2 id="levelsTitle">'+glyph('Layers2',22)+'Livelli</h2>'+button('close','Chiudi','X')+'</header>'+
+ dialog.innerHTML='<header tabindex="0" title="Trascina per spostare o usa le frecce" aria-label="Sposta Livelli con le frecce"><h2 id="levelsTitle">'+glyph('Layers2',22)+'Livelli</h2><i></i>'+button('close','Chiudi','X')+'</header>'+
    '<div class="levelTabs" role="tablist" aria-label="Organizza il disegno">'+
    '<button role="tab" id="levelsStoreys" data-level-tab="storeys" aria-controls="levelsPanel">'+glyph('House',17)+'Piani</button>'+
-   '<button role="tab" id="levelsCategories" data-level-tab="categories" aria-controls="levelsPanel">'+glyph('Tag',17)+'Categorie</button></div>'+
+   '<button role="tab" id="levelsCategories" data-level-tab="categories" aria-controls="levelsPanel">'+glyph('Tag',17)+'Categorie</button>'+
+   '<button role="tab" id="levelsPDF" data-level-tab="pdf" aria-controls="levelsPanel">'+glyph('Image',17)+'Pianta PDF</button></div>'+
    '<div id="levelsPanel" role="tabpanel"></div><p role="alert"></p><p role="status"></p>'+
-   '<footer>'+button('building','Vista edificio','Cuboid','Vista edificio')+button('close','Fine','','Fine')+'</footer>'
+   '<footer>'+button('building','Vista edificio','Cuboid','Vista edificio')+button('close','Fine','','Fine')+'</footer>'+
+   '<span id="levelsResize" tabindex="0" title="Trascina per ridimensionare o usa le frecce" aria-label="Ridimensiona Livelli con le frecce"></span>'
  const q=selector=>dialog.querySelector(selector)
  const panel=q('#levelsPanel'),tabs=Array.from(dialog.querySelectorAll('[role=tab]'))
- let categories=false,selection=Array.from(new Set(ids)),editing=null
+ let categories=false,pdf=options.pdf,selection=Array.from(new Set(ids)),editing=null
+ let project=options.project,lastUnit=unit()
  const rows=()=>categories?(scene.meta?.tags||[]):storeys(scene)
  function validSelection(){
    const available=new Set(visible(scene).items.map(i=>i.id))
@@ -50,7 +54,9 @@ export function apriLivelli(scene,ids,apply,building,setSelection){
      options+=button('move','Assegna al '+target+' spostando la selezione','','Assegna',active||!selection.length)
      if(!active)options+=button('activate','Attiva '+name,'','Attiva')
    }
-   const badge=active?'<span>Attivo</span>':hidden?'<span>'+(categories?'Nascosta':'Nascosto')+'</span>':''
+   const assigned=scene.underlay?.[categories?'tag':'storey']===id
+   const badge=(active?'<span>Attivo</span>':hidden?'<span>'+(categories?'Nascosta':'Nascosto')+'</span>':'')+
+     (assigned?'<button class="levelBadge" data-level-action="pdf" title="Gestisci pianta PDF">PDF</button>':'')
    return '<li data-level-id="'+esc(id)+'" class="'+(active?'isCurrent':hidden?'isHidden':'')+'">'+
      '<div class="levelIdentity"><b>'+esc(name)+'</b><small>'+detail+count(ids.length)+badge+'</small></div>'+
      '<div class="levelIcons">'+tools+'</div><div class="levelOptions">'+options+'</div></li>'
@@ -63,20 +69,41 @@ export function apriLivelli(scene,ids,apply,building,setSelection){
    next?.focus({preventScroll:true})
    next?.scrollIntoView({block:'nearest'})
  }
+ function showPDF(){
+   const base=scene.underlay
+   if(!base){
+     panel.innerHTML='<p class="levelEmpty">Importa una pianta PDF e calibrala su una misura nota. Qui potrai assegnarla a un piano e a una categoria.</p>'+
+       '<div class="levelActions">'+button('openPDF','Importa pianta PDF','Image','Importa pianta PDF')+'</div>'
+     return
+   }
+   const floors=storeys(scene),tags=scene.meta?.tags||[]
+   const choices=(rows,key)=>rows.map(r=>'<option value="'+esc(r.id)+'"'+(r.id===base[key]?' selected':'')+'>'+esc(r.name)+'</option>').join('')
+   const tag=tags.find(t=>t.id===base.tag),floor=floors.find(f=>f.id===base.storey)
+   const state=base.hidden?'Pianta nascosta':floor&&floor.id!==activeStorey(scene).id?'Su un altro piano · '+floor.name:
+     tag?.hidden?'Categoria nascosta · '+tag.name:'Visibile sul piano attivo'
+   panel.innerHTML='<div class="levelPage"><img alt=""><div><b>Pianta PDF · pag. '+base.source.page+'</b><small>'+esc(state)+'</small></div>'+
+     button('togglePDF',base.hidden?'Mostra pianta PDF':'Nascondi pianta PDF',base.hidden?'EyeOff':'Eye')+'</div>'+
+     '<form id="levelsPDFForm"><label>Piano<select id="levelPDFStorey"><option value="">Tutti i piani</option>'+choices(floors,'storey')+'</select></label>'+
+     '<label>Categoria<select id="levelPDFTag"><option value="">Nessuna categoria</option>'+choices(tags,'tag')+'</select></label>'+
+     '<small>'+(tags.length?'L’occhio della categoria controlla anche la pianta.':'Per aggiungere una categoria vai in Categorie → Nuova categoria.')+'</small>'+
+     '<div class="levelConfirm">'+button('openPDF','Calibra pianta PDF','PencilRuler','Calibra')+'<button type="submit" class="primary" id="levelAssignPDF">Assegna PDF</button></div></form>'
+   q('.levelPage img').src=base.source.jpeg
+ }
  function show(){
    editing=null
    selection=validSelection()
    const active=activeStorey(scene),list=rows()
-   const tab=tabs[Number(categories)]
+   const tab=tabs[pdf?2:Number(categories)]
    for(const t of tabs){
      t.setAttribute('aria-selected',String(t===tab));t.tabIndex=t===tab?0:-1
    }
    panel.setAttribute('aria-labelledby',tab.id)
    q('footer').hidden=false
    q('[role=alert]').textContent=q('[role=status]').textContent=''
+   if(pdf)return showPDF()
    const create=categories?'category':'add'
-   const hint=categories?'«Seleziona» include solo gli elementi visibili sul piano attivo. Con «Assegna» li aggiungi a una categoria mantenendo le altre.':
-     'Con «Seleziona» attivi il piano e ne selezioni gli elementi visibili. Con «Assegna» sposti qui la selezione, compresi gruppi e vani.'
+   const hint=categories?'Seleziona gli elementi visibili sul piano attivo o assegnali anche a un’altra categoria.':
+     'Seleziona attiva il piano. Assegna sposta sul piano gli elementi selezionati.'
    const info=selection.length?selection.length+(selection.length===1?' selezionato':' selezionati'):'Nessuna selezione'
    panel.innerHTML='<p class="levelHint">'+hint+'</p><div class="levelActions"><span>'+info+'</span>'+
      button(create,actions[create],'Plus',actions[create])+'</div>'+
@@ -84,7 +111,7 @@ export function apriLivelli(scene,ids,apply,building,setSelection){
        '<p class="levelEmpty">Crea la prima categoria. Puoi aggiungere gli elementi anche in seguito.</p>')
  }
  function edit(action,item){
-   editing={action,id:item?.id}
+   editing={action,id:item?.id,unit:unit()}
    const floor=action==='add'||action==='edit',remove=action==='remove'||action==='removeTag'
    q('[role=alert]').textContent=q('[role=status]').textContent=''
    q('footer').hidden=true
@@ -99,8 +126,8 @@ export function apriLivelli(scene,ids,apply,building,setSelection){
        if(!item)while(rows().some(f=>Math.abs(f.z-z)<1e-6))z+=3
        fields+='<label>Quota ('+unit()+')<input id="levelZ" type="text" autocomplete="off" required value="'+formatLength(z)+'" aria-describedby="levelHelp"></label>'+
          '<small id="levelHelp">Altezza rispetto allo zero del progetto. Per un interrato puoi scrivere −3 m.</small>'
-     }else if(action==='category'&&selection.length){
-       fields+='<label class="levelInclude"><input id="levelInclude" type="checkbox" checked>Includi la selezione ('+selection.length+')</label>'
+     }else if(action==='category'){
+       fields+='<label class="levelInclude"'+(selection.length?'':' hidden')+'><input id="levelInclude" type="checkbox" checked>Includi la selezione (<span>'+selection.length+'</span>)</label>'
      }
    }
    panel.innerHTML='<form novalidate><h3>'+actions[action]+'</h3>'+fields+
@@ -152,6 +179,14 @@ export function apriLivelli(scene,ids,apply,building,setSelection){
  }
  dialog.onsubmit=e=>{
    e.preventDefault()
+   if(pdf){
+     try{
+       options.assignPDF(q('#levelPDFStorey').value,q('#levelPDFTag').value)
+       show()
+       q('[role=status]').textContent='Assegnazione della pianta salvata.'
+     }catch(e){error(e)}
+     return
+   }
    if(!editing)return
    const {action,id}=editing,item=rows().find(i=>i.id===id)
    if(id!==undefined&&!item)return
@@ -162,7 +197,7 @@ export function apriLivelli(scene,ids,apply,building,setSelection){
        if(!fields.name){name.focus();throw Error('Inserisci un nome.')}
      }
      if(z){
-       fields.z=parseLength(z.value.trim().replace(/^−/,'-'))
+       fields.z=parseLength(z.value.trim().replace(/^−/,'-'),editing.unit)
        if(!Number.isFinite(fields.z)){z.select();throw Error('Indica una quota valida, per esempio 3 m oppure −2,50 m.')}
      }
      update(action,item,fields)
@@ -172,7 +207,9 @@ export function apriLivelli(scene,ids,apply,building,setSelection){
    const b=e.target.closest('button')
    if(!b||b.disabled)return
    const {levelTab,levelAction:action}=b.dataset
-   if(levelTab){categories=levelTab==='categories';show();panel.scrollTop=0;b.focus();return}
+   if(levelTab){categories=levelTab==='categories';pdf=levelTab==='pdf';show();panel.scrollTop=0;b.focus();return}
+   if(action==='pdf')return tabs[2].click()
+   if(action==='openPDF'||action==='togglePDF')return options.openPDF(action==='togglePDF')
    if(!action)return
    if(action==='close'||action==='building'){
      dialog.close()
@@ -188,15 +225,41 @@ export function apriLivelli(scene,ids,apply,building,setSelection){
  }
  dialog.oncancel=e=>{if(editing){e.preventDefault();cancel()}}
  dialog.onkeydown=e=>{
+   if(e.key==='Escape'){
+     e.preventDefault();e.stopPropagation()
+     if(editing)cancel()
+     else dialog.close()
+     return
+   }
+   if(e.target.matches('input,select,textarea')||['Enter',' ','Delete','Backspace'].includes(e.key))e.stopPropagation()
    if(e.target.getAttribute('role')!=='tab')return
    if(['ArrowLeft','ArrowRight','Home','End'].includes(e.key)){
-     e.preventDefault()
-     tabs[e.key==='Home'?0:e.key==='End'?1:Number(!categories)].click()
+     e.preventDefault();e.stopPropagation()
+     const index=tabs.indexOf(e.target)+(e.key==='ArrowRight'?1:-1)
+     tabs[e.key==='Home'?0:e.key==='End'?2:(index+3)%3].click()
    }
  }
- dialog.onclose=()=>dialog.remove()
+ // La selezione cambia anche dal disegno, dai comandi Annulla/Ripeti e all’apertura di un file.
+ dialog.refresh=(next,selected,key)=>{
+   const replaced=project!==key
+   const changed=scene!==next||lastUnit!==unit()
+   if(!replaced&&!changed&&selection.length===selected.length&&selection.every((id,i)=>id===selected[i]))return
+   project=key;lastUnit=unit();scene=next;selection=selected
+   if(!replaced&&editing&&(!editing.id||rows().some(r=>r.id===editing.id))){
+     const include=q('.levelInclude')
+     if(include){include.hidden=!selection.length;q('.levelInclude span').textContent=selection.length}
+     return
+   }
+   if(!replaced&&pdf&&!changed)return
+   const top=panel.scrollTop
+   show()
+   panel.scrollTop=replaced?0:top
+ }
+ dialog.onclose=()=>{dialog.remove();options.closed(dialog)}
  show()
  document.body.append(dialog)
- dialog.showModal();tabs[0].focus()
+ dialog.show()
+ finestraLivelli(dialog)
+ tabs[pdf?2:0].focus({preventScroll:true})
  return dialog
 }

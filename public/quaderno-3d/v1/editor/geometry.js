@@ -128,6 +128,7 @@ function checkWall(wall, unique) {
     const o = wall.openings[i]
     const keys = ['id', 'kind', 'at', 'w', 'h', 'sill']
     if (o?.kind === 'door' && (o.swing === 1 || o.swing === -1)) keys.push('swing')
+    if (o?.kind === 'door' && o.hinge === 'end') keys.push('hinge')
     if (!shape(o, keys) || !unique(o.id) ||
         !['door', 'window'].includes(o.kind)) return 'Apertura non valida o identificativo ripetuto.'
     if (!between(o.h, .1, 20) || !between(o.w, .1, length + EPS)) return 'Controlla altezza e larghezza del vano.'
