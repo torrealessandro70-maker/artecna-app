@@ -656,3 +656,22 @@
 #studio :is(.cadDoor,#cadAxis) :is([data-act=flipDoor],[data-act=flipHinge]){background:#e8f3ff;color:#115690;border:1px solid #97bfdf}
 #studio .cadOptions.cadDoor{grid-template-columns:1fr}
 #cadAxis:has([data-act=flipDoor]){flex-wrap:wrap;justify-content:flex-end}
+
+/* Lettura della faccia puntata e comandi di posa. */
+#studio .cadStatus .cadInput[hidden]{display:none}
+#cadAxis:has(#cadSurface){flex-wrap:wrap;justify-content:flex-end}
+#cadScenes:has(+ #cadAxis #cadSurface){max-width:max(0px,calc(100% - 480px))}
+#cadSurface,.cadSurfaceValues{white-space:pre-line;font-variant-numeric:tabular-nums;font-weight:650;color:#075b60}
+#cadSurface{padding:3px 8px;line-height:1.35;font-size:13px}
+#studio #cadAxis:has(#cadSurface) button span{display:inline}
+#studio #cadAxis [data-act=copySurface]{background:#e8f3ff;color:#115690;border:1px solid #97bfdf}
+#studio #cadAxis [data-act=deleteSurface]{color:#a53625}
+@container(max-width:515px){
+ #studio #cadAxis:has(#cadSurface) button{font-size:12px;padding-inline:5px}
+ #cadAxis:has(#cadSurface) button svg{display:none}
+ #cadSurface{font-size:12px;padding-inline:4px}
+}
+@container(max-width:365px){
+ #studio #cadAxis :is([data-act=moveSurface],[data-act=deleteSurface]) span{display:none}
+ #studio #cadAxis :is([data-act=moveSurface],[data-act=deleteSurface]) svg{display:block}
+}

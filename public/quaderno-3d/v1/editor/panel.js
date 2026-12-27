@@ -31,6 +31,7 @@ export const tools={
  scale:['Scaling','Scala','Z','Trascina dal centro verso l’esterno o scrivi un fattore, es. 1,25.'],
  paint:['PaintBucket','Riempi','I','Scegli una finitura, poi tocca l’elemento da rivestire.'],
  measure:['Ruler','Metro','T','Misura fra due punti sul piano, poi scegli se lasciare una quota o una guida.'],
+ surface:['VectorSquare','Area e perimetro','Maiusc + M','Punta una faccia. Tocca per misurarla, poi tocca dove vuoi posare il testo.'],
  tape:['PencilRuler','Metro guida','Maiusc + T','Indica il primo punto. Con Z o ↑ puoi misurare in altezza.'],
  dim:['AlignHorizontalJustifyCenter','Quota','N','Scegli due estremi per aggiungere una quota permanente sul piano.'],
  angle:['DraftingCompass','Goniometro','G','Indica il primo punto, il vertice e il punto finale dell’angolo.'],
@@ -68,6 +69,12 @@ export function wallControls(side){
  return Object.entries(wallSides).map(([k,label])=>
    '<button type="button" data-wall-side="'+k+'" title="'+(k==='center'?'Spessore a metà sui due lati':'Spessore a '+label.toLowerCase()+' nel verso del tracciamento')+'" aria-pressed="'+(k===side)+'">'+label+'</button>').join('')+orthoButton
 }
+export function surfaceControls(placed,pending){
+ const value='<output id="cadSurface" aria-live="polite"></output>'
+ const copy=cmd('copySurface','Copy','Copia testo')
+ if(placed)return value+copy+cmd('moveSurface','Move','Sposta')+action('deleteSurface','Trash2','Elimina testo della misura','Elimina')
+ return value+(pending?copy+action('cancelSurface','X','Annulla posa del testo','Annulla'):'')
+}
 export const guideCommands=()=>
   action('guideMove','Move','Sposta guida','Sposta')+
   action('guideCopy','Copy','Copia guida','Copia')+
@@ -82,7 +89,7 @@ const toolList=s=>s.split(' ').map(toolButton).join('')
 const topTools={
  Disegna:action('pdf','Image','Importa pianta PDF','Pianta PDF')+sep+toolList('line free rect rotated circle poly arc solid')+sep+toolList('wall room door window opening relief'),
  Modifica:toWallButton+sep+action('copy','Copy','Copia (Ctrl + C)','Copia')+action('paste','Clipboard','Incolla (Ctrl + V)','Incolla')+toolList('move')+cmd('grip','Crosshair','Copia con punto')+sep+toolList('pull rotate scale')+cmd('offset','SquareStack','Offset')+cmd('follow','Route','Seguimi')+cmd('duplicate','Copy','Duplica')+cmd('intersect','Blend','Interseca')+cmd('subtract','Scissors','Sottrai')+cmd('union','Combine','Unisci')+toolList('erase'),
- Misura:toolList('measure tape dim angle guide')+cmd('pdf','PencilRuler','Calibra pianta PDF')+cmd('printScale','Printer','Scala di stampa')+cmd('axes','Axis3d','Imposta assi')+cmd('clearMarks','Trash2','Pulisci quote e guide'),
+ Misura:toolList('surface measure tape dim angle guide')+cmd('pdf','PencilRuler','Calibra pianta PDF')+cmd('printScale','Printer','Scala di stampa')+cmd('axes','Axis3d','Imposta assi')+cmd('clearMarks','Trash2','Pulisci quote e guide'),
  Organizza:cmd('levels','Layers','Livelli')+cmd('group','Group','Raggruppa')+cmd('ungroup','Ungroup','Separa')+cmd('component','Component','Crea componente')+cmd('tag','Tag','Nuovo tag')+cmd('catalog','LibraryBig','Libreria')+cmd('all','BoxSelect','Seleziona tutto'),
  Visualizza:transparency+cmd('styles','Box','Stile solidi')+cmd('hide','EyeOff','Nascondi')+cmd('show','Eye','Mostra')+cmd('showAll','Layers2','Mostra tutto')+sep+toolList('orbit pan')+cmd('perspective','Focus','Prospettiva')+cmd('walk','Footprints','Cammina')+cmd('section','Slice','Piano di sezione')+cmd('shadow','Sun','Ombre')+cmd('scene','Camera','Salva scena')+cmd('render','Aperture','Rendering')+cmd('preview','Sofa','Vista arredata')+cmd('pngTitle','ImageDown','PNG con titolo')
 }
@@ -155,7 +162,7 @@ export function properties(item,defaults,scene,tool){
       const d=defaults[tool]
       fields=numField('w','Larghezza',d.w)+numField('h','Altezza',d.h)+(tool==='window'?windowFields(d):doorLeaf(d))
       desc='Tocca un muro, una linea o un solido. Puoi trasformare la parete e inserire il vano insieme.'
-    }else if(['paste','grip','line','tape','measure','dim'].includes(tool)){
+    }else if(['paste','grip','line','tape','measure','surface','dim'].includes(tool)){
       desc=tools[tool][3]
     }else if(tool==='poly'){
       fields=numField('sides','Numero di lati',defaults.sides)
@@ -238,7 +245,7 @@ export function side(tab,s,ids,opts){
  '<h3>Componenti</h3>'+list(parts,'insert',[['insert','Plus','Inserisci copia collegata'],['dropPart','Trash2','Rimuovi dalla libreria e scollega']])+
  '<p>Seleziona un gruppo con la matita, modifica i singoli elementi e aggiorna tutte le istanze collegate.</p>'+
  '<h3>Categorie e piani</h3>'+cmd('levels','Layers','Livelli')+list(tags,'tag',g=>[['toggle',g.hidden?'EyeOff':'Eye',g.hidden?'Mostra':'Nascondi'],['assign','Plus','Aggiungi selezione'],['dropTag','Trash2','Elimina solo il tag']])+
- '<h3>Quote e guide</h3>'+list(marks.map((a,j)=>({...a,name:({angle:'Angolo',dim:'Quota',guide:'Guida'})[a.type]+' '+(j+1)})),'mark',[['dropMark','Trash2','Rimuovi']])+
+ '<h3>Quote, guide e misure</h3>'+list(marks.map((a,j)=>({...a,name:({angle:'Angolo',dim:'Quota',guide:'Guida',surface:'Area e perimetro'})[a.type]+' '+(j+1)})),'mark',[['dropMark','Trash2','Rimuovi']])+
  '<p>Per aggiungere più elementi usa Maiusc oppure Multipla. I tag nascosti sono esclusi da rendering e computo.</p>'
 }
 export function paletteMenu(){

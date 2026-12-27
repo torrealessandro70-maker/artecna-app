@@ -267,7 +267,7 @@ function frame(ctx,c,a,b,z,opening) {
   }
 }
 
-function wallJoins(walls) {
+export function wallJoins(walls) {
   const links=new Map()
   for(const w of walls) {
     // Un profilo ricostruito ha già le sue testate, anche quando una

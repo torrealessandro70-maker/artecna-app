@@ -71,7 +71,8 @@ export function levelChange(s,action,{id,name,z,ids=[]}={}){
   const draft={...s}
   if(!s.meta?.storeys){
     const data=meta(draft)
-    draft.meta={...data,storeys:storeys(s),activeStorey:'base',scenes:data.scenes.map(f=>({...f,storey:'base'}))}
+    const marks=data.marks.map(a=>a.type==='surface'?{...a,storey:'base'}:a)
+    draft.meta={...data,marks,storeys:storeys(s),activeStorey:'base',scenes:data.scenes.map(f=>({...f,storey:'base'}))}
   }
   const next=syncStoreys(draft),m=next.meta
   if(action==='pdf'||action==='pdfTag'){
@@ -106,6 +107,7 @@ export function levelChange(s,action,{id,name,z,ids=[]}={}){
         other.hidden=false
         m.activeStorey=other.id
       }
+      m.marks=m.marks.map(a=>a.type==='surface'&&a.storey===id?{...a,storey:m.activeStorey}:a)
       m.scenes=m.scenes.map(f=>f.storey===id?{...f,storey:m.activeStorey}:f)
     }
   }else if(action==='category'){

@@ -2,6 +2,7 @@ import { camera, overlays } from './view.js'
 import { geometry, render } from './render.js'
 import {pageCorners} from './base-pdf.js'
 import { unit, lengthText } from '../units.js'
+import {dimensioniMisura} from './testo-misura.js'
 
 // Il foglio si misura in millimetri. La risoluzione di stampa è indipendente
 // da zoom del modello, densità del monitor e dimensioni dell'anteprima.
@@ -49,6 +50,12 @@ function extents(scene) {
       const [a,b]=mark.points,x=b.x-a.x,y=b.y-a.y
       const factor=mark.offset/(layout*1000)/(Math.hypot(x,y)||1)
       for(const p of [a,b])shifted.push({p,dx:-y*factor,dy:x*factor})
+    }else if(mark.type==='surface'){
+      const {width,height}=dimensioniMisura(mark)
+      for(const sign of [-1,1]){
+        const k=sign/(2*layout*1000)
+        shifted.push({p:mark.points[0],dx:width*k,dy:height*k})
+      }
     }
   }
   if(!Number.isFinite(minX))return null
@@ -168,7 +175,8 @@ function paint(canvas,scene,sheet,page,snapshot){
   ctx.beginPath();ctx.rect(0,0,cam.w,cam.h);ctx.clip()
   render(ctx,scene,cam,{grid:false,shadows:false})
   ctx.translate(-dx,-dy)
-  overlays(ctx,all,{draft:[],scene,showAxis:false,dims:true})
+  const overlayCam={...all,printTile:{x:dx,y:dy,w:cam.w,h:cam.h}}
+  overlays(ctx,overlayCam,{draft:[],scene,showAxis:false,dims:true})
   ctx.restore()
   const y=height-14
   if(count>1){

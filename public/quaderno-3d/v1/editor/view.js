@@ -5,6 +5,7 @@ import {pointsOf,angleAt,rectify,arc,circle,distance3} from './project.js'
 import {geometry} from './render.js'
 import {guideAxis,guideEnds,guidePoints} from './riferimenti.js'
 import {pageCorners,pageBox} from './base-pdf.js'
+import {disegnaMisura,dimensioniMisura} from './testo-misura.js'
 export {distance3}
 
 export const clamp = (x, a, b) => Math.min(b, Math.max(a, x))
@@ -31,6 +32,8 @@ export function camera(w, h, v) {
 
 export function fit(v, scene, w, h) {
   const cloud=pageCorners(scene.underlay)
+  const notes=scene.meta?.marks?.filter(a=>a.type==='surface')||[]
+  for(const note of notes)cloud.push(note.points[0])
   for(const item of scene.items) for(const p of item.kind==='wall'&&'cutA'in item?wallCorners(item):vertices(item)){
     if(item.kind==='mesh'||item.kind==='face')cloud.push(p)
     else if(item.kind==='path')cloud.push('z' in p?p:{...p,z:0})
@@ -47,6 +50,11 @@ export function fit(v, scene, w, h) {
   const dx=range(view,'x'),dy=range(view,'y')
   const compact = w<580 || h<450
   v.unit=clamp(Math.min(Math.max(80,w-(compact?62:136))/Math.max(1,dx.size+.25),Math.max(70,h-(compact?118:160))/Math.max(1,dy.size+.25)),.25,370)
+  for(const note of notes){
+    const [p]=note.points,{x}=layout.project(p.x,p.y,p.z)
+    const room=(w-dimensioniMisura(note).width)/2-5
+    if(room>0&&x!==dx.center)v.unit=Math.max(.25,Math.min(v.unit,room/Math.abs(x-dx.center)))
+  }
   v.dx=(w/2-dx.center)*v.unit
   v.dy=(h/2-dy.center)*v.unit+(compact?5:6)
   v.fit=v.unit
@@ -279,7 +287,7 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
       const p=at(u),q=at(v),n=dist(p,q)||1,off=a.offset
       for(const h of [p,q])line(h,{x:h.x-off*(q.y-p.y)/n,y:h.y+off*(q.x-p.x)/n},col,1)
       dimension(p,q,off,col,lengthText(dist(u,v)))
-    }else{
+    }else if(a.type==='angle'){
       line(at(u),at(v),col);line(at(v),at(w),col)
       label(at(v),fmt(angleAt(u,v,w))+'°',col)
     }
@@ -385,6 +393,9 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
   }
   if(ruler){
     dimension(at(ruler[0]),at(ruler[1]),0,teal,lengthText(distance3(...ruler)),true)
+  }
+  for(const a of scene.meta?.marks||[])if(a.type==='surface'){
+    disegnaMisura(ctx,cam,a,false,a.id===selectedMark)
   }
   function wallGuide(p){
     if(!p?.raised||cam.plan)return

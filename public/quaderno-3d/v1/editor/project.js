@@ -146,7 +146,18 @@ export function check(s){
      return 'Tutti gli elementi di un gruppo devono stare sullo stesso piano.'
  }
  for(const t of m.tags)if(!plain(t,['id','name','ids','hidden'])||!exact(t.ids,primary,!!m.storeys)||typeof t.hidden!=='boolean')return invalid
+ const markIds=new Set(m.marks.filter(a=>a?.type!=='surface').map(a=>a?.id))
  for(const a of m.marks){
+   if(a?.type==='surface'){
+     if(!plain(a,['id','type','points','area','perimeter','grossArea','storey'])||!key(a.id)||ids.has(a.id)||markIds.has(a.id)||
+        ('storey'in a&&!m.storeys?.some(l=>l.id===a.storey))||
+        !list(a.points,1)||a.points.length!==1||!vec(a.points[0])||
+        !number(a.area,0,1e6)||!a.area||!number(a.perimeter,0,2e6)||!a.perimeter||
+        ('grossArea'in a&&(!number(a.grossArea,a.area,1e6)||a.grossArea<=a.area)))
+       return 'Testo di area e perimetro non valido.'
+     markIds.add(a.id)
+     continue
+   }
    if(!plain(a,['id','type','points','offset'])||!key(a.id)||!['guide','dim','angle'].includes(a.type)||
       !list(a.points,3)||a.points.length!==(a.type==='angle'?3:2)||
       !a.points.every(p=>pt(p)||a.type==='guide'&&vec(p))||
@@ -225,10 +236,13 @@ export function visible(s,includeHidden=false,building=false){
  const pdf=s.underlay
  const hidePDF=pdf?.storey&&pdf.storey!==s.meta?.activeStorey||
    pdf?.tag&&s.meta?.tags.some(t=>t.id===pdf.tag&&t.hidden)
- if(!hidden.size&&!hidePDF)return s
+ const hideMark=a=>a.type==='surface'&&a.storey&&a.storey!==s.meta.activeStorey
+ const hideMarks=!building&&!includeHidden&&s.meta?.marks?.some(hideMark)
+ if(!hidden.size&&!hidePDF&&!hideMarks)return s
  const state={...s}
  if(hidden.size)state.items=s.items.filter(i=>!hidden.has(i.id))
  if(hidePDF)delete state.underlay
+ if(hideMarks)state.meta={...s.meta,marks:s.meta.marks.filter(a=>!hideMark(a))}
  return state
 }
 export function center(items){

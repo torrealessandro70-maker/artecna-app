@@ -7,7 +7,10 @@ import {capture,prepare,translated,deltaTo} from './trasferisci.js'
 import {camera,fit,overlays,snap,lineCursor,alignLine,distance3,boxKeys,clamp,fmt,clean,vertices,linePick,wallPoint} from './view.js'
 import {trasformabile,contienePunto,vanoSotto} from './trasforma-muro.js'
 import {pannelloMuri} from './pannello-muri.js'
-import {toWallButton,openingControls,tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands,wallSides,wallControls,orthoButton,measureControls,info} from './panel.js'
+import {toWallButton,openingControls,tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands,wallSides,wallControls,orthoButton,measureControls,surfaceControls,info} from './panel.js'
+import {misuraFaccia} from './misura-faccia.js'
+import {formatoMisura,disegnaMisura,trovaMisura} from './testo-misura.js'
+import {pianoMisura,posizioneMisura} from './posizione-misura.js'
 import {pianoFaccia} from './faccia.js'
 import {render,wallHeight,doorSwing} from './render.js'
 import {disegnaRotazione} from './guida-rotazione.js'
@@ -134,6 +137,7 @@ export function studio({initial,preview,choose,validRoom}){
  let wallSide=preferredSide(),chain=[],parallel=null,lastDistance=.1
  let openingSelection=[],remainingWalls=[]
  let guideMode='across',selectedGuide=null,guideOp=null,guideClip=null,lastTape=null
+ let pendingSurface=null,selectedSurface=null,pointedSurface=null,surfacePointer=null
  let seriesStep=.6,seriesCount=4
  const styleBox=q('#cadStyle'),scope=q('#styleScope'),opacityInput=q('#styleTransparency')
  let stylePreview=null,transparencyPanel=false
@@ -163,7 +167,7 @@ export function studio({initial,preview,choose,validRoom}){
  let hoverFace=null,hoverPoint=null
  const getHit=(p,e)=>{
    const surface=pick(p.x,p.y)
-   if(tool==='pull')return surface
+   if(tool==='pull'||tool==='surface')return surface
    // Una traccia rimasta sul bordo non deve intercettare il clic sul
    // corpo in pianta. Alt consente di riprendere la linea sottostante.
    if(tool==='select'&&v.plan&&!e?.altKey){
@@ -196,7 +200,7 @@ export function studio({initial,preview,choose,validRoom}){
    pick=render(ctx,state,cam,{...opts,selected,hover:target?.id??marker?.id??hover,selection,face:tool==='pull'||typeof face!=='string'?face:null,hoverFace})
    const sel=find(state,selected)
    const visibleH=sel?.kind==='wall'?wallHeight(sel,state,cam,opts):sel?.h
-   const pointed=hoverFace&&find(scene,hover)
+   const pointed=tool==='pull'&&hoverFace&&find(scene,hover)
    const measure=pointed?.kind==='wall'?wallAxis(pointed,hoverFace):wallMeasure()
    const direction=measure&&screenAxis(cam,measure)
    const guide=direction?{...direction,origin:hoverPoint,snap:target?.point}:target?{snap:target.point,loop:target.loop,grip:drag.grip}:marker?{snap:marker}:null
@@ -209,7 +213,7 @@ export function studio({initial,preview,choose,validRoom}){
    const value=reading||(measure?measure.label+' '+lengthText(measure.size):'')
    const wallPreview=tool==='wall'&&cursor&&draft.length&&dist(draft[0],cursor)>.001?
      {...wallAxisPoints(draft[0],cursor,defaults.t,wallSide),t:defaults.t,start:chain.length>=2?chain[0].from:null}:null
-   const selectedMark=ghost&&guideOp?guideOp.preview:selectedGuide?.id
+   const selectedMark=ghost&&guideOp?guideOp.preview:selectedGuide?.id??selectedSurface?.id
    const rotating=tool==='rotate'&&keys.length&&selectedItems().length>0
    overlays(ctx,cam,{draft,cursor,tool,ruler,lock,selection,selected:preview.length===1?selected:null,dims:!preview.length,scene:state,reading:rotating&&!drag?.issue?'':value,guide,visibleH,dragging:!!drag&&!!ghost,sides:defaults.sides,axes,faceRect,pathPreview,wallPreview,selectedMark,guideMode,guideOp,showAxis:!rotating})
    if(rotating){
@@ -217,6 +221,11 @@ export function studio({initial,preview,choose,validRoom}){
      const degrees=input.value.trim()?dec(input.value):0
      disegnaRotazione(ctx,cam,{origin:d?.pivot??center(selectedItems()),start:d?.world,axes,
        angle:d?.angle??(Number.isFinite(degrees)?degrees%360*Math.PI/180:0)})
+   }
+   if(pendingSurface&&surfacePointer){
+     const {plane,anchor}=pendingSurface
+     const at=posizioneMisura(cam,surfacePointer,plane,anchor)
+     disegnaMisura(ctx,cam,{...pendingSurface,points:[at]},true)
    }
    if(drag?.box&&drag.end){
      const {p,end}=drag,inside=end.x>=p.x
@@ -230,6 +239,7 @@ export function studio({initial,preview,choose,validRoom}){
  function draw(){if(!frame)frame=requestAnimationFrame(paint)}
  function reframe(){lastSize='';draw()}
  function cancel(){
+   pendingSurface=selectedSurface=pointedSurface=surfacePointer=null
    openingSelection=[]
    selectedGuide=null;guideOp=null;lastTape=null
    parallel=null
@@ -259,7 +269,12 @@ export function studio({initial,preview,choose,validRoom}){
    const controls=q('#cadAxis')
    const axisButtons=()=>['X','Y','Z'].map(k=>'<button data-axis="'+k+'" title="Blocca asse '+k+(k==='Z'?' · Altezza (↑)':'')+'" aria-label="Blocca asse '+k+'" aria-pressed="'+(k===lock)+'">'+k+'</button>').join('')
    const stop=action('cancelOp','X','Annulla posizionamento','Annulla')
-   if(guideOp){
+   if(tool==='surface'||selectedSurface){
+     controls.innerHTML=surfaceControls(!!selectedSurface,!!pendingSurface)
+     showSurface()
+     if(selectedSurface)q('#cadTip').textContent='Testo della misura. Spostalo, copialo o eliminalo.'
+     if(pendingSurface)q('#cadTip').textContent='Tocca dove vuoi posare il testo. Esc annulla.'
+   }else if(guideOp){
      const title=guideOp.step?'Passo '+lengthText(guideOp.step):guideOp.mode==='move'?'Sposta guida':'Copia guida'
      controls.innerHTML='<b>'+title+'</b>'+axisButtons()+stop
      q('#cadTip').textContent=guideOp.step?(guideOp.count?'Indica il lato dove creare le copie.':'Trascina per ripetere la guida a passo costante. Rilascia per confermare.'):guideOp.fixed?'Indica il lato a '+lengthText(guideOp.fixed)+'.':'Indica la destinazione oppure punta il lato e digita la distanza. Alt sospende gli agganci.'
@@ -296,6 +311,7 @@ export function studio({initial,preview,choose,validRoom}){
      button.setAttribute('aria-pressed',String(opts.ortho))
      button.setAttribute('aria-keyshortcuts','F8')
    }
+   q('.cadStatus .cadInput',root).hidden=tool==='surface'||!!selectedSurface
    q('#cadLabel').textContent=guideOp?withUnit(guideOp.step?'Passo':'Distanza'):axis?withUnit(axis.label):measureType()
    input.placeholder=axis?formatLength(axis.size):({room:dimensions(4,3),rect:dimensions(4,3),scale:'1,25',rotate:'45',
      move:open(i)?formatLength(.2):dimensions(1,.5,0),pull:'es. '+formatLength(.25)})[tool]||'es. '+formatLength(3.5)
@@ -313,9 +329,12 @@ export function studio({initial,preview,choose,validRoom}){
  }
  function sync(){
    stylePreview=null
+   pointedSurface=surfacePointer=null
    if(selectedGuide&&!scene.meta?.marks.includes(selectedGuide)){selectedGuide=null;lastTape=null}
    hoverFace=null;hoverPoint=null
    const state=visible(scene)
+   if(selectedSurface&&!state.meta?.marks.includes(selectedSurface))selectedSurface=null
+   if(pendingSurface&&pendingSurface.level!==activeStorey(scene).id)pendingSurface=null
    keys=keys.filter(k=>find(state,k))
    if(edit&&!scene.meta?.groups.some(g=>g.id===edit))edit=null
    if(scene===saved&&draft.length<2)dirty.delete('cad');else dirty.add('cad')
@@ -340,12 +359,18 @@ export function studio({initial,preview,choose,validRoom}){
    const exitEdit=editGroup?'<div class="cadOptions">'+action('endEdit','Check','Fine modifica','Fine modifica')+(editGroup.component?action('updatePart','Copy','Aggiorna istanze','Aggiorna istanze'):'')+'</div>':''
    if(!more.hidden){
      const currentFloor=scene.meta?.storeys&&new Set(activeStorey(scene).ids)
-     const data=currentFloor?{...scene,meta:{...scene.meta,groups:scene.meta.groups.filter(g=>currentFloor.has(g.ids[0]))}}:scene
+     const data=currentFloor?{...scene,meta:{...scene.meta,marks:state.meta.marks,groups:scene.meta.groups.filter(g=>currentFloor.has(g.ids[0]))}}:scene
      more.innerHTML=exitEdit+side(tab,data,keys,opts)
    }
    const g=groupOf(current())
    q('#cadProps').innerHTML=exitEdit+(keys.length>1||(g&&g.id!==edit)?'<h2>'+esc(g&&g.ids.length===keys.length?g.name:'Selezione')+'</h2><p>'+keys.length+' elementi selezionati</p><div class="cadOptions">'+(g?action('editGroup','Pencil','Modifica gruppo','Modifica gruppo'):action('group','Group','Crea gruppo','Raggruppa'))+action('duplicate','Copy','Duplica','Duplica')+action('remove','Trash2','Rimuovi','Elimina')+'</div>':properties(active(),defaults,state,tool))
    if(selectedGuide)q('#cadProps').innerHTML='<h2>Guida</h2><p>Trascina la linea tratteggiata oppure scegli un comando. Serie crea più copie alla stessa distanza.</p><div class="cadOptions">'+guideCommands()+'</div>'
+   if(tool==='surface'||selectedSurface){
+     const measurement=pendingSurface||selectedSurface
+     const values=measurement?'<p class="cadSurfaceValues">'+esc(formatoMisura(measurement))+'</p>':''
+     const help=selectedSurface?'Il testo conserva i valori al momento della misura.':pendingSurface?'Tocca un punto per incollare la misura sul disegno.':tools.surface[3]
+     q('#cadProps').innerHTML='<h2>Area e perimetro</h2>'+values+'<p>'+help+'</p><p>Sulle pareti, l’area netta esclude i vani e il vuoto per pieno li comprende. Il perimetro segue il bordo esterno.</p>'
+   }
    const selected=selectedItems()
    if(keys.length)q('#cadProps').insertAdjacentHTML('beforeend','<div class="cadOptions">'+
      (selected.some(trasformabile)?toWallButton:'')+
@@ -447,6 +472,7 @@ export function studio({initial,preview,choose,validRoom}){
    }
  }
  function select(key,multiple=false,faceIndex=null){
+   selectedSurface=null
    remainingWalls=[]
    selectedGuide=null;lastTape=null
    if(tool==='pull'&&(key!==current()||faceIndex!==face))input.value=''
@@ -461,6 +487,7 @@ export function studio({initial,preview,choose,validRoom}){
    sync()
  }
  function boxSelect(d,p){
+   selectedSurface=null
    remainingWalls=[]
    selectedGuide=null;lastTape=null
    const hit=boxKeys(visible(scene),cam,d.p,p,opts)
@@ -580,6 +607,7 @@ export function studio({initial,preview,choose,validRoom}){
  }
  function chooseTool(k){
    if(tracing()&&!finish())return
+   if(k==='move'&&selectedSurface)return moveSurface()
    if(k==='move'&&selectedGuide)return startGuide('move',selectedGuide)
    const savedSelection=openingSelection.length?openingSelection:
      keys.length>1&&selectedItems().some(trasformabile)?keys.slice():[]
@@ -1146,6 +1174,82 @@ export function studio({initial,preview,choose,validRoom}){
    const dir=axisVector(1),d=axisVector((pos.x-a.x)*dir.x+(pos.y-a.y)*dir.y)
    return {x:a.x+d.x,y:a.y+d.y,hint:'Asse '+lock}
  }
+ function showSurface(){
+   const out=q('#cadSurface',root)
+   if(!out)return
+   const value=pendingSurface||selectedSurface||pointedSurface
+   const text=value?formatoMisura(value):'Punta una faccia'
+   if(out.textContent!==text)out.textContent=text
+ }
+ function surfaceAt(p){
+   const key=pick(p.x,p.y),fi=pick.face?.(p.x,p.y)
+   if(pointedSurface&&key===hover&&fi===hoverFace)return pointedSurface
+   const item=find(scene,key)
+   const result=misuraFaccia(item,fi,item?.kind==='wall'?visible(scene):null)
+   hover=result?key:null;hoverFace=result?fi:null
+   return result
+ }
+ function selectSurface(mark){
+   cancel();tool='select';keys=[];face=null;opts.multi=false;tab='info'
+   selectedSurface=mark
+   sync()
+ }
+ function movingSurface(mark){
+   return {...mark,moving:mark.id,anchor:mark.points[0],level:activeStorey(scene).id}
+ }
+ function moveSurface(){
+   if(!selectedSurface)return
+   const transfer=movingSurface(selectedSurface)
+   chooseTool('surface')
+   pendingSurface=transfer
+   sync()
+ }
+ function deleteSurface(mark){
+   if(!mark)return
+   const next=copy(scene)
+   next.meta.marks=next.meta.marks.filter(m=>m.id!==mark.id)
+   commit(next,[])
+ }
+ async function copySurface(){
+   const measure=selectedSurface||pendingSurface||pointedSurface
+   if(!measure)return
+   const text=formatoMisura(measure)
+   try{
+     await navigator.clipboard.writeText(text)
+     toast('Area e perimetro copiati negli appunti.')
+   }catch{
+     const box=modal('Copia testo','<p>Seleziona Copia sul dispositivo o premi Ctrl+C.</p><textarea aria-label="Misura da copiare" rows="3" readonly>'+esc(text)+'</textarea>')
+     const field=q('textarea',box)
+     field.focus();field.select()
+   }
+ }
+ function placeSurface(p){
+   if(!pendingSurface){
+     const result=surfaceAt(p)
+     if(!result)return toast('Punta una faccia del modello. Per un muro in sezione, scegli il fianco oppure disattiva Sezione.')
+     const {area,perimeter,grossArea,points}=result,plane=pianoMisura(points)
+     pendingSurface={area,perimeter,grossArea,plane,anchor:posizioneMisura(cam,p,plane),level:activeStorey(scene).id}
+     sync()
+     return
+   }
+   const {moving,area,perimeter,grossArea,anchor,plane}=pendingSurface
+   const at=posizioneMisura(cam,p,plane,anchor)
+   const next=copy(scene),marks=meta(next).marks
+   if(moving){
+     const mark=marks.find(a=>a.type==='surface'&&a.id===moving)
+     if(!mark)return done()
+     mark.points=[at]
+   }else{
+     if(marks.length>=512)return toast('Hai raggiunto il limite di 512 annotazioni. Elimina una quota, una guida o una misura.')
+     const note={id:id(),type:'surface',points:[at],area,perimeter}
+     if(grossArea>area)note.grossArea=grossArea
+     if(next.meta.storeys)note.storey=next.meta.activeStorey
+     marks.push(note)
+   }
+   if(!commit(next,[]))return
+   if(moving)return selectSurface(scene.meta.marks.find(a=>a.id===moving))
+   pendingSurface=null;hover=null;sync()
+ }
  function gestureInfo(){
    const [a,b]=Array.from(fingers.values())
    return {length:Math.max(1,dist(a,b)),x:(a.x+b.x)/2,y:(a.y+b.y)/2}
@@ -1154,6 +1258,7 @@ export function studio({initial,preview,choose,validRoom}){
  canvas.onpointerdown=protect(e=>{
    if(!cam||fingers.size>=2)return
    if(!styleBox.hidden)closeStyles()
+   if(e.button===2&&pendingSurface){chooseTool('surface');return}
    if(e.button===2&&(draft.length||placing())){if(tracing()||placing())escape();else{cancel();sync()}return}
    canvas.setPointerCapture(e.pointerId)
    const p=local(e)
@@ -1161,7 +1266,15 @@ export function studio({initial,preview,choose,validRoom}){
    if(fingers.size===2){
      if(drag?.created)draft=[]
      if(drag?.directGuide)guideOp=null
+     if(drag?.k==='surfaceText')pendingSurface=null
      marker=null;gesture=gestureInfo();ghost=null;drag=null;reading='';cursor=null;tips();draw();return
+   }
+   if(e.button===0){
+     if(scene.meta?.marks.length&&!pendingSurface&&['surface','select','move','erase'].includes(tool)&&!opts.multi&&!e.altKey){
+       const mark=trovaMisura(visible(scene),cam,p)
+       if(mark){drag={k:'surfaceText',p,mark,mode:tool};return}
+     }
+     if(tool==='surface'){drag={k:'surface',p};return}
    }
    let key=getHit(p,e)
    const fi=pick.face?.(p.x,p.y)??null
@@ -1288,6 +1401,11 @@ export function studio({initial,preview,choose,validRoom}){
      v.dx+=g.x-gesture.x;v.dy+=g.y-gesture.y;gesture=g;return
    }
    if(!drag){
+     if(tool==='surface'){
+       if(pendingSurface)surfacePointer=p
+       else{pointedSurface=surfaceAt(p);showSurface()}
+       draw();return
+     }
      if(placing())return updatePlacement(p,e)
      if(drawing(tool)||tool==='place')cursor=cursorAt(p,e)
      if(tool==='place'&&placeable){
@@ -1309,6 +1427,15 @@ export function studio({initial,preview,choose,validRoom}){
    const threshold=d.k==='pull'&&typeof d.fi==='string'&&e.pointerType==='mouse'?2:4
    if(!d.moved&&Math.hypot(dx,dy)<threshold)return
    d.moved=true
+   if(d.k==='surfaceText'){
+     if(d.mode==='erase')return
+     if(!pendingSurface)pendingSurface=movingSurface(d.mark)
+     surfacePointer=p;draw();return
+   }
+   if(d.k==='surface'){
+     if(pendingSurface){surfacePointer=p;draw()}
+     return
+   }
    if(d.k==='onGuide'){
      if(d.mode==='delete')return
      if(!guideOp){
@@ -1349,7 +1476,16 @@ export function studio({initial,preview,choose,validRoom}){
    if(e.type!=='pointerup'){
      if(d.created)draft=[]
      if(d.directGuide)guideOp=null
+     if(d.k==='surfaceText')pendingSurface=null
      cursor=null;sync();return
+   }
+   if(d.k==='surface')return placeSurface(p)
+   if(d.k==='surfaceText'){
+     if(d.mode==='erase'){if(!d.moved)deleteSurface(d.mark);return}
+     if(d.moved)return placeSurface(p)
+     selectSurface(d.mark)
+     if(d.mode==='move')moveSurface()
+     return
    }
    if(d.k==='onGuide'){
      if(d.mode==='delete'){if(!d.moved)act('guideDelete');return}
@@ -1387,7 +1523,13 @@ export function studio({initial,preview,choose,validRoom}){
    draw()
  }
  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=protect(pointerEnd)
- canvas.onpointerleave=()=>{if(!drag){hover=null;hoverFace=null;hoverPoint=null;if(!draft.length)cursor=null;if(placing()){marker=null;ghost=null;reading=''}draw()}}
+ canvas.onpointerleave=()=>{if(!drag){
+   if(tool==='surface'){surfacePointer=pointedSurface=null;showSurface()}
+   hover=null;hoverFace=null;hoverPoint=null
+   if(!draft.length)cursor=null
+   if(placing()){marker=null;ghost=null;reading=''}
+   draw()
+ }}
  canvas.addEventListener('wheel',e=>{
    e.preventDefault();zoom(Math.exp(clamp(-e.deltaY*.0017,-.45,.45)),local(e))
  },{passive:false})
@@ -1460,7 +1602,7 @@ export function studio({initial,preview,choose,validRoom}){
    exportCanvas.toBlob(blob=>{if(blob)save(blob,'ARTECNA-modello.png')})
  }
  function undo(redo=false){
-   if(placing()){done();return}
+   if(placing()||pendingSurface){done();return}
    if(!redo&&tool==='wall'&&chain.length&&history.length&&!find(history.at(-1),chain.at(-1).id)){
      future.push(scene);scene=history.pop();draft=[chain.pop().from]
      cursor=null;input.value='';sync();return
@@ -1561,6 +1703,10 @@ export function studio({initial,preview,choose,validRoom}){
    }
    if(k==='mark'){
      let p=a.points[1]
+     if(a.type==='surface'){
+       p=a.points[0]
+       selectSurface(scene.meta.marks.find(mark=>mark.id===a.id))
+     }
      if(a.type==='guide'){
        p=guideEnds(a)[0]
        selectGuide(scene.meta.marks.find(mark=>mark.id===a.id))
@@ -1719,6 +1865,10 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='done')return finish()
    if(k==='closeLine'&&tool==='line'&&draft.length>=3)return finish(true)
    if(k==='apply')return precise()
+   if(k==='copySurface'||k==='copy'&&selectedSurface)return copySurface()
+   if(k==='moveSurface')return moveSurface()
+   if(k==='deleteSurface'||k==='remove'&&selectedSurface)return deleteSurface(selectedSurface)
+   if(k==='cancelSurface')return chooseTool('surface')
    if(k==='cancelOp')return escape()
    if(tracing()&&!['grid','gridSnap','snap','ortho','wide','in','out','fit','reset','sidebar','cut','plan','iso','palette'].includes(k)&&!finish())return
    if(placing()&&!['grid','gridSnap','snap','wide','in','out','fit','reset','sidebar','cut','plan','iso','ortho'].includes(k))done()
@@ -1876,7 +2026,7 @@ export function studio({initial,preview,choose,validRoom}){
      if(mode==='reset')axes=null
      draw()
    })
-   if(k==='clearMarks'){const s=copy(scene);meta(s).marks=[];ruler=null;return commit(s)}
+   if(k==='clearMarks'){const s=copy(scene);meta(s).marks=meta(s).marks.filter(a=>a.type==='surface');ruler=null;return commit(s)}
    if(['tag','group','component','scene'].includes(k))return createOrganization(k)
    if(k==='editGroup'||k==='ungroup'){
      const g=groupOf(current())
@@ -1895,7 +2045,7 @@ export function studio({initial,preview,choose,validRoom}){
    }
    if(k==='applyMat')return paintKeys(requireItems().map(i=>i.id))
    if(k==='all'){keys=visible(scene).items.map(i=>i.id);return done()}
-   if(k==='clear'){keys=[];face=null}
+   if(k==='clear'){keys=[];face=null;selectedSurface=null}
    if(k==='remove')return remove(keys)
    if(k==='duplicate')return duplicate()
    if(k==='wide')root.classList.toggle('wide')
@@ -1997,7 +2147,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(drag?.box){drag=null;reading='';draw();return true}
    if(tracing()){finish();return true}
    if(placing()){done();return true}
-   if(draft.length||tool!=='select'||keys.length||ruler||edit||opts.multi||selectedGuide){
+   if(draft.length||tool!=='select'||keys.length||ruler||edit||opts.multi||selectedGuide||selectedSurface){
      cancel();keys=[];face=null;edit=null;opts.multi=false;tool='select';sync();return true
    }
    return false
@@ -2021,12 +2171,13 @@ export function studio({initial,preview,choose,validRoom}){
      else if(key==='p'){e.preventDefault();if(!e.repeat)act('print')}
      else if(key==='a'){e.preventDefault();act('all')}
      else if(key==='d'){e.preventDefault();act('duplicate')}
-     else if(key==='c'){e.preventDefault();act('copy')}
+     else if(key==='c'){e.preventDefault();act(selectedSurface||pendingSurface||pointedSurface?'copySurface':'copy')}
      else if(key==='v'){e.preventDefault();act('paste')}
      return
    }
    if(e.altKey)return
    if(key==='f8'||key==='f9'){e.preventDefault();if(!e.repeat)act(key==='f8'?'ortho':'gridSnap');return}
+   if(key==='m'&&e.shiftKey){e.preventDefault();chooseTool('surface');return}
    if(key==='t'&&e.shiftKey){e.preventDefault();chooseTool('tape');return}
    if(key.startsWith('arrow')&&(guideOp||selectedGuide||['line','wall','solid','move','measure','tape','dim','guide'].includes(tool))&&!open(active())){
      e.preventDefault()
@@ -2035,9 +2186,10 @@ export function studio({initial,preview,choose,validRoom}){
    }
    if(key==='escape'){e.preventDefault();escape();return}
    if(key==='enter'&&draft.length){e.preventDefault();finish();return}
+   if((key==='delete'||key==='backspace')&&selectedSurface){e.preventDefault();act('deleteSurface');return}
    if((key==='delete'||key==='backspace')&&selectedGuide){e.preventDefault();act('guideDelete');return}
    if((key==='delete'||key==='backspace')&&keys.length){e.preventDefault();remove(keys);return}
-   if(/^[0-9.,-]$/.test(key)){e.preventDefault();input.focus();input.value=key;return}
+   if(tool!=='surface'&&!selectedSurface&&/^[0-9.,-]$/.test(key)){e.preventDefault();input.focus();input.value=key;return}
    const found=Object.keys(tools).find(k=>tools[k][2].toLowerCase()===key)
    if(found){e.preventDefault();chooseTool(found)}
  }))
