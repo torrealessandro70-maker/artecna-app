@@ -206,7 +206,7 @@ export function alignLine(p,cam,cursor,draft,scene,axes,reference){
   return best||cursor
 }
 
-export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, scene, reading, guide, visibleH, dragging, sides=6, axes, faceRect, showAxis=true, selectedMark, pathPreview, lock, selection, wallPreview}){
+export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, scene, reading, guide, visibleH, dragging, sides=6, axes, faceRect, showAxis=true, selectedMark, pathPreview, lock, selection, wallPreview,guideMode}){
   const at=(p,z)=>cam.project(p.x,p.y,z??p.z??0)
   const blue='#095bb5',teal='#007c77',orange='#d35b08'
   function line(a,b,col=blue,size=1.6,dash=[]){
@@ -215,6 +215,19 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
   function dot(p,r=4,col=blue){
     ctx.fillStyle=col;ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.fill()
     ctx.lineWidth=1.5;ctx.strokeStyle='white';ctx.stroke()
+  }
+  // Limita il tratteggio alla finestra visibile anche con molte copie a zoom alto.
+  function drawGuide(g,col,active=false){
+    const d=longGuide(g),a=at(d.a),b=at(d.b),len=dist(a,b)
+    if(len<1e-8)return
+    const dx=(b.x-a.x)/len,dy=(b.y-a.y)/len
+    const center=(cam.w/2-a.x)*dx+(cam.h/2-a.y)*dy,span=Math.hypot(cam.w,cam.h)/2+4
+    const pos=t=>({x:a.x+dx*t,y:a.y+dy*t})
+    const foot=pos(center)
+    if(Math.hypot(foot.x-cam.w/2,foot.y-cam.h/2)>span)return
+    const first=pos(center-span),last=pos(center+span)
+    line(first,last,'#ffffffb0',active?4:3,[8,5])
+    line(first,last,col,active?2.5:1.6,[8,5])
   }
   function label(p,text,bg=blue,fg='white'){
     ctx.font='600 12px Inter, Arial'
@@ -244,8 +257,12 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
     const [u,v,w]=a.points
     const col=a.id===selectedMark?orange:teal
     if(a.type==='guide'){
-      const d=longGuide(a)
-      line(at(d.a),at(d.b),col,1.3,[8,5])
+      const active=a.id===selectedMark
+      drawGuide(a,col,active)
+      if(active){
+        const len=dist(u,v)||1
+        for(const pt of [u,v])dot(at({x:pt.x-(v.y-u.y)*a.offset/len,y:pt.y+(v.x-u.x)*a.offset/len}),4,col)
+      }
     }else if(a.type==='dim'){
       const p=at(u),q=at(v),n=dist(p,q)||1,off=a.offset
       for(const h of [p,q])line(h,{x:h.x-off*(q.y-p.y)/n,y:h.y+off*(q.x-p.x)/n},col,1)
@@ -301,6 +318,10 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
   }
   if(cursor&&draft.length){
     const a=draft[0],b=draft[1]
+    if(tool==='tape'&&dist(a,cursor)>.00001){
+      const next=guideMode==='across'?{x:cursor.x+a.y-cursor.y,y:cursor.y+cursor.x-a.x}:a
+      drawGuide({points:[cursor,next],offset:0},teal)
+    }
     if(tool==='circle'||tool==='poly')trace(circle(a,cursor,tool==='poly'?sides:48),blue,true)
     if(tool==='rotated'&&b)trace(rectify(a,b,cursor),blue,true)
     if(tool==='arc'&&b){try{trace(arc(a,b,cursor),blue)}catch{/* la terza coordinata è ancora allineata */}}

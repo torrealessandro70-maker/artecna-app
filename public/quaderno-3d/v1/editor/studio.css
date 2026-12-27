@@ -286,8 +286,20 @@
 #cadAxis [data-axis=Z]{--axis:#1569bb}
 #studio #cadAxis [data-axis][aria-pressed=true]{color:white;background:var(--axis)}
 #studio #cadAxis [data-act=cancelOp]{color:#a53625}
-#studio #cadAxis [data-wall-side]{min-height:36px;border-radius:6px;color:#213e5b}
-#studio #cadAxis [data-wall-side][aria-pressed=true]{color:white;background:#095bb5}
+#studio #cadAxis :is([data-wall-side],[data-guide-mode]){min-height:36px;border-radius:6px;color:#213e5b;white-space:nowrap}
+#studio #cadAxis :is([data-wall-side],[data-guide-mode])[aria-pressed=true]{color:white;background:#095bb5}
+#cadAxis:has([data-act=guideCopy]){flex-wrap:wrap;justify-content:flex-end}
+#cadAxis [data-act=guideDelete]{color:#a53625}
+.guideRepeat{display:flex;align-items:center;gap:10px;min-height:44px;margin:6px 0;cursor:pointer}
+#guideDynamic{width:21px;height:21px;margin:0;accent-color:#095bb5}
+#guideSummary{font-size:14px}
+#guideCount:disabled{background:#edf1f5;color:#687b90}
+.modalBody label:has(#guideStep){margin-bottom:10px}
+@media(max-width:440px){
+ #cadAxis:has([data-act=guideCopy]) button span{display:inline}
+ #cadAxis:has([data-act=guideCopy]) button:not([data-act=guideDelete]) svg{display:none}
+ #studio #cadAxis [data-guide-mode]{font-size:12px;padding-inline:5px}
+}
 @container(max-width:550px){
  #cadAxis{right:6px;top:52px;max-width:calc(100% - 12px)}
  #studio #cadAxis button{padding-inline:7px;gap:4px}

@@ -29,7 +29,8 @@ export const tools={
  rotate:['RotateCw','Ruota','U','Trascina intorno alla selezione oppure digita i gradi.'],
  scale:['Scaling','Scala','Z','Trascina dal centro verso l’esterno o scrivi un fattore, es. 1,25.'],
  paint:['PaintBucket','Riempi','I','Scegli una finitura, poi tocca l’elemento da rivestire.'],
- measure:['Ruler','Metro','T','Indica due punti per misurare la distanza sul piano.'],
+ measure:['Ruler','Metro','T','Misura fra due punti sul piano, poi scegli se lasciare una quota o una guida.'],
+ tape:['PencilRuler','Metro guida','Maiusc + T','Indica il primo punto sul piano. Scegli come orientare la guida.'],
  dim:['AlignHorizontalJustifyCenter','Quota','N','Scegli due estremi per aggiungere una quota permanente sul piano.'],
  angle:['DraftingCompass','Goniometro','G','Indica il primo punto, il vertice e il punto finale dell’angolo.'],
  guide:['ScanLine','Guida','H','Due punti definiscono la retta guida. Inserisci l’eventuale distanza parallela.'],
@@ -45,6 +46,11 @@ export function glyph(k,size=19){
 }
 export const action=(k,ic,name,label='')=>'<button type="button" data-act="'+k+'" title="'+name+'" aria-label="'+name+'">'+glyph(ic)+(label?'<span>'+label+'</span>':'')+'</button>'
 const cmd=(k,ic,name)=>action(k,ic,name,name)
+export const guideCommands=()=>
+  action('guideMove','Move','Sposta guida','Sposta')+
+  action('guideCopy','Copy','Copia guida','Copia')+
+  action('guideArray','Layers2','Serie di guide','Serie')+
+  action('guideDelete','Trash2','Elimina guida')
 const sep='<i class="cadDiv"></i>'
 export const toolButton=k=>{
  const [ic,name,key]=tools[k]
@@ -54,7 +60,7 @@ const toolList=s=>s.split(' ').map(toolButton).join('')
 const topTools={
  Disegna:action('pdf','Image','Importa pianta PDF','Pianta PDF')+sep+toolList('line free rect rotated circle poly arc solid')+sep+toolList('wall room opening relief'),
  Modifica:action('copy','Copy','Copia (Ctrl + C)','Copia')+action('paste','Clipboard','Incolla (Ctrl + V)','Incolla')+toolList('move')+cmd('grip','Crosshair','Copia con punto')+sep+toolList('pull rotate scale')+cmd('offset','SquareStack','Offset')+cmd('follow','Route','Seguimi')+cmd('duplicate','Copy','Duplica')+cmd('intersect','Blend','Interseca')+cmd('subtract','Scissors','Sottrai')+cmd('union','Combine','Unisci')+toolList('erase'),
- Misura:toolList('measure dim angle guide')+cmd('pdf','PencilRuler','Calibra pianta PDF')+cmd('print','Printer','Scala di stampa')+cmd('axes','Axis3d','Imposta assi')+cmd('clearMarks','Trash2','Pulisci quote'),
+ Misura:toolList('measure tape dim angle guide')+cmd('pdf','PencilRuler','Calibra pianta PDF')+cmd('print','Printer','Scala di stampa')+cmd('axes','Axis3d','Imposta assi')+cmd('clearMarks','Trash2','Pulisci quote e guide'),
  Organizza:cmd('group','Group','Raggruppa')+cmd('ungroup','Ungroup','Separa')+cmd('component','Component','Crea componente')+cmd('tag','Tag','Nuovo tag')+cmd('catalog','LibraryBig','Libreria')+cmd('all','BoxSelect','Seleziona tutto'),
  Visualizza:cmd('styles','Box','Stile solidi')+cmd('hide','EyeOff','Nascondi')+cmd('show','Eye','Mostra')+cmd('showAll','Layers2','Mostra tutto')+sep+toolList('orbit pan')+cmd('perspective','Focus','Prospettiva')+cmd('walk','Footprints','Cammina')+cmd('section','Slice','Piano di sezione')+cmd('shadow','Sun','Ombre')+cmd('scene','Camera','Salva scena')+cmd('render','Aperture','Rendering')+cmd('preview','Sofa','Vista arredata')
 }
@@ -110,7 +116,7 @@ export function properties(item,defaults,scene,tool){
       const d=defaults[tool]
       fields=numField('w','Larghezza',d.w)+numField('h','Altezza',d.h)+(tool==='window'?numField('sill','Davanzale',d.sill):'')
       desc='Misure delle prossime aperture'
-    }else if(['paste','grip','line'].includes(tool)){
+    }else if(['paste','grip','line','tape','measure','dim'].includes(tool)){
       desc=tools[tool][3]
     }else if(tool==='poly'){
       fields=numField('sides','Numero di lati',defaults.sides)
