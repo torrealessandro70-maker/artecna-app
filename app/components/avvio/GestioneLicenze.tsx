@@ -3,16 +3,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, CheckCircle2, ChevronDown, Copy, KeyRound, Plus, RefreshCw, X } from 'lucide-react'
-import { richiediLicenza, type Licenza } from './clientLicenze'
+import { Ban, CheckCircle2, ChevronDown, Copy, KeyRound, Plus, RefreshCw, X, Users, History, Mail } from 'lucide-react'
+import { richiediLicenza, type Licenza, type Persona, type Richiesta } from './clientLicenze'
+import { Durate, Modulo, OpzioniPersone, SchedaPersona, StatoEmail, corrisponde, data, nomeCompleto, type Modifica } from './AnagraficaLicenze'
 import base from './Avvio.module.css'
 import css from './Licenze.module.css'
 
 type Props = { db:SupabaseClient, utente:string }
 type Invito = { nome:string, codice:string }
-type Modifica = (corpo:Record<string,unknown>, nome:string) => void
-const formato = new Intl.DateTimeFormat('it-IT',{dateStyle:'short',timeStyle:'short',timeZone:'Europe/Rome'})
-const data = (iso:string) => formato.format(new Date(iso))
+type Sezione = 'licenze'|'persone'
+type Formulario = {perLicenza:boolean,persona?:Persona}
+type Registro = {licenze:Licenza[],persone:Persona[],richieste:Richiesta[]}
+const vuoto:Registro={licenze:[],persone:[],richieste:[]}
 const valida = (l:Licenza) => l.attiva && !l.scaduta
 const errore = (err:unknown) => err instanceof Error ? err.message : 'Operazione non riuscita. Riprova.'
 
@@ -36,9 +38,9 @@ export default function GestioneLicenze({db,utente}:Props) {
 }
 
 async function elenco({db,utente}:Props){
-  const {licenze} = await richiediLicenza(db,{azione:'elenco'},utente)
-  if(!Array.isArray(licenze))throw new Error('Elenco non disponibile. Riprova.')
-  return licenze
+  const {licenze,persone,richieste} = await richiediLicenza(db,{azione:'elenco'},utente)
+  if(!Array.isArray(licenze) || !Array.isArray(persone) || !Array.isArray(richieste))throw new Error('Elenco non disponibile. Riprova.')
+  return {licenze,persone,richieste}
 }
 
 function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
@@ -46,8 +48,10 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
   const titolo=useId()
   const occupato=useRef(false)
   const [attesa,attendi]=useState(true)
-  const [lista,imposta]=useState<Licenza[]>([])
-  const [nuova,mostraNuova]=useState(false)
+  const [{licenze:lista,persone,richieste},imposta]=useState<Registro>(vuoto)
+  const [sezione,seleziona]=useState<Sezione>('licenze')
+  const [modulo,mostraModulo]=useState<Formulario>()
+  const [ricerca,cerca]=useState('')
   const [invito,mostraInvito]=useState<Invito|null>(null)
   const [avviso,avvisa]=useState('')
   const [esito,segnala]=useState('')
@@ -69,6 +73,15 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
     confermaCopia(false)
     segnala('')
   }
+  function cambia(destinazione:Sezione,scheda?:Formulario){
+    if(occupato.current)return
+    avvisa('')
+    segnala('')
+    cerca('')
+    seleziona(destinazione)
+    mostraModulo(scheda)
+    dialogo.current?.scrollTo(0,0)
+  }
   async function modifica(corpo?:Record<string,unknown>,nome=''){
     if(occupato.current || attesa)return
     occupato.current=true
@@ -80,15 +93,18 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
       if(corpo){
         const r=await richiediLicenza(db,corpo,utente)
         completata=true
-        mostraNuova(false)
+        mostraModulo(undefined)
+        if(corpo.azione==='salvaPersona')cerca('')
         if(r.codice){
+          seleziona('licenze')
+          cerca('')
           mostraInvito({nome,codice:r.codice})
           dialogo.current?.scrollTo(0,0)
         }else segnala('Modifica salvata.')
       }
       imposta(await elenco({db,utente}))
     }catch(e){
-      if(completata)imposta([])
+      if(completata)imposta(vuoto)
       avvisa((completata?'Modifica salvata. Aggiorna l’elenco. ':'')+errore(e))
       dialogo.current?.scrollTo(0,0)
     }finally{
@@ -96,13 +112,10 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
       attendi(false)
     }
   }
-  function crea(e:FormEvent<HTMLFormElement>){
-    e.preventDefault()
-    const dati=new FormData(e.currentTarget)
-    const nome=String(dati.get('nome') ?? '').trim()
-    if(!nome){avvisa('Inserisci il nome del destinatario.');return}
-    void modifica({azione:'crea',nome,giorni:Number(dati.get('giorni')),limite:Number(dati.get('limite'))},nome)
-  }
+  const elencoPersone=sezione==='persone'
+  const visibili=persone.filter(p=>corrisponde(p,ricerca))
+  const rubrica=new Map(persone.map(p=>[p.id,p]))
+  const licenze=lista.filter(l=>corrisponde(rubrica.get(l.personaId??''),ricerca,l.nome+' '+l.id+' '+l.tipo))
   const dispositivi=lista.reduce((n,l)=>n+l.dispositivi.length,0)
   const autorizzati=lista.filter(valida).reduce((n,l)=>n+l.dispositivi.filter(d=>d.attiva && d.corrente).length,0)
 
@@ -117,6 +130,7 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
     <div className={css.colonna}>
       {avviso && <p role="alert">{avviso}</p>}
       {invito ? <Codice invito={invito} copiato={()=>confermaCopia(true)} chiudi={()=>termina(false)} attesa={attesa}/> :
+        modulo ? <Modulo {...modulo} persone={persone} attesa={attesa} modifica={modifica} annulla={()=>cambia(sezione)}/> :
         <>
           <div className={css.numeri}>
             <div><b>{lista.length}</b>Licenze</div>
@@ -124,37 +138,41 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
             <div><b>{autorizzati}</b>Dispositivi abilitati</div>
           </div>
           <small>Sono conteggiate le attivazioni delle licenze emesse. Ogni browser o profilo può occupare un posto.</small>
+          <div className={css.sezioni} role="group" aria-label="Sezione">
+            <button type="button" disabled={attesa} aria-pressed={!elencoPersone} onClick={()=>cambia('licenze')}>
+              <KeyRound size={16} aria-hidden/> Licenze
+            </button>
+            <button type="button" disabled={attesa} aria-pressed={elencoPersone} onClick={()=>cambia('persone')}>
+              <Users size={16} aria-hidden/> Anagrafica
+            </button>
+          </div>
           <div className={base.riga}>
-            <button type="button" className={base.primario} aria-expanded={nuova} disabled={attesa}
-              onClick={()=>{mostraNuova(!nuova);segnala('')}}>
-              {nuova?<><X size={17} aria-hidden/> Annulla</>:<><Plus size={17} aria-hidden/> Nuova licenza</>}
+            <button type="button" className={base.primario} disabled={attesa} onClick={()=>cambia(sezione,{perLicenza:!elencoPersone})}>
+              <Plus size={17} aria-hidden/> {elencoPersone?'Nuovo licenziatario':'Nuova licenza'}
             </button>
             <button type="button" className={base.link} onClick={()=>modifica()} disabled={attesa}>
               <RefreshCw size={15} aria-hidden/> {attesa?'Attendi…':'Aggiorna elenco'}
             </button>
           </div>
           {esito && <p role="status">{esito}</p>}
-          {nuova && <form className={base.form+' '+css.nuova} onSubmit={crea}>
-            <fieldset className={base.form} disabled={attesa}>
-              <label>Destinatario<input name="nome" required maxLength={80} placeholder="Nome della persona o dell’impresa"/></label>
-              <div className={base.campi}>
-                <label>Durata<select name="giorni"><Durate/></select></label>
-                <label>Limite dispositivi<input type="number" inputMode="numeric" name="limite" required defaultValue="1" min="1" max="20"/></label>
-              </div>
-              <small>Scegli da 1 a 20 dispositivi. La durata parte dalla creazione della licenza.</small>
-              <button type="submit" className={base.primario}><KeyRound size={17} aria-hidden/> Genera codice</button>
-            </fieldset>
-          </form>}
-          {!nuova && !attesa && !avviso && !lista.length && <p className={base.nota}>Crea la prima licenza e consegna il codice alla persona che proverà l’app.</p>}
-          {lista.map(l=><Scheda key={l.id} licenza={l} attesa={attesa} modifica={modifica}/>)}
-          {!!lista.length && <small>Orari italiani. Le modifiche all’accesso hanno effetto alla prossima verifica online. I dati locali restano sul dispositivo.</small>}
+          {!!(elencoPersone?persone.length:lista.length) && <div className={base.form}>
+            <label>{elencoPersone?'Cerca licenziatari':'Cerca licenze'}
+              <input type="search" value={ricerca} placeholder="Nome, email o impresa" onChange={e=>cerca(e.target.value)}/>
+            </label>
+          </div>}
+          {!attesa && !avviso && !(elencoPersone?visibili.length:licenze.length) && <p className={base.nota}>
+            {ricerca?'Nessun risultato. Prova con un altro nome o indirizzo email.':elencoPersone?
+              'Aggiungi il primo licenziatario. Potrai scegliere la stessa persona per più licenze.':
+              'Crea la prima licenza e consegna al destinatario il codice di attivazione.'}
+          </p>}
+          {elencoPersone?visibili.map(p=><SchedaPersona key={p.id} persona={p} licenze={lista.filter(l=>l.personaId===p.id)}
+            attesa={attesa} modifica={()=>cambia(sezione,{perLicenza:false,persona:p})} crea={()=>cambia(sezione,{perLicenza:true,persona:p})}/>):
+            licenze.map(l=><Scheda key={l.id} licenza={l} attesa={attesa} modifica={modifica} persone={persone}
+              persona={rubrica.get(l.personaId??'')} richieste={richieste.filter(r=>r.licenza===l.id)}/>)}
+          {!!lista.length && !elencoPersone && <small>Orari italiani. Le modifiche all’accesso hanno effetto alla prossima verifica online. I dati locali restano sul dispositivo.</small>}
         </>}
     </div>
   </dialog>
-}
-
-function Durate(){
-  return <><option value="15">15 giorni</option><option value="30">30 giorni</option><option value="0">Permanente</option></>
 }
 
 function Codice({invito,copiato,chiudi,attesa}:{invito:Invito,copiato:()=>void,chiudi:()=>void,attesa:boolean}){
@@ -162,10 +180,12 @@ function Codice({invito,copiato,chiudi,attesa}:{invito:Invito,copiato:()=>void,c
   const [manuale,mostra]=useState('')
   const titolo=useRef<HTMLHeadingElement>(null)
   useEffect(()=>{titolo.current?.focus()},[])
-  const messaggio=['Apri ARTECNA OS sul dispositivo che vuoi usare per la prova.',
+  const messaggio=['Apri ARTECNA OS sul dispositivo da attivare.',
     'https://artecna-app.vercel.app/?avvio=scelta',
-    'Installa l’app e aprila dall’icona. Scegli «Configura nuova azienda» e inserisci il tuo codice quando richiesto.',
-    invito.codice].join('\n')
+    'Installa l’app e aprila dall’icona. Scegli «Configura nuova azienda».',
+    'Inserisci l’indirizzo email concordato e il codice di licenza qui sotto.',
+    invito.codice,
+    'Conferma l’attivazione con le 8 cifre che riceverai via email. Non condividere il codice monouso.'].join('\n')
   async function copia(testo:string,esito:string){
     try{
       await navigator.clipboard.writeText(testo)
@@ -191,7 +211,10 @@ function Codice({invito,copiato,chiudi,attesa}:{invito:Invito,copiato:()=>void,c
   </div>
 }
 
-function Scheda({licenza:l,attesa,modifica}:{licenza:Licenza,attesa:boolean,modifica:Modifica}){
+type SchedaProps={licenza:Licenza,attesa:boolean,modifica:Modifica,persona?:Persona,persone:Persona[],richieste:Richiesta[]}
+function Scheda({licenza:l,attesa,modifica,persona,persone,richieste}:SchedaProps){
+  const [storico,mostraStorico]=useState(false)
+  const tipo=l.tipo==='annuale'?'Annuale':l.tipo==='demo'?'Demo':'Permanente'
   const stato=!l.attiva?'Bloccata':l.scaduta?'Scaduta':'Attiva'
   function cambia(id:string,attiva:boolean,nome:string,licenza:boolean){
     if(attiva && !window.confirm('Bloccare '+(licenza?'la licenza di ':'il dispositivo ')+nome+'?'))return
@@ -200,11 +223,19 @@ function Scheda({licenza:l,attesa,modifica}:{licenza:Licenza,attesa:boolean,modi
   function rinnova(e:FormEvent<HTMLFormElement>){
     e.preventDefault()
     const giorni=Number(new FormData(e.currentTarget).get('giorni'))
-    if(!window.confirm(giorni?'Aggiungere '+giorni+' giorni alla licenza di '+l.nome+'?':'Rendere permanente la licenza di '+l.nome+'?'))return
+    const durata=giorni===365?'12 mesi':giorni+' giorni'
+    if(!window.confirm(giorni?'Aggiungere '+durata+' alla licenza di '+l.nome+'?':'Rendere permanente la licenza di '+l.nome+'?'))return
     modifica({azione:'rinnova',id:l.id,giorni},l.nome)
   }
+  function associa(e:FormEvent<HTMLFormElement>){
+    e.preventDefault()
+    const id=new FormData(e.currentTarget).get('personaId')
+    const p=persone.find(p=>p.id===id)
+    if(p && window.confirm('Associare la licenza di '+l.nome+' a '+nomeCompleto(p)+' ('+p.email+')? Il codice di verifica per i nuovi dispositivi verrà inviato a questo indirizzo.'))
+      modifica({azione:'associa',id:l.id,personaId:p.id})
+  }
   function sostituisci(){
-    if(window.confirm('Generare un nuovo codice per '+l.nome+'? Quello precedente non sarà più valido. I dispositivi bloccati saranno rimossi e libereranno i posti. Gli altri resteranno registrati.'))
+    if(window.confirm('Generare un nuovo codice per '+l.nome+'? Quello precedente non sarà più valido. I dispositivi bloccati saranno rimossi e libereranno i posti. Gli altri resteranno registrati. Le richieste di verifica in corso verranno annullate.'))
       modifica({azione:'sostituisci',id:l.id},l.nome)
   }
   return <details className={css.scheda}>
@@ -213,17 +244,31 @@ function Scheda({licenza:l,attesa,modifica}:{licenza:Licenza,attesa:boolean,modi
         <strong>{l.nome}</strong>
         <span className={valida(l)?css.valida:css.inattiva}>{stato}</span>
       </div>
-      <small>{l.dispositivi.length} / {l.limite} dispositivi · {l.scadenza?'Scadenza '+data(l.scadenza):'Permanente'}</small>
+      <small>{tipo} · {l.dispositivi.length} / {l.limite} dispositivi{l.scadenza?' · Scadenza '+data(l.scadenza):''}</small>
+      {persona?<StatoEmail persona={persona}/>:<small>Licenziatario da associare</small>}
       <ChevronDown size={18} aria-hidden/>
     </summary>
     <div className={css.dettagli}>
       <small>Creata il {data(l.creata)} · Rif. {l.id.slice(0,8)}</small>
+      {!persona && <div className={css.colonna}>
+        <p>Per le nuove attivazioni serve un indirizzo email. I dispositivi già attivi restano abilitati.</p>
+        {persone.length?<form className={base.form} onSubmit={associa}>
+          <label>Licenziatario da associare<select name="personaId" required defaultValue="" disabled={attesa}>
+            <option value="">Scegli dall’anagrafica</option><OpzioniPersone persone={persone}/>
+          </select></label>
+          <button type="submit" className={base.secondario} disabled={attesa}>Associa licenziatario</button>
+        </form>:<small>Apri Anagrafica e aggiungi un licenziatario, poi torna qui per associarlo.</small>}
+      </div>}
+      {richieste.map(r=><div key={r.id} className={css.richiesta}>
+        <strong><Mail size={15} aria-hidden/> Verifica email · {r.dispositivo}</strong>
+        <small>{r.pronta?'In attesa del codice monouso':'Invio in corso'} · Scadenza {data(r.scadenza)}</small>
+      </div>)}
       <div className={base.pulsanti}>
         <Comando licenza attiva={l.attiva} attesa={attesa} clic={()=>cambia(l.id,l.attiva,l.nome,true)}/>
         <button type="button" className={base.secondario} disabled={attesa} onClick={sostituisci}><KeyRound size={16} aria-hidden/> Sostituisci codice</button>
       </div>
       {l.scadenza && <form onSubmit={rinnova} className={css.rinnovo}>
-        <select name="giorni" aria-label="Durata del rinnovo" disabled={attesa}><Durate/></select>
+        <select name="giorni" aria-label="Durata del rinnovo" defaultValue={l.tipo==='annuale'?'365':'15'} disabled={attesa}><Durate/></select>
         <button type="submit" className={base.secondario} disabled={attesa}>Rinnova</button>
       </form>}
       {l.scaduta && !l.attiva && <small>Questa licenza va sia rinnovata che riattivata.</small>}
@@ -240,6 +285,13 @@ function Scheda({licenza:l,attesa,modifica}:{licenza:Licenza,attesa:boolean,modi
         </div>)}
         <small>Un dispositivo bloccato occupa ancora un posto. Per liberarlo scegli «Sostituisci codice».</small>
       </>}
+      <button type="button" className={base.link+' '+css.espandi} aria-expanded={storico} onClick={()=>mostraStorico(!storico)}>
+        <History size={16} aria-hidden/> Storico <ChevronDown size={16} aria-hidden/>
+      </button>
+      {storico && (!l.storico.length?<small>Nessun evento registrato.</small>:
+        <ol className={css.storico}>{l.storico.map((v,i)=><li key={i}>
+          <time dateTime={v.data}>{data(v.data)}</time> {v.evento}
+        </li>)}</ol>)}
     </div>
   </details>
 }

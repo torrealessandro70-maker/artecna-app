@@ -14,25 +14,45 @@ const account='11111111-1111-4111-8111-111111111111'
 const utente='22222222-2222-4222-8222-222222222222'
 const auth={authorization:'Bearer sessione-sintetica-di-prova'}
 
-function ambiente(){
-  const api={},chiamate=[]
-  const env={SUPABASE_SERVICE_ROLE_KEY:'server-di-prova',VERCEL_ENV:'production'}
+const email='mario.rossi@example.invalid'
+const persona={nome:'Mario',cognome:'Rossi',email}
+const richiesta={azione:'richiediOtp',nome:'PC',codice:'AR-'+'7'.repeat(32),email}
+const browser={cookie:'__Host-artecna-licenza='+'1'.repeat(64)}
+function ambiente({servizio='ok',destinatario=email}={}){
+  const api={},chiamate=[],posta=[]
+  const env={ARTECNA_LICENZE_GMAIL_KEY:'a'.repeat(64),ARTECNA_LICENZE_GMAIL_ID:'x'.repeat(60),SUPABASE_SERVICE_ROLE_KEY:'server-di-prova',VERCEL_ENV:'production'}
   const fetch=async(url,params)=>{
     const percorso=new URL(url).pathname
+    if(new URL(url).hostname==='script.google.com'){
+      assert.equal(params.redirect,'manual')
+      assert.equal(params.method,'POST')
+      assert.equal(percorso,'/macros/s/'+env.ARTECNA_LICENZE_GMAIL_ID+'/exec')
+      const p=JSON.parse(params.body)
+      posta.push(p)
+      if(servizio==='errore')throw Error('posta')
+      return Response.redirect(servizio==='devia'?'https://altro.invalid/':'https://script.googleusercontent.com/res',302)
+    }
+    if(new URL(url).hostname==='script.googleusercontent.com'){
+      assert.equal(params.method,'GET')
+      assert.equal(params.body,undefined)
+      assert.equal(params.headers,undefined)
+      return Response.json({ok:true,id:servizio==='idErrato'?utente:posta.at(-1).id})
+    }
     chiamate.push(percorso)
     assert.equal(params.headers.apikey,env.SUPABASE_SERVICE_ROLE_KEY)
     if(percorso==='/auth/v1/user'){
       if(params.headers.Authorization!==auth.authorization)return Response.json({}, {status:401})
       return Response.json({id:account,user_metadata:{id:utente}})
     }
-    assert.equal(percorso,'/rest/v1/rpc/artecna_licenze_v1')
+    assert.equal(percorso,'/rest/v1/rpc/artecna_licenze_v2')
     assert.equal(params.headers.Authorization,'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY)
     const {p}=JSON.parse(params.body)
     chiamate.push(p)
+    if(p.azione==='richiediOtp')return Response.json({ok:true,id:p.id,scadenza:'2027-01-01',email:destinatario,pronta:true})
     if(p.azione==='titolare')return Response.json({ok:true,titolare:p.utente===account})
     return Response.json({ok:true,scadenza:null})
   }
-  runInNewContext(codice,{exports:api,require:x=>x==='server-only'?{}:require(x),fetch,process:{env},AbortSignal})
+  runInNewContext(codice,{exports:api,require:x=>x==='server-only'?{}:require(x),fetch,process:{env},AbortSignal,URL})
   const invia=async(corpo,headers={})=>{
     const risposta=await api.POST(new NextRequest(origin+'/api/licenze',{
       method:'POST',headers:{origin,'content-type':'application/json',...headers},body:JSON.stringify(corpo),
@@ -42,12 +62,12 @@ function ambiente(){
     assert(!testo.includes('server-di-prova'))
     return {status:risposta.status,dati:JSON.parse(testo),cookie:risposta.headers.get('set-cookie')}
   }
-  return {invia,env,chiamate}
+  return {invia,env,chiamate,posta}
 }
 
 test('Licenze · azioni amministrative con identità verificata e origine vincolata',async()=>{
   const {invia,chiamate}=ambiente()
-  for(const azione of ['titolare','elenco','crea','statoLicenza','statoDispositivo','rinnova','sostituisci']){
+  for(const azione of ['titolare','elenco','crea','statoLicenza','statoDispositivo','rinnova','sostituisci','salvaPersona','associa']){
     assert.equal((await invia({azione,utente:account})).status,401)
     assert.equal((await invia({azione},{...auth,origin:'https://altro.invalid'})).status,403)
     assert.equal((await invia({azione},{...auth,'content-type':'text/plain'})).status,400)
@@ -60,25 +80,39 @@ test('Licenze · azioni amministrative con identità verificata e origine vincol
 })
 
 test('Licenze · attivazione legata al cookie sicuro, solo impronte in archivio',async()=>{
-  const {invia,chiamate}=ambiente()
+  const {invia,chiamate,posta,env}=ambiente()
   const avvio=await invia({azione:'verifica',utente:account})
   assert.equal(avvio.dati.errore,'attivazione')
   for(const flag of ['Secure','HttpOnly','SameSite=strict','Path=/'])assert(avvio.cookie.includes(flag))
   const cookie=avvio.cookie.split(';')[0]
   assert.match(cookie,/^__Host-artecna-licenza=[0-9a-f]{64}$/)
-  assert.equal((await invia({azione:'attiva'})).dati.errore,'cookie')
+  assert.equal((await invia({azione:'attiva'},{cookie})).dati.errore,'aggiorna')
+  assert.equal((await invia(richiesta)).dati.errore,'cookie')
   assert.equal(chiamate.length,0)
-  const nuova={azione:'crea',nome:'Prova',giorni:15,limite:1}
+  const nuova={azione:'crea',persona,giorni:15,limite:1}
   const a=await invia(nuova,auth)
   const b=await invia(nuova,auth)
   assert.notEqual(a.dati.codice,b.dati.codice)
   const origine=chiamate.at(-1)
   assert.match(origine.hashCodice,/^[a-f0-9]{64}$/)
   assert.equal(origine.codice,undefined)
-  const r=await invia({azione:'attiva',nome:'PC',codice:b.dati.codice.toLowerCase(),utente:account},{cookie})
+  const r=await invia({...richiesta,codice:b.dati.codice.toLowerCase(),utente:account},{cookie})
   assert.equal(r.status,200)
   const attiva=chiamate.at(-1)
+  assert.deepEqual(Object.keys(r.dati).sort(),['id','ok','scadenza'])
+  assert.equal(posta.length,1)
+  assert.equal(posta[0].email,email)
+  assert.equal(posta[0].chiave,env.ARTECNA_LICENZE_GMAIL_KEY)
+  assert.match(posta[0].otp,/^[0-9]{8}$/)
+  assert.equal(attiva.otp,undefined)
   assert.equal(attiva.utente,undefined)
+  assert.match(attiva.hashOtp,/^[a-f0-9]{64}$/)
+  const conferma={azione:'confermaOtp',otp:posta[0].otp,id:r.dati.id}
+  assert.equal((await invia(conferma,{cookie})).status,200)
+  assert.equal(chiamate.at(-1).hashOtp,attiva.hashOtp)
+  await invia(conferma,browser)
+  assert.notEqual(chiamate.at(-1).hashOtp,attiva.hashOtp)
+  assert.equal((await invia({...conferma,otp:'abc'},{cookie})).status,400)
   assert.equal(attiva.hashCodice,origine.hashCodice)
   assert(!JSON.stringify(chiamate).includes(cookie.split('=')[1]))
   await invia({azione:'verifica',hashDispositivo:account},{cookie})
@@ -94,4 +128,33 @@ test('Licenze · il titolare verificato non occupa posti, ambiente mancante o di
   env.VERCEL_ENV='production'
   delete env.SUPABASE_SERVICE_ROLE_KEY
   assert.equal((await invia({azione:'verifica'})).status,503)
+})
+
+test('Licenze · anagrafica obbligatoria e singolo destinatario, senza privilegi dal client',async()=>{
+  const {invia,chiamate,posta}=ambiente()
+  for(const x of ['','ar@a.it,al@b.it','a@b.it\nCc: c@d.it','a@b..it','Mario Rossi <a@b.it>']){
+    assert.equal((await invia({azione:'salvaPersona',persona:{...persona,email:x}},auth)).status,400)
+    assert.equal((await invia({...richiesta,email:x},browser)).status,400)
+  }
+  assert.equal((await invia({azione:'crea',giorni:365,limite:1},auth)).status,400)
+  assert.equal((await invia({azione:'salvaPersona',persona:{...persona,cognome:'  '}},auth)).status,400)
+  assert.equal((await invia({azione:'salvaPersona',persona:{...persona,verificata:true,email:email.toUpperCase()}},auth)).status,200)
+  assert.equal(chiamate.at(-1).persona.email,email)
+  assert.equal(chiamate.at(-1).persona.verificata,undefined)
+  assert.equal(posta.length,0)
+})
+
+test('Licenze · errore consegna, risposta di altri o destinatario diverso annullano la richiesta',async()=>{
+  for(const servizio of ['errore','devia','idErrato','emailErrata']){
+    const {invia,chiamate,posta}=ambiente({servizio,destinatario:servizio==='emailErrata'?'altro@example.invalid':email})
+    assert.equal((await invia(richiesta,browser)).dati.errore,'posta')
+    assert.equal(chiamate.at(-1).azione,'annullaOtp')
+    assert.equal(chiamate.at(-1).id,chiamate.at(-3).id)
+    assert.equal(posta.length,servizio==='emailErrata'?0:1)
+  }
+  const {invia,env,chiamate}=ambiente()
+  delete env.ARTECNA_LICENZE_GMAIL_KEY
+  assert.equal((await invia(richiesta,browser)).dati.errore,'posta')
+  assert.equal(chiamate.length,0)
+  assert.equal((await invia({azione:'annullaOtp'},browser)).status,400)
 })

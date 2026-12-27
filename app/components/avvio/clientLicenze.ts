@@ -1,16 +1,30 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 
 export type Dispositivo={id:string,nome:string,attiva:boolean,corrente:boolean,prima:string,ultima:string}
+export type Persona={
+  id:string,nome:string,cognome:string,email:string,telefono:string,ragioneSociale:string,
+  partitaIva:string,citta:string,note:string,verificataIl:string|null
+}
+export type Richiesta={id:string,licenza:string,dispositivo:string,creata:string,scadenza:string,pronta:boolean}
 export type Licenza={
+  personaId:string|null,tipo:'demo'|'annuale'|'permanente',storico:Array<{data:string,evento:string}>
   id:string,nome:string,attiva:boolean,scaduta:boolean,creata:string,scadenza:string|null,
   limite:number,dispositivi:Dispositivo[]
 }
-export type RisultatoLicenza={ok:true,titolare?:boolean,licenze?:Licenza[],codice?:string,scadenza?:string|null}
+export type RisultatoLicenza={ok:true,id?:string,titolare?:boolean,persone?:Persona[],richieste?:Richiesta[],licenze?:Licenza[],codice?:string,scadenza?:string|null}
 const messaggi:Record<string,string>={
   attivazione:'Per usare gli archivi locali serve un codice di attivazione.',
   bloccata:'Licenza o dispositivo bloccato. Chiedi al titolare di riattivare l’accesso.',
   scaduta:'Licenza scaduta. Chiedi al titolare di rinnovarla.',
-  codice:'Codice non valido. Controlla il codice ricevuto e riprova.',
+  codice:'Controlla il codice di attivazione e l’indirizzo email comunicato al titolare.',
+  duplicata:'Esiste già un licenziatario con questa email. Selezionalo dall’anagrafica.',
+  anagrafica:'Chiedi al titolare di associare il tuo indirizzo email a questa licenza.',
+  otp:'Il codice email non è corretto. Controlla le 8 cifre dell’ultimo messaggio.',
+  scadutoOtp:'Il codice è scaduto o è già stato usato. Richiedine uno nuovo.',
+  frequenza:'Attendi almeno un minuto tra le richieste. Puoi ricevere fino a 5 codici in 15 minuti.',
+  tentativi:'Hai esaurito i 5 tentativi. Richiedi un nuovo codice.',
+  posta:'Email non inviata. Riprova tra un minuto o contatta il titolare.',
+  aggiorna:'È disponibile una nuova versione. Ricarica l’app per continuare.',
   limite:'Il numero di dispositivi autorizzati è stato raggiunto. Contatta il titolare.',
   sessione:'Sessione scaduta. Accedi di nuovo alla tua azienda.',
   negato:'Operazione riservata al titolare.',
@@ -39,14 +53,14 @@ export async function richiediLicenza(db:SupabaseClient,corpo:Record<string,unkn
     })
     const risultato=await res.json()
     if(!res.ok || risultato?.ok!==true)throw new ErroreLicenza(risultato?.errore||'rete')
-    if((corpo.azione==='verifica'||corpo.azione==='attiva') && risultato.scadenza!==null &&
+    if((corpo.azione==='verifica'||corpo.azione==='confermaOtp') && risultato.scadenza!==null &&
        (typeof risultato.scadenza!=='string'|| !Number.isFinite(Date.parse(risultato.scadenza))))
       throw new ErroreLicenza('rete')
     return risultato as RisultatoLicenza
   }
   try{
     const scadenza=new Promise<never>((_,rifiuta)=>{
-      timer=setTimeout(()=>{controller.abort();rifiuta(new ErroreLicenza('rete'))},20000)
+      timer=setTimeout(()=>{controller.abort();rifiuta(new ErroreLicenza('rete'))},corpo.azione==='richiediOtp'?32000:20000)
     })
     return await Promise.race([invia(),scadenza])
   }catch(e){throw e instanceof ErroreLicenza?e:new ErroreLicenza('rete')}
