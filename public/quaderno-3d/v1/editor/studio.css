@@ -70,13 +70,21 @@
 .cadBottom{bottom:12px}
 .cadCluster{pointer-events:auto;background:white;border-radius:9px;box-shadow:0 2px 6px #19344f14,0 1px 2px #19344f0a;border:1px solid #d5dfe9;padding:3px;gap:1px}
 .cadCluster button{padding:0 9px}
+#cadUnit{
+  width:64px;min-height:34px;padding:4px 21px 4px 7px;margin:0 4px 0 0;
+  color:#0e539e;font-weight:650;font-size:15px;background-color:#edf5ff;
+  background-position:right 4px center;cursor:pointer;border-color:#acc9e9;border-radius:6px
+}
+@container(max-width:365px){
+  #cadUnit{width:55px;font-size:14px;padding-inline:5px 16px;background-position:right 1px center;margin-right:0}
+}
 #studio .cadBottom button[aria-pressed=true]{color:#105cae;background:#e4efff}
 #studio button[data-act=reset]{font-size:13px;font-variant-numeric:tabular-nums;padding:0 4px}
 #cadScenes{position:absolute;top:61px;left:14px;display:flex;gap:4px;max-width:calc(100% - 28px);overflow:auto;overscroll-behavior-x:contain}
 #cadScenes:empty{display:none}
 #cadScenes button{padding:0 10px;max-width:175px;overflow:hidden;text-overflow:ellipsis;font-size:12px;min-height:29px;background:#fffffff5;border:1px solid #c7d7e6;flex:none;display:block}
 #cadScenes button svg{display:inline;vertical-align:middle;margin-right:4px}
-@container(max-width:670px){
+@container(max-width:748px){
  .cadTop,.cadBottom{left:8px;right:8px}
  .cadCluster button{padding:0 7px}
  .cadTop button:is([data-act=walk],[data-act=cut]) span,.cadBottom button span{display:none}
@@ -120,8 +128,8 @@
 .cadTotals small{font-size:12px;color:#51647b;display:block;margin-bottom:4px}
 .cadFields label{font-size:13px;min-width:0}
 .cadFields label span{display:block;position:relative}
-.cadFields input{margin-top:4px;padding:7px 22px 7px 10px;font-size:15px;font-variant-numeric:tabular-nums}
-.cadFields i{position:absolute;top:13px;right:8px;font-style:normal;font-size:13px;color:var(--muted)}
+.cadFields input{margin-top:4px;padding:7px 35px 7px 9px;font-size:15px;font-variant-numeric:tabular-nums}
+.cadFields i{pointer-events:none;position:absolute;top:13px;right:8px;font-style:normal;font-size:13px;color:var(--muted)}
 .cadEdit{gap:8px;margin-top:12px;flex-wrap:wrap}
 .cadEdit button{flex:1;border:1px solid #d7e2ee;font-size:13px}
 .cadEdit button[data-act=remove]{color:#a53625}
@@ -176,6 +184,10 @@
 @media(max-height:700px) and (min-width:801px){
  #studio{--file-h:39px;--tools-h:61px}
  #cadTools{grid-auto-rows:minmax(42px,1fr);gap:1px}
+}
+@media(min-width:1181px) and (max-width:1310px){
+  .cadActions button{padding-inline:6px}
+  .cadActions [data-act=png] span{display:none}
 }
 @media(max-width:1180px){
  #studio{--side:280px;--rail:144px}

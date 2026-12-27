@@ -1,0 +1,37 @@
+#stampaPianta{width:min(820px,96vw);max-height:94dvh;color:#102e4f}
+#stampaPianta h2{font-size:19px}
+#stampaPianta header,#stampaPianta footer{padding:10px 18px}
+#stampaPianta .stampaOpzioni{display:grid;grid-template-columns:1fr 1fr 1.4fr;gap:12px;padding:12px 18px}
+#stampaPianta .stampaOpzioni label{min-width:0}
+#stampaPianta .stampaOpzioni select{margin-top:5px}
+#stampaPianta .stampaPreview{display:flex;align-items:center;justify-content:center;padding:12px;background:#e6edf5}
+#stampaPianta .stampaPreview canvas{max-width:100%;max-height:46dvh;box-shadow:0 2px 6px #15395b38}
+#stampaPianta .stampaPreview:has([hidden]){display:none}
+#stampaPianta .stampaInfo{padding:12px 18px;font-size:14px;line-height:1.45}
+#stampaPianta .stampaInfo p{color:#405975;margin:4px 0 0}
+#stampaPianta .stampaErrore{color:#ad350c}
+@media(max-width:540px){
+  #stampaPianta header,#stampaPianta footer,#stampaPianta .stampaInfo{padding:10px}
+  #stampaPianta .stampaOpzioni{padding:10px;gap:6px;grid-template-columns:1fr 1fr 1.6fr}
+  #stampaPianta .stampaOpzioni select{padding-inline:5px 16px;font-size:14px}
+  #stampaPianta h2{font-size:16px}
+}
+@media print{
+  body.stampaAttiva{display:block!important;background:white!important;margin:0!important;padding:0!important;height:auto!important;overflow:visible!important}
+  body.stampaAttiva>*:not(#foglioPianta),body.stampaAttiva dialog::backdrop{display:none!important}
+  #foglioPianta{display:block;position:fixed;top:0;left:0;print-color-adjust:exact}
+}
+#stampaPianta .stampaNav{display:flex;align-items:center;justify-content:center;gap:8px;padding:0 10px 10px;font-size:14px}
+#stampaPianta .stampaNav input{width:7em;margin-left:4px;padding:8px}
+#stampaPianta .stampaNav button{font-size:22px;min-width:36px}
+#stampaPianta .stampaOpzioni:has([data-extra]:not([hidden])){grid-template-columns:1.45fr 1fr 1.4fr 1fr}
+#stampaPianta .stampaOpzioni input{margin-top:5px}
+#stampaPianta footer{flex-wrap:wrap}
+#stampaPianta footer button{font-size:13px}
+#stampaPianta .stampaInfo [data-guide]:empty{display:none}
+#stampaPianta .stampaNav:not([hidden])+.stampaPreview canvas{max-height:34dvh}
+@media(max-width:640px){
+  #stampaPianta .stampaOpzioni:has([data-extra]:not([hidden])){grid-template-columns:1fr 1fr}
+  #stampaPianta footer{gap:6px;justify-content:center}
+  #stampaPianta footer button{min-height:40px;padding:6px 9px}
+}

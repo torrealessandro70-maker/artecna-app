@@ -379,7 +379,7 @@ export function boolean(a,b,op){
 }
 
 export function push(item,faceIndex,distance){
-  if(!Number.isFinite(distance)||Math.abs(distance)<E)err('Indica una spinta positiva o negativa in metri.')
+  if(!Number.isFinite(distance)||Math.abs(distance)<E)err('Indica una spinta positiva o negativa.')
   const m=asMesh(item),f=m.faces[faceIndex]
   if(!Number.isInteger(faceIndex)||!f)err('Seleziona una faccia del solido.')
   const ps=f.map(i=>m.vertices[i]),delta=mul(faceNormal(ps),distance)

@@ -1,3 +1,4 @@
+import {unit,setUnit,parseLength,formatLength,lengthText} from '../units.js'
 import {q,qa,esc,save,toast,modal,dirty} from '../ui.js'
 import {id,dist,along,projectWall,makeWall,makeRoom,fromRoom} from './geometry.js'
 import {camera,fit,overlays,snap,clamp,fmt,clean,vertices,linePick,wallPoint} from './view.js'
@@ -11,7 +12,10 @@ import {boolean,offset,follow,asMesh,push,faceNormal,convexParts} from './kernel
 import {finishes,copy,meta,cleanup,check,classic,visible,center,transform,fresh,group,symbol,replacePart,surface,path,rectify,circle,arc,number} from './project.js'
 
 const point=p=>({x:p.x,y:p.y})
-const dec=x=>Number(String(x).trim().replace(',','.'))
+const dec=x=>/^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(x.trim())?Number(x.trim().replace(',','.')):NaN
+const withUnit=label=>label+' ('+unit()+')'
+const dimensions=(...lengths)=>lengths.map(formatLength).join(' × ')
+const splitValues=text=>text.trim().split(/\s*[x×;*]\s*/i)
 const actEl=a=>q('#studio [data-act="'+a+'"]')
 const drawing=k=>['wall','room','line','free','rect','rotated','circle','poly','arc','solid','measure','dim','guide','angle','axes'].includes(k)
 const open=i=>i&&['window','door'].includes(i.kind)
@@ -28,11 +32,13 @@ function askForm(title,html,fn,ok='Applica'){
  return node
 }
 const val=(k,min=-200,max=200)=>{
- const e=q('#'+k),n=dec(e.value)
- if(!e.value.trim()||!number(n,min,max))fail('Inserisci un valore compreso fra '+min+' e '+max+'.')
+ const e=q('#'+k),scalar=e.dataset.scalar,n=scalar?dec(e.value):parseLength(e.value)
+ const show=scalar?String:lengthText
+ if(!e.value.trim()||!number(n,min,max))fail('Inserisci un valore compreso fra '+show(min)+' e '+show(max)+'.')
  return n
 }
-const field=(k,title,n)=>'<label>'+title+'<input autocomplete="off" id="'+k+'" inputmode="decimal" value="'+String(n).replace('.',',')+'"></label>'
+const field=(k,title,n,scalar=false)=>'<label>'+(scalar?title:withUnit(title))+
+ '<input autocomplete="off" id="'+k+'" '+(scalar?'data-scalar="1" ':'')+'value="'+(scalar?String(n).replace('.',','):formatLength(n))+'"></label>'
 const nameBox=(t,n,fn)=>askForm(t,'<label>Nome<input id="cadNewName" maxlength="70" value="'+esc(n)+'"></label>',()=>{
  const value=q('#cadNewName').value.trim()
  if(!value)fail('Inserisci un nome.')
@@ -74,9 +80,11 @@ export function studio({initial,preview,choose,validRoom}){
  let hoverFace=null,hoverPoint=null
  const getHit=p=>tool==='pull'?pick(p.x,p.y):linePick(cam,drawScene(),p)||pick(p.x,p.y)
  const wallMeasure=()=>tool==='pull'&&keys.length===1&&active()?.kind==='wall'&&typeof face==='string'?wallAxis(active(),face):null
- const measureType=()=>lock?'Asse '+lock+' (m)':tool==='move'?(open(active())?'Δ (m)':'ΔX × Y × Z (m)'):tool==='rotate'?'Gradi (°)':tool==='scale'?'Fattore':
-   tool==='room'||tool==='rect'?'L × P (m)':tool==='pull'?(active()?.kind==='mesh'||face>=2?'Spinta (m)':active()?.kind==='solid'?'Altezza (m)':'Misura (m)'):
-   ['circle','poly'].includes(tool)?'Raggio (m)':draft.length?'Lunghezza (m)':active()?.kind==='wall'?'Asse (m)':open(active())?'Centro (m)':'Misura (m)'
+ const scalarInput=()=>tool==='rotate'||tool==='scale'
+ const measureType=()=>tool==='rotate'?'Gradi (°)':tool==='scale'?'Fattore':withUnit(
+   lock?'Asse '+lock:tool==='move'?(open(active())?'Δ':'ΔX × Y × Z'):
+   tool==='room'||tool==='rect'?'L × P':tool==='pull'?(active()?.kind==='mesh'||face>=2?'Spinta':active()?.kind==='solid'?'Altezza':'Misura'):
+   ['circle','poly'].includes(tool)?'Raggio':draft.length?'Lunghezza':active()?.kind==='wall'?'Asse':open(active())?'Centro':'Misura')
  function paint(){
    frame=0
    if(root.hidden)return
@@ -102,9 +110,9 @@ export function studio({initial,preview,choose,validRoom}){
      const size=wallAxis(sel,drag.fi).size
      const pixels=(size-measure.size)*direction.pixels
      guide.origin={x:drag.p.x+pixels*direction.x,y:drag.p.y+pixels*direction.y}
-     input.placeholder=fmt(size)
+     input.placeholder=formatLength(size)
    }
-   const value=reading||(measure?measure.label+' '+fmt(measure.size)+' m':'')
+   const value=reading||(measure?measure.label+' '+lengthText(measure.size):'')
    overlays(ctx,cam,{draft,cursor,tool,ruler,selected:keys.length===1?selected:null,dims:!keys.length,scene:state,reading:value,guide,visibleH,dragging:!!drag&&!!ghost,sides:defaults.sides,axes,faceRect,pathPreview})
    actEl('reset').textContent=Math.round(100*v.unit/v.fit)+'%'
  }
@@ -117,8 +125,8 @@ export function studio({initial,preview,choose,validRoom}){
  function tips(){
    const i=active(),start=!!draft.length,axis=wallMeasure()
    q('#cadTip').textContent=corner?'Tocca l’angolo opposto sulla stessa superficie.':start?({
-    room:'Tocca l’angolo opposto o scrivi le misure interne, es. 4 × 3.',
-    wall:'Indica il punto successivo oppure punta e digita la lunghezza in metri.',
+    room:'Tocca l’angolo opposto o scrivi le misure interne, es. 4m × 3m.',
+    wall:'Indica il punto successivo oppure punta e digita la lunghezza.',
     solid:'Continua il profilo. Chiudi sul punto di partenza o con Invio.',
     line:'Tocca il primo vertice per creare una faccia. Termina per conservare la linea.',
     measure:'Tocca il secondo punto per leggere la distanza sul piano.'
@@ -127,8 +135,9 @@ export function studio({initial,preview,choose,validRoom}){
    q('#cadComplete').hidden=!start&&!corner
    q('#cadComplete').textContent=tool==='solid'?'Chiudi':corner?'Annulla':'Termina'
    if(axis)q('#cadTip').textContent='Trascina o digita la misura finale. La faccia opposta resta ferma.'+(opts.snap?' Rilascia su «A filo».':'')
-   q('#cadLabel').textContent=axis?axis.label+' (m)':measureType()
-   input.placeholder=axis?fmt(axis.size):({room:'4 × 3',rect:'4 × 3',scale:'1,25',rotate:'45',move:open(i)?'0,20':'1 × 0,5 × 0',pull:'es. 0,25'})[tool]||'es. 3,50'
+   q('#cadLabel').textContent=axis?withUnit(axis.label):measureType()
+   input.placeholder=axis?formatLength(axis.size):({room:dimensions(4,3),rect:dimensions(4,3),scale:'1,25',rotate:'45',
+     move:open(i)?formatLength(.2):dimensions(1,.5,0),pull:'es. '+formatLength(.25)})[tool]||'es. '+formatLength(3.5)
  }
  function setMenu(k){
    qa('#studio [data-menu]').forEach(b=>b.classList.toggle('active',b.dataset.menu===k))
@@ -228,8 +237,8 @@ export function studio({initial,preview,choose,validRoom}){
    commit(cleanup(s),null)
  }
  function prop(el){
-   const k=el.dataset.prop,n=dec(el.value)
-   if(!el.value.trim()||!number(n,['z','distance'].includes(k)?-100:k==='sill'?0:.001,400)){toast('Controlla la misura in metri.');sync();return}
+   const k=el.dataset.prop,n=k==='sides'?dec(el.value):parseLength(el.value)
+   if(!el.value.trim()||!number(n,['z','distance'].includes(k)?-100:k==='sill'?0:.001,400)){toast(k==='sides'?'Indica il numero di lati.':'Controlla la misura. Puoi usare m, cm o mm.');sync();return}
    if(active()){
      if(wallMeasure()?.key===k){
        try{if(!change(current(),i=>resizeWall(i,face,n)))sync()}
@@ -258,7 +267,7 @@ export function studio({initial,preview,choose,validRoom}){
    const d=['door','window'].includes(tool)?defaults[tool]:defaults
    const range={h:[.1,20],t:[.04,.8],w:[.1,20],sill:[0,20],solidHeight:[.02,20],sides:[3,60],distance:[-100,100]}[k]
    if(!range||!number(n,...range)||(k==='sides'&&!Number.isInteger(n))){toast('Misura fuori intervallo.');sync();return}
-   d[k]=n;el.value=fmt(n)
+   d[k]=n;el.value=k==='sides'?String(n):formatLength(n)
  }
  function add(items,key=null){
    const s={...scene,items:[...scene.items,...items]}
@@ -335,12 +344,13 @@ export function studio({initial,preview,choose,validRoom}){
    Object.assign(i,next)
  }
  function precise(){
-   const values=input.value.trim().split(/\s*[x×;*]\s*/i)
-   const [x,y,z]=values.map(dec)
-   if(!input.value.trim()||values.some(n=>!n||!Number.isFinite(dec(n)))||values.length>3)return toast('Scrivi la quota in metri, per esempio 2,75.')
+   const values=splitValues(input.value)
+   const measurements=values.map(t=>scalarInput()?dec(t):parseLength(t))
+   if(values.length>3||measurements.some(n=>!Number.isFinite(n)))return toast(scalarInput()?'Usa un numero senza unità.':'Scrivi la misura, per esempio 25cm, 250mm o 0,25m.')
+   const [x,y,z]=measurements
    const a=draft.at(-1),i=active()
    if(tool==='room'||tool==='rect'){
-     if(!(x>0&&y>0)||values.length!==2)return toast('Scrivi larghezza × profondità, per esempio 4,20 × 3,50.')
+     if(!(x>0&&y>0)||values.length!==2)return toast('Scrivi larghezza × profondità, per esempio 4,20m × 350cm.')
      const start=a||{x:0,y:0}
      if(!a)draft=[start]
      pointAt({x:start.x+(cursor&&cursor.x<start.x?-x:x),y:start.y+(cursor&&cursor.y<start.y?-y:y)})
@@ -406,14 +416,14 @@ export function studio({initial,preview,choose,validRoom}){
    const {a}=corner
    const w=clean(Math.abs(a.x-b.x)),h=clean(Math.abs(a.y-b.y))
    faceRect=rectify(a,b).map(plane.world)
-   reading=fmt(w)+' × '+fmt(h)+' m'
+   reading=formatLength(w)+' × '+lengthText(h)
    draw()
    if(previewOnly)return
    if(!w||!h)fail('Indica due angoli opposti.')
    askForm('Disegna sulla faccia',
     '<label>Operazione<select id="reliefMode"><option value="cut">Scavo</option><option value="add">Rilievo</option></select></label>'+
     '<label>Profilo<select id="reliefForm"><option>Rettangolo</option><option>Cerchio inscritto</option></select></label>'+
-    '<div class="measure">'+field('reliefW','Larghezza (m)',w)+field('reliefH','Altezza (m)',h)+field('reliefD','Profondità (m)',.1)+'</div>',()=>{
+    '<div class="measure">'+field('reliefW','Larghezza',w)+field('reliefH','Altezza',h)+field('reliefD','Profondità',.1)+'</div>',()=>{
      const end={x:a.x+Math.sign(b.x-a.x)*val('reliefW',.001),y:a.y+Math.sign(b.y-a.y)*val('reliefH',.001)}
      const d=val('reliefD',.001)*(q('#reliefMode').value==='cut'?-1:1)
      const result=plane.estrudi(a,end,d,q('#reliefForm').selectedIndex===1)
@@ -431,12 +441,12 @@ export function studio({initial,preview,choose,validRoom}){
    const x0=Math.min(corner.at,at.at),x1=Math.max(corner.at,at.at)
    const z0=Math.min(corner.z,at.z),z1=Math.max(corner.z,at.z)
    faceRect=[at.pos(x0,z0),at.pos(x1,z0),at.pos(x1,z1),at.pos(x0,z1)]
-   reading=fmt(x1-x0)+' × '+fmt(z1-z0)+' m'
+   reading=formatLength(x1-x0)+' × '+lengthText(z1-z0)
    draw()
    if(previewOnly)return
    if(x1-x0<.1||z1-z0<.1)fail('Disegna una luce più ampia sulla parete.')
    const opts=['Finestra','Porta']
-   askForm('Apri il vano','<label>Tipo<select id="holeType">'+opts.map((t,j)=>'<option '+((z0<.18)===!!j?'selected':'')+'>'+t+'</option>').join('')+'</select></label><div class="measure">'+field('holeW','Larghezza (m)',clean(x1-x0))+field('holeH','Altezza (m)',clean(z1-z0))+field('holeS','Davanzale finestra (m)',z0)+field('holeX','Centro da inizio (m)',clean((x0+x1)/2))+'</div>',()=>{
+   askForm('Apri il vano','<label>Tipo<select id="holeType">'+opts.map((t,j)=>'<option '+((z0<.18)===!!j?'selected':'')+'>'+t+'</option>').join('')+'</select></label><div class="measure">'+field('holeW','Larghezza',clean(x1-x0))+field('holeH','Altezza',clean(z1-z0))+field('holeS','Davanzale finestra',z0)+field('holeX','Centro da inizio',clean((x0+x1)/2))+'</div>',()=>{
      const door=q('#holeType').value==='Porta'
      const o={id:id(),kind:door?'door':'window',w:val('holeW',.1),h:val('holeH',.1),sill:door?0:val('holeS',0),at:val('holeX',0)}
      const next=copy(scene)
@@ -528,18 +538,18 @@ export function studio({initial,preview,choose,validRoom}){
        d.snap=opts.snap&&!e.altKey?wallSnap(i,d.fi,proposed,visible(scene).items,Math.min(.12,9/dir.pixels),rounded):null
        const value=d.snap?.value??clamp(rounded,axis.min,axis.max)
        resizeWall(i,d.fi,value)
-       reading=axis.label+' '+fmt(value)+' m'+(d.snap?' · A filo':'')
+       reading=axis.label+' '+lengthText(value)+(d.snap?' · A filo':'')
      }else if(i.kind==='solid'&&(!i.h||d.fi===1||d.fi===null)){
        const change=-dy/(cam.unit*Math.max(.2,Math.cos(cam.el)))
        i.h=clamp(round(i.h+change),.02,20)
-       reading='Altezza '+fmt(i.h)+' m'
+       reading='Altezza '+lengthText(i.h)
      }else{
        const m=asMesh(i),f=m.faces[d.fi]
        if(!f)fail('Scegli una faccia visibile.')
        const n=faceNormal(f.map(j=>m.vertices[j]))
        const dir=screenAxis(cam,n)
        const t=(dx*dir.x+dy*dir.y)/dir.pixels
-       const x=round(t);reading='Spinta '+fmt(x)+' m'
+       const x=round(t);reading='Spinta '+lengthText(x)
        if(!x)return next
        extrusion(i,d.fi,x)
      }
@@ -560,17 +570,17 @@ export function studio({initial,preview,choose,validRoom}){
    if(open(active())){
      const next=copy(scene),i=find(next,current()),w=owner(next,current()),a=along(w,i.at)
      i.at=clamp(round(projectWall(w,{x:a.x+x,y:a.y+y}).at),i.w/2,dist(w.a,w.b)-i.w/2)
-     reading='Centro '+fmt(i.at)+' m';return next
+     reading='Centro '+lengthText(i.at);return next
    }
    if(lock){
      const dir=axisVector(1)
      if(lock==='Z'&&cam.plan)fail('Scegli Vista 3D per trascinare in verticale.')
      const d=round(lock==='Z'?-dy/(cam.unit*Math.cos(cam.el)):x*dir.x+y*dir.y)
-     reading=lock+' '+fmt(d)+' m'
+     reading=lock+' '+lengthText(d)
      return transformed(axisVector(d))
    }
    if(opts.ortho||e.shiftKey){if(Math.abs(x)>Math.abs(y))y=0;else x=0}
-   reading='X '+fmt(x)+' m   Y '+fmt(y)+' m'
+   reading='X '+lengthText(x)+'   Y '+lengthText(y)
    return transformed({x,y})
  }
  canvas.onpointermove=e=>{
@@ -708,8 +718,8 @@ export function studio({initial,preview,choose,validRoom}){
  function offsetTool(){
    const i=active(),wall=i?.kind==='wall'
    if(keys.length!==1||(!wall&&!['solid','floor'].includes(i?.kind)))fail('Scegli un muro o una superficie con un contorno chiuso.')
-   askForm('Offset',field('parallel','Distanza in metri',.1)+(wall?'<p>Usa il segno meno per cambiare lato.</p>':
-    '<p>Valore positivo verso l’interno, negativo verso l’esterno.</p><label>Genera<select id="outline"><option value="path">Contorno parallelo</option><option value="wall">Muri lungo il contorno</option><option value="ring">Cornice 3D</option><option value="resize">Ridimensiona la base</option></select></label>'+field('border','Altezza cornice o muri (m)',i.h||defaults.h)),()=>{
+   askForm('Offset',field('parallel','Distanza',.1)+(wall?'<p>Usa il segno meno per cambiare lato.</p>':
+    '<p>Valore positivo verso l’interno, negativo verso l’esterno.</p><label>Genera<select id="outline"><option value="path">Contorno parallelo</option><option value="wall">Muri lungo il contorno</option><option value="ring">Cornice 3D</option><option value="resize">Ridimensiona la base</option></select></label>'+field('border','Altezza cornice o muri',i.h||defaults.h)),()=>{
      const d=val('parallel')
      if(!d)fail('Scrivi una distanza diversa da zero.')
      let out
@@ -737,7 +747,7 @@ export function studio({initial,preview,choose,validRoom}){
    const items=selectedItems(),track=items.find(i=>i.kind==='path'),profile=items.find(i=>i.kind==='solid')
    if(!track||items.length!==(profile?2:1))fail('Seleziona una linea. Puoi aggiungere una faccia come profilo con Maiusc o Multipla.')
    askForm('Seguimi',(profile?'<p>Uso il contorno della faccia selezionata come sezione verticale.</p>':
-     field('followW','Larghezza del profilo (m)',.1)+field('followH','Altezza del profilo (m)',.08))+field('followZ','Quota di partenza (m)',0),()=>{
+     field('followW','Larghezza del profilo',.1)+field('followH','Altezza del profilo',.08))+field('followZ','Quota di partenza',0),()=>{
      let pts
      if(profile){
        const cx=center([profile]).x,y0=Math.min(...profile.points.map(p=>p.y))
@@ -826,6 +836,11 @@ export function studio({initial,preview,choose,validRoom}){
        return apriCatalogo(data=>{chooseTool('place');placeable=data;window.scrollTo(0,0)})
      }
      if(!visible(scene).items.length)fail('Inserisci prima un elemento visibile nel progetto.')
+     if(k==='print'){
+       if(draft.length>1)fail('Termina il tracciamento prima di stampare la pianta.')
+       const {apriStampa}=await import('./stampa.js')
+       return await apriStampa(visible(scene))
+     }
      if(k==='bill'){
        const {apriComputo}=await import('./computo.js')
        return apriComputo(visible(scene),{prices:scene.meta?.prices||{},onPrices:p=>{
@@ -854,11 +869,11 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='png')return snapshot()
    if(k==='preview'){
      const r=classic(scene)
-     if(!r||!validRoom(r))return modal('Vista arredata','<p>Questa anteprima richiede una stanza rettangolare da 1 a 18 m con un pavimento e quattro muri uniformi. Per esplorare il tuo progetto usa Prospettiva, Cammina o Rendering.</p>')
+     if(!r||!validRoom(r))return modal('Vista arredata','<p>Questa anteprima richiede una stanza rettangolare da '+lengthText(1)+' a '+lengthText(18)+' con un pavimento e quattro muri uniformi. Per esplorare il tuo progetto usa Prospettiva, Cammina o Rendering.</p>')
      if(draft.length>1)return toast('Completa prima il tracciamento.')
      return preview(r)
    }
-   if(['render','walk','perspective','catalog','bill'].includes(k))return launch(k)
+   if(['render','walk','perspective','catalog','bill','print'].includes(k))return launch(k)
    if(k==='palette'){
      const el=modal('Tutti gli strumenti',paletteMenu())
      el.querySelector('.cadPalette').onclick=protect(e=>{
@@ -885,14 +900,14 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='shadow'||k==='section'){
      const shadow=k==='shadow',key=shadow?'sun':'section'
      const value=opts[key]===null?(shadow?35:1.2):clean(opts[key]*(shadow?180/Math.PI:1))
-     return askForm(shadow?'Ombre solari':'Sezione orizzontale',field('plane',shadow?'Direzione del sole (°)':'Quota del piano (m)',value)+
+     return askForm(shadow?'Ombre solari':'Sezione orizzontale',field('plane',shadow?'Direzione del sole (°)':'Quota del piano',value,shadow)+
        '<label><input id="planeOff" type="checkbox"> Disattiva</label>',()=>{
        opts[key]=q('#planeOff').checked?null:shadow?val('plane',-360,360)*Math.PI/180:val('plane',-100,100)
        if(!shadow&&opts.section!==null)opts.cut=false
        sync()
      })
    }
-   if(k==='axes')return askForm('Assi e griglia',field('gridStep','Passo di aggancio (m)',opts.step)+
+   if(k==='axes')return askForm('Assi e griglia',field('gridStep','Passo di aggancio',opts.step)+
      '<label>Assi<select id="axesMode"><option value="draw">Indica origine e direzione</option><option value="keep">Mantieni gli assi</option><option value="reset">Ripristina gli assi iniziali</option></select></label>',()=>{
      opts.step=val('gridStep',.001,10)
      const mode=q('#axesMode').value
@@ -962,6 +977,18 @@ export function studio({initial,preview,choose,validRoom}){
  })
  q('#cadFile').onchange=e=>{fileRead(e.target.files[0]);e.target.value=''}
  root.onchange=protect(e=>{
+   if(e.target.id==='cadUnit'){
+     const pending=!scalarInput()&&input.value.trim()?splitValues(input.value).map(t=>parseLength(t)):null
+     const savedUnit=setUnit(e.target.value)
+     if(pending){
+       const ok=pending.every(Number.isFinite)
+       input.value=ok?dimensions(...pending):''
+       if(!ok)toast('La misura incompleta è stata azzerata.')
+     }
+     reading='';sync();e.target.blur()
+     if(!savedUnit)toast('Unità cambiata per questa sessione. Il browser blocca le preferenze.')
+     return
+   }
    if(e.target.dataset.prop)prop(e.target)
    if(e.target.id==='customColor'){opts.color=e.target.value;opts.material=null;chooseTool('paint')}
  })
@@ -973,7 +1000,7 @@ export function studio({initial,preview,choose,validRoom}){
    return false
  }
  document.addEventListener('keydown',protect(e=>{
-   if(root.hidden||q('dialog[open]')||e.isComposing)return
+   if(root.hidden||q('dialog[open]')||e.isComposing||e.target.id==='cadUnit')return
    const key=e.key.toLowerCase()
    if(e.target.matches('input,select,textarea')){
      if(key==='enter'){

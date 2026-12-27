@@ -1,27 +1,27 @@
 import {glyphs} from './glyphs.js'
 import {dist,area} from './geometry.js'
-import {fmt} from './view.js'
+import {unit,formatLength,lengthText,areaText} from '../units.js'
 import {esc} from '../ui.js'
 import {classic,finishes,pointsOf} from './project.js'
 
 export const tools={
  select:['MousePointer2','Seleziona','V','Scegli un elemento. Con Maiusc o Multipla aggiungi alla selezione.'],
  wall:['BrickWall','Muro','M','Indica due punti sull’asse del muro. Continua il tracciato o premi Esc.'],
- room:['House','Stanza','R','Indica gli angoli opposti o scrivi le misure interne, es. 4 × 3.'],
+ room:['House','Stanza','R','Indica gli angoli opposti o scrivi le misure interne, es. 4m × 3m.'],
  door:['DoorOpen','Porta','P','Tocca un muro nel punto dove vuoi il centro della porta.'],
  window:['PanelsTopLeft','Finestra','F','Tocca un muro nel punto dove vuoi il centro della finestra.'],
  relief:['SquareStack','Su faccia','B','Su un solido, scegli due angoli della faccia per creare un rilievo o uno scavo.'],
  opening:['SquareDashed','Foro muro','F2','Indica due angoli opposti sulla stessa parete per disegnare il vano.'],
  line:['PenLine','Linea','L','Indica i vertici. Termina per una traccia o chiudi sul primo punto per creare una faccia.'],
  free:['Spline','Mano libera','J','Trascina per disegnare a mano libera. Ritorna all’inizio per chiudere.'],
- rect:['RectangleHorizontal','Rettangolo','Q','Due angoli opposti oppure larghezza × profondità in metri.'],
+ rect:['RectangleHorizontal','Rettangolo','Q','Due angoli opposti oppure larghezza × profondità.'],
  rotated:['RotateCcwSquare','Rett. ruotato','Y','Indica il primo lato con due punti, poi imposta la profondità.'],
  circle:['Circle','Cerchio','C','Indica centro e raggio. Puoi digitare il raggio.'],
  poly:['Hexagon','Poligono','K','Indica il centro e il primo vertice. Scegli i lati nelle proprietà.'],
  arc:['SplinePointer','Arco','A','Indica gli estremi della corda e un punto sull’arco.'],
  solid:['Pentagon','Forma','D','Disegna il contorno. Tocca il primo vertice o premi Invio per estrudere.'],
  pull:['ArrowUpFromLine','Spingi/Tira','E','Trascina una faccia del solido o del muro. Sul muro scegli la sommità, un fianco o una testata.'],
- move:['Move','Sposta','S','Trascina un elemento oppure digita gli spostamenti X × Y × Z in metri.'],
+ move:['Move','Sposta','S','Trascina un elemento oppure digita gli spostamenti X × Y × Z.'],
  rotate:['RotateCw','Ruota','U','Trascina intorno alla selezione oppure digita i gradi.'],
  scale:['Scaling','Scala','Z','Trascina dal centro verso l’esterno o scrivi un fattore, es. 1,25.'],
  paint:['PaintBucket','Riempi','I','Scegli una finitura, poi tocca l’elemento da rivestire.'],
@@ -50,14 +50,16 @@ const toolList=s=>s.split(' ').map(toolButton).join('')
 const topTools={
  Disegna:toolList('line free rect rotated circle poly arc solid')+sep+toolList('wall room opening relief'),
  Modifica:toolList('pull move rotate scale')+cmd('offset','SquareStack','Offset')+cmd('follow','Route','Seguimi')+cmd('duplicate','Copy','Copia')+cmd('intersect','Blend','Interseca')+cmd('subtract','Scissors','Sottrai')+cmd('union','Combine','Unisci')+toolList('erase'),
- Misura:toolList('measure dim angle guide')+cmd('axes','Axis3d','Imposta assi')+cmd('clearMarks','Trash2','Pulisci quote'),
+ Misura:toolList('measure dim angle guide')+cmd('print','Printer','Scala di stampa')+cmd('axes','Axis3d','Imposta assi')+cmd('clearMarks','Trash2','Pulisci quote'),
  Organizza:cmd('group','Group','Raggruppa')+cmd('ungroup','Ungroup','Separa')+cmd('component','Component','Crea componente')+cmd('tag','Tag','Nuovo tag')+cmd('catalog','LibraryBig','Libreria')+cmd('all','BoxSelect','Seleziona tutto'),
  Visualizza:toolList('orbit pan')+cmd('perspective','Focus','Prospettiva')+cmd('walk','Footprints','Cammina')+cmd('section','Slice','Piano di sezione')+cmd('shadow','Sun','Ombre')+cmd('scene','Camera','Salva scena')+cmd('render','Aperture','Rendering')+cmd('preview','Sofa','Vista arredata')
 }
 export const tabs={info:['SlidersHorizontal','Proprietà'],list:['ListTree','Struttura'],colors:['SwatchBook','Materiali'],views:['Camera','Scene']}
 export function markup(){
  const bar=Object.keys(topTools).map(k=>'<button data-menu="'+k+'">'+k+'</button>').join('')
- const file=action('new','FilePlus2','Nuovo disegno')+action('open','FolderOpen','Apri disegno o Quaderno')+action('save','Save','Salva modello su dispositivo','Salva')+action('png','ImageDown','Esporta immagine PNG','PNG')+sep+action('undo','Undo2','Annulla (Ctrl + Z)')+action('redo','Redo2','Ripeti (Ctrl + Y)')
+ const units='<select id="cadUnit" aria-label="Unità di misura" title="Unità di misura">'+
+  ['cm','m','mm'].map(u=>'<option value="'+u+'"'+(u===unit()?' selected':'')+'>'+u+'</option>').join('')+'</select>'
+ const file=action('new','FilePlus2','Nuovo disegno')+action('open','FolderOpen','Apri disegno o Quaderno')+action('save','Save','Salva modello su dispositivo','Salva')+action('png','ImageDown','Esporta immagine PNG','PNG')+action('print','Printer','Stampa in scala / PDF','Stampa')+sep+action('undo','Undo2','Annulla (Ctrl + Z)')+action('redo','Redo2','Ripeti (Ctrl + Y)')
  return '<div class="cadFileBar"><div class="cadTitle">'+glyph('Cuboid',23)+'<button data-act="rename" title="Rinomina disegno"><span id="cadName"></span>'+glyph('SquarePen',16)+'</button><small id="cadState"></small></div><div class="cadMenus">'+bar+'</div><div class="cadActions">'+file+'</div><input type="file" id="cadFile" accept=".json,.artecna" hidden></div>'+
  '<div class="cadRibbon"><div class="ribbonScroll">'+Object.entries(topTools).map(([k,b])=>'<div class="ribbonPanel" data-ribbon="'+k+'" hidden>'+b+'</div>').join('')+'</div><div class="pinned">'+action('catalog','LibraryBig','Libreria oggetti','Libreria')+action('render','Aperture','Apri rendering','Rendering')+action('bill','Calculator','Computo e preventivo','Computo')+'</div></div>'+
  '<div id="cadTools" role="toolbar" aria-label="Strumenti di modellazione">'+toolList('select wall room door window line rect solid pull move rotate scale paint measure erase orbit pan')+action('palette','LayoutGrid','Tutti gli strumenti','Tutti')+'</div>'+
@@ -65,20 +67,25 @@ export function markup(){
  '<div class="cadTop"><div class="cadCluster">'+action('plan','Grid2x2','Pianta 2D','Pianta 2D')+action('iso','Box','Vista 3D','Vista 3D')+action('walk','Footprints','Cammina nel progetto','Cammina')+'</div>'+
  '<div class="cadCluster">'+action('cut','Layers2','Sezione pareti anteriori','Sezione')+action('fit','Scan','Inquadra tutto')+action('wide','Maximize2','Area di lavoro estesa')+action('sidebar','PanelRight','Pannelli laterali')+'</div></div>'+
  '<div id="cadAxis"></div><div id="cadScenes"></div>'+
- '<div class="cadBottom"><div class="cadCluster">'+action('multi','BoxSelect','Selezione multipla','Multipla')+action('grid','Grid2x2','Mostra o nascondi griglia')+action('snap','Magnet','Aggancia a griglia, vertici e facce dei muri','Aggancio')+action('ortho','DraftingCompass','Blocca sugli assi X o Y','Orto')+'</div><div class="cadCluster">'+action('out','Minus','Riduci zoom')+'<button data-act="reset" title="Ripristina zoom">100%</button>'+action('in','Plus','Aumenta zoom')+'</div></div>'+
+ '<div class="cadBottom"><div class="cadCluster">'+action('multi','BoxSelect','Selezione multipla','Multipla')+action('grid','Grid2x2','Mostra o nascondi griglia')+action('snap','Magnet','Aggancia a griglia, vertici e facce dei muri','Aggancio')+action('ortho','DraftingCompass','Blocca sugli assi X o Y','Orto')+'</div><div class="cadCluster">'+units+action('out','Minus','Riduci zoom')+'<button data-act="reset" title="Ripristina zoom">100%</button>'+action('in','Plus','Aumenta zoom')+'</div></div>'+
  '</div><aside id="cadPanel"><div class="cadTabRow">'+Object.entries(tabs).map(([k,[ic,t]])=>'<button data-tab="'+k+'" title="'+t+'">'+glyph(ic,18)+t+'</button>').join('')+'</div>'+
  '<div id="cadInfo"><div class="cadSection" id="cadProps"></div><div class="cadSection" id="cadList"></div></div><div id="cadMore" class="cadSection" hidden></div></aside>'+
- '<div class="cadStatus"><div class="cadHelp"><b id="cadActive"></b><span id="cadTip"></span></div><div class="cadInput"><button id="cadComplete" data-act="done" hidden>Termina</button><label id="cadLabel" for="cadValue">Misura</label><input id="cadValue" type="text" autocomplete="off" placeholder="metri" maxlength="40"><button data-act="apply" aria-label="Applica misura" title="Applica misura (Invio)">'+glyph('Check',17)+'</button></div></div>'
+ '<div class="cadStatus"><div class="cadHelp"><b id="cadActive"></b><span id="cadTip"></span></div><div class="cadInput"><button id="cadComplete" data-act="done" hidden>Termina</button><label id="cadLabel" for="cadValue">Misura</label><input id="cadValue" type="text" autocomplete="off" placeholder="Misura" maxlength="64"><button data-act="apply" aria-label="Applica misura" title="Applica misura (Invio)">'+glyph('Check',17)+'</button></div></div>'
 }
 export function info(i){
-  if(i.kind==='wall')return fmt(dist(i.a,i.b))+' m'
-  if(i.kind==='door'||i.kind==='window')return fmt(i.w)+' × '+fmt(i.h)+' m'
-  if(i.kind==='path')return fmt(i.points.slice(1).reduce((a,p,k)=>a+dist(i.points[k],p),0))+' m'
+  if(i.kind==='wall')return lengthText(dist(i.a,i.b))
+  if(i.kind==='door'||i.kind==='window')return formatLength(i.w)+' × '+lengthText(i.h)
+  if(i.kind==='path')return lengthText(i.points.slice(1).reduce((a,p,k)=>a+dist(i.points[k],p),0))
   if(i.kind==='mesh')return i.faces.length+' facce'
-  return fmt(area(i.points))+' m²'
+  return areaText(area(i.points))
 }
 
-const numField=(k,label,v)=>'<label>'+label+'<span><input type="text" maxlength="12" inputmode="decimal" autocomplete="off" data-prop="'+k+'" value="'+fmt(v)+'"><i>m</i></span></label>'
+function numField(k,label,v){
+  const count=k==='sides'
+  const value=count?String(v):formatLength(v)
+  const suffix=count?'':'<i>'+unit()+'</i>'
+  return '<label>'+label+'<span><input type="text" maxlength="24" inputmode="'+(count?'numeric':'text')+'" autocomplete="off" data-prop="'+k+'" value="'+value+'">'+suffix+'</span></label>'
+}
 const palette=['#f2ede4','#ffffff','#e0c3a7','#a3b8a2','#a1bbd3','#d18b70']
 export function properties(item,defaults,scene,tool){
  let title='Strumento', content='',fields='',desc='',buttons=''
@@ -94,7 +101,7 @@ export function properties(item,defaults,scene,tool){
       fields=numField('w','Larghezza',d.w)+numField('h','Altezza',d.h)+(tool==='window'?numField('sill','Davanzale',d.sill):'')
       desc='Misure delle prossime aperture'
     }else if(tool==='poly'){
-      fields=numField('sides','Numero di lati',defaults.sides).replace('<i>m</i>','')
+      fields=numField('sides','Numero di lati',defaults.sides)
     }else if(tool==='guide'){
       fields=numField('distance','Distanza',defaults.distance)
     }else if(tool==='solid'){
@@ -105,7 +112,7 @@ export function properties(item,defaults,scene,tool){
       desc='Misure dei nuovi muri'
     }
     const l=walls.reduce((a,w)=>a+dist(w.a,w.b),0), floors=list.filter(i=>i.kind==='floor')
-    content='<div class="cadTotals"><div><small>Sviluppo muri</small><b>'+fmt(l)+' m</b></div><div><small>Pavimenti</small><b>'+fmt(floors.reduce((a,f)=>a+area(f.points),0))+' m²</b></div></div>'
+    content='<div class="cadTotals"><div><small>Sviluppo muri</small><b>'+lengthText(l)+'</b></div><div><small>Pavimenti</small><b>'+areaText(floors.reduce((a,f)=>a+area(f.points),0))+'</b></div></div>'
  }else{
     title=item.kind==='solid'&&!item.h?'Faccia':names[item.kind]
     desc=info(item)

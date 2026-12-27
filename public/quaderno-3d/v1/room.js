@@ -1,4 +1,5 @@
 import {q,qa,esc,icon,btn,save,toast,modal,euroNum as fmt,dirty} from './ui.js'
+import {unit as selectedUnit,parseLength,formatLength,lengthText,areaText} from './units.js'
 import {leggiStanze} from './import-stanza.js'
 let pianta,disegnaFallback
 export const defaultRoom=()=>({nome:'Soggiorno',L:5.2,P:4.1,H:2.85,S:.16,aperture:[
@@ -12,16 +13,38 @@ let room=defaultRoom(),mode='3d',ready=false,engine,canvas,stage,anim,layout,pha
 const points=new Map()
 const view={angle:.62,tilt:.52,zoom:1,inside:false}
 const clamp=(v,min,max)=>Math.max(min,Math.min(v,max))
-const num=v=>Number(String(v).trim().replace(',','.'))
 const capital=s=>s[0].toUpperCase()+s.slice(1)
 const valid=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max
 const length=(r,a)=>['nord','sud'].includes(a.lato)?r.L:r.P
-const unit=(key,label,value)=>'<label>'+label+'<span class="unit"><input id="dim'+key+'" type="text" inputmode="decimal" value="'+fmt(value,Math.max(2,Math.min(4,(String(value).split('.')[1]||'').length)))+'" autocomplete="off" maxlength="8"><i>m</i></span></label>'
+const unit=(key,label,value)=>'<label>'+label+'<span class="unit"><input id="dim'+key+'" type="text" data-metres="'+Number(value)+'" value="'+formatLength(value)+'" autocomplete="off" maxlength="24"><i>'+selectedUnit()+'</i></span></label>'
+// Lascia intatte anche le misure importate più precise delle cifre visualizzate.
+function readLength(key){
+ const el=q('#dim'+key),original=Number(el.dataset.metres)
+ return Number.isFinite(original)&&el.value===formatLength(original)?original:parseLength(el.value)
+}
+function setLength(key,value){
+ const el=q('#dim'+key)
+ el.value=formatLength(value);el.dataset.metres=String(value);el.nextElementSibling.hidden=false
+}
+function bindLengths(root){
+ for(const el of qa(root+' .unit input')){
+  const key=el.id.slice(3)
+  el.onfocus=()=>el.select()
+  el.addEventListener('input',()=>{
+   delete el.dataset.metres
+   el.nextElementSibling.hidden=/[a-z]/i.test(el.value)
+  })
+  el.onchange=()=>{
+   const value=readLength(key)
+   if(Number.isFinite(value)&&(root!=='#props'||q('#bad').hidden))setLength(key,value)
+  }
+ }
+}
 const toggle=(key,ic,label)=>'<button role="switch" class="toggle" id="check'+key+'"><span>'+icon(ic,18)+label+'</span><i></i></button>'
 function error(r){
- if(!valid(r.L,1,18)||!valid(r.P,1,18))return 'Larghezza e profondità ammesse da 1 a 18 m.'
- if(!valid(r.H,1.5,6))return 'Inserisci un’altezza compresa tra 1,50 e 6 m.'
- if(!valid(r.S,.04,.8))return 'Lo spessore ammesso va da 0,04 a 0,80 m.'
+ if(!valid(r.L,1,18)||!valid(r.P,1,18))return 'Larghezza e profondità ammesse da '+formatLength(1)+' a '+lengthText(18)+'.'
+ if(!valid(r.H,1.5,6))return 'Inserisci un’altezza compresa tra '+formatLength(1.5)+' e '+lengthText(6)+'.'
+ if(!valid(r.S,.04,.8))return 'Lo spessore ammesso va da '+formatLength(.04)+' a '+lengthText(.8)+'.'
  if(!Array.isArray(r.aperture)||r.aperture.length>30)return 'Sono ammesse al massimo 30 aperture.'
  for(const [i,a] of r.aperture.entries()){
   if(!a||!walls.includes(a.lato)||!['porta','finestra'].includes(a.tipo))return 'Apertura non valida.'
@@ -106,23 +129,22 @@ function refresh(newState,fields=false,mark=true){
  if(mark)dirty.add('room')
  q('#titleRoom').textContent=room.nome
  q('#origin').textContent=phase==='demo'?'Esempio':phase==='import'?'Dal Quaderno':'Stanza · Vista arredata'
- q('#metrics').innerHTML=[['Pavimento',fmt(room.L*room.P)+' m²'],['Volume',fmt(room.H*room.L*room.P)+' m³']].map(([label,value])=>'<div><span class="label">'+label+'</span><strong>'+value+'</strong></div>').join('')
+ q('#metrics').innerHTML=[['Pavimento',areaText(room.L*room.P)],['Volume',fmt(room.H*room.L*room.P)+' m³']].map(([label,value])=>'<div><span class="label">'+label+'</span><strong>'+value+'</strong></div>').join('')
  if(fields){
   q('#props').innerHTML=Object.entries(titles).map(([k,t])=>unit(k,t,room[k])).join('')
   q('#bad').hidden=true
+  bindLengths('#props')
   qa('#props input').forEach(el=>{
-   el.onfocus=()=>el.select()
    el.oninput=()=>{
-    const r={...room};for(const k of Object.keys(titles))r[k]=num(q('#dim'+k).value)
+    const r={...room};for(const k of Object.keys(titles))r[k]=readLength(k)
     const problem=error(r);q('#bad').textContent=problem+' La vista conserva le ultime misure valide.';q('#bad').hidden=!problem
     qa('#props input').forEach(f=>f.setAttribute('aria-invalid',String(!!problem&&el===f)))
     if(!problem)refresh(r)
    }
-   el.onchange=()=>{if(q('#bad').hidden)el.value=fmt(num(el.value),Math.max(2,Math.min(4,(String(num(el.value)).split('.')[1]||'').length)))}
    el.onkeydown=e=>{if(e.key==='Enter')el.blur();if(e.key==='Escape')refresh(null,true,false)}
   })
  }
- q('#openRows').innerHTML=room.aperture.map((a,i)=>'<button class="opening" data-opening="'+i+'"><span class="row">'+icon(a.tipo==='porta'?'door-open':'panels-top-left')+'<span>'+capital(a.tipo)+'</span></span><span class="row"><span class="muted">'+fmt(a.larghezza)+' × '+fmt(a.altezza)+' m</span>'+icon('chevron-right',16)+'</span></button>').join('')||'<p class="muted">Nessuna apertura inserita.</p>'
+ q('#openRows').innerHTML=room.aperture.map((a,i)=>'<button class="opening" data-opening="'+i+'"><span class="row">'+icon(a.tipo==='porta'?'door-open':'panels-top-left')+'<span>'+capital(a.tipo)+'</span></span><span class="row"><span class="muted">'+formatLength(a.larghezza)+' × '+lengthText(a.altezza)+'</span>'+icon('chevron-right',16)+'</span></button>').join('')||'<p class="muted">Nessuna apertura inserita.</p>'
  qa('[data-opening]').forEach(el=>el.onclick=()=>editOpening(+el.dataset.opening))
  qa('[data-color]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.color===room.colore)))
  qa('[data-floor]').forEach(el=>el.setAttribute('aria-pressed',String(el.dataset.floor===room.pavimento)))
@@ -136,14 +158,15 @@ function editOpening(idx=-1){
  if(fresh)a.centro=length(room,a)/2
  const select=(k,label,list)=>'<label>'+label+'<select id="'+k+'">'+list.map(x=>'<option value="'+x+'" '+(a[k]===x?'selected':'')+'>'+capital(x)+'</option>').join('')+'</select></label>'
  modal(fresh?'Aggiungi apertura':'Modifica apertura','<div class="measure">'+select('tipo','Tipo',['porta','finestra'])+select('lato','Parete',walls)+unit('w','Larghezza',a.larghezza)+unit('h','Altezza',a.altezza)+unit('u','Centro del vano',a.centro)+unit('s','Davanzale',a.davanzale)+'<p class="muted" id="offset"></p></div><p class="error" role="alert" id="opError"></p>'+(fresh?'':'<button id="deleteOp" style="color:#a03922">'+icon('trash-2',17)+'Elimina apertura</button>'),'Applica',()=>{
-  const b={tipo:q('#tipo').value,lato:q('#lato').value,larghezza:num(q('#dimw').value),altezza:num(q('#dimh').value),centro:num(q('#dimu').value),davanzale:q('#tipo').value==='porta'?0:num(q('#dims').value)}
+  const b={tipo:q('#tipo').value,lato:q('#lato').value,larghezza:readLength('w'),altezza:readLength('h'),centro:readLength('u'),davanzale:q('#tipo').value==='porta'?0:readLength('s')}
   const r={...room,aperture:fresh?[...room.aperture,b]:room.aperture.map((v,i)=>i===idx?b:v)}
   const msg=error(r);if(msg){q('#opError').textContent=msg;return false}refresh(r,true)
  })
- const help=()=>{const lato=q('#lato').value;q('#offset').textContent='Parete di '+fmt(length(room,{lato}))+' m. Misura il centro '+(['nord','sud'].includes(lato)?'da ovest verso est.':'da nord verso sud.')}
+ bindLengths('#modal')
+ const help=()=>{const lato=q('#lato').value;q('#offset').textContent='Parete di '+lengthText(length(room,{lato}))+'. Misura il centro '+(['nord','sud'].includes(lato)?'da ovest verso est.':'da nord verso sud.')}
  q('#dims').disabled=a.tipo==='porta';help()
- q('#tipo').onchange=()=>{const windowType=q('#tipo').value==='finestra';q('#dims').disabled=!windowType;q('#dims').value=windowType?'0,90':'0';q('#dimh').value=windowType?'1,30':'2,10'}
- q('#lato').onchange=()=>{q('#dimu').value=fmt(length(room,{lato:q('#lato').value})/2);help()}
+ q('#tipo').onchange=()=>{const windowType=q('#tipo').value==='finestra';q('#dims').disabled=!windowType;setLength('s',windowType?0.9:0);setLength('h',windowType?1.3:2.1)}
+ q('#lato').onchange=()=>{setLength('u',length(room,{lato:q('#lato').value})/2);help()}
  if(!fresh)q('#deleteOp').onclick=()=>modal('Elimina apertura','<p>Rimuovere il vano dalla parete '+a.lato+' del modello?</p>','Elimina',()=>refresh({...room,aperture:room.aperture.filter((v,i)=>idx!==i)},true))
 }
 function snapshot(){
@@ -155,7 +178,7 @@ function snapshot(){
  ctx.fillStyle='white';ctx.fillRect(0,img.height-125,img.width,125)
  const logo=q('#top img');if(logo?.naturalWidth)ctx.drawImage(logo,30,img.height-94,188,63)
  ctx.fillStyle='#153657';ctx.font='bold 30px Inter,Arial';ctx.fillText(room.nome,260,img.height-71,img.width-320)
- ctx.font='23px Inter,Arial';ctx.fillText(fmt(room.L)+' × '+fmt(room.P)+' m    ·    h '+fmt(room.H)+' m    ·    '+fmt(room.L*room.P)+' m²    ·    Vista indicativa',260,img.height-32)
+ ctx.font='23px Inter,Arial';ctx.fillText(formatLength(room.L)+' × '+lengthText(room.P)+'    ·    h '+lengthText(room.H)+'    ·    '+areaText(room.L*room.P)+'    ·    Vista indicativa',260,img.height-32,img.width-320)
  img.toBlob(blob=>{if(blob)save(blob,'ARTECNA-'+mode+'.png')})
 }
 function replace(r,from){phase=from;mode='3d';refresh(r,true,false);dirty.delete('room');loadView()}
@@ -174,21 +197,23 @@ async function readFile(file){
 export function scegliStanza({stanze,avvisi},onSelect) {
   const warnings=avvisi.map(v=>'<p class="warn">'+esc(v)+'</p>').join('')
   if(!stanze.length){modal('Verifica la pianta',warnings);return}
-  const choice=stanze.map((s,i)=>'<option value="'+i+'">'+esc(s.nome)+' · '+fmt(s.L)+' × '+fmt(s.P)+' m · '+s.aperture.length+' aperture</option>').join('')
+  const choice=stanze.map((s,i)=>'<option value="'+i+'">'+esc(s.nome)+' · '+formatLength(s.L)+' × '+lengthText(s.P)+' · '+s.aperture.length+' aperture</option>').join('')
   modal('Dal Quaderno al 3D','<p>Seleziona un ambiente. Il Quaderno originale resta invariato. La stanza scelta sostituirà il modello aperto.</p><label>Stanza<select id="roomChoice">'+choice+'</select></label><p class="muted" style="margin-top:14px">Altezze, spessore e davanzali sono valori proposti. Confermali o correggili. Potrai regolare i singoli vani dal disegno.</p><div class="measure">'+unit('iH','Altezza stanza',2.8)+unit('iS','Spessore muri',.15)+unit('iD','Altezza porte',2.1)+unit('iF','Altezza finestre',1.3)+unit('iA','Davanzali',.9)+'</div>'+warnings+'<p class="error" role="alert" id="importError"></p>','Conferma e apri',()=>{
-    const v=k=>num(q('#dimi'+k).value),s=stanze[+q('#roomChoice').value]
+    const v=k=>readLength('i'+k),s=stanze[+q('#roomChoice').value]
     const r={...defaultRoom(),...s,arredi:false,H:v('H'),S:v('S'),aperture:s.aperture.map(a=>({...a,altezza:a.tipo==='porta'?v('D'):v('F'),davanzale:a.tipo==='porta'?0:v('A')}))}
     const msg=error(r);if(msg){q('#importError').textContent=msg;return false}if(onSelect)return onSelect(r)
     replace(r,'import');dirty.add('room')
   })
+  bindLengths('#modal')
 }
 function newRoom(){
  modal('Nuova stanza','<p>Parti da una pianta rettangolare vuota. Il nuovo modello sostituirà quello aperto.</p><label>Nome della stanza<input id="newName" maxlength="70" value="Stanza"></label><div class="measure" style="margin-top:16px">'+Object.entries(titles).map(([k,t])=>unit('start'+k,t,({L:4,P:3,H:2.7,S:.12})[k])).join('')+'</div><p id="newError" class="error" role="alert"></p>','Crea stanza',()=>{
    const r={...defaultRoom(),nome:q('#newName').value.trim()||'Stanza',aperture:[],arredi:false}
-   for(const k of Object.keys(titles))r[k]=num(q('#dimstart'+k).value)
+   for(const k of Object.keys(titles))r[k]=readLength('start'+k)
    const msg=error(r);if(msg){q('#newError').textContent=msg;return false}
    replace(r,'local');dirty.add('room');mode='2d';loadView()
  })
+ bindLengths('#modal')
 }
 function setUp(){
  const lab=q('#lab')

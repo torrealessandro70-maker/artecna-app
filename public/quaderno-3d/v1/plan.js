@@ -1,3 +1,5 @@
+import {lengthText,areaText} from './units.js'
+
 export function pianta(c,r,zoom){
  const g=c.getContext('2d'),k=c.width/c.clientWidth, W=c.width/k,H=c.height/k,{L,P,S}=r
  g.setTransform(k,0,0,k,0,0);g.clearRect(0,0,W,H)
@@ -15,7 +17,10 @@ export function pianta(c,r,zoom){
  const side=(length)=>{
   const y=-S*u-20
   for(const x of [0,length]){line(x,y+8,x,y-9);line(x-4,y+4,x+4,y-4)}
-  line(0,y,length,y);g.fillStyle='#ebf2fa';g.fillRect(length/2-34,y-11,68,22);text(length/2,y,(length/u).toFixed(2).replace('.',',')+' m')
+  const label=lengthText(length/u)
+  g.font='600 13px Inter, Arial'
+  const width=g.measureText(label).width+14
+  line(0,y,length,y);g.fillStyle='#ebf2fa';g.fillRect((length-width)/2,y-11,width,22);text(length/2,y,label)
  }
  side(L*u);g.save();g.translate(0,P*u);g.rotate(-Math.PI/2);side(P*u);g.restore()
  const hits=[]
@@ -35,6 +40,6 @@ export function pianta(c,r,zoom){
   }
   g.restore()
  }
- if(L*u>90&&P*u>60){text(L*u/2,P*u/2-8,'Stanza',14);text(L*u/2,P*u/2+12,(L*P).toFixed(2).replace('.',',')+' m²',15,'#135bb8')}
+ if(L*u>90&&P*u>60){text(L*u/2,P*u/2-8,'Stanza',14);text(L*u/2,P*u/2+12,areaText(L*P),15,'#135bb8')}
  return {u,ox,oy,hits}
 }

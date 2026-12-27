@@ -1,3 +1,4 @@
+import { unit, parseLength, formatLength, lengthText, areaText } from '../units.js'
 import { id } from './geometry.js'
 
 // Misure locali in metri, centro in pianta all'origine. Ogni anteprima usa
@@ -38,7 +39,8 @@ export function creaOggetto(key,options={}){
   for(const [k,l,def,lo,hi] of model.fields){
     const value=options[k]===undefined?def:options[k]
     if(!Number.isFinite(value)||value<lo||value>hi||(k==='n'&&!Number.isInteger(value))){
-      throw Error('Valore per «'+l+'» tra '+lo.toLocaleString('it-IT')+' e '+hi.toLocaleString('it-IT')+(k==='n'?' (numero intero).':' m.'))
+      const range=k==='n'?lo+' e '+hi+' (numero intero)':formatLength(lo)+' e '+lengthText(hi)
+      throw Error('Valore per «'+l+'» tra '+range+'.')
     }
     params[k]=value
   }
@@ -209,14 +211,17 @@ export function apriCatalogo(onPlace){
   function refresh(){
     try{
       const data={}
-      for(const field of all('[data-param]'))data[field.dataset.param]=field.value.trim()?Number(field.value.replace(',','.')):NaN
+      for(const field of all('[data-param]')){
+        const key=field.dataset.param
+        data[key]=key==='n'?Number(field.value.trim().replace(',','.')):parseLength(field.value)
+      }
       object=creaOggetto(current.key,data)
       el('.q3add').disabled=false
       el('.q3warn').textContent=''
       el('.q3focus').innerHTML=preview(object.items)
-      el('.q3details').textContent=current.key==='scala'?'Alzata '+fmt(data.h*100/data.n)+' cm · Pedata '+fmt(data.d*100/data.n)+' cm':
-        current.key==='tetto'?'Pendenza '+fmt(200*data.h/data.d)+'% · Superficie '+fmt(2*data.w*Math.hypot(data.d/2,data.h))+' m²':
-        'Ingombro in pianta '+fmt(data.w)+' × '+fmt(data.d)+' m'
+      el('.q3details').textContent=current.key==='scala'?'Alzata '+lengthText(data.h/data.n)+' · Pedata '+lengthText(data.d/data.n):
+        current.key==='tetto'?'Pendenza '+fmt(200*data.h/data.d)+'% · Superficie '+areaText(2*data.w*Math.hypot(data.d/2,data.h)):
+        'Ingombro in pianta '+formatLength(data.w)+' × '+lengthText(data.d)
     }catch(e){
       object=null;el('.q3warn').textContent=e.message;el('.q3add').disabled=true
       el('.q3details').textContent=''
@@ -226,7 +231,7 @@ export function apriCatalogo(onPlace){
     current=catalogo.find(m=>m.key===key)
     for(const b of all('[data-asset]'))b.setAttribute('aria-pressed',String(b.dataset.asset===key))
     el('.q3settings h3').textContent=current.name
-    el('.q3params').innerHTML=current.fields.map(([k,label,value])=>'<label>'+label+(k==='n'?'':' (m)')+'<input autocomplete="off" inputmode="'+(k==='n'?'numeric':'decimal')+'" type="text" maxlength="10" value="'+fmt(value)+'" data-param="'+k+'"></label>').join('')
+    el('.q3params').innerHTML=current.fields.map(([k,label,value])=>'<label>'+label+(k==='n'?'':' ('+unit()+')')+'<input autocomplete="off" inputmode="'+(k==='n'?'numeric':'text')+'" type="text" maxlength="24" value="'+(k==='n'?String(value):formatLength(value))+'" data-param="'+k+'"></label>').join('')
     refresh()
   }
   function filter(){

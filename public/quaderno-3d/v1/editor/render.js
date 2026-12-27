@@ -239,7 +239,7 @@ function wallJoins(walls) {
   }
 }
 
-function geometry(c,scene,opts) {
+export function geometry(c,scene,opts) {
   const view=eye(c),faces=[],floors=[],shadows=[],symbols=[]
   const center=bounds(scene.items)
   const walls=scene.items.filter(i=>i.kind==='wall'),join=wallJoins(walls)

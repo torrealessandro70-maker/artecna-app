@@ -1,5 +1,6 @@
 import { ingombro, direzioneInterna } from './visore-mondo.js'
 import { creaMotore } from './visore-ray.js'
+import { lengthText } from '../units.js'
 import { save, esc, toast } from '../ui.js'
 
 const {sin,cos,max,min,tan,atan,PI}=Math
@@ -222,7 +223,9 @@ export function apriVisore(scene,options={}){
       const length=['section','eye'].includes(k)
       const val=length?(cfg[k]??box.hi[2]):Math.round(angular?cfg[k]/rad:cfg[k]*100)
       get(k).value=val
-      q('[data-read="'+k+'"]').textContent=decimal(val)+(length?' m':angular?'°':'%')
+      const shown=length?lengthText(val):decimal(val)+(angular?'°':'%')
+      q('[data-read="'+k+'"]').textContent=shown
+      get(k).setAttribute('aria-valuetext',shown)
     }
   }
 

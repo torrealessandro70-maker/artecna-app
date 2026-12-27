@@ -1,3 +1,4 @@
+import {lengthText} from '../units.js'
 import {dist, projectWall} from './geometry.js'
 import {pointsOf,angleAt,rectify,arc,circle} from './project.js'
 
@@ -143,7 +144,7 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
     }else if(a.type==='dim'){
       const p=at(u),q=at(v),n=dist(p,q)||1,off=a.offset
       for(const h of [p,q])line(h,{x:h.x-off*(q.y-p.y)/n,y:h.y+off*(q.x-p.x)/n},col,1)
-      dimension(p,q,off,col,fmt(dist(u,v))+' m')
+      dimension(p,q,off,col,lengthText(dist(u,v)))
     }else{
       line(at(u),at(v),col);line(at(v),at(w),col)
       label(at(v),fmt(angleAt(u,v,w))+'°',col)
@@ -181,10 +182,10 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
   if(item && !draft.length && !dragging){
     const pts=vertices(item)
     if(pts.length<100)for(const p of pts)dot(at(p))
-    if(item.kind==='wall') dimension(at(item.a),at(item.b),-24,blue,fmt(dist(item.a,item.b))+' m')
+    if(item.kind==='wall') dimension(at(item.a),at(item.b),-24,blue,lengthText(dist(item.a,item.b)))
     if(!cam.plan&&item.kind!=='floor'&&item.h&&visibleH===item.h){
       const p=pts[0]
-      dimension(at(p,item.z||0),at(p,(item.z||0)+item.h),-18,blue,fmt(item.h)+' m')
+      dimension(at(p,item.z||0),at(p,(item.z||0)+item.h),-18,blue,lengthText(item.h))
       dot(at(p,(item.z||0)+item.h),5,orange)
     }
   }
@@ -192,12 +193,12 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
     const f=scene.items.find(i=>i.kind==='floor')
     if(f && f.points.length===4 && cam.plan){
       const [,b,c,d]=f.points
-      dimension(at(d),at(c),24,'#34516d',fmt(dist(d,c))+' m')
-      dimension(at(b),at(c),-24,'#34516d',fmt(dist(b,c))+' m')
+      dimension(at(d),at(c),24,'#34516d',lengthText(dist(d,c)))
+      dimension(at(b),at(c),-24,'#34516d',lengthText(dist(b,c)))
     }
   }
   if(ruler){
-    dimension(at(ruler[0]),at(ruler[1]),0,teal,fmt(dist(...ruler))+' m')
+    dimension(at(ruler[0]),at(ruler[1]),0,teal,lengthText(dist(...ruler)))
     ruler.forEach(p=>dot(at(p),4,teal))
   }
   for(let i=1;i<draft.length;i++)line(at(draft[i-1]),at(draft[i]),blue,2.4)
@@ -210,12 +211,12 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
         const s=cam.project(cursor.x,a.y),t=cam.project(a.x,cursor.y)
         ctx.beginPath();ctx.moveTo(b.x,b.y);for(const q of [s,p,t,b])ctx.lineTo(q.x,q.y)
         ctx.fillStyle='#0073e026';ctx.fill();ctx.strokeStyle=blue;ctx.lineWidth=2;ctx.stroke()
-        dimension(b,s,-17,blue,fmt(Math.abs(cursor.x-a.x))+' m')
-        dimension(s,p,-17,blue,fmt(Math.abs(cursor.y-a.y))+' m')
+        dimension(b,s,-17,blue,lengthText(Math.abs(cursor.x-a.x)))
+        dimension(s,p,-17,blue,lengthText(Math.abs(cursor.y-a.y)))
       }else{
         line(b,p,blue,2,[7,4])
         if(draft.length>1&&tool==='solid')line(at(draft[0]),p,blue,1,[3,5])
-        dimension(b,p,-18,blue,fmt(dist(a,cursor))+' m')
+        dimension(b,p,-18,blue,lengthText(dist(a,cursor)))
       }
     }
     dot(p,5,cursor.hint?orange:blue)
