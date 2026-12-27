@@ -1,6 +1,6 @@
 // Orthographic solid modelling on Canvas 2D. Geometry is in metres, picking in CSS pixels.
 import { convexParts, faceNormal } from './kernel.js'
-import {coloriInfissi,finestre,sezioniFinestra} from './finestre.js'
+import {coloriInfissi,finestre,sezioniFinestra,anteFinestra,manigliaStandard} from './finestre.js'
 import {paintBase} from './base-pdf.js'
 import { ShapeUtils, Vector2 } from '../vendor/three.triangulation.min.js'
 
@@ -74,10 +74,9 @@ function bounds(items) {
   }
   return {x:(x+X)/2,y:(y+Y)/2,ends}
 }
-// Per i file precedenti il verso iniziale rimane quello verso il centro
-// della pianta. Una volta scelto è relativo all'asse del muro e segue
-// spostamenti, copie e rotazioni, indipendentemente dal resto del disegno.
-const swingSide=(o,n,a,center)=>o.swing??(dot(n,sub(center,a))>=0?1:-1)
+// Senza scelta esplicita, le porte aprono verso il centro della pianta.
+// Le finestre mantengono la maniglia sul lato positivo della normale.
+const swingSide=(o,n,a,center)=>o.swing??(o.kind==='window'?1:dot(n,sub(center,a))>=0?1:-1)
 export function doorSwing(scene,wall,door){
   return swingSide(door,normal(vector(wall.a,wall.b)),wall.a,bounds(scene.items))
 }
@@ -199,13 +198,15 @@ function frame(ctx,c,a,b,z,opening) {
   function rect(x,y,w,h,fill) {ctx.fillStyle=fill;ctx.fillRect(x,y,w,h)}
   function grad(x,y) {return ctx.createLinearGradient(0,0,x,y)}
   const m=Math.min(W*.11,H*.1,.065)
+  const handleSide=dot(normal(vector(a,b)),eye(c))*(opening.swing??1)>0
   if(opening.windowType){
     // A scala ridotta proietta sul piano del vano gli stessi pezzi di libreria.
     const glass=grad(W,H*.66)
     for(const [t,col] of [[0,'#74abc36e'],[.32,'#ffffff8c'],[.35,'#c7e6fb44'],[1,'#4e8cab77']])glass.addColorStop(t,col)
     const draw=(l,r,b,h,fill)=>rect(l-opening.at+W/2,opening.sill+H-h,r-l,h-b,fill)
-    sezioniFinestra(opening,Infinity,(l,r,b,h,y,Y,mat)=>draw(l,r,b,h,coloriInfissi[mat]),
-      (l,r,b,h)=>draw(l,r,b,h,glass))
+    sezioniFinestra(opening,Infinity,(l,r,b,h,y,Y,mat)=>{
+      if(handleSide||y*Y<=0)draw(l,r,b,h,coloriInfissi[mat])
+    },(l,r,b,h)=>draw(l,r,b,h,glass))
   }else if(opening.kind==='door'&&opening.glazing){
     // Il vano è già ritagliato nel muro. Dipingi solo i montanti e i
     // traversi opachi, lasciando trasparente la superficie della lastra.
@@ -258,6 +259,11 @@ function frame(ctx,c,a,b,z,opening) {
     if(W>.88){rect(W/2-m*.52,m,m*1.14,H-2*m,'#647e88');rect(W/2-m*.5,m,m,H-2*m,'#fffdf7')}
     rect(0,H-m,W,m,'#c1c6c5')
     rect(0,H-m,W,m*.42,'#fffdf8')
+    if(handleSide){
+      const {x,z,dir,length}=manigliaStandard(opening)
+      rect(x-.012,H-z-.024,.024,.048,coloriInfissi.metallo)
+      rect(x,H-z-.009,dir*length,.018,coloriInfissi.grafite)
+    }
   }
 }
 
@@ -422,7 +428,22 @@ function build(c,scene,opts,styles) {
         // Il lato cerniere determina il perno e la direzione dell’anta
         // chiusa. La normale governa separatamente il verso di apertura.
         const reverse=o.hinge==='end'
-        symbols.push({o,i,j,base:pt(reverse?j:i,0),u:reverse?{x:-u.x,y:-u.y}:u,n,s,T,pt})
+        const base=pt(reverse?j:i,0),axis=reverse?{x:-u.x,y:-u.y}:u
+        const symbol={o,i,j,base,u:axis,n,s,T,pt}
+        const leaves=o.kind==='door'?1:anteFinestra(o)
+        // Stessa traccia per il disegno, la selezione e gli ingombri di stampa.
+        if(leaves){
+          const radius=o.w/leaves
+          symbol.arc=Array.from({length:25},(_,k)=>{
+            const d=k*Math.PI/48
+            return point(base.x+radius*(axis.x*Math.cos(d)+s*n.x*Math.sin(d)),
+              base.y+radius*(axis.y*Math.cos(d)+s*n.y*Math.sin(d)),base.z)
+          })
+        }else{
+          const tip=s*(1+Math.min(.22,o.w*.23)/T)
+          symbol.tilt=[pt(i+o.w*.12,0),pt(o.at,tip),pt(j-o.w*.12,0)]
+        }
+        symbols.push(symbol)
       } else {
         panel(i,j,0,low,false,false)
         panel(i,j,high,H,false,false)
@@ -738,7 +759,7 @@ export function render(ctx,scene,camera,opts={}) {
   painter(floors,paint)
   shade(ctx,c,shadows,opts)
   painter(!opts.xray&&rear.length?rear.concat(faces):faces,paint)
-  for(const {o,i,j,base,u,n,s,T,pt} of symbols) {
+  for(const {o,i,j,base,T,pt,arc:sweep,tilt} of symbols) {
     const sel=opts.selected===o.id||opts.selection?.has(o.id),over=opts.hover===o.id
     const alpha=styles.get(o.id)?.alpha??1,inherited=ctx.globalAlpha
     if(alpha<1)ctx.globalAlpha=inherited*alpha
@@ -751,16 +772,29 @@ export function render(ctx,scene,camera,opts={}) {
     if(alpha>0)ctx.fill()
     if(alpha<1&&(sel||over||opts.xray))ctx.globalAlpha=inherited
     ctx.stroke()
-    if(o.kind==='door') {
-      const arc=[A]
-      for(let k=0;k<=24;k++){
-        const d=Math.PI/2*k/24
-        arc.push(c.project(base.x+o.w*(u.x*Math.cos(d)+s*n.x*Math.sin(d)),
-          base.y+o.w*(u.y*Math.cos(d)+s*n.y*Math.sin(d)),0))
+    if(o.kind==='window'){
+      for(const offset of [-.22,.22]) {
+        const a=P(c,pt(i,offset)), b=P(c,pt(j,offset))
+        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()
       }
+      const cols=finestre.get(o.windowType)?.cols??anteFinestra(o)
+      for(let k=1;k<cols;k++){
+        const x=i+(j-i)*k/cols,a=P(c,pt(x,-.62)),b=P(c,pt(x,.62))
+        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()
+      }
+    }
+    if(tilt){
+      const [l,tip,r]=tilt.map(p=>P(c,p))
+      ctx.beginPath();ctx.moveTo(l.x,l.y);ctx.lineTo(tip.x,tip.y);ctx.lineTo(r.x,r.y)
+      ctx.lineWidth=sel?2:1.5;ctx.stroke()
+      hits.push({id:o.id,vs:[l,tip,r]})
+    }else{
+      const arc=[A,...sweep.map(p=>P(c,p))]
       const B=arc[arc.length-1]
       ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y)
-      ctx.lineWidth=bound(c.unit*.035,1.8,5);ctx.stroke()
+      if(o.kind==='window'&&!sel&&!over&&!opts.xray)ctx.strokeStyle='#28718e'
+      ctx.lineWidth=o.kind==='door'?bound(c.unit*.035,1.8,5):bound(c.unit*.022,1.5,4)
+      ctx.stroke()
       if(o.glazing&&!opts.xray){
         const margin=Math.min(.047,o.w*.11,o.h*.09)*3.25/o.w
         const pane=k=>ctx.lineTo(A.x+k*(B.x-A.x),A.y+k*(B.y-A.y))
@@ -772,16 +806,6 @@ export function render(ctx,scene,camera,opts={}) {
       for(const p of arc.slice(2))ctx.lineTo(p.x,p.y)
       ctx.lineWidth=sel?1.8:1;ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([])
       hits.push({id:o.id,vs:arc})
-    } else {
-      for(const offset of [-.22,.22]) {
-        const a=P(c,pt(i,offset)), b=P(c,pt(j,offset))
-        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()
-      }
-      const cols=finestre.get(o.windowType)?.cols
-      for(let k=1;k<cols;k++){
-        const x=i+(j-i)*k/cols,a=P(c,pt(x,-.62)),b=P(c,pt(x,.62))
-        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()
-      }
     }
     if(alpha<1)ctx.globalAlpha=inherited
     const tol=Math.max(1,5/(T*c.unit))

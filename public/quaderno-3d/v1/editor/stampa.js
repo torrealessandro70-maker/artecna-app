@@ -33,16 +33,13 @@ function extents(scene) {
     maxX=Math.max(maxX,x); maxY=Math.max(maxY,y)
   }
   pageCorners(scene.underlay).forEach(add)
-  // Anche i giunti obliqui e l'apertura della porta possono superare gli assi.
+  // Anche i giunti obliqui e le ante di porte e finestre possono superare gli assi.
   const {faces,floors,symbols}=geometry({plan:true,az:0,el:Math.PI/2},scene,{})
   for(const face of [...faces,...floors])face.v.forEach(add)
-  for(const {o,i,j,base,u,n,s,pt} of symbols) {
+  for(const {i,j,pt,arc,tilt} of symbols) {
     for(const t of [i,j])for(const side of [-1,1])add(pt(t,side))
-    if(o.kind==='door')for(let k=0;k<=24;k++){
-      const a=k*Math.PI/48
-      add({x:base.x+o.w*(u.x*Math.cos(a)+s*n.x*Math.sin(a)),
-           y:base.y+o.w*(u.y*Math.cos(a)+s*n.y*Math.sin(a))})
-    }
+    const outline=arc??tilt
+    outline.forEach(add)
   }
   for(const item of scene.items)if(item.kind==='path')item.points.forEach(add)
   for(const mark of scene.meta?.marks||[]){
@@ -68,10 +65,30 @@ function extents(scene) {
   }
 }
 
-export function printLayout(scene, value, paper='auto', orientation='auto') {
-  const scale=denominator(value)
+function checkPaper(paper,orientation){
   if(!['auto','A4','A3'].includes(paper)||!['auto','verticale','orizzontale'].includes(orientation))
     throw Error('Formato o orientamento non valido.')
+}
+
+// La vista usa i pixel del riquadro di lavoro, anche quando il modello è
+// ingrandito o sezionato. Non ricalcolare i limiti della pianta né la camera.
+export function viewLayout({width:pxWidth,height:pxHeight},paper='auto',orientation='auto'){
+  checkPaper(paper,orientation)
+  if(![pxWidth,pxHeight].every(n=>Number.isSafeInteger(n)&&n>0))
+    throw Error('Vista non disponibile. Riapri la stampa dopo aver visualizzato il disegno.')
+  const format=paper==='auto'?'A4':paper
+  const direction=orientation==='auto'?(pxWidth>=pxHeight?'orizzontale':'verticale'):orientation
+  const [a,b]=formats[format]
+  const [width,height]=direction==='orizzontale'?[b,a]:[a,b]
+  const factor=Math.min((width-2*margin)/pxWidth,(height-2*margin)/pxHeight)
+  const w=pxWidth*factor,h=pxHeight*factor
+  const view={pxWidth,pxHeight,width:w,height:h,x:(width-w)/2,y:(height-h)/2}
+  return {format,direction,width,height,view,count:1}
+}
+
+export function printLayout(scene, value, paper='auto', orientation='auto') {
+  const scale=denominator(value)
+  checkPaper(paper,orientation)
   const ratio=layout*1000/scale
   const bounds=extents(scene)
   if(!bounds)return null
@@ -119,14 +136,19 @@ export function printTile(sheet,page){
   return {cam,col,row,dx,dy}
 }
 
-function paint(canvas,scene,sheet,page){
-  const {width,height,format,scale,count,all}=sheet
-  const {cam,col,row,dx,dy}=printTile(sheet,page)
+function paint(canvas,scene,sheet,page,snapshot){
+  const {width,height,format,scale,count,all,view}=sheet
   canvas.width=width*pixels;canvas.height=height*pixels
   const ctx=canvas.getContext('2d',{alpha:false})
   if(!ctx)throw Error('Anteprima non disponibile. Prova il formato A4.')
   ctx.scale(pixels,pixels)
   ctx.fillStyle='white';ctx.fillRect(0,0,width,height)
+  if(view){
+    ctx.imageSmoothingQuality='high'
+    ctx.drawImage(snapshot,view.x,view.y,view.width,view.height)
+    return
+  }
+  const {cam,col,row,dx,dy}=printTile(sheet,page)
   const navy='#102e4f',blue='#155d9f',muted='#465f76'
   function text(value,x,y,size,weight=500,color=navy,align='left',max=width){
     ctx.font=weight+' '+size+'px Inter, Arial'
@@ -168,9 +190,13 @@ function paint(canvas,scene,sheet,page){
 
 // PDF locale. Inserisce ogni JPEG alla misura fisica del foglio
 // senza riduzioni del browser e con il ridimensionamento del lettore disattivato.
-export function planPDF(pages,{width,height}){
+export function planPDF(pages,{width,height,view}){
   const pt=mm=>(mm*72/25.4).toFixed(5)
   const w=pt(width),h=pt(height)
+  // Incorporare l'inquadratura originale a piena risoluzione. La matrice
+  // del PDF centra l'immagine con gli stessi margini dell'anteprima.
+  const image=view||{pxWidth:width*pixels,pxHeight:height*pixels}
+  const matrix=view?[pt(view.width),0,0,pt(view.height),pt(view.x),pt(view.y)]:[w,0,0,h,0,0]
   const chunks=[],offsets=[],encoder=new TextEncoder()
   let offset=0
   function append(value){
@@ -190,8 +216,8 @@ export function planPDF(pages,{width,height}){
   for(const [index,jpeg] of pages.entries()){
     const id=3+3*index
     object('/Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Resources << /XObject << /Plan '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R')
-    object('/Type /XObject /Subtype /Image /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Width '+width*pixels+' /Height '+height*pixels,jpeg)
-    object('',encoder.encode('q '+w+' 0 0 '+h+' 0 0 cm /Plan Do Q'))
+    object('/Type /XObject /Subtype /Image /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Width '+image.pxWidth+' /Height '+image.pxHeight,jpeg)
+    object('',encoder.encode('q '+matrix.join(' ')+' cm /Plan Do Q'))
   }
   const start=offset,count=offsets.length+1
   append('xref\n0 '+count+'\n0000000000 65535 f \n')
@@ -200,7 +226,28 @@ export function planPDF(pages,{width,height}){
   return new Blob(chunks,{type:'application/pdf'})
 }
 
-export function apriStampa(scene){
+function captureView(canvas){
+  const copy=document.createElement('canvas')
+  copy.width=canvas.width;copy.height=canvas.height
+  const ctx=copy.getContext('2d')
+  if(!ctx)throw Error('Impossibile acquisire la vista attuale.')
+  ctx.drawImage(canvas,0,0)
+  return copy
+}
+const viewName=plan=>'ARTECNA-Vista-'+(plan?'2D':'3D')
+async function encode(canvas,type){
+  const file=await new Promise(resolve=>canvas.toBlob(resolve,type,.98))
+  if(!file||file.type!==type)throw Error(type==='image/png'?'Esportazione PNG non disponibile.':'PDF non disponibile. Usa il pulsante Stampa.')
+  return file
+}
+export async function downloadViewPNG(canvas,plan){
+  const file=await encode(canvas,'image/png')
+  const {save}=await import('../ui.js')
+  save(file,viewName(plan)+'.png')
+}
+
+export function apriStampa(scene,{canvas:source,plan=false,scaled=false}={}){
+  const snapshot=source?captureView(source):null
   if(!document.getElementById('stampaFoglioCss')){
     const link=document.createElement('link')
     link.id='stampaFoglioCss';link.rel='stylesheet'
@@ -211,9 +258,10 @@ export function apriStampa(scene){
   dialog.id='stampaPianta'
   dialog.setAttribute('aria-labelledby','stampaTitolo')
   dialog.innerHTML=`
-    <header><h2 id="stampaTitolo">Stampa pianta in scala</h2><button class="plain" data-close>Chiudi</button></header>
+    <header><h2 id="stampaTitolo">Stampa ed esporta</h2><button class="plain" data-close>Chiudi</button></header>
     <div class="stampaOpzioni">
-      <label>Scala<select data-scale><option value="1">1:1</option><option value="20">1:20</option><option value="50">1:50</option><option value="100">1:100</option><option value="custom">Personalizzata</option></select></label>
+      <label data-content>Contenuto<select data-mode><option value="view">Vista attuale</option><option value="plan">Pianta in scala</option></select></label>
+      <label data-scale-option>Scala<select data-scale><option value="1">1:1</option><option value="20">1:20</option><option value="50">1:50</option><option value="100">1:100</option><option value="custom">Personalizzata</option></select></label>
       <label>Foglio<select data-format><option value="auto">Auto</option><option>A4</option><option>A3</option></select></label>
       <label>Orientamento<select data-orientation><option value="auto">Auto</option><option value="orizzontale">Orizzontale</option><option value="verticale">Verticale</option></select></label>
       <label data-extra hidden>Scala 1 a<input type="text" inputmode="decimal" maxlength="9" placeholder="es. 25" data-custom></label>
@@ -224,25 +272,28 @@ export function apriStampa(scene){
       <span data-count></span>
       <button class="plain" data-next aria-label="Foglio successivo">›</button>
     </div>
-    <div class="stampaPreview"><canvas aria-label="Anteprima pianta"></canvas></div>
+    <div class="stampaPreview"><canvas aria-label="Anteprima di stampa"></canvas></div>
     <div class="stampaInfo"><strong role="status"></strong>
     <p data-guide></p>
-    <p>Stampa al 100%, senza adattare al foglio. Verifica che la barra misuri 50 mm.</p></div>
-    <footer><button class="plain" data-print>Stampa</button><button class="plain" data-all hidden></button><button class="primary" data-pdf>Scarica PDF</button></footer>`
+    <p data-ruler>Stampa al 100%, senza adattare al foglio. Verifica che la barra misuri 50 mm.</p></div>
+    <footer><button class="plain" data-print>Stampa</button><button class="plain" data-png>Esporta PNG</button><button class="plain" data-all hidden></button><button class="primary" data-pdf>Esporta PDF</button></footer>`
   const q=s=>dialog.querySelector(s)
   const canvas=q('canvas'),status=q('[role=status]'),scale=q('[data-scale]'),paper=q('[data-format]'),direction=q('[data-orientation]')
   const custom=q('[data-custom]'),page=q('[data-page]'),nav=q('.stampaNav'),guide=q('[data-guide]')
-  const pdf=q('[data-pdf]'),print=q('[data-print]'),batch=q('[data-all]')
+  const pdf=q('[data-pdf]'),png=q('[data-png]'),print=q('[data-print]'),batch=q('[data-all]')
+  const mode=q('[data-mode]')
+  q('[data-content]').hidden=!snapshot
+  mode.value=snapshot&&!scaled?'view':'plan'
   const style=document.createElement('style')
   document.head.append(style)
   const initial=initialScale()
   scale.value=scales.includes(initial)?String(initial):'custom'
   if(scale.value==='custom')custom.value=String(initial).replace('.',',')
-  let sheet,current=1,busy=false
+  let sheet,current=1,busy=false,description=''
   function fail(message){
     sheet=null
     style.textContent=''
-    print.disabled=pdf.disabled=canvas.hidden=batch.hidden=nav.hidden=true
+    print.disabled=pdf.disabled=png.disabled=canvas.hidden=batch.hidden=nav.hidden=true
     status.classList.add('stampaErrore')
     status.textContent=message
     guide.textContent=''
@@ -251,7 +302,7 @@ export function apriStampa(scene){
     if(!sheet||busy)return
     const {format,width,height,direction:dir,cols,rows,count,scale:k,fit}=sheet
     current=Number.isInteger(n)&&n>=1&&n<=count?n:current
-    try{paint(canvas,scene,sheet,current)}catch(e){fail(e.message);return}
+    try{paint(canvas,scene,sheet,current,snapshot)}catch(e){fail(e.message);return}
     style.textContent='@page{size:'+width+'mm '+height+'mm;margin:0}@media print{#foglioPianta{width:'+width+'mm;height:'+height+'mm}}'
     const single=count===1
     page.value=String(current);page.max=String(count)
@@ -264,21 +315,33 @@ export function apriStampa(scene){
       status.textContent=format+' '+dir+' · Scala '+stamp(k)+' · Riga '+(row+1)+'/'+rows+' · Colonna '+(col+1)+'/'+cols
       guide.textContent='Accosta i bordi dei riquadri da sinistra a destra, poi passa alla riga sotto.'+
         (fit<=10000?' Per un foglio unico scegli almeno 1:'+fit+'.':'')
+    }else if(sheet.view){
+      status.textContent=(plan?'Pianta 2D':'Vista 3D')+' · '+format+' '+dir+' · Un foglio, fuori scala'
+      guide.textContent='Stampa e PDF mantengono l’inquadratura. Il PNG salva solo il riquadro a '+snapshot.width+' × '+snapshot.height+' px.'
     }else{
       status.textContent=format+' '+dir+' · '+width+' × '+height+' mm · Scala '+stamp(k)
       guide.textContent=''
     }
+    description=status.textContent
     status.classList.remove('stampaErrore')
     print.textContent=single?'Stampa':'Stampa foglio '+current
-    pdf.textContent=single?'Scarica PDF':'PDF foglio '+current
+    pdf.textContent=single?'Esporta PDF':'PDF foglio '+current
+    png.textContent=single?'Esporta PNG':'PNG foglio '+current
     batch.textContent=count<=maxPages?'PDF tutti i '+count+' fogli':'PDF fogli '+current+'–'+Math.min(count,current+maxPages-1)
     if(current===count&&count>maxPages)batch.hidden=true
-    print.disabled=pdf.disabled=canvas.hidden=false
+    print.disabled=pdf.disabled=png.disabled=canvas.hidden=false
   }
   function refresh(){
     if(busy)return
-    q('[data-extra]').hidden=scale.value!=='custom'
+    const view=mode.value==='view'
+    q('[data-scale-option]').hidden=q('[data-ruler]').hidden=view
+    q('[data-extra]').hidden=view||scale.value!=='custom'
     try{
+      if(view){
+        sheet=viewLayout(snapshot,paper.value,direction.value)
+        show(1)
+        return
+      }
       const k=denominator(scale.value==='custom'?custom.value:scale.value)
       sheet=printLayout(scene,k,paper.value,direction.value)
       if(!sheet){fail('Nessun elemento visibile da stampare.');return}
@@ -304,39 +367,48 @@ export function apriStampa(scene){
     q('.stampaPreview').append(canvas)
     document.body.classList.remove('stampaAttiva')
   }
-  async function download(many){
+  async function download(many,pngOnly=false){
     if(!sheet||busy)return
     const first=many&&sheet.count<=maxPages?1:current
     const last=many?Math.min(sheet.count,first+maxPages-1):current
-    const controls=dialog.querySelectorAll('select,input,footer button,.stampaNav button')
+    const controls=dialog.querySelectorAll('select:enabled,input:enabled,footer button:enabled,.stampaNav button:enabled')
     busy=true
+    status.classList.remove('stampaErrore')
+    status.textContent=description
     for(const c of controls)c.disabled=true
     try{
-      const pages=[]
-      const source=many?document.createElement('canvas'):canvas
+      const pages=[],image=sheet.view?snapshot:many?document.createElement('canvas'):canvas
+      const tag=sheet.count===1?'':'-f'+first+(first===last?'':'-'+last)
+      const name=sheet.view?viewName(plan):'ARTECNA-Pianta-'+sheet.format+'-1-'+sheet.scale+tag
+      const {save}=await import('../ui.js')
+      if(pngOnly){
+        const file=await encode(image,'image/png')
+        if(dialog.open)save(file,name+'.png')
+        return
+      }
       for(let i=first;i<=last;i++){
         if(!dialog.open)return
         if(many){
           status.textContent='Preparo il foglio '+i+' di '+last+'…'
-          paint(source,scene,sheet,i)
+          paint(image,scene,sheet,i)
         }
-        const file=await new Promise(resolve=>source.toBlob(resolve,'image/jpeg',.98))
-        if(!file||file.type!=='image/jpeg')throw Error('PDF non disponibile. Usa il pulsante Stampa.')
+        const file=await encode(image,'image/jpeg')
         pages.push(new Uint8Array(await file.arrayBuffer()))
       }
-      const {save}=await import('../ui.js')
       const data=planPDF(pages,sheet)
-      const tag=sheet.count===1?'':'-f'+first+(first===last?'':'-'+last)
-      if(dialog.open)save(data,'ARTECNA-Pianta-'+sheet.format+'-1-'+sheet.scale+tag+'.pdf')
-    }catch(error){fail(error.message)}
+      if(dialog.open)save(data,name+'.pdf')
+      status.textContent=description
+    }catch(error){
+      status.classList.add('stampaErrore')
+      status.textContent=error.message
+    }
     finally{
       busy=false
       for(const c of controls)c.disabled=false
-      if(dialog.open&&sheet)show(current)
-      else if(!sheet)print.disabled=pdf.disabled=true
     }
   }
   pdf.onclick=()=>download(false)
+  png.onclick=()=>download(false,true)
   batch.onclick=()=>download(true)
   window.addEventListener('beforeprint',before)
   window.addEventListener('afterprint',after)

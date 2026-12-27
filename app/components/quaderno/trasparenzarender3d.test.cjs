@@ -74,12 +74,13 @@ test('Trasparenza · porta e finestra 3D hanno opacità distinte e non ereditano
   assert.ok(!onlyWindow.some(e=>e.color==='#704f39'))
 })
 
-test('Trasparenza · simboli in pianta, arco della porta e linee della finestra',()=>{
+test('Trasparenza · simboli in pianta, archi e linee di porta e finestra',()=>{
   const {events,at}=draw([styled(0,21,76)],view(true))
   assert.deepEqual(events.filter(e=>e.type==='fill').map(e=>[e.color,e.alpha]),[['#fffbef',.21],['#acd7ed',.76]])
-  assert.deepEqual(events.filter(e=>e.type==='stroke').map(e=>e.alpha),[.21,.21,.21,.76,.76,.76])
+  assert.deepEqual(events.filter(e=>e.type==='stroke').map(e=>e.alpha),[.21,.21,.21,.76,.76,.76,.76,.76,.76])
   assert.equal(at(1.5,.5),'p')
   assert.equal(at(4.5,0),'v')
+  assert.equal(at(4.1,.4),'v')
 })
 
 test('Trasparenza · a zero si può ancora puntare, selezionare e ripristinare ogni elemento',()=>{

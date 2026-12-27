@@ -1,5 +1,5 @@
 // Pianta in metri, x verso est e y verso sud. I muri sono definiti sui loro assi.
-import {finestre} from './finestre.js'
+import {finestre,vasistas} from './finestre.js'
 
 const EPS = 1e-8
 const sides = ['nord', 'est', 'sud', 'ovest']
@@ -129,8 +129,8 @@ function checkWall(wall, unique) {
   for (let i = 0; i < wall.openings.length; i++) {
     const o = wall.openings[i]
     const keys = ['id', 'kind', 'at', 'w', 'h', 'sill']
-    if (o?.kind === 'door' && (o.swing === 1 || o.swing === -1)) keys.push('swing')
-    if (o?.kind === 'door' && o.hinge === 'end') keys.push('hinge')
+    if (o?.swing === 1 || o?.swing === -1) keys.push('swing')
+    if (o?.hinge === 'end' && !vasistas(o)) keys.push('hinge')
     if (o?.kind === 'door' && ['clear','frosted'].includes(o.glazing)) keys.push('glazing')
     if (o?.kind === 'window' && finestre.has(o.windowType) && between(o.depth, .001, 20))
       keys.push('windowType', 'depth')

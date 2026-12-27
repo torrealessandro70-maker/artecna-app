@@ -85,7 +85,7 @@ test('Finestra nel muro · converte una parete rialzata e ammette solo vani comp
   assert.equal(walls[0].openings.length,0)
   assert.equal(s.items[0].kind,'path')
   for(const bad of [{windowType:'ed-oblo'},{windowType:['ed-finestra-due']},{depth:0},{depth:null},
-    {depth:Infinity},{sill:1.5},{kind:'door',sill:0},{glazing:'clear'},{hinge:'end'}]){
+    {depth:Infinity},{sill:1.5},{kind:'door',sill:0},{glazing:'clear'},{hinge:'start'}]){
     assert.notEqual(check(scena({...w,openings:[{...o,...bad}]})),'')
   }
   for(const prop of ['depth','windowType']){

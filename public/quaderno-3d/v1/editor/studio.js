@@ -1,13 +1,13 @@
 import {unit,setUnit,parseLength,formatLength,lengthText} from '../units.js'
 import {q,qa,esc,save,toast,modal,dirty} from '../ui.js'
 import {id,dist,along,projectWall,makeWall,makeRoom,fromRoom,openingCenter} from './geometry.js'
-import {finestre} from './finestre.js'
+import {finestre,vasistas,anteFinestra} from './finestre.js'
 import {targetAt,wallTarget} from './agganci.js'
 import {capture,prepare,translated,deltaTo} from './trasferisci.js'
 import {camera,fit,overlays,snap,lineCursor,alignLine,distance3,boxKeys,clamp,fmt,clean,vertices,linePick,wallPoint} from './view.js'
 import {trasformabile,contienePunto,vanoSotto} from './trasforma-muro.js'
 import {pannelloMuri} from './pannello-muri.js'
-import {toWallButton,doorControls,tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands,wallSides,wallControls,orthoButton,measureControls,info} from './panel.js'
+import {toWallButton,openingControls,tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands,wallSides,wallControls,orthoButton,measureControls,info} from './panel.js'
 import {pianoFaccia} from './faccia.js'
 import {render,wallHeight,doorSwing} from './render.js'
 import {disegnaRotazione} from './guida-rotazione.js'
@@ -101,7 +101,8 @@ function updateRoom(s,r){
          Math.abs((reversed?dist(old.a,old.b)-p.at:p.at)-old.t/2-(o.at-i.t/2))<1e-6)
        if(prev?.display)o.display={...prev.display}
        if(prev?.swing)o.swing=reversed?-prev.swing:prev.swing
-       if(prev?.kind==='door'&&(prev.hinge==='end')!==reversed)o.hinge='end'
+       else if(prev?.kind==='window'&&reversed)o.swing=-1
+       if(prev&&!vasistas(prev)&&(prev.hinge==='end')!==reversed)o.hinge='end'
        if(prev?.glazing)o.glazing=prev.glazing
        if(prev?.windowType){o.windowType=prev.windowType;o.depth=prev.depth}
      }
@@ -282,7 +283,7 @@ export function studio({initial,preview,choose,validRoom}){
      const copyable=keys.length&&!keys.some(k=>open(find(scene,k)))
      controls.innerHTML=(opts.multi||keys.length?'<b>'+keys.length+' sel.</b>':'')+
        (selectedItems().some(trasformabile)?toWallButton:'')+
-       (keys.length===1&&i?.kind==='door'?doorControls:'')+
+       (keys.length===1&&open(i)?openingControls(i):'')+
        (remainingWalls.length?action('remainingWalls','BoxSelect','Seleziona le forme da verificare','Da verificare · '+remainingWalls.length):'')+
        (copyable?action('copyQuick','Copy','Copia selezione','Copia'):'')+
        (clipboard?action('pasteQuick','Clipboard','Incolla selezione','Incolla'):'')
@@ -617,6 +618,7 @@ export function studio({initial,preview,choose,validRoom}){
        if(model){
          o.windowType=key
          o.depth=model.d
+         if(vasistas(o))delete o.hinge
        }else{
          delete o.windowType
          delete o.depth
@@ -1680,13 +1682,17 @@ export function studio({initial,preview,choose,validRoom}){
          }
        })
      }
-     const state=visible(scene,k==='bill')
-     if(!state.items.length&&!(k==='print'&&state.underlay&&!state.underlay.hidden))fail('Inserisci prima un elemento visibile nel progetto.')
-     if(k==='print'){
-       if(draft.length>1)fail('Termina il tracciamento prima di stampare la pianta.')
-       const {apriStampa}=await import('./stampa.js')
-       return await apriStampa({...visible(scene),name:drawingName()})
+     if(k==='png'||k==='print'||k==='printScale'){
+       const {apriStampa,downloadViewPNG}=await import('./stampa.js')
+       if(root.hidden||q('#stampaPianta[open]'))return
+       if(k==='png')return await downloadViewPNG(canvas,v.plan)
+       const state=visible(scene)
+       if(!state.items.length&&!draft.length&&!(state.underlay&&!state.underlay.hidden)&&!state.meta?.marks?.length)
+         fail('Inserisci prima un elemento visibile nel progetto.')
+       return apriStampa({...state,name:drawingName()},{canvas,plan:v.plan,scaled:k==='printScale'})
      }
+     const state=visible(scene,k==='bill')
+     if(!state.items.length)fail('Inserisci prima un elemento visibile nel progetto.')
      if(k==='bill'){
        const {apriComputo}=await import('./computo.js')
        return apriComputo(visible(scene,true),{prices:scene.meta?.prices||{},onPrices:p=>{
@@ -1698,7 +1704,8 @@ export function studio({initial,preview,choose,validRoom}){
    }catch(e){toast(e.message)}
  }
  function act(k){
-   if(k==='levels'||k==='levelPDF')return launch(k)
+   // Stampare il riquadro non deve concludere una linea o un comando di posa.
+   if(['levels','levelPDF','png','print'].includes(k))return launch(k)
    if(k==='xray'){
      // La preferenza riguarda la vista, anche durante il disegno o la posa.
      opts.xray=!opts.xray
@@ -1717,15 +1724,17 @@ export function studio({initial,preview,choose,validRoom}){
    if(placing()&&!['grid','gridSnap','snap','wide','in','out','fit','reset','sidebar','cut','plan','iso','ortho'].includes(k))done()
    if(k==='toWall')return convertWalls(openingSelection.length?openingSelection:keys)
    if(k==='flipDoor'||k==='flipHinge'){
-     const door=active(),wall=owner(scene,current())
-     if(keys.length!==1||door?.kind!=='door'||wall?.kind!=='wall')return toast('Seleziona una porta.')
+     const opening=active(),wall=owner(scene,current())
+     if(keys.length!==1||!open(opening)||wall?.kind!=='wall')return toast('Seleziona una porta o una finestra.')
      if(k==='flipHinge'){
-       if(change(door.id,o=>{if(o.hinge==='end')delete o.hinge;else o.hinge='end'}))
-         toast('Cerniere spostate sul lato opposto. Verso di apertura invariato.')
+       if(vasistas(opening))return toast('Il vasistas ha le cerniere in basso.')
+       const multi=opening.kind==='window'&&anteFinestra(opening)>1
+       if(change(opening.id,o=>{if(o.hinge==='end')delete o.hinge;else o.hinge='end'}))
+         toast(multi?'Anta principale spostata sul lato opposto.':'Cerniere spostate sul lato opposto. Verso di apertura invariato.')
        return
      }
-     const swing=-doorSwing(visible(scene),wall,door)
-     if(change(door.id,o=>{o.swing=swing}))toast(v.plan?'Apertura invertita.':'Apertura invertita. Controlla l’arco in Pianta 2D.')
+     const swing=-doorSwing(visible(scene),wall,opening)
+     if(change(opening.id,o=>{o.swing=swing}))toast(v.plan?'Apertura invertita.':'Apertura invertita. Controlla il verso in Pianta 2D.')
      return
    }
    if(k==='remainingWalls'){
@@ -1816,14 +1825,14 @@ export function studio({initial,preview,choose,validRoom}){
      save(file,'ARTECNA-modello-3D.json')
      saved=scene;demo=false;sync();toast('Modello esportato sul dispositivo.');return
    }
-   if(k==='png')return snapshot()
+   if(k==='pngTitle')return snapshot()
    if(k==='preview'){
      const r=classic(scene)
      if(!r||!validRoom(r))return modal('Vista arredata','<p>Questa anteprima richiede una stanza rettangolare da '+lengthText(1)+' a '+lengthText(18)+' con un pavimento e quattro muri uniformi. Per esplorare il tuo progetto usa Prospettiva, Cammina o Rendering.</p>')
      if(draft.length>1)return toast('Completa prima il tracciamento.')
      return preview(r)
    }
-   if(['render','walk','perspective','catalog','bill','print'].includes(k))return launch(k)
+   if(['render','walk','perspective','catalog','bill','printScale'].includes(k))return launch(k)
    if(k==='palette'){
      const el=modal('Tutti gli strumenti','<button class="soft" data-customize>Personalizza barra</button>'+paletteMenu())
      el.querySelector('[data-customize]').onclick=()=>{el.close();customizeToolbar()}
@@ -2009,6 +2018,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(e.ctrlKey||e.metaKey){
      if(key==='z'||key==='y'){e.preventDefault();undo(key==='y'||e.shiftKey)}
      else if(key==='s'){e.preventDefault();act('save')}
+     else if(key==='p'){e.preventDefault();if(!e.repeat)act('print')}
      else if(key==='a'){e.preventDefault();act('all')}
      else if(key==='d'){e.preventDefault();act('duplicate')}
      else if(key==='c'){e.preventDefault();act('copy')}

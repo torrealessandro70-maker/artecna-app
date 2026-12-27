@@ -1,6 +1,6 @@
 // Geometria in metri, z verso l'alto. Le sezioni del visore sono temporanee.
 import { ShapeUtils, Vector2 } from '../vendor/three.triangulation.min.js'
-import {coloriInfissi,sezioniFinestra} from './finestre.js'
+import {anteFinestra,coloriInfissi,manigliaStandard,sezioniFinestra} from './finestre.js'
 
 const EPS=1e-8
 const min=Math.min,max=Math.max,abs=Math.abs
@@ -209,12 +209,19 @@ export function preparaMondo(scene,settings={}){
         if(low>0)block(x,X,max(0,low-.045),low,-t-.035,t+.035,frame)
       }else{
         block(x,X,low,low+s,-d,d,frame);block(x,X,top-s,top,-d,d,frame)
-        for(const [l,r] of [[x,x+s],[X-s,X],[o.at-s*.55,o.at+s*.55]])
-          block(l,r,low+s,top-s,-d,d,frame)
-        for(const [l,r] of [[x+s,o.at-s*.55],[o.at+s*.55,X-s]]){
+        const doppia=anteFinestra(o)===2
+        block(x,x+s,low+s,top-s,-d,d,frame);block(X-s,X,low+s,top-s,-d,d,frame)
+        if(doppia)block(o.at-s*.55,o.at+s*.55,low+s,top-s,-d,d,frame)
+        const vetri=doppia?[[x+s,o.at-s*.55],[o.at+s*.55,X-s]]:[[x+s,X-s]]
+        for(const [l,r] of vetri){
           const h=min(H,top-s)
           if(h>low+s)quad(P(l,0,low+s),P(r,0,low+s),P(r,0,h),P(l,0,h),glass)
         }
+        const leva=manigliaStandard(o),u=x+leva.x,v=u+leva.dir*leva.length,z0=low+leva.z
+        const a=min(.012,s*.42),b=min(.01,o.h*.05),m=surface('metallo',coloriInfissi.grafite)
+        const lato=(l,r)=>o.swing===-1?[-r,-l]:[l,r]
+        block(u-a,u+a,z0-3*b,z0+3*b,...lato(d,d+.03),m)
+        block(min(u,v)-a,max(u,v)+a,z0-b,z0+b,...lato(d+.03,d+.045),m)
         block(x,X,max(0,low-.045),low+.002,-t-.035,t+.035,frame)
       }
     }

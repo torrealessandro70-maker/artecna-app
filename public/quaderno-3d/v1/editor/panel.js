@@ -1,5 +1,5 @@
 import {glyphs} from './glyphs.js'
-import {finestre} from './finestre.js'
+import {finestre,vasistas,anteFinestra} from './finestre.js'
 import {dist,area} from './geometry.js'
 import {unit,formatLength,lengthText,areaText} from '../units.js'
 import {esc} from '../ui.js'
@@ -48,8 +48,12 @@ export function glyph(k,size=19){
 export const action=(k,ic,name,label='')=>'<button type="button" data-act="'+k+'" title="'+name+'" aria-label="'+name+'">'+glyph(ic)+(label?'<span>'+label+'</span>':'')+'</button>'
 const cmd=(k,ic,name)=>action(k,ic,name,name)
 export const toWallButton=cmd('toWall','BrickWall','Trasforma in muro')
-export const doorControls=cmd('flipDoor','FlipVertical','Inverti direzione')+
- action('flipHinge','FlipHorizontal2','Cambia lato cerniere da sinistra a destra e viceversa','Cerniere DX/SX')
+export function openingControls(o){
+ const flip=cmd('flipDoor','FlipVertical','Inverti direzione')
+ if(vasistas(o))return flip
+ const label=o.kind==='window'&&anteFinestra(o)>1?'Sposta l’anta principale a destra o a sinistra':'Cambia lato cerniere da sinistra a destra e viceversa'
+ return flip+action('flipHinge','FlipHorizontal2',label,'Cerniere DX/SX')
+}
 const transparency=cmd('transparency','Transparency','Trasparenza')
 export const orthoButton=action('ortho','Ortho','Orto · Vincola agli assi (F8)','Orto')
 export function measureControls(tool,mode,hasReading){
@@ -78,16 +82,16 @@ const toolList=s=>s.split(' ').map(toolButton).join('')
 const topTools={
  Disegna:action('pdf','Image','Importa pianta PDF','Pianta PDF')+sep+toolList('line free rect rotated circle poly arc solid')+sep+toolList('wall room door window opening relief'),
  Modifica:toWallButton+sep+action('copy','Copy','Copia (Ctrl + C)','Copia')+action('paste','Clipboard','Incolla (Ctrl + V)','Incolla')+toolList('move')+cmd('grip','Crosshair','Copia con punto')+sep+toolList('pull rotate scale')+cmd('offset','SquareStack','Offset')+cmd('follow','Route','Seguimi')+cmd('duplicate','Copy','Duplica')+cmd('intersect','Blend','Interseca')+cmd('subtract','Scissors','Sottrai')+cmd('union','Combine','Unisci')+toolList('erase'),
- Misura:toolList('measure tape dim angle guide')+cmd('pdf','PencilRuler','Calibra pianta PDF')+cmd('print','Printer','Scala di stampa')+cmd('axes','Axis3d','Imposta assi')+cmd('clearMarks','Trash2','Pulisci quote e guide'),
+ Misura:toolList('measure tape dim angle guide')+cmd('pdf','PencilRuler','Calibra pianta PDF')+cmd('printScale','Printer','Scala di stampa')+cmd('axes','Axis3d','Imposta assi')+cmd('clearMarks','Trash2','Pulisci quote e guide'),
  Organizza:cmd('levels','Layers','Livelli')+cmd('group','Group','Raggruppa')+cmd('ungroup','Ungroup','Separa')+cmd('component','Component','Crea componente')+cmd('tag','Tag','Nuovo tag')+cmd('catalog','LibraryBig','Libreria')+cmd('all','BoxSelect','Seleziona tutto'),
- Visualizza:transparency+cmd('styles','Box','Stile solidi')+cmd('hide','EyeOff','Nascondi')+cmd('show','Eye','Mostra')+cmd('showAll','Layers2','Mostra tutto')+sep+toolList('orbit pan')+cmd('perspective','Focus','Prospettiva')+cmd('walk','Footprints','Cammina')+cmd('section','Slice','Piano di sezione')+cmd('shadow','Sun','Ombre')+cmd('scene','Camera','Salva scena')+cmd('render','Aperture','Rendering')+cmd('preview','Sofa','Vista arredata')
+ Visualizza:transparency+cmd('styles','Box','Stile solidi')+cmd('hide','EyeOff','Nascondi')+cmd('show','Eye','Mostra')+cmd('showAll','Layers2','Mostra tutto')+sep+toolList('orbit pan')+cmd('perspective','Focus','Prospettiva')+cmd('walk','Footprints','Cammina')+cmd('section','Slice','Piano di sezione')+cmd('shadow','Sun','Ombre')+cmd('scene','Camera','Salva scena')+cmd('render','Aperture','Rendering')+cmd('preview','Sofa','Vista arredata')+cmd('pngTitle','ImageDown','PNG con titolo')
 }
 export const tabs={info:['SlidersHorizontal','Proprietà'],list:['ListTree','Struttura'],colors:['SwatchBook','Materiali'],views:['Camera','Scene']}
 export function markup(){
  const bar=Object.keys(topTools).map(k=>'<button data-menu="'+k+'">'+k+'</button>').join('')
  const units='<select id="cadUnit" aria-label="Unità di misura" title="Unità di misura">'+
   ['cm','m','mm'].map(u=>'<option value="'+u+'"'+(u===unit()?' selected':'')+'>'+u+'</option>').join('')+'</select>'
- const file=action('new','FilePlus2','Nuovo disegno')+action('open','FolderOpen','Apri disegno o Quaderno')+action('save','Save','Salva modello su dispositivo','Salva')+action('png','ImageDown','Esporta immagine PNG','PNG')+action('print','Printer','Stampa in scala / PDF','Stampa')+sep+action('undo','Undo2','Annulla (Ctrl + Z)')+action('redo','Redo2','Ripeti (Ctrl + Y)')
+ const file=action('new','FilePlus2','Nuovo disegno')+action('open','FolderOpen','Apri disegno o Quaderno')+action('save','Save','Salva modello su dispositivo','Salva')+action('png','ImageDown','Esporta la vista attuale in PNG','PNG')+action('print','Printer','Stampa o esporta in PDF e PNG (Ctrl + P)','Stampa')+sep+action('undo','Undo2','Annulla (Ctrl + Z)')+action('redo','Redo2','Ripeti (Ctrl + Y)')
  return '<div class="cadFileBar"><div class="cadTitle">'+glyph('Cuboid',23)+'<button data-act="rename" title="Rinomina disegno"><span id="cadName"></span>'+glyph('SquarePen',16)+'</button><small id="cadState"></small></div><div class="cadMenus">'+bar+'</div><div class="cadActions">'+file+'</div><input type="file" id="cadFile" accept=".json,.artecna,.pdf" hidden><input type="file" id="cadPdfFile" accept=".pdf,application/pdf" hidden></div>'+
  '<div class="cadRibbon"><div class="ribbonScroll">'+Object.entries(topTools).map(([k,b])=>'<div class="ribbonPanel" data-ribbon="'+k+'" hidden>'+b+'</div>').join('')+'</div><div class="pinned">'+cmd('levels','Layers','Livelli')+action('catalog','LibraryBig','Libreria oggetti','Libreria')+action('render','Aperture','Apri rendering','Rendering')+action('bill','Calculator','Computo e preventivo','Computo')+'</div></div>'+
  '<div id="cadTools" role="toolbar" aria-label="Strumenti di modellazione">'+toolList('select wall room door window')+transparency+toolList('line rect solid pull move rotate scale paint measure erase orbit pan')+action('palette','LayoutGrid','Tutti gli strumenti','Tutti')+'</div>'+
@@ -181,10 +185,11 @@ export function properties(item,defaults,scene,tool){
     if(w)fields+=numField('t','Spessore',item.t)+numField('z','Quota base',item.z||0)
     if(opening)fields+=numField('at','Centro da inizio',item.at)
     if(w)buttons='<div class="cadOptions">'+toolList('door window')+'</div>'
-    if(item.kind==='window')fields+=windowFields(item)
-    if(item.kind==='door'){
-      fields+=doorLeaf(item)
-      buttons='<div class="cadOptions cadDoor">'+doorControls+'</div>'
+    if(opening){
+      fields+=item.kind==='window'?windowFields(item):doorLeaf(item)
+      buttons='<div class="cadOptions cadDoor">'+openingControls(item)+'</div>'
+      if(vasistas(item))desc+=' · Cerniere in basso'
+      else if(item.kind==='window'&&anteFinestra(item)>1)desc+=' · In pianta l’arco indica l’anta principale.'
     }
     if(item.kind==='solid'||item.kind==='floor'){
       fields+=numField('z','Quota base',item.z||0)

@@ -27,6 +27,20 @@ export function finestraNelMuro(key,{w,h,d,z}){
   return {w,h,sill:z,windowType:key,depth:d}
 }
 
+export const vasistas=o=>o?.windowType==='ed-finestra-vasistas'
+export function anteFinestra(o){
+  if(vasistas(o))return 0
+  if(o.windowType==='ed-finestra-inglese')return 2
+  return finestre.get(o.windowType)?.cols??(o.w>.88?2:1)
+}
+
+// Coordinate dal bordo iniziale del vano e dal davanzale, in metri.
+export function manigliaStandard(o){
+  const end=o.hinge==='end',s=Math.min(.047,o.w*.11,o.h*.09)
+  const x=anteFinestra(o)===2?o.w/2:end?s/2:o.w-s/2
+  return {x,z:o.h*.45,dir:end?1:-1,length:Math.min(.12,o.w*.32)}
+}
+
 const each=(n,fn)=>{for(let i=0;i<n;i++)fn(i)}
 const both=fn=>{fn(0);fn(1)}
 export function frame(box,t,s,bottom,mat){
@@ -39,7 +53,7 @@ export function handle(box,x,base,dir){
   box(x-(dir<0?.102:.012),.93,base-.008,.114,.07,.016,'grafite')
 }
 // Coordinate in frazioni di larghezza, profondità e altezza, dal basso.
-export function partiFinestra(key,{box,side}){
+export function partiFinestra(key,{box,side},vano=null){
   const {cols,rows,mat}=finestre.get(key)
   const t=.065/cols,s=.057/rows,span=(1-t)/cols
   frame(box,t,s,true,mat)
@@ -58,14 +72,24 @@ export function partiFinestra(key,{box,side}){
       box(x,.22,j*step+s,span-t,.31,j===rows-1?1-2*s-j*step:step-s,glass)
     })
   })
-  if(cols<=3)handle(box,cols===2?.5:1-Math.max(.013,t/2),.45,-1)
-  else box(0,.8,0,1,.2,s,steel)
+  if(cols>3)box(0,.8,0,1,.2,s,steel)
+  if(!vano){
+    if(cols<=3)handle(box,cols===2?.5:1-Math.max(.013,t/2),.45,-1)
+  }else if(!vasistas(vano)){
+    // Il primo montante chiude l'anta principale. Nell'inglesina racchiude due vetri.
+    const x=(1-t)/anteFinestra(vano)+t/2
+    const a=Math.min(.012/vano.w,t*.45),b=Math.min(.01/vano.h,.01)
+    const l=Math.min(.12/vano.w,span*.7)
+    box(x-a,.8,.45-3*b,2*a,.13,6*b,steel)
+    box(x-l,.93,.45-b,l+a,.07,2*b,'grafite')
+  }
 }
 
 // Coordinate locali in metri lungo l'asse del muro, rispetto alla sua base.
 // Il vetro è una superficie a due facce: un solo passaggio dei raggi di luce.
 export function sezioniFinestra(o,H,block,pane){
-  const X=u=>o.at+(u-.5)*o.w,Y=v=>(v-.5)*o.depth,Z=w=>o.sill+w*o.h
+  const reverse=!vasistas(o)&&o.hinge==='end',sign=o.swing===-1?-1:1
+  const X=u=>o.at+(u-.5)*o.w,Y=v=>sign*(v-.5)*o.depth,Z=w=>o.sill+w*o.h
   function lastra(x,l,b,h,y,Ytop=y){
     const top=Math.min(H,h)
     if(top<=b+1e-7)return
@@ -73,13 +97,15 @@ export function sezioniFinestra(o,H,block,pane){
   }
   partiFinestra(o.windowType,{
     box(x,y,z,l,p,s,mat){
+      if(reverse)x=1-x-l
       const b=Z(z),h=Z(z+s)
       if(mat===glass)return lastra(x,l,b,h,y+p/2)
-      if(b+1e-7<Math.min(H,h))block(X(x),X(x+l),b,Math.min(H,h),Y(y),Y(y+p),mat)
+      const front=Y(y+p),back=Y(y)
+      if(b+1e-7<Math.min(H,h))block(X(x),X(x+l),b,Math.min(H,h),Math.min(back,front),Math.max(back,front),mat)
     },
     // Vasistas: interpola l'inclinazione fino al piano di sezione.
     side([a,b,c,d],x,l){
       lastra(x,l,Z(a[1]),Z(c[1]),(a[0]+b[0])/2,(c[0]+d[0])/2)
     }
-  })
+  },o)
 }

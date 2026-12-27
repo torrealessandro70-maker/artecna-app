@@ -53,7 +53,7 @@ test('Porta · la scelta salvata resta solidale al muro anche se cambia il centr
   assert.equal(items[0].openings[0].display.opacity,55)
 })
 
-test('Porta · il verso è opzionale e consentito soltanto su porte e solo come segno',()=>{
+test('Porte e finestre · il verso è opzionale e accetta solo i segni +1 e −1',()=>{
   const {s,o}=model()
   assert.equal(validate(s),'')
   for(const v of [0,2,'1',true,null,{},Number.NaN]){
@@ -63,6 +63,8 @@ test('Porta · il verso è opzionale e consentito soltanto su porte e solo come 
   o.swing=1
   assert.equal(validate(s),'')
   o.kind='window';o.sill=.65
+  assert.equal(check(s),'')
+  o.swing='-1'
   assert.notEqual(check(s),'')
 })
 

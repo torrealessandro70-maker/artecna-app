@@ -85,7 +85,7 @@ test('Cerniere · salvataggio, riapertura, copia, spostamento e rotazione conser
   }
 })
 
-test('Cerniere · ammesso solo end sulle porte, mai sulle finestre',()=>{
+test('Cerniere · ammesso solo end per le ante a battente di porte e finestre',()=>{
   const {scene,door}=model()
   assert.equal(validate(scene),'')
   door.hinge='end'
@@ -100,6 +100,9 @@ test('Cerniere · ammesso solo end sulle porte, mai sulle finestre',()=>{
   door.kind='window';door.sill=.65
   assert.equal(check(scene),'')
   door.hinge='end'
+  assert.equal(validate(scene),'')
+  assert.equal(check(scene),'')
+  door.hinge='left'
   assert.notEqual(validate(scene),'')
   assert.notEqual(check(scene),'')
 })
