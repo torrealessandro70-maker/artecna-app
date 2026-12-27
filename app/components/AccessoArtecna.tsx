@@ -22,6 +22,8 @@ function mostra(prossimo: Stato) {
   iscritti.forEach(notifica => notifica())
 }
 
+// L'avvio installato deve riconoscere il rientro anche dopo la pulizia dell'URL.
+export let ingressoDaLink = false
 function leggiCallback() {
   // createClient ha già acquisito i parametri. Rimuovili anche dalla cronologia
   // prima che la verifica asincrona dell'SDK cambi il frammento.
@@ -29,6 +31,7 @@ function leggiCallback() {
   const query = new URLSearchParams(location.search)
   const recupero = hash.get('type') === 'recovery' || query.get('type') === 'recovery'
   const erroreLink = [hash, query].some(p => p.has('error') || p.has('error_code') || p.has('error_description'))
+  ingressoDaLink = recupero || erroreLink
   if (recupero || erroreLink) history.replaceState(history.state, '', location.pathname)
   return { recupero, erroreLink }
 }

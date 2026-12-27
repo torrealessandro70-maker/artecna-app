@@ -4,6 +4,7 @@ import type { User } from '@supabase/supabase-js'
 import { useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { supabase, verificaConnessioneAccesso } from '../../lib/supabaseClient'
 import BrandLogo from '../branding/BrandLogo'
+import InstallaApp from './avvio/InstallaApp'
 import { IconaApp } from '../design/IconaApp'
 
 type Modo = 'accesso' | 'registrazione' | 'richiesta' | 'nuova'
@@ -247,6 +248,10 @@ export default function LoginForm({ accessoRiuscito, recupero, linkNonValido, li
         </button>}
         {!messaggio && (!inCorso || lento) && <ControlloConnessione />}
       </form>
+      {modo === 'accesso' && !inCorso && <div style={{display:'flex', alignItems:'center', justifyContent:'space-between', flexWrap:'wrap', gap:10, marginTop:14}}>
+        <a className="ao-portale-link" href="?avvio=scelta">Aziende e backup</a>
+        <InstallaApp compact />
+      </div>}
     </SchedaAccesso>
   )
 }

@@ -1,7 +1,9 @@
 'use client'
 
 import type { User } from '@supabase/supabase-js'
-import AccessoArtecna from './components/AccessoArtecna'
+import AccessoArtecna, { ingressoDaLink } from './components/AccessoArtecna'
+import AvvioArtecna from './components/avvio/AvvioArtecna'
+import BackupOnline from './components/avvio/BackupOnline'
 import { useRegistroFornitori } from './hooks/useRegistroFornitori'
 import { IconaApp } from './design/IconaApp'
 import ApplicationNavigation, { NavigationNotifications } from './navigation/ApplicationNavigation'
@@ -384,9 +386,11 @@ const nessunaIscrizioneContratti = () => () => {}
 
 export default function Home() {
   return (
-    <AccessoArtecna>
-      {utente => <AppAutenticata key={utente.id} utente={utente} />}
-    </AccessoArtecna>
+    <AvvioArtecna daLink={ingressoDaLink}>
+      <AccessoArtecna>
+        {utente => <AppAutenticata key={utente.id} utente={utente} />}
+      </AccessoArtecna>
+    </AvvioArtecna>
   )
 }
 
@@ -10890,6 +10894,7 @@ textarea:not(.impostazioni-input) {
     </label>
 
     <AppearanceLauncher />
+    <BackupOnline db={supabase} utente={utente.id} nome={nomeApp} />
     <button type="button" style={buttonSecondary} onClick={() => setBackupFotoAperto(true)}>Backup foto</button>
 <label style={{ color: 'white' }}>
   Intestazione:
@@ -11286,6 +11291,7 @@ textarea:not(.impostazioni-input) {
     </label>
 
     <AppearanceLauncher />
+    <BackupOnline db={supabase} utente={utente.id} nome={nomeApp} />
     <button type="button" style={buttonSecondary} onClick={() => setBackupFotoAperto(true)}>Backup foto</button>
     <label style={{ color: '#f3f4f6', fontSize: 13 }}>
       Nome intestazione:
