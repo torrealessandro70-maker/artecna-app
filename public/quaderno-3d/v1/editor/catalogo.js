@@ -1,5 +1,8 @@
 import { unit, parseLength, formatLength, lengthText, areaText } from '../units.js'
 import { id } from './geometry.js'
+import { localLibrary } from './libreria.js'
+import { camera, fit, overlays } from './view.js'
+import { render } from './render.js'
 
 // Misure locali in metri, centro in pianta all'origine. Ogni anteprima usa
 // esattamente i volumi che verranno consegnati al modellatore.
@@ -195,18 +198,55 @@ function preview(items){
 }
 
 const fmt=n=>n.toLocaleString('it-IT',{maximumFractionDigits:3})
-export function apriCatalogo(onPlace){
+const mine='I miei oggetti',stars='Preferiti'
+const count=n=>n===1?'1 elemento':n+' elementi'
+
+// Per le selezioni personali usiamo il disegnatore completo. La proiezione
+// dei modelli predefiniti non comprende muri, fori, facce e linee in quota.
+function drawSelection(canvas,items,large=false){
+  const scene={items},v={plan:false,az:.59,el:.55}
+  const w=540,h=330
+  canvas.width=large?w:w/2;canvas.height=large?h:h/2
+  const ctx=canvas.getContext('2d')
+  if(!large)ctx.scale(.5,.5)
+  fit(v,scene,w,h)
+  const cam=camera(w,h,v)
+  render(ctx,scene,cam,{grid:false,cut:false})
+  overlays(ctx,cam,{draft:[],scene,showAxis:false})
+}
+
+export function apriCatalogo(onPlace,{selection=[],name=''}={}){
   const dialog=document.createElement('dialog')
   dialog.className='q3dialog q3catalog'
   dialog.setAttribute('aria-labelledby','q3catTitle')
-  dialog.innerHTML='<header><div><h2 id="q3catTitle">Libreria oggetti</h2><p>Configura il modello, poi indica il punto di posa.</p></div><button class="q3close" aria-label="Chiudi">×</button></header>'+
-   '<div class="q3cats"><div class="q3finder"><input type="search" placeholder="Cerca nella libreria" aria-label="Cerca oggetti"><div class="q3filter">'+
-   ['Tutti','Edilizia','Arredi','Bagno'].map(cat=>'<button data-cat="'+cat+'" aria-pressed="'+(cat==='Tutti')+'">'+cat+'</button>').join('')+
-   '</div><div class="q3assets"><p hidden>Nessun oggetto trovato.</p>'+catalogo.map(m=>'<button data-asset="'+m.key+'">'+preview(creaOggetto(m.key).items)+'<span>'+m.name+'</span></button>').join('')+
-   '</div></div><div class="q3settings"><div class="q3focus"></div><h3></h3><div class="q3params"></div><p class="q3details"></p><p class="q3warn" role="alert"></p></div></div>'+
-   '<footer><button class="q3cancel plain">Annulla</button><button class="q3add primary">Posiziona nel disegno</button></footer>'
+  dialog.innerHTML=`
+    <header><div><h2 id="q3catTitle">Libreria oggetti</h2><p>Configura il modello, poi indica il punto di posa.</p></div><button class="q3close" aria-label="Chiudi">×</button></header>
+    <div class="q3cats"><div class="q3finder">
+      <div class="q3search"><input type="search" placeholder="Cerca nella libreria" aria-label="Cerca oggetti">
+        <button class="q3save soft">Salva selezione</button></div>
+      <div class="q3filter">${['Tutti',stars,mine,'Edilizia','Arredi','Bagno'].map(cat=>'<button data-cat="'+cat+'">'+cat+'</button>').join('')}</div>
+      <p class="q3local" role="status"></p><p class="q3warn q3storage" role="alert"></p>
+      <div class="q3assets"><p hidden></p></div>
+    </div><div class="q3settings"><div class="q3focus"></div><h3></h3>
+      <div class="q3params"></div><p class="q3details"></p>
+      <div class="q3manage"><button class="q3rename plain">Rinomina</button><button class="q3remove plain">Rimuovi</button></div>
+      <p class="q3warn" role="alert"></p>
+    </div></div>
+    <form class="q3edit" hidden>
+      <h3></h3><div class="q3focus"></div><p class="q3summary"></p>
+      <label>Nome dell’oggetto<input id="q3objectName" maxlength="70" autocomplete="off"></label>
+      <p class="q3warn" role="alert"></p>
+      <div class="q3manage"><button type="button" class="q3back plain">Annulla</button><button class="q3confirm primary" type="submit"></button></div>
+    </form>
+    <footer><button class="q3cancel plain">Annulla</button><button class="q3add primary">Posiziona nel disegno</button></footer>`
   const el=k=>dialog.querySelector(k),all=k=>dialog.querySelectorAll(k)
-  let current,object,category='Tutti'
+  const list=el('.q3assets'),search=el('input[type=search]'),error=el('.q3storage'),editor=el('.q3edit')
+  const input=el('#q3objectName'),focus=el('.q3settings .q3focus'),warn=el('.q3settings .q3warn')
+  const saveButton=el('.q3save')
+  let store,assets,current,object,category='Tutti',returnTo
+  try{store=localLibrary(catalogo.map(model=>model.key))}catch(e){error.textContent=e.message}
+  saveButton.disabled=!store||!selection.length
+  saveButton.title=selection.length?'Salva '+count(selection.length)+' su questo dispositivo':'Seleziona prima gli elementi nel disegno'
   function close(){dialog.close()}
   function refresh(){
     try{
@@ -217,55 +257,162 @@ export function apriCatalogo(onPlace){
       }
       object=creaOggetto(current.key,data)
       el('.q3add').disabled=false
-      el('.q3warn').textContent=''
-      el('.q3focus').innerHTML=preview(object.items)
+      warn.textContent=''
+      focus.innerHTML=preview(object.items)
       el('.q3details').textContent=current.key==='scala'?'Alzata '+lengthText(data.h/data.n)+' · Pedata '+lengthText(data.d/data.n):
         current.key==='tetto'?'Pendenza '+fmt(200*data.h/data.d)+'% · Superficie '+areaText(2*data.w*Math.hypot(data.d/2,data.h)):
         'Ingombro in pianta '+formatLength(data.w)+' × '+lengthText(data.d)
     }catch(e){
-      object=null;el('.q3warn').textContent=e.message;el('.q3add').disabled=true
+      object=null;warn.textContent=e.message;el('.q3add').disabled=true
       el('.q3details').textContent=''
     }
   }
   function select(key){
-    current=catalogo.find(m=>m.key===key)
+    current=assets.get(key)
     for(const b of all('[data-asset]'))b.setAttribute('aria-pressed',String(b.dataset.asset===key))
     el('.q3settings h3').textContent=current.name
-    el('.q3params').innerHTML=current.fields.map(([k,label,value])=>'<label>'+label+(k==='n'?'':' ('+unit()+')')+'<input autocomplete="off" inputmode="'+(k==='n'?'numeric':'text')+'" type="text" maxlength="24" value="'+(k==='n'?String(value):formatLength(value))+'" data-param="'+k+'"></label>').join('')
-    refresh()
+    el('.q3settings').scrollTop=0
+    el('.q3manage').hidden=!current.items
+    warn.textContent=''
+    if(current.items){
+      el('.q3params').replaceChildren()
+      const canvas=document.createElement('canvas')
+      focus.replaceChildren(canvas)
+      drawSelection(canvas,current.items,true)
+      el('.q3details').textContent=count(current.items.length)+' · La copia sarà un gruppo indipendente.'
+      object=null;el('.q3add').disabled=false
+    }else{
+      el('.q3params').innerHTML=current.fields.map(([k,label,value])=>'<label>'+label+(k==='n'?'':' ('+unit()+')')+'<input autocomplete="off" inputmode="'+(k==='n'?'numeric':'text')+'" type="text" maxlength="24" value="'+(k==='n'?String(value):formatLength(value))+'" data-param="'+k+'"></label>').join('')
+      refresh()
+    }
   }
   function filter(){
-    const term=el('input[type=search]').value.toLowerCase().trim()
+    const term=search.value.toLowerCase().trim()
     let found=null,selected=false
-    for(const [index,b] of [...all('[data-asset]')].entries()){
-      const m=catalogo[index]
-      b.hidden=!m.name.toLowerCase().includes(term)||(category!=='Tutti'&&category!==m.cat)
+    for(const b of all('[data-asset]')){
+      const m=assets.get(b.dataset.asset)
+      const favorite=!!store?.favorite(m.key),star=b.nextElementSibling
+      star.textContent=favorite?'★':'☆'
+      star.setAttribute('aria-pressed',String(favorite))
+      star.title=(favorite?'Togli dai preferiti':'Aggiungi ai preferiti')+' · '+m.name
+      star.setAttribute('aria-label',star.title)
+      const match=category==='Tutti'||category===m.cat||category===stars&&favorite
+      b.parentElement.hidden=b.hidden=!match||!m.name.toLowerCase().includes(term)
       if(!b.hidden){
         if(!found)found=m
         if(m===current)selected=true
       }
     }
-    el('.q3assets p').hidden=!!found
+    const empty=el('.q3assets p')
+    empty.hidden=!!found
+    empty.textContent=term?'Nessun oggetto trovato.':category===stars?'Tocca la stella su un oggetto per ritrovarlo qui.':
+      selection.length?'Usa «Salva selezione» per creare il primo oggetto.':'Seleziona uno o più elementi nel disegno, poi torna in Libreria e premi «Salva selezione».'
+    el('.q3local').textContent=category===mine?'Gli oggetti sono salvati solo in questo browser.':
+      category===stars?'I preferiti sono salvati solo in questo browser.':''
     el('.q3settings').hidden=!found
-    if(!found)el('.q3add').disabled=true
+    if(!found){el('.q3add').disabled=true;current=null;object=null}
     else if(!selected)select(found.key)
-    else refresh()
   }
-  el('.q3close').onclick=el('.q3cancel').onclick=close
-  el('.q3params').oninput=refresh
-  el('input[type=search]').oninput=filter
-  for(const b of all('[data-cat]'))b.onclick=()=>{
-    category=b.dataset.cat
-    for(const v of all('[data-cat]'))v.setAttribute('aria-pressed',String(v===b))
+  function setCategory(cat){
+    category=cat
+    for(const b of all('[data-cat]'))b.setAttribute('aria-pressed',String(b.dataset.cat===cat))
+    list.scrollTop=list.scrollLeft=0
     filter()
   }
-  for(const b of all('[data-asset]'))b.onclick=()=>select(b.dataset.asset)
-  el('.q3add').onclick=()=>{
-    if(!object)return
-    try{if(onPlace(object)!==false)close()}catch(e){el('.q3warn').textContent=e.message}
+  const lazy=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
+    for(const {isIntersecting,target} of entries)if(isIntersecting&&target.isConnected){
+      lazy.unobserve(target)
+      drawSelection(target,assets.get(target.parentElement.dataset.asset).items)
+    }
+  },{root:list,rootMargin:'140px'})
+  function build(){
+    lazy?.disconnect()
+    list.replaceChildren(el('.q3assets p'))
+    const personal=(store?.entries()||[]).map(m=>({...m,cat:mine}))
+    assets=new Map([...catalogo,...personal].map(m=>[m.key,m]))
+    for(const m of assets.values()){
+      const card=document.createElement('div'),b=document.createElement('button'),star=document.createElement('button')
+      card.className='q3card'
+      b.dataset.asset=m.key
+      if(m.items){
+        const canvas=document.createElement('canvas')
+        b.append(canvas)
+        if(lazy)lazy.observe(canvas)
+        else drawSelection(canvas,m.items)
+      }else b.innerHTML=preview(creaOggetto(m.key).items)
+      const label=document.createElement('span')
+      label.textContent=m.name;b.append(label);b.title=m.name
+      b.onclick=()=>select(m.key)
+      star.dataset.favorite=m.key;star.disabled=!store
+      star.onclick=()=>{
+        try{store.toggle(m.key);error.textContent='';filter()}
+        catch(e){error.textContent=e.message}
+      }
+      card.append(b,star);list.append(card)
+    }
   }
-  dialog.onclose=()=>dialog.remove()
-  select(catalogo[0].key)
+  function editing(on){
+    editor.hidden=!on
+    el('.q3cats').hidden=el('footer').hidden=on
+    if(!on&&returnTo?.isConnected)returnTo.focus()
+  }
+  function edit(mode){
+    const adding=mode==='add',removing=mode==='remove'
+    const items=adding?selection:current.items
+    returnTo=document.activeElement
+    const action=adding?'Salva':removing?'Rimuovi':'Rinomina'
+    el('.q3edit h3').textContent=adding?'Salva in «I miei oggetti»':removing?'Rimuovere l’oggetto?':'Rinomina oggetto'
+    const canvas=document.createElement('canvas')
+    el('.q3edit .q3focus').replaceChildren(canvas)
+    drawSelection(canvas,items,true)
+    el('.q3summary').textContent=removing?'«'+current.name+'» verrà rimosso dalla libreria e dai preferiti. Le copie nei disegni resteranno invariate.':
+      count(items.length)+' · Salvati in questo browser. Se cancelli i dati del sito, perderai la libreria locale.'
+    el('.q3edit label').hidden=removing
+    input.value=adding?(name||items[0]?.label||'Nuovo oggetto'):current.name
+    el('.q3confirm').textContent=action
+    editor.classList.toggle('q3deleting',removing)
+    el('.q3edit .q3warn').textContent=''
+    editing(true)
+    if(removing)el('.q3back').focus()
+    else{input.focus();input.select()}
+    editor.onsubmit=e=>{
+      e.preventDefault()
+      let key
+      try{
+        if(adding)key=store.save(input.value,items)
+        else if(removing)store.remove(current.key)
+        else{key=current.key;store.rename(key,input.value)}
+      }catch(err){el('.q3edit .q3warn').textContent=err.message;return}
+      error.textContent=''
+      editing(false)
+      if(!removing)search.value=''
+      build();setCategory(adding?mine:category)
+      if(key){
+        select(key)
+        const button=el('[data-asset][aria-pressed=true]')
+        button.scrollIntoView({block:'nearest',inline:'nearest'})
+        button.focus({preventScroll:true})
+      }else search.focus()
+    }
+  }
+  el('.q3close').onclick=el('.q3cancel').onclick=close
+  saveButton.onclick=()=>edit('add')
+  el('.q3rename').onclick=()=>edit('rename')
+  el('.q3remove').onclick=()=>edit('remove')
+  el('.q3back').onclick=()=>editing(false)
+  dialog.oncancel=e=>{if(!editor.hidden){e.preventDefault();editing(false)}}
+  el('.q3params').oninput=refresh
+  search.oninput=filter
+  for(const b of all('[data-cat]'))b.onclick=()=>setCategory(b.dataset.cat)
+  el('.q3add').onclick=()=>{
+    if(!current)return
+    try{
+      const model=current.items?store.place(current.key):object
+      if(model&&onPlace(model)!==false)close()
+    }catch(e){warn.textContent=e.message}
+  }
+  dialog.onclose=()=>{lazy?.disconnect();dialog.remove()}
+  build();setCategory('Tutti')
   document.body.append(dialog)
   dialog.showModal()
   return dialog

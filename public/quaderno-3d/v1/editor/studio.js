@@ -13,6 +13,7 @@ import {wallAxis,resizeWall,screenAxis} from './wall-pull.js'
 import {wallSnap} from './wall-snap.js'
 import {wallAxisPoints,joinWallAxes} from './wall-side.js'
 import {prepareParallel} from './parallel.js'
+import {setupToolbar} from './toolbar.js'
 import {pullingPlane,parallelPlanes,solidSnap} from './solid-snap.js'
 import {leggiStanze} from '../import-stanza.js'
 import {boolean,offset,follow,asMesh,push,convexParts,extrudePlane} from './kernel.js'
@@ -1234,7 +1235,10 @@ export function studio({initial,preview,choose,validRoom}){
    try{
      if(k==='catalog'){
        const {apriCatalogo}=await import('./catalogo.js')
-       return apriCatalogo(data=>{chooseTool('place');placeable=data;window.scrollTo(0,0)})
+       const selection=selectedItems(),g=groupOf(current())
+       const name=g&&g.ids.length===selection.length?g.name:selection.length===1?selection[0].label:undefined
+       return apriCatalogo(data=>{chooseTool('place');placeable=data;window.scrollTo(0,0)},
+         {selection:selection.length===keys.length?selection:[],name})
      }
      if(!visible(scene,k==='bill').items.length&&!(k==='print'&&scene.underlay&&!scene.underlay.hidden))fail('Inserisci prima un elemento visibile nel progetto.')
      if(k==='print'){
@@ -1319,7 +1323,8 @@ export function studio({initial,preview,choose,validRoom}){
    }
    if(['render','walk','perspective','catalog','bill','print'].includes(k))return launch(k)
    if(k==='palette'){
-     const el=modal('Tutti gli strumenti',paletteMenu())
+     const el=modal('Tutti gli strumenti','<button class="soft" data-customize>Personalizza barra</button>'+paletteMenu())
+     el.querySelector('[data-customize]').onclick=()=>{el.close();customizeToolbar()}
      el.querySelector('.cadPalette').onclick=protect(e=>{
        const b=e.target.closest('button')
        if(!b)return
@@ -1497,6 +1502,7 @@ export function studio({initial,preview,choose,validRoom}){
    const found=Object.keys(tools).find(k=>tools[k][2].toLowerCase()===key)
    if(found){e.preventDefault();chooseTool(found)}
  }))
+ const customizeToolbar=setupToolbar(q('#cadTools'),sync)
  new ResizeObserver(draw).observe(canvas)
  setMenu('Disegna');sync()
  return {

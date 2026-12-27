@@ -367,3 +367,68 @@
  #cadStyle select{margin:1px 0 5px}
  #cadStyle label{margin:5px 0 0}
 }
+
+/* Barra personalizzabile e ordine dei comandi. */
+#studio #cadTools button{min-width:0;max-width:100%;padding-inline:1px}
+#studio #cadTools button span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+#cadTools button.dropHere{box-shadow:inset 4px 0 #f28129;background:#e4efff}
+#cadTools.fewTools{align-content:start;grid-auto-rows:66px}
+#modal:has(.cadPalette) .modalBody{padding-top:12px}
+#modal [data-customize]{display:flex;width:100%;margin-bottom:16px}
+#cadCustomize{width:min(800px,96vw);max-height:94dvh;overflow:hidden}
+#cadCustomize .toolsBody{display:grid;grid-template-columns:1fr 1fr;height:min(554px,94dvh - 152px);min-height:110px}
+.toolsBody section{display:flex;flex-direction:column;min-width:0;min-height:0;padding:16px}
+.toolsBody section+section{border-left:1px solid #d5e0eb;background:#f4f8fc}
+.toolsBody h3{font-size:16px}
+.toolsBody output,.toolsBody p{font-size:13px;color:#49627b}
+.toolsBody p,.toolsBody input{margin:9px 0}
+.toolsBody input{padding:7px 10px}
+.toolPicker,.toolOrder{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding-right:3px;scrollbar-width:thin}
+#cadCustomize button{border-radius:7px;min-height:36px}
+#cadCustomize .toolPicker button{padding:6px 9px;width:100%;justify-content:flex-start;min-height:42px}
+#cadCustomize .toolPicker [aria-pressed=true]{color:#145293;background:#e6f0ff}
+.toolPicker button+button{margin-top:3px}
+.toolPicker span,.toolOrder span span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.toolPicker i{margin-left:auto}
+.toolOrder [data-entry],#cadCustomize .dragTool{display:flex;align-items:center;gap:2px;min-height:43px;background:white;border:1px solid #d7e3ed;border-radius:8px;margin-bottom:4px}
+#cadCustomize [data-handle]{touch-action:none;user-select:none;display:flex;align-items:center;gap:8px;padding:8px 6px;min-height:41px;flex:1;min-width:0;cursor:grab;font-weight:580;font-size:14px}
+#cadCustomize [data-handle] i{font-style:normal;color:#4e6f92;font-size:19px}
+#cadCustomize .dragTool{position:fixed;pointer-events:none;z-index:5;box-shadow:0 6px 16px #16375535;background:#153e69;color:white;opacity:.92}
+#cadCustomize .dragTool i{color:white}
+.toolOrder [data-entry].reorder{opacity:.42}
+.toolOrder [data-entry].dropHere{border-color:#1770cd;background:#d3e7ff;box-shadow:inset 4px 0 #1770cd}
+.toolOrder [data-step="-1"] svg{transform:rotate(180deg)}
+.toolOrder [data-remove]{color:#a53625}
+.toolOrder button{width:32px;padding:3px;flex:none}
+.toolOrder .fixedTool{display:flex;align-items:center;gap:8px;padding:8px 10px}
+#cadCustomize footer{gap:7px}
+#resetTools{margin-right:auto}
+@media(max-width:800px){
+ #cadTools.manyTools{overflow:auto;grid-auto-rows:44px}
+ #cadTools.fewTools{grid-auto-rows:44px}
+ #studio #cadTools button[data-act]:not([data-act=palette]) span{white-space:nowrap}
+}
+@media(max-width:620px){
+ #cadCustomize .toolsBody{grid-template-columns:1fr;grid-template-rows:44% 56%;height:min(685px,94dvh - 114px)}
+ #cadCustomize header,#cadCustomize footer{padding:8px}
+ #cadCustomize footer button{font-size:13px;padding:5px 8px}
+ #cadCustomize h2{font-size:18px}
+ .toolsBody section{padding:8px}
+ .toolsBody section+section{border-left:none;border-top:1px solid var(--line)}
+ .toolsBody section:first-child h3{display:none}
+ .toolsBody input{margin-top:0}
+ .toolsBody p{margin:4px 0}
+}
+@media(max-width:355px){
+ #cadCustomize footer{gap:4px}
+ #cadCustomize footer button{font-size:12px;padding:4px 6px}
+ #resetTools svg{display:none}
+}
+@media(max-height:500px){
+ #cadCustomize .toolsBody{height:calc(94dvh - 110px);grid-template-columns:1fr 1fr;grid-template-rows:100%}
+ #cadCustomize header,#cadCustomize footer{padding:6px 9px}
+ .toolsBody section{padding:6px}
+ .toolsBody section:first-child h3,.toolsBody section p,.toolsBody output{display:none}
+ .toolsBody input{margin-top:0}
+ .toolOrder [data-handle] svg{display:none}
+}
