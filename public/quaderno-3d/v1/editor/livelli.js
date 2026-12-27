@@ -1,5 +1,5 @@
 import {id as newId} from './geometry.js'
-import {check,meta} from './project.js'
+import {check,meta,visible} from './project.js'
 
 // Nei modelli precedenti il solo piano è implicito. La quota del piano è
 // separata dalle coordinate locali, anche per gli oggetti già in quota.
@@ -8,6 +8,20 @@ export function storeys(s){
 }
 export function activeStorey(s){
   return storeys(s).find(l=>l.id===(s.meta?.activeStorey??'base'))
+}
+
+// Come nel disegno, una selezione lavora su un solo piano. L'attivazione
+// di un altro piano si applica solo se la selezione può riuscire.
+export function levelSelection(scene,id,category=false){
+  const active=activeStorey(scene)
+  const row=(category?scene.meta?.tags:storeys(scene))?.find(item=>item.id===id)
+  if(!row)throw Error(category?'Categoria non trovata.':'Piano non trovato.')
+  if(category&&row.hidden)throw Error('Mostra la categoria con l’occhio prima di selezionarla.')
+  const next=category||id===active.id?scene:levelChange(scene,'activate',{id})
+  const members=new Set(row.ids)
+  const ids=visible(next).items.filter(i=>members.has(i.id)).map(i=>i.id)
+  if(!ids.length)throw Error(category?'Nessun elemento della categoria è visibile sul piano attivo.':'Nessun elemento visibile su questo piano.')
+  return {scene:next,ids}
 }
 
 export function syncStoreys(s){

@@ -1,10 +1,10 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- node:test */
 const {test,before}=require('node:test')
 const assert=require('node:assert/strict')
-let storeys,activeStorey,syncStoreys,levelChange,makeRoom,model,clip
+let storeys,activeStorey,syncStoreys,levelChange,levelSelection,makeRoom,model,clip
 before(async()=>{
   const base='../../../public/quaderno-3d/v1/editor/'
-  ;({storeys,activeStorey,syncStoreys,levelChange}=await import(base+'livelli.js'))
+  ;({storeys,activeStorey,syncStoreys,levelChange,levelSelection}=await import(base+'livelli.js'))
   ;({makeRoom}=await import(base+'geometry.js'))
   model=await import(base+'project.js')
   clip=await import(base+'trasferisci.js')
@@ -20,6 +20,72 @@ const room=()=>{
 const add=s=>levelChange(s,'add',{name:'Interrato',z:-3.2})
 const ids=s=>s.items.map(i=>i.id)
 const building=s=>model.visible(s,false,true)
+
+test('Livelli · Seleziona nel piano implicito non modifica il modello e rispetta la visibilità',()=>{
+  const s=room()
+  s.items[2].hidden=true
+  model.meta(s).tags.push({id:'finiture',name:'Finiture',ids:[s.items[3].id],hidden:true})
+  const old=structuredClone(s)
+  const result=levelSelection(s,'base')
+  assert.equal(result.scene,s)
+  assert.deepEqual(result.ids,['pavimento','muro',s.items[4].id])
+  assert.deepEqual(s,old)
+  assert.throws(()=>levelSelection(s,'finiture',true),/occhio/)
+  assert.throws(()=>levelSelection(s,'assente'),/non trovato/)
+  assert.throws(()=>levelSelection(s,'assente',true),/non trovata/)
+})
+
+test('Livelli · Seleziona attiva il piano richiesto, lascia intatti gli oggetti e non cambia piano se non si può selezionare',()=>{
+  const s=add(room()),other=activeStorey(s).id
+  const hidden=levelChange(s,'toggle',{id:'base'})
+  const before=structuredClone(hidden)
+  const {scene,ids:chosen}=levelSelection(hidden,'base')
+  assert.equal(activeStorey(scene).id,'base')
+  assert.equal(activeStorey(scene).hidden,false)
+  assert.deepEqual(chosen,ids(hidden))
+  assert.equal(model.check(scene),'')
+  assert.deepEqual(hidden,before)
+  assert.throws(()=>levelSelection(scene,other),/Nessun elemento/)
+  assert.equal(activeStorey(scene).id,'base')
+})
+
+test('Livelli · Seleziona su più piani limita la categoria al piano attivo e Assegna conserva le appartenenze',()=>{
+  const s=add(room())
+  const upper=activeStorey(s).id
+  const moved=levelChange(s,'move',{id:upper,ids:['pavimento']})
+  const one=levelChange(moved,'category',{name:'Comune',ids:['muro','pavimento']})
+  const [common]=one.meta.tags
+  const two=levelChange(one,'category',{name:'Altra',ids:['porta']})
+  const [,other]=two.meta.tags
+  const chosen=levelSelection(two,common.id,true)
+  assert.equal(chosen.scene,two)
+  assert.deepEqual(chosen.ids,['pavimento'])
+  assert.throws(()=>levelSelection(two,other.id,true),/piano attivo/)
+  const assigned=levelChange(two,'assign',{id:other.id,ids:chosen.ids})
+  assert.deepEqual(assigned.meta.tags[0],common)
+  assert.deepEqual(assigned.meta.tags[1].ids,['muro','pavimento'])
+  assert.deepEqual(two.meta.tags[1].ids,['muro'])
+  const ground=levelSelection(assigned,'base').scene
+  assert.deepEqual(levelSelection(ground,common.id,true).ids,['muro'])
+  const excluded=levelChange(ground,'toggleTag',{id:other.id})
+  assert.throws(()=>levelSelection(excluded,common.id,true),/piano attivo/)
+})
+
+test('Livelli · Assegna a un piano dalla selezione di categoria trasferisce gruppo e vani una volta sola',()=>{
+  const s=room()
+  model.group(s,['pavimento','muro'],'Ingresso')
+  const tag=levelChange(s,'category',{name:'Vani',ids:['porta']})
+  const initial=add(tag),dest=activeStorey(initial).id
+  const ground=levelSelection(initial,'base').scene
+  const chosen=levelSelection(ground,tag.meta.tags[0].id,true)
+  assert.deepEqual(chosen.ids,['muro'])
+  const assigned=levelChange(ground,'move',{id:dest,ids:chosen.ids})
+  assert.deepEqual(new Set(storeys(assigned)[1].ids),new Set(['muro','pavimento']))
+  assert.equal(storeys(assigned)[1].ids.length,2)
+  assert.deepEqual(assigned.items,ground.items)
+  assert.deepEqual(assigned.meta.tags,ground.meta.tags)
+  assert.equal(model.check(JSON.parse(JSON.stringify(assigned))),'')
+})
 
 test('Livelli · le scene precedenti seguono il piano terra e la rimozione non lascia riferimenti orfani',()=>{
   const initial=room()

@@ -1,4 +1,5 @@
-import {storeys,activeStorey} from './livelli.js'
+import {storeys,activeStorey,levelSelection} from './livelli.js'
+import {visible} from './project.js'
 import {glyph} from './panel.js'
 import {esc} from '../ui.js'
 import {unit,formatLength,lengthText,parseLength} from '../units.js'
@@ -13,7 +14,7 @@ function button(action,label,icon='',text='',disabled=false){
    (disabled?' disabled':'')+'>'+(icon?glyph(icon,17):'')+esc(text)+'</button>'
 }
 
-export function apriLivelli(scene,ids,apply,building){
+export function apriLivelli(scene,ids,apply,building,setSelection){
  const dialog=document.createElement('dialog')
  dialog.id='cadLevels'
  dialog.setAttribute('aria-labelledby','levelsTitle')
@@ -28,9 +29,8 @@ export function apriLivelli(scene,ids,apply,building){
  let categories=false,selection=Array.from(new Set(ids)),editing=null
  const rows=()=>categories?(scene.meta?.tags||[]):storeys(scene)
  function validSelection(){
-   const onFloor=new Set(activeStorey(scene).ids)
-   const primary=new Set(scene.items.map(i=>i.id))
-   return selection.filter(id=>primary.has(id)&&onFloor.has(id))
+   const available=new Set(visible(scene).items.map(i=>i.id))
+   return selection.filter(id=>available.has(id))
  }
  function row(item,current,only){
    const {id,name,ids,hidden}=item,active=!categories&&id===current
@@ -40,25 +40,26 @@ export function apriLivelli(scene,ids,apply,building){
    const tools=button(categories?'toggleTag':'toggle',active?'Il piano attivo resta visibile':visible+name,hidden?'EyeOff':'Eye','',active)+
      button(categories?'rename':'edit',(categories?'Rinomina ':'Modifica ')+name,'SquarePen')+
      button(categories?'removeTag':'remove',locked?(only?'Mantieni almeno un piano':'Sposta gli elementi prima di eliminare il piano'):'Elimina '+name,'Trash2','',locked)
-   let options=''
-   if(categories&&selection.length){
-     if(selection.some(k=>!ids.includes(k)))options+=button('assign','Aggiungi selezione a '+name,'Plus','Aggiungi')
-     if(selection.some(k=>ids.includes(k)))options+=button('unassign','Rimuovi selezione da '+name,'Minus','Rimuovi')
-   }
-   if(!categories&&!active){
-     options=button('activate','Attiva '+name,'','Attiva')
-     if(selection.length)options+=button('move','Sposta qui la selezione · '+name,'Move','Sposta qui')
+   const target=(categories?'categoria ':'piano ')+name
+   let options=button('select','Seleziona gli elementi visibili '+(categories?'della ':'del ')+target,'','Seleziona',!ids.length)
+   if(categories){
+     const members=new Set(ids)
+     options+=button('assign','Assegna alla '+target,'','Assegna',!selection.some(k=>!members.has(k)))
+     if(selection.some(k=>members.has(k)))options+=button('unassign','Rimuovi dalla '+target,'','Rimuovi')
+   }else{
+     options+=button('move','Assegna al '+target+' spostando la selezione','','Assegna',active||!selection.length)
+     if(!active)options+=button('activate','Attiva '+name,'','Attiva')
    }
    const badge=active?'<span>Attivo</span>':hidden?'<span>'+(categories?'Nascosta':'Nascosto')+'</span>':''
    return '<li data-level-id="'+esc(id)+'" class="'+(active?'isCurrent':hidden?'isHidden':'')+'">'+
      '<div class="levelIdentity"><b>'+esc(name)+'</b><small>'+detail+count(ids.length)+badge+'</small></div>'+
-     '<div class="levelIcons">'+tools+'</div>'+(options?'<div class="levelOptions">'+options+'</div>':'')+'</li>'
+     '<div class="levelIcons">'+tools+'</div><div class="levelOptions">'+options+'</div></li>'
  }
  function focusRow(id,action){
    const list=Array.from(panel.querySelectorAll('[data-level-id]'))
    const target=list.find(el=>el.dataset.levelId===id)
    const same=target?.querySelector('[data-level-action="'+action+'"]:enabled')
-   const next=same||target?.querySelector('button:enabled')||panel.querySelector('button')
+   const next=same||target?.querySelector('.levelOptions button:enabled')||target?.querySelector('button:enabled')||panel.querySelector('button')
    next?.focus({preventScroll:true})
    next?.scrollIntoView({block:'nearest'})
  }
@@ -74,8 +75,8 @@ export function apriLivelli(scene,ids,apply,building){
    q('footer').hidden=false
    q('[role=alert]').textContent=q('[role=status]').textContent=''
    const create=categories?'category':'add'
-   const hint=categories?'Le categorie raggruppano elementi anche di piani diversi. Usa l’occhio per mostrarli o nasconderli.':
-     'Disegno e stampa seguono il piano attivo. Il computo comprende tutti i piani visibili.'
+   const hint=categories?'«Seleziona» include solo gli elementi visibili sul piano attivo. Con «Assegna» li aggiungi a una categoria mantenendo le altre.':
+     'Con «Seleziona» attivi il piano e ne selezioni gli elementi visibili. Con «Assegna» sposti qui la selezione, compresi gruppi e vani.'
    const info=selection.length?selection.length+(selection.length===1?' selezionato':' selezionati'):'Nessuna selezione'
    panel.innerHTML='<p class="levelHint">'+hint+'</p><div class="levelActions"><span>'+info+'</span>'+
      button(create,actions[create],'Plus',actions[create])+'</div>'+
@@ -116,10 +117,19 @@ export function apriLivelli(scene,ids,apply,building){
  function update(action,item,fields={}){
    const args=item?{id:item.id,...fields}:fields
    const prev=activeStorey(scene).id
+   if(action==='select'){
+     const picked=levelSelection(scene,item.id,categories)
+     scene=setSelection(picked.scene,picked.ids)
+     selection=picked.ids
+     show()
+     q('[role=status]').textContent=item.name+' · '+count(selection.length)+' in selezione'
+     focusRow(item.id,action)
+     return
+   }
    if(action==='category')args.ids=q('#levelInclude')?.checked?validSelection():[]
    if(['assign','unassign','move'].includes(action)){
      args.ids=validSelection().filter(k=>action==='move'||item.ids.includes(k)===(action==='unassign'))
-     if(!args.ids.length)throw Error('Seleziona gli elementi nel disegno e riapri Livelli.')
+     if(!args.ids.length)throw Error('Seleziona prima gli elementi da assegnare.')
    }
    const before=rows()
    scene=apply(action,args)
@@ -131,12 +141,13 @@ export function apriLivelli(scene,ids,apply,building){
    const messages={
      move:'Selezione spostata su '+name+'.',activate:'Piano attivo · '+name,add:'Piano attivo · '+name,
      edit:'Piano aggiornato.',remove:'Piano eliminato.',category:'Categoria creata.',rename:'Categoria rinominata.',
-     assign:'Selezione aggiunta a '+name+'.',unassign:'Selezione rimossa da '+name+'.',removeTag:'Categoria eliminata.'
+     assign:'Selezione assegnata a '+name+'.',unassign:'Selezione rimossa da '+name+'.',removeTag:'Categoria eliminata.'
    }
    q('[role=status]').textContent=messages[action]||''
    focusRow(target?.id,action)
  }
  function error(e){
+   q('[role=status]').textContent=''
    q('[role=alert]').textContent=e.message||'Operazione non riuscita.'
  }
  dialog.onsubmit=e=>{

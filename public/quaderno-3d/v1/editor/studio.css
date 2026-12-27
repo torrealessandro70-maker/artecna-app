@@ -539,7 +539,10 @@
 #cadLevels .isCurrent span{background:#d9ebff;color:#115394}
 #cadLevels .levelIcons{order:1;gap:0}
 #cadLevels .levelIcons [data-level-action^=remove]:enabled{color:#aa3e22}
-#cadLevels .levelOptions button{border:1px solid #c8d8e9;min-height:38px;color:#124f99}
+#cadLevels .levelOptions{flex-wrap:wrap}
+#cadLevels .levelOptions button{border:1px solid #c8d8e9;min-height:38px;color:#124f99;padding-inline:10px}
+#cadLevels .levelOptions :is([data-level-action=assign],[data-level-action=move]):enabled{background:#1059ac;border-color:#1059ac;color:white}
+#cadLevels .levelOptions button:disabled{background:#f3f5f8;color:#68778a;border-color:#dde3ea;cursor:default;opacity:1}
 #cadLevels form{display:grid;gap:12px;padding:4px 2px;overflow-wrap:anywhere}
 #cadLevels form input{font-size:16px}
 #cadLevels form .levelInclude{display:flex;gap:10px;align-items:center;min-height:42px}
@@ -547,11 +550,11 @@
 #cadLevels .levelConfirm{justify-content:flex-end;margin-top:8px}
 #cadLevels [role=alert]:not(:empty),#cadLevels [role=status]:not(:empty){font-size:14px;padding:8px 18px;overflow-wrap:anywhere;color:#225577;background:#eef7ff}
 #cadLevels [role=alert]:not(:empty){color:#9c311c;background:#fff2ed}
-@media(max-width:560px){
+@media(max-width:640px){
  #cadLevels header,#cadLevels footer,#levelsPanel{padding:8px 10px}
  #cadLevels .levelTabs{padding-inline:10px}
  #cadLevels .levelOptions{order:2;flex-basis:100%}
- #cadLevels .levelOptions button{flex:1}
+ #cadLevels .levelOptions button{flex:1;padding-inline:5px;min-height:42px}
  #cadLevels .levelActions button{flex:none}
  #cadLevels button{font-size:13px;padding:6px 8px}
  #cadLevels li{padding:8px}

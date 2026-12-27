@@ -1464,14 +1464,17 @@ export function studio({initial,preview,choose,validRoom}){
        const {apriLivelli}=await import('./pannello-livelli.js')
        if(scene!==before||q('dialog[open]'))return
        const ids=[...new Set(keys.map(key=>owner(scene,key)?.id).filter(Boolean))]
-       return apriLivelli(scene,ids,(action,params)=>{
-         const next=levelChange(scene,action,params)
+       const setLevel=(next,selection)=>{
          const switched=activeStorey(scene).id!==activeStorey(next).id
          cancel();edit=null;face=null;tool='select'
          if(switched||!visible(scene).items.length&&visible(next).items.length)reframe()
-         if(!commit(next,switched?[]:keys))fail('Controlla i dati del livello.')
+         if(next===scene){
+           keys=selection
+           sync()
+         }else if(!commit(next,selection??(switched?[]:keys)))fail('Controlla i dati del livello.')
          return scene
-       },()=>launch('building'))
+       }
+       return apriLivelli(scene,ids,(action,params)=>setLevel(levelChange(scene,action,params)),()=>launch('building'),setLevel)
      }
      if(k==='building'){
        const state=visible(scene,false,true)
