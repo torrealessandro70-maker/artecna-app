@@ -240,7 +240,13 @@ function wallJoins(walls) {
   }
 }
 
+// Il calcolo per gli agganci, la stampa e la selezione a riquadro continua
+// a usare le sole superfici anteriori, indipendentemente dallo stile.
 export function geometry(c,scene,opts) {
+  return build(c,scene,opts)
+}
+
+function build(c,scene,opts,styles) {
   const view=eye(c),faces=[],floors=[],shadows=[],symbols=[]
   const center=bounds(scene.items)
   const walls=scene.items.filter(i=>i.kind==='wall'),join=wallJoins(walls)
@@ -269,9 +275,11 @@ export function geometry(c,scene,opts) {
     group.push({v,n,d:dot(n,a),id,fill:tint(color,light),detail,material:detail?null:material,faceIndex,
       shade:{low,high,color,light}})
   }
-  for(const item of scene.items) {
+  for(const original of scene.items) {
+    const style=styles?.get(original.id)
+    const item=style?.plain?{...original,material:null,color:style.color||original.color}:original
     if(item.kind==='mesh'||item.kind==='face'){
-      meshGeometry(item,c,opts,angle,limit,faces,shadows)
+      meshGeometry(item,c,style,angle,limit,faces,shadows)
       continue
     }
     const floor=item.kind==='floor'
@@ -290,14 +298,20 @@ export function geometry(c,scene,opts) {
     for(let i=0;i<ps.length;i++){
       const a=ps[i],b=ps[(i+1)%ps.length]
       faceIndex=i+2
-      if(sign*cross(sub(b,a),view)<0)vertical(a,b,z0,z1,id,col)
+      const direction=sign*cross(sub(b,a),view)
+      if(direction<0)vertical(a,b,z0,z1,id,col)
+      else if(style?.rear&&!c.plan&&!flat&&direction>EPS){
+        const n=normal(vector(a,b))
+        rearFace(style,id,[point(a.x,a.y,z0),point(b.x,b.y,z0),
+          point(b.x,b.y,z1),point(a.x,a.y,z1)],{x:sign*n.x,y:sign*n.y,z:0})
+      }
     }
     const vertices=ps.map(p=>point(p.x,p.y,z1))
     faceIndex=z1<base+(floor?0:item.h)-EPS?null:1
     const wood=floor&&!material
     top(vertices,id,floor?col:flat?tint(col,.63,81):tint(col,.85,38),wood?'plank':null)
     if(flat)group.at(-1).flat=true
-    if(!floor&&!flat&&z1>0)shadows.push({v:ps,h:z1,z:z0})
+    if(!floor&&!flat&&z1>0)castShadow(shadows,style,{v:ps,h:z1,z:z0})
   }
   group=faces;faceIndex=null
   for(const w of walls) {
@@ -375,6 +389,12 @@ export function geometry(c,scene,opts) {
   return {faces,floors,shadows,symbols}
 }
 
+function castShadow(shadows,style,shadow){
+  if(style?.shadow===0)return
+  if(style?.shadow<1)shadow.opacity=style.shadow
+  shadows.push(shadow)
+}
+
 function shade(ctx,c,polys,opts) {
   if(c.plan||opts.shadows===false)return
   const sun=Number.isFinite(opts.sun)
@@ -382,7 +402,9 @@ function shade(ctx,c,polys,opts) {
   const dy=sun?-.57*Math.sin(opts.sun):.032
   ctx.save()
   ctx.lineJoin='round'
-  for(const {v,h,z=0,mesh} of polys) {
+  const alpha=ctx.globalAlpha
+  for(const {v,h,z=0,mesh,opacity=1} of polys) {
+    if(opacity!==1||ctx.globalAlpha!==alpha)ctx.globalAlpha=alpha*opacity
     const width=bound(h*c.unit*.034,1.5,20)
     const cast=(p,height)=>c.project(p.x+dx*height,p.y+dy*height,0)
     if(mesh){
@@ -436,36 +458,78 @@ function shade(ctx,c,polys,opts) {
   ctx.restore()
 }
 
+function displayStyles(scene){
+  const styles=new Map()
+  for(const item of scene.items){
+    if(!item.display||!['solid','mesh','face'].includes(item.kind))continue
+    const {mode,opacity}=item.display
+    if(!['shaded','mono','hidden','wire','transparent','xray'].includes(mode))continue
+    const alpha=mode==='wire'?0:mode==='transparent'||mode==='xray'?bound(opacity/100,0,1):1
+    const shadow=mode==='hidden'||mode==='xray'?0:alpha
+    const color=mode==='mono'?'#c5c5c5':mode==='xray'?'#8ed6f5':null
+    const rear=mode==='wire'||mode==='xray'?[]:null
+    styles.set(item.id,{mode,alpha,shadow,color,rear,plain:mode!=='transparent'})
+  }
+  return styles
+}
+
+// Le facce posteriori entrano nell'ordinamento in profondità, senza riempimento
+// né selezione. Una superficie opaca più vicina copre anche questi spigoli.
+function rearFace(style,id,v,n){
+  const plane=n.z>1-EPS?{}:{n,d:planeDot(n,v[0])}
+  style.rear.push({id,v,...plane,back:true})
+}
+
+function withRearEdges(faces,styles){
+  const behind=[]
+  for(const style of styles.values())if(style.rear?.length){
+    style.seen=new Set()
+    behind.push(...style.rear)
+  }
+  if(!behind.length)return faces
+  const code=p=>[p.x,p.y,p.z].map(x=>Math.round(x*1e7)).join(':')
+  // Ogni spigolo si disegna una volta. Il contorno anteriore ha la precedenza.
+  function mark(face){
+    const seen=styles.get(face.id)?.seen
+    if(!seen)return false
+    let visible=false
+    const {v}=face,keys=v.map(code)
+    for(let i=0;i<v.length;i++){
+      if(!v[i].edge)continue
+      const a=keys[i],b=keys[(i+1)%v.length],k=a<b?a+'|'+b:b+'|'+a
+      if(face.back&&seen.has(k))v[i].edge=false
+      else{seen.add(k);visible=true}
+    }
+    return visible
+  }
+  faces.forEach(mark)
+  return behind.filter(mark).concat(faces)
+}
+
 export function render(ctx,scene,camera,opts={}) {
   const c=camera, hits=[]
   ctx.save()
   ctx.lineCap=ctx.lineJoin='round'
   grid(ctx,c,opts.grid!==false)
   paintBase(ctx,c,scene.underlay)
-  const {faces,floors,shadows,symbols}=geometry(c,scene,opts)
-  function paint(face) {
-    const {v,detail,id,shade}=face
-    const vs=v.map(p=>P(c,p))
-    if(vs.every(p=>p.x<0)||vs.every(p=>p.y<0)||vs.every(p=>p.x>c.w)||vs.every(p=>p.y>c.h))return
-    const sel=opts.selected===id||opts.selection?.has(id),over=opts.hover===id
-    const edge=sel?'#0476dd':over?'#3095dd':face.flat?'#39728e':c.plan?'#33495a':'#344658b5'
+  const styles=displayStyles(scene)
+  const {faces,floors,shadows,symbols}=build(c,scene,opts,styles)
+  function interior(face,vs,sel,over,mode,alpha) {
+    const {detail,shade}=face
     path(ctx,vs)
-    if(face.edgeOnly){
-      // In pianta una faccia verticale si proietta su un segmento.
-      ctx.strokeStyle=edge;ctx.lineWidth=sel?2.1:over?1.8:1.35;ctx.stroke()
-      return
-    }
-    let fill=face.fill
-    if(shade) {
+    let fill=mode==='hidden'?'#ffffff':face.fill
+    if(shade&&mode!=='hidden') {
       const {low,high,color,light}=shade
       fill=ctx.createLinearGradient(low.x,low.y,high.x,high.y)
       fill.addColorStop(0,tint(color,light*.81))
       fill.addColorStop(.065,tint(color,light*.94))
       fill.addColorStop(1,tint(color,light*.98,8))
     }
+    const inherited=ctx.globalAlpha
+    if(alpha<1)ctx.globalAlpha=inherited*alpha
     ctx.fillStyle=fill;ctx.fill()
     // Close antialiasing gaps between coplanar patches without drawing seams.
-    ctx.strokeStyle=fill;ctx.lineWidth=.85;ctx.stroke()
+    if(alpha===1){ctx.strokeStyle=fill;ctx.lineWidth=.85;ctx.stroke()}
     if(detail) {
       ctx.save();ctx.clip()
       if(detail==='plank')plank(ctx,c,face)
@@ -474,7 +538,6 @@ export function render(ctx,scene,camera,opts={}) {
     }
     if(face.material&&!detail){
       ctx.save();ctx.clip();surface(ctx,c,face);ctx.restore()
-      path(ctx,vs)
     }
     if(sel||over){
       path(ctx,vs)
@@ -483,20 +546,39 @@ export function render(ctx,scene,camera,opts={}) {
       ctx.fillStyle=chosen?'#f8842466':pointed?'#f884244d':sel?'#0c85ff30':'#31b8ff1b'
       ctx.fill()
     }
+    if(alpha<1)ctx.globalAlpha=inherited
+  }
+  function paint(face) {
+    const {v,id,back}=face
+    const vs=v.map(p=>P(c,p))
+    if(vs.every(p=>p.x<0)||vs.every(p=>p.y<0)||vs.every(p=>p.x>c.w)||vs.every(p=>p.y>c.h))return
+    const sel=opts.selected===id||opts.selection?.has(id),over=opts.hover===id
+    const {mode,alpha=1}=styles.get(id)||{}
+    const flat=face.flat&&!['hidden','wire','xray'].includes(mode)
+    const edge=sel?'#0476dd':over?'#3095dd':mode==='hidden'?'#202934':mode==='wire'?'#233c51':
+      mode==='xray'?back?'#236e9a':'#155777':flat?'#39728e':c.plan?'#33495a':'#344658b5'
+    if(face.edgeOnly){
+      // In pianta una faccia verticale si proietta su un segmento.
+      path(ctx,vs)
+      ctx.strokeStyle=edge;ctx.lineWidth=sel?2.1:over?1.8:1.35;ctx.stroke()
+      return
+    }
+    if(alpha>0&&!back)interior(face,vs,sel,over,mode,alpha)
     ctx.beginPath()
     for(let i=0;i<v.length;i++) {
       if(!v[i].edge)continue
       const a=vs[i],b=vs[(i+1)%vs.length]
       ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y)
     }
-    if(face.flat)ctx.setLineDash([6,3])
-    ctx.strokeStyle=edge;ctx.lineWidth=sel?2.1:over||face.flat?1.55:c.plan?1.05:.75;ctx.stroke()
-    if(face.flat)ctx.setLineDash([])
-    hits.push({id,vs,faceIndex:face.faceIndex??null})
+    const dashed=back&&mode==='xray'
+    if(flat||dashed)ctx.setLineDash(dashed?[4,3]:[6,3])
+    ctx.strokeStyle=edge;ctx.lineWidth=sel?2.1:over||flat?1.55:c.plan||mode==='wire'||mode==='hidden'||mode==='xray'?1.05:.75;ctx.stroke()
+    if(flat||dashed)ctx.setLineDash([])
+    if(!back)hits.push({id,vs,faceIndex:face.faceIndex??null})
   }
   painter(floors,paint)
   shade(ctx,c,shadows,opts)
-  painter(faces,paint)
+  painter(withRearEdges(faces,styles),paint)
   for(const {o,i,j,base,u,n,s,T,pt} of symbols) {
     const sel=opts.selected===o.id||opts.selection?.has(o.id),over=opts.hover===o.id
     const edge=sel?'#006cdd':over?'#278dcf':'#344f61'
@@ -593,7 +675,7 @@ function sectionLoops(segments){
   return loops
 }
 
-function meshGeometry(item,c,opts,angle,limit,faces,shadows){
+function meshGeometry(item,c,style,angle,limit,faces,shadows){
   const {id,color,material}=item
   const open=item.kind==='face',vertices=open?item.points:item.vertices
   const polys=open?[vertices.map((_,i)=>i)]:item.faces
@@ -620,12 +702,15 @@ function meshGeometry(item,c,opts,angle,limit,faces,shadows){
       if(v.length<3)continue
       for(const p of v)highest=Math.max(highest,p.z)
       silhouette.push(v)
-      if(!open&&facing<=EPS)continue
+      if(!open&&facing<=EPS){
+        if(style?.rear&&facing< -EPS)rearFace(style,id,v,{x:-n.x,y:-n.y,z:-n.z})
+        continue
+      }
       const plane=edgeOnly?{edgeOnly:true}:n.z>1-EPS?{}:{n,d:planeDot(n,loop[0])}
       faces.push({id,v,...plane,fill:tint(color,light),material,faceIndex:ix})
     }
   }
-  if(highest>EPS&&silhouette.length)shadows.push({h:highest,mesh:silhouette})
+  if(highest>EPS&&silhouette.length)castShadow(shadows,style,{h:highest,mesh:silhouette})
   if(open||!segments.length)return
   const loops=sectionLoops(segments)
   const depth=loops.map(p=>loops.filter(q=>q!==p&&inside(p[0].x,p[0].y,q)).length)

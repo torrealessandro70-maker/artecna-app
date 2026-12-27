@@ -124,6 +124,16 @@ export function targetAt(p,cam,scene,{exclude=[],only=[],faces=true,cut=false,se
   return surface?{...xyz(surface),hint:'Faccia',id:surface.f.id,faceIndex:surface.f.faceIndex}:null
 }
 
+// Il muro poggia sul piano XY. Manteniamo il punto 3D separato per mostrare
+// l'aggancio esattamente sullo spigolo che l'utente ha indicato.
+export function wallTarget(p,cam,scene,opts){
+  const hit=targetAt(p,cam,scene,{...opts,faces:false})
+  if(!hit)return null
+  const pos={x:hit.x,y:hit.y,hint:hit.hint}
+  if(!cam.plan&&Math.abs(hit.z)>epsilon)pos.raised=xyz(hit)
+  return pos
+}
+
 // Un vertice del modello resta riconoscibile anche se l'angolo del riquadro
 // di ingombro cade nel vuoto, per esempio per un gruppo ruotato.
 export function basePoint(items){

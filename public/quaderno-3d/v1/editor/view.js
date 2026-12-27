@@ -206,7 +206,7 @@ export function alignLine(p,cam,cursor,draft,scene,axes,reference){
   return best||cursor
 }
 
-export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, scene, reading, guide, visibleH, dragging, sides=6, axes, faceRect, showAxis=true, selectedMark, pathPreview, lock, selection}){
+export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, scene, reading, guide, visibleH, dragging, sides=6, axes, faceRect, showAxis=true, selectedMark, pathPreview, lock, selection, wallPreview}){
   const at=(p,z)=>cam.project(p.x,p.y,z??p.z??0)
   const blue='#095bb5',teal='#007c77',orange='#d35b08'
   function line(a,b,col=blue,size=1.6,dash=[]){
@@ -333,6 +333,21 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
     dimension(at(ruler[0]),at(ruler[1]),0,teal,lengthText(dist(...ruler)))
     ruler.forEach(p=>dot(at(p),4,teal))
   }
+  function wallGuide(p){
+    if(!p?.raised||cam.plan)return
+    const from=at(p.raised),to=at(p)
+    line(from,to,'#ffffffdd',4)
+    line(from,to,teal,2,[5,4])
+    dot(from,6,teal)
+  }
+  if(tool==='wall')wallGuide(draft[0])
+  if(wallPreview){
+    const {a,b,t,start}=wallPreview
+    const size=t/(2*dist(a,b)),x=(a.y-b.y)*size,y=(b.x-a.x)*size
+    const corner=(p,s)=>({x:p.x+x*s,y:p.y+y*s})
+    trace([corner(a,1),corner(b,1),corner(b,-1),corner(a,-1)],'#0878bb',true)
+    if(start)dot(at(start),5,teal)
+  }
   for(let i=1;i<draft.length;i++)line(at(draft[i-1]),at(draft[i]),blue,2.4)
   for(const p of draft)dot(at(p),5)
   if(cursor&&!dragging){
@@ -357,13 +372,20 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
       }else{
         const color=tool==='line'&&cursor.axis?lineAxes(cam,axes).find(d=>d.name===cursor.axis)?.color||blue:blue
         line(b,p,color,2,[7,4])
+        if(wallPreview&&dist(b,p)>32){
+          const l=dist(b,p),x=(p.x-b.x)/l,y=(p.y-b.y)/l
+          const tip={x:b.x+(p.x-b.x)*.58,y:b.y+(p.y-b.y)*.58}
+          for(const s of [-1,1])line(tip,{x:tip.x-9*x+s*5*y,y:tip.y-9*y-s*5*x},blue,2.5)
+        }
         if(draft.length>1&&tool==='solid')line(at(draft[0]),p,blue,1,[3,5])
         const note=tool==='line'&&cursor.hint?cursor.hint+' · ':''
         dimension(b,p,-18,color,note+lengthText(distance3(a,cursor)))
       }
     }
-    dot(p,5,cursor.align?'#8425b9':cursor.hint?orange:blue)
-    if(cursor.hint&&(tool!=='line'||!draft.length))label({x:p.x,y:p.y+24},cursor.hint,'#fff3df','#8b4108')
+    if(tool==='wall')wallGuide(cursor)
+    const tip=cursor.raised?at(cursor.raised):p
+    dot(p,5,cursor.align?'#8425b9':cursor.raised?teal:cursor.hint?orange:blue)
+    if(cursor.hint&&(tool!=='line'||!draft.length))label({x:tip.x,y:tip.y+24},cursor.hint,'#fff3df','#8b4108')
   }
   if(guide?.origin){
     const {x,y,origin}=guide

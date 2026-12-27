@@ -36,7 +36,7 @@ const exact=(xs,ids)=>list(xs,640)&&xs.length>0&&xs.every(x=>ids.has(x))&&new Se
 const complexity='Progetto troppo complesso. Salva un gruppo in un file separato.'
 function base(i){
  const item={...i}
- for(const k of ['material','z','label'])delete item[k]
+ for(const k of ['material','z','label','display','hidden'])delete item[k]
  return item
 }
 export function classic(s){
@@ -54,6 +54,12 @@ function checkItems(s,ids){
    if(!obj(i)||!unique(i.id)||typeof i.color!=='string'||!/^#[0-9a-f]{6}$/i.test(i.color))return 'Nome, colore o identificativo non valido.'
    if(('label'in i&&!text(i.label,70))||('material'in i&&(typeof i.material!=='string'||!Object.hasOwn(finishes,i.material))))return 'Finitura non valida.'
    if('z'in i&&(!['floor','solid'].includes(i.kind)||!number(i.z,-100,100)))return 'Quota di base fuori intervallo.'
+   if('hidden' in i&&typeof i.hidden!=='boolean')return 'Visibilità non valida.'
+   if('display' in i){
+     const d=i.display
+     if(!canStyle(i)||!plain(d,['mode','opacity'])||typeof d.mode!=='string'||!Object.hasOwn(displayModes,d.mode)||
+       !Number.isInteger(d.opacity)||!number(d.opacity,0,100))return 'Stile del solido non valido.'
+   }
    const b=base(i)
    if(i.kind==='face'){
      if(!plain(b,['kind','points','color','id'])||!list(i.points,256)||i.points.length<3||!i.points.every(vec))return 'Contorno 3D non valido.'
@@ -123,8 +129,21 @@ export function cleanup(s){
  for(const k of ['groups','tags'])s.meta[k]=s.meta[k].map(g=>({...g,ids:g.ids.filter(x=>keys.has(x))})).filter(g=>g.ids.length)
  return s
 }
-export function visible(s){
+export const displayModes={materials:'Materiali',shaded:'Ombreggiato',mono:'Monocromatico',hidden:'Linee nascoste',wire:'Solo spigoli',xray:'Raggi X',transparent:'Trasparente'}
+export const canStyle=i=>['solid','mesh','face'].includes(i.kind)
+export function withDisplay(s,ids,mode,opacity){
+ if(!Object.hasOwn(displayModes,mode)||!Number.isInteger(opacity)||opacity<0||opacity>100)throw Error('Stile non valido.')
+ return {...s,items:s.items.map(i=>{
+   if(!canStyle(i)||!ids.has(i.id))return i
+   const next={...i}
+   if(mode==='materials')delete next.display
+   else next.display={mode,opacity}
+   return next
+ })}
+}
+export function visible(s,includeHidden=false){
  const hidden=new Set(s.meta?.tags.filter(t=>t.hidden).flatMap(t=>t.ids))
+ if(!includeHidden)for(const i of s.items)if(i.hidden)hidden.add(i.id)
  return hidden.size?{...s,items:s.items.filter(i=>!hidden.has(i.id))}:s
 }
 export function center(items){

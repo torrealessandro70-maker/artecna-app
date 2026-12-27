@@ -1,16 +1,18 @@
 import {unit,setUnit,parseLength,formatLength,lengthText} from '../units.js'
 import {q,qa,esc,save,toast,modal,dirty} from '../ui.js'
 import {id,dist,along,projectWall,makeWall,makeRoom,fromRoom} from './geometry.js'
-import {targetAt} from './agganci.js'
+import {targetAt,wallTarget} from './agganci.js'
 import {capture,prepare,translated,deltaTo} from './trasferisci.js'
 import {camera,fit,overlays,snap,lineCursor,alignLine,distance3,boxKeys,clamp,fmt,clean,vertices,linePick,wallPoint} from './view.js'
-import {tools,markup,properties,layers,extent,side,paletteMenu,action} from './panel.js'
+import {tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList} from './panel.js'
 import {pianoFaccia} from './faccia.js'
 import {render,wallHeight} from './render.js'
 import {pageImage} from './base-pdf.js'
-import {sameScene,closedLine} from './project.js'
+import {sameScene,closedLine,canStyle,withDisplay} from './project.js'
 import {wallAxis,resizeWall,screenAxis} from './wall-pull.js'
 import {wallSnap} from './wall-snap.js'
+import {wallAxisPoints,joinWallAxes} from './wall-side.js'
+import {prepareParallel} from './parallel.js'
 import {pullingPlane,parallelPlanes,solidSnap} from './solid-snap.js'
 import {leggiStanze} from '../import-stanza.js'
 import {boolean,offset,follow,asMesh,push,convexParts,extrudePlane} from './kernel.js'
@@ -18,6 +20,15 @@ import {finishes,copy,meta,cleanup,check,classic,visible,center,transform,fresh,
 
 const point=p=>({x:p.x,y:p.y})
 const vertex=p=>({...point(p),z:p.z??0})
+const wallSides={left:'Sinistra',center:'Centro',right:'Destra'}
+const sideKey='artecna.quaderno3d.latoMuro.v1'
+function preferredSide(){
+  try{
+    const side=globalThis.localStorage?.getItem(sideKey)
+    if(Object.hasOwn(wallSides,side))return side
+  }catch{ /* Preferenze locali non disponibili. */ }
+  return 'center'
+}
 const multiKey=e=>e.shiftKey||e.ctrlKey||e.metaKey
 const dec=x=>/^[+-]?(?:\d+(?:[.,]\d+)?|[.,]\d+)$/.test(x.trim())?Number(x.trim().replace(',','.')):NaN
 const withUnit=label=>label+' ('+unit()+')'
@@ -81,14 +92,17 @@ export function studio({initial,preview,choose,validRoom}){
  let tool='select',draft=[],cursor=null,ruler=null,drag=null,ghost=null,reading='',pick=()=>null
  let lock=null,cam,frame=0,lastSize='',gesture=null,tab='info',sceneKey={},axes=null,edit=null,placeable=null,corner=null,faceRect=null,pathPreview=null
  let clipboard=null,batch=null,moving=null,marker=null,reference=null
+ let wallSide=preferredSide(),chain=[],parallel=null,lastDistance=.1
+ const styleBox=q('#cadStyle'),scope=q('#styleScope'),opacityInput=q('#styleTransparency')
+ let stylePreview=null
  const fingers=new Map()
- const sourcePoint=p=>tool==='line'?vertex(p):point(p)
+ const sourcePoint=p=>tool==='line'?vertex(p):tool==='wall'&&p.raised?{...point(p),raised:p.raised}:point(p)
  const tracing=()=>tool==='line'&&draft.length>1
- const placing=()=>tool==='paste'||tool==='grip'||!!moving
+ const placing=()=>tool==='paste'||tool==='grip'||!!moving||!!parallel
  const current=()=>keys.at(-1), active=()=>find(scene,current())
  const groupOf=key=>scene.meta?.groups.find(g=>g.ids.includes(key))
  const selectedItems=(s=scene)=>keys.map(k=>s.items.find(i=>i.id===k)).filter(Boolean)
- const drawScene=()=>visible(ghost||scene)
+ const drawScene=()=>visible(stylePreview||ghost||scene)
  let hoverFace=null,hoverPoint=null
  const getHit=p=>tool==='pull'?pick(p.x,p.y):linePick(cam,drawScene(),p)||pick(p.x,p.y)
  const wallMeasure=()=>tool==='pull'&&keys.length===1&&active()?.kind==='wall'&&typeof face==='string'?wallAxis(active(),face):null
@@ -109,7 +123,7 @@ export function studio({initial,preview,choose,validRoom}){
    }
    cam=camera(w,h,v)
    ctx.clearRect(0,0,w,h)
-   const state=drawScene(),preview=batch&&ghost?batch.ids:keys,selected=preview.at(-1),selection=new Set(preview)
+   const state=drawScene(),preview=parallel&&ghost?[ghost.items.at(-1).id]:batch&&ghost?batch.ids:keys,selected=preview.at(-1),selection=new Set(preview)
    const target=ghost&&drag?.snap
    pick=render(ctx,state,cam,{...opts,selected,hover:target?.id??marker?.id??hover,selection,face:tool==='pull'||typeof face!=='string'?face:null,hoverFace})
    const sel=find(state,selected)
@@ -125,7 +139,9 @@ export function studio({initial,preview,choose,validRoom}){
      input.placeholder=formatLength(size)
    }
    const value=reading||(measure?measure.label+' '+lengthText(measure.size):'')
-   overlays(ctx,cam,{draft,cursor,tool,ruler,lock,selection,selected:preview.length===1?selected:null,dims:!preview.length,scene:state,reading:value,guide,visibleH,dragging:!!drag&&!!ghost,sides:defaults.sides,axes,faceRect,pathPreview})
+   const wallPreview=tool==='wall'&&cursor&&draft.length&&dist(draft[0],cursor)>.001?
+     {...wallAxisPoints(draft[0],cursor,defaults.t,wallSide),t:defaults.t,start:chain.length>=2?chain[0].from:null}:null
+   overlays(ctx,cam,{draft,cursor,tool,ruler,lock,selection,selected:preview.length===1?selected:null,dims:!preview.length,scene:state,reading:value,guide,visibleH,dragging:!!drag&&!!ghost,sides:defaults.sides,axes,faceRect,pathPreview,wallPreview})
    if(drag?.box&&drag.end){
      const {p,end}=drag,inside=end.x>=p.x
      ctx.save();ctx.fillStyle=inside?'#126cca33':'#07945838'
@@ -138,6 +154,9 @@ export function studio({initial,preview,choose,validRoom}){
  function draw(){if(!frame)frame=requestAnimationFrame(paint)}
  function reframe(){lastSize='';draw()}
  function cancel(){
+   parallel=null
+   closeStyles()
+   chain=[]
    batch=null;moving=null;marker=null;reference=null
    hoverFace=null;hoverPoint=null
    lock=null;draft=[];ruler=null;cursor=null;hover=null;drag=null;ghost=null;reading='';input.value='';corner=null;faceRect=null;pathPreview=null;placeable=null
@@ -146,7 +165,7 @@ export function studio({initial,preview,choose,validRoom}){
    const i=active(),start=!!draft.length,axis=wallMeasure()
    q('#cadTip').textContent=corner?'Tocca l’angolo opposto sulla stessa superficie.':start?({
     room:'Tocca l’angolo opposto o scrivi le misure interne, es. 4m × 3m.',
-    wall:'Indica il punto successivo oppure punta e digita la lunghezza.',
+    wall:'Indica il punto successivo o digita la lunghezza sulla linea tracciata. Esc termina.',
     solid:'Continua il profilo. Chiudi sul punto di partenza o con Invio.',
     line:'Passa su un punto per allinearti. ↑ blocca Z. Esc conserva la linea.',
     measure:'Tocca il secondo punto per leggere la distanza sul piano.'
@@ -161,6 +180,11 @@ export function studio({initial,preview,choose,validRoom}){
    const controls=q('#cadAxis')
    const stop=action('cancelOp','X','Annulla posizionamento','Annulla')
    if(tool==='paste'||tool==='grip')controls.innerHTML='<b>'+(tool==='grip'?'Presa':'Incolla')+'</b>'+stop
+   else if(parallel)controls.innerHTML='<b>Offset · '+lengthText(lastDistance)+'</b>'+stop
+   else if(tool==='wall'){
+     controls.innerHTML=Object.entries(wallSides).map(([k,label])=>
+       '<button type="button" data-wall-side="'+k+'" title="'+(k==='center'?'Spessore a metà sui due lati':'Spessore a '+label.toLowerCase()+' nel verso del tracciamento')+'" aria-pressed="'+(k===wallSide)+'">'+label+'</button>').join('')
+   }
    else if(tool==='line'||tool==='move'&&!open(i)){
      controls.innerHTML=['X','Y','Z'].map(k=>'<button data-axis="'+k+'" title="Blocca asse '+k+'" aria-label="Blocca asse '+k+'" aria-pressed="'+(k===lock)+'">'+k+'</button>').join('')+(moving?stop:'')
      if(tool==='line'&&draft.length>=3)controls.insertAdjacentHTML('beforeend',action('closeLine','Square','Chiudi faccia','Chiudi faccia'))
@@ -186,6 +210,7 @@ export function studio({initial,preview,choose,validRoom}){
    sync()
  }
  function sync(){
+   stylePreview=null
    hoverFace=null;hoverPoint=null
    const state=visible(scene)
    keys=keys.filter(k=>find(state,k))
@@ -213,15 +238,70 @@ export function studio({initial,preview,choose,validRoom}){
    if(!more.hidden)more.innerHTML=exitEdit+side(tab,scene,keys,opts)
    const g=groupOf(current())
    q('#cadProps').innerHTML=exitEdit+(keys.length>1||(g&&g.id!==edit)?'<h2>'+esc(g&&g.ids.length===keys.length?g.name:'Selezione')+'</h2><p>'+keys.length+' elementi selezionati</p><div class="cadOptions">'+(g?action('editGroup','Pencil','Modifica gruppo','Modifica gruppo'):action('group','Group','Crea gruppo','Raggruppa'))+action('duplicate','Copy','Duplica','Duplica')+action('remove','Trash2','Rimuovi','Elimina')+'</div>':properties(active(),defaults,state,tool))
+   const styling=selectedItems().some(canStyle)
+   if(keys.length&&selectedItems().length)q('#cadProps').insertAdjacentHTML('beforeend','<div class="cadOptions">'+
+     (styling?action('styles','Box','Stile solidi','Stile solidi'):'')+action('hide','EyeOff','Nascondi selezione','Nascondi')+'</div>')
+   if(!styleBox.hidden)refreshStyles()
    if(base)q('#cadProps').insertAdjacentHTML('beforeend',
      '<div class="cadBase"><span>Pianta PDF · pag. '+base.source.page+' · '+lengthText(base.metres)+'</span><div class="cadOptions">'+
      action('togglePDF',base.hidden?'EyeOff':'Eye',base.hidden?'Mostra pianta PDF':'Nascondi pianta PDF',base.hidden?'Mostra':'Nascondi')+
      action('pdf','PencilRuler','Gestisci scala e opacità','Calibra')+action('removePDF','Trash2','Rimuovi pianta PDF')+'</div></div>')
    const offset=q('.cadRows')?.scrollTop||0
-   q('#cadList').innerHTML=layers(state,new Set(keys))
+   q('#cadList').innerHTML=hiddenList(scene)+layers(state,new Set(keys))
    q('.cadRows').scrollTop=offset
    q('#cadScenes').innerHTML=(scene.meta?.scenes||[]).map((s,i)=>'<button data-org="scene" data-key="'+s.id+'" title="'+esc(s.name)+'">'+(i+1)+'</button>').join('')
    tips();draw()
+ }
+ function closeStyles(){
+   styleBox.hidden=true;stylePreview=null;draw()
+ }
+ function styleItems(){
+   return (scope.value==='all'?scene.items:selectedItems()).filter(canStyle)
+ }
+ function refreshStyles(){
+   const all=scene.items.filter(canStyle),selected=selectedItems().filter(canStyle)
+   if(!all.length)return closeStyles()
+   const useAll=scope.value==='all'||!selected.length
+   scope.innerHTML=(selected.length?'<option value="selected">Selezione ('+selected.length+')</option>':'')+
+     '<option value="all">Tutti i solidi ('+all.length+')</option>'
+   scope.value=useAll?'all':'selected'
+   const items=styleItems(),mode=i=>i.display?.mode||'materials',alpha=i=>i.display?.opacity??100
+   for(const b of qa('[data-mode]',styleBox))b.setAttribute('aria-pressed',String(items.every(i=>mode(i)===b.dataset.mode)))
+   const level=alpha(items[0])
+   opacityInput.value=String(100-level)
+   q('#styleAmount').textContent=items.every(i=>alpha(i)===level)?opacityInput.value+'%':'Mista'
+ }
+ function applyStyle(mode,opacity,preview=false){
+   const ids=new Set(styleItems().map(i=>i.id))
+   const next=withDisplay(scene,ids,mode,opacity)
+   if(preview){stylePreview=next;draw()}
+   else commit(next)
+ }
+ function adjustTransparency(live){
+   const value=Number(opacityInput.value)
+   q('#styleAmount').textContent=value+'%'
+   applyStyle(styleItems().every(i=>i.display?.mode==='xray')?'xray':'transparent',100-value,live)
+ }
+ scope.onchange=()=>{stylePreview=null;refreshStyles();draw()}
+ opacityInput.oninput=()=>adjustTransparency(true)
+ opacityInput.onchange=()=>adjustTransparency(false)
+ function visibility(hide,id=null){
+   const selected=new Set(keys)
+   if(hide&&!selectedItems().length)return toast('Seleziona un elemento. Per nascondere porte e finestre scegli il muro.')
+   const s=copy(scene)
+   let count=0
+   for(const i of s.items){
+     if(hide&&selected.has(i.id)){i.hidden=true;count++}
+     else if(!hide&&i.hidden&&(!id||id===i.id)){delete i.hidden;count++}
+   }
+   if(!count)return toast('Nessun elemento nascosto manualmente.')
+   closeStyles()
+   const empty=!visible(scene).items.length
+   if(commit(s,hide?[]:keys)){
+     if(empty&&!hide)reframe()
+     if(hide)toast('Nascosti nel disegno. Restano nel computo.')
+     else if(id&&!find(visible(s),id))toast('L’elemento appartiene anche a un tag nascosto.')
+   }
  }
  function select(key,multiple=false,faceIndex=null){
    if(tool==='pull'&&(key!==current()||faceIndex!==face))input.value=''
@@ -287,6 +367,23 @@ export function studio({initial,preview,choose,validRoom}){
  function updatePlacement(p,e,apply=false){
    marker=null;ghost=null;reading=''
    try{
+     if(parallel){
+       const view=[cam.w,cam.h,cam.az,cam.el,cam.unit,v.dx,v.dy,v.center.x,v.center.y,v.center.z].join()
+       if(view!==parallel.view){
+         parallel.place=prepareParallel(parallel.source,cam)
+         parallel.view=view
+       }
+       const {item,hint}=parallel.place(p,lastDistance)
+       reading=hint+' · '+lengthText(lastDistance)
+       if(apply){
+         if(add([item],item.id))done()
+       }else{
+         const next={...scene,items:[...scene.items,item]},issue=check(next)
+         if(issue)fail(issue)
+         ghost=next
+       }
+       return
+     }
      if(tool==='grip'){
        marker=gripAt(p,e)
        if(!marker){if(apply)toast('Indica un punto sull’elemento selezionato.');return}
@@ -382,15 +479,33 @@ export function studio({initial,preview,choose,validRoom}){
    const d=['door','window'].includes(tool)?defaults[tool]:defaults
    const range={h:[.1,20],t:[.04,.8],w:[.1,20],sill:[0,20],solidHeight:[.02,20],sides:[3,60],distance:[-100,100]}[k]
    if(!range||!number(n,...range)||(k==='sides'&&!Number.isInteger(n))){toast('Misura fuori intervallo.');sync();return}
-   d[k]=n;el.value=k==='sides'?String(n):formatLength(n)
+   d[k]=n;el.value=k==='sides'?String(n):formatLength(n);draw()
  }
- function add(items,key=null){
-   const s={...scene,items:[...scene.items,...items]}
+ function add(items,key=null,base=scene){
+   const s={...base,items:[...base.items,...items]}
    if(edit){
      s.meta=copy(scene.meta)
      s.meta.groups.find(g=>g.id===edit).ids.push(...items.map(i=>i.id))
    }
    return commit(s,key)
+ }
+ function addWall(a,p){
+   const closing=chain.length>=2&&dist(chain[0].from,p)<1e-6
+   const axis=wallAxisPoints(a,p,defaults.t,wallSide)
+   const wall=makeWall(axis.a,axis.b,defaults.h,defaults.t)
+   // Il riferimento resta sul bordo tracciato. Il raccordo riguarda solo
+   // la catena corrente e fa parte dello stesso passo di Annulla.
+   const state=chain.length?copy(scene):scene
+   const last=chain.length&&find(state,chain.at(-1).id)
+   if(last)joinWallAxes(last,wall,a)
+   if(closing){
+     const first=find(state,chain[0].id)
+     if(first)joinWallAxes(wall,first,p)
+   }
+   if(!add([wall],null,state))return false
+   if(closing){chain=[];draft=[]}
+   else{chain.push({id:wall.id,from:a});draft=[p]}
+   return true
  }
  function done(){
    cancel();tool='select';face=null;sync()
@@ -428,8 +543,7 @@ export function studio({initial,preview,choose,validRoom}){
      if(!add(makeRoom(a,p,defaults.h,defaults.t)))return
      done();if(wasEmpty)reframe();return
    }else if(tool==='wall'){
-     if(!add([makeWall(a,p,defaults.h,defaults.t)]))return
-     draft=[p]
+     if(!addWall(a,p))return
    }else if(['solid','line','free'].includes(tool)){
      if(draft.length>=(tool==='solid'?60:512))return toast('Chiudi la traccia prima di aggiungere altri vertici.')
      draft.push(p)
@@ -477,6 +591,10 @@ export function studio({initial,preview,choose,validRoom}){
    if(values.length>3||measurements.some(n=>!Number.isFinite(n)))return toast(scalarInput()?'Usa un numero senza unità.':'Scrivi la misura, per esempio 25cm, 250mm o 0,25m.')
    const [x,y,z]=measurements
    const a=draft.at(-1),i=active()
+   if(parallel){
+     if(values.length!==1||!number(x,.00001,200))return toast('Scrivi una sola distanza positiva.')
+     lastDistance=x;input.value='';reading='';ghost=null;tips();draw();return
+   }
    if(tool==='paste'||tool==='grip')return toast('Indica il punto sul disegno.')
    if(moving){moving=null;marker=null;ghost=null;reading='';tips();draw()}
    if(tool==='room'||tool==='rect'){
@@ -657,7 +775,25 @@ export function studio({initial,preview,choose,validRoom}){
      const pos=lineCursor(p,cam,a,{snap:use,ortho,step:opts.step},axes,lock,target?.hint?target:null)
      return use&&a&&!target?.hint?alignLine(p,cam,pos,draft,state,axes,reference):pos
    }
-   const pos=snap(p,cam,visible(scene),a,opts.snap&&!e.altKey&&tool!=='free',opts.ortho||e.shiftKey,opts.step,axes)
+   if(tool==='wall'&&a&&chain.length>=2&&opts.snap&&!e.altKey){
+     const first=chain[0].from,dir=lock&&axisVector(1)
+     if(dist(p,cam.project(first.x,first.y))<11&&(!dir||Math.abs((first.x-a.x)*dir.y-(first.y-a.y)*dir.x)<1e-6))
+       return {...first,hint:'Chiudi'}
+   }
+   const state=visible(scene),enabled=opts.snap&&!e.altKey&&tool!=='free',ortho=opts.ortho||e.shiftKey
+   if(tool==='wall'&&enabled){
+     const hit=wallTarget(p,cam,state,opts)
+     if(hit){
+       if(!a||!lock&&!ortho)return hit
+       const dx=hit.x-a.x,dy=hit.y-a.y
+       const compatible=k=>{
+         const u=axisVector(1),x=k==='X'?u.x:-u.y,y=k==='X'?u.y:u.x
+         return Math.abs(dx*y-dy*x)<1e-6
+       }
+       if(compatible('X')||(!lock&&compatible('Y')))return hit
+     }
+   }
+   const pos=snap(p,cam,state,a,enabled,ortho,opts.step,axes)
    if(!a||!lock||lock==='Z')return pos
    const dir=axisVector(1),d=axisVector((pos.x-a.x)*dir.x+(pos.y-a.y)*dir.y)
    return {x:a.x+d.x,y:a.y+d.y,hint:'Asse '+lock}
@@ -669,6 +805,7 @@ export function studio({initial,preview,choose,validRoom}){
  canvas.oncontextmenu=e=>e.preventDefault()
  canvas.onpointerdown=protect(e=>{
    if(!cam||fingers.size>=2)return
+   if(!styleBox.hidden)closeStyles()
    if(e.button===2&&(draft.length||placing())){if(tracing()||placing())escape();else{cancel();sync()}return}
    canvas.setPointerCapture(e.pointerId)
    const p=local(e)
@@ -942,6 +1079,10 @@ export function studio({initial,preview,choose,validRoom}){
  }
  function undo(redo=false){
    if(placing()){done();return}
+   if(!redo&&tool==='wall'&&chain.length&&history.length&&!find(history.at(-1),chain.at(-1).id)){
+     future.push(scene);scene=history.pop();draft=[chain.pop().from]
+     cursor=null;input.value='';sync();return
+   }
    if(!redo&&draft.length){draft.pop();cursor=null;reference=null;sync();return}
    const pop=redo?future:history
    if(!pop.length)return
@@ -956,6 +1097,24 @@ export function studio({initial,preview,choose,validRoom}){
    return items
  }
  function offsetTool(){
+   const i=active()
+   if(keys.length!==1||!['path','wall','floor','solid','face'].includes(i?.kind))
+     fail('Seleziona una linea, un muro o un contorno poi premi Offset.')
+   const extra=['wall','solid','floor'].includes(i.kind)
+   const el=askForm('Offset',field('parallel','Distanza',lastDistance)+
+     '<p>Digita una distanza positiva. Poi indica con un clic il lato della parallela.'+
+     (i.kind==='wall'?' La distanza si misura da asse ad asse.':'')+'</p>'+
+     (extra?'<button class="plain" id="advancedOffset">Opzioni avanzate</button>':''),()=>{
+       const d=val('parallel',.00001,200)
+       cancel();tool='parallel';lastDistance=d;parallel={source:i};face=null;sync()
+       if(window.innerWidth<=800)canvas.scrollIntoView({block:'nearest'})
+     },'Scegli il lato')
+   q('#parallel').onkeydown=event=>{
+     if(event.key==='Enter'){event.preventDefault();q('#modalAction').click()}
+   }
+   if(extra)q('#advancedOffset').onclick=()=>{el.close();advancedOffset()}
+ }
+ function advancedOffset(){
    const i=active(),wall=i?.kind==='wall'
    if(keys.length!==1||(!wall&&!['solid','floor'].includes(i?.kind)))fail('Scegli un muro o una superficie con un contorno chiuso.')
    askForm('Offset',field('parallel','Distanza',.1)+(wall?'<p>Usa il segno meno per cambiare lato.</p>':
@@ -1077,7 +1236,7 @@ export function studio({initial,preview,choose,validRoom}){
        const {apriCatalogo}=await import('./catalogo.js')
        return apriCatalogo(data=>{chooseTool('place');placeable=data;window.scrollTo(0,0)})
      }
-     if(!visible(scene).items.length&&!(k==='print'&&scene.underlay&&!scene.underlay.hidden))fail('Inserisci prima un elemento visibile nel progetto.')
+     if(!visible(scene,k==='bill').items.length&&!(k==='print'&&scene.underlay&&!scene.underlay.hidden))fail('Inserisci prima un elemento visibile nel progetto.')
      if(k==='print'){
        if(draft.length>1)fail('Termina il tracciamento prima di stampare la pianta.')
        const {apriStampa}=await import('./stampa.js')
@@ -1085,7 +1244,7 @@ export function studio({initial,preview,choose,validRoom}){
      }
      if(k==='bill'){
        const {apriComputo}=await import('./computo.js')
-       return apriComputo(visible(scene),{prices:scene.meta?.prices||{},onPrices:p=>{
+       return apriComputo(visible(scene,true),{prices:scene.meta?.prices||{},onPrices:p=>{
          const s=copy(scene);meta(s).prices={...p};return commit(s)
        }})
      }
@@ -1104,6 +1263,25 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='copy'||k==='copyQuick')return copySelection()
    if(k==='paste'||k==='pasteQuick')return beginPaste()
    if(k==='grip'){requireItems();return chooseTool('grip')}
+   if(k==='styles'){
+     if(!scene.items.some(canStyle))return toast('Disegna prima un solido o una faccia.')
+     if(!styleBox.hidden)return closeStyles()
+     styleBox.hidden=false;scope.selectedIndex=-1;refreshStyles()
+     if(window.innerWidth<=800)styleBox.scrollIntoView({block:'nearest'})
+     return
+   }
+   if(k==='closeStyles')return closeStyles()
+   if(k==='hide'||k==='showAll')return visibility(k==='hide')
+   if(k==='show'){
+     const html=hiddenList(scene)
+     if(!html)return toast('Nessun elemento nascosto manualmente.')
+     const dlg=modal('Mostra elementi',html+'<p>I tag hanno comandi separati in Struttura.</p>')
+     q('.hiddenRows',dlg).onclick=e=>{
+       const b=e.target.closest('button')
+       if(b){dlg.close();visibility(false,b.dataset.show||null)}
+     }
+     return
+   }
    if(k==='open')return q('#cadFile').click()
    if(k==='makeFace'&&keys.length===1&&active()?.kind==='path'){
      return change(current(),item=>{
@@ -1126,7 +1304,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='new')return modal('Nuovo disegno','<p>Inizia su una pianta vuota.'+(scene!==saved?' Le modifiche non salvate al disegno attuale andranno perse.':'')+'</p><label>Nome<input id="cadNewName" maxlength="90" value="Nuovo progetto"></label>','Crea disegno',()=>replace({name:q('#cadNewName').value.trim()||'Nuovo progetto',items:[]},{plan:true}))
    if(k==='save'){
      if(draft.length>1)return toast('Chiudi la forma o interrompi il tracciamento prima di salvare.')
-     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||'z'in i)
+     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.hidden||'z'in i)
      const file=new Blob([JSON.stringify({formato:extended?'ARTECNA-MODELLO-3':'ARTECNA-MODELLO-2',scene})],{type:'application/json'})
      if(file.size>16e6)fail('Modello oltre 16 MB. Riduci la complessità delle copie prima di esportare.')
      save(file,'ARTECNA-modello-3D.json')
@@ -1230,7 +1408,16 @@ export function studio({initial,preview,choose,validRoom}){
    const b=e.target.closest('button')
    if(!b||b.disabled)return
    const d=b.dataset
+   if(d.show)return visibility(false,d.show)
+   if(d.mode)return applyStyle(d.mode,d.mode==='xray'?30:d.mode==='transparent'?45:100)
+   if(!styleBox.hidden&&!b.closest('#cadStyle')&&d.act!=='styles')closeStyles()
    if(d.axis)return toggleAxis(d.axis)
+   if(d.wallSide&&tool==='wall'&&Object.hasOwn(wallSides,d.wallSide)){
+     wallSide=d.wallSide
+     try{globalThis.localStorage.setItem(sideKey,wallSide)}
+     catch{toast('Il browser blocca le preferenze. Lato attivo per questa sessione.')}
+     tips();draw();return
+   }
    if((d.org||d.id||d.paint)&&tracing()&&!finish())return
    if(d.menu){root.classList.remove('wide');setMenu(d.menu);sync()}
    if(d.tab)showTab(d.tab)
@@ -1266,6 +1453,7 @@ export function studio({initial,preview,choose,validRoom}){
  })
  input.onfocus=()=>input.select()
  function escape(){
+   if(!styleBox.hidden){closeStyles();return true}
    if(drag?.box){drag=null;reading='';draw();return true}
    if(tracing()){finish();return true}
    if(placing()){done();return true}
@@ -1277,6 +1465,7 @@ export function studio({initial,preview,choose,validRoom}){
  document.addEventListener('keydown',protect(e=>{
    if(root.hidden||q('dialog[open]')||e.isComposing||e.target.id==='cadUnit')return
    const key=e.key.toLowerCase()
+   if(!styleBox.hidden&&key==='escape'){e.preventDefault();closeStyles();return}
    if(e.target.matches('input,select,textarea')){
      if(key==='enter'){
        e.preventDefault()

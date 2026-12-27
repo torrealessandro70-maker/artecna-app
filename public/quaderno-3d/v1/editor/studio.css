@@ -286,6 +286,8 @@
 #cadAxis [data-axis=Z]{--axis:#1569bb}
 #studio #cadAxis [data-axis][aria-pressed=true]{color:white;background:var(--axis)}
 #studio #cadAxis [data-act=cancelOp]{color:#a53625}
+#studio #cadAxis [data-wall-side]{min-height:36px;border-radius:6px;color:#213e5b}
+#studio #cadAxis [data-wall-side][aria-pressed=true]{color:white;background:#095bb5}
 @container(max-width:550px){
  #cadAxis{right:6px;top:52px;max-width:calc(100% - 12px)}
  #studio #cadAxis button{padding-inline:7px;gap:4px}
@@ -337,6 +339,31 @@
  #pdfSize:empty{display:none}
  #calibraPDF footer{flex-wrap:wrap}
  #calibraPDF footer small{max-width:none;flex-basis:100%;font-size:12px}
- #pdfGuide{font-size:13px}
+ #pdfGuide{font-size:13px;min-height:55px}
  #calibraPDF details{padding:0 10px 7px}
+}
+
+/* Opzioni del disegno a portata di mano anche a pannello chiuso. */
+#cadStyle{
+ position:absolute;z-index:4;top:61px;left:14px;width:min(297px,calc(100% - 28px));max-height:calc(100% - 74px);
+ overflow:auto;overscroll-behavior:contain;background:white;padding:8px 12px;border:1px solid #bfd2e5;
+ border-radius:12px;box-shadow:0 6px 26px #0f37562e;color:#143d66;font-size:14px
+}
+#cadStyle select{display:block;width:100%;margin:4px 0 9px;padding:7px 28px 7px 9px;font-size:14px}
+#cadStyle .styleChoices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
+#cadStyle button[data-mode]{border:1px solid #d5e0eb;font-size:13px;font-weight:550;padding:4px 2px}
+#cadStyle button[aria-pressed=true]{color:white;background:#125caa;border-color:#125caa}
+#cadStyle [data-mode=transparent]{grid-column:1/-1}
+#cadStyle label{margin:10px 0 0;font-size:13px}
+#cadStyle output{color:#095bb5;font-weight:bold}
+#cadStyle input{padding:0;display:block;width:100%;min-height:32px;accent-color:#145da7;margin:0}
+.hiddenRows{margin:8px 0 12px;border-bottom:1px solid #d1dce7;padding-bottom:7px}
+.hiddenRows button{padding:7px;font-size:13px}
+.hiddenRows button[data-show]{color:#355779;width:100%;display:flex;justify-content:flex-start;gap:7px}
+.hiddenRows button[data-show] span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hiddenRows button[data-show] small{font-size:12px;color:#0a5ba7;margin-left:auto}
+@container(max-width:550px){
+ #cadStyle{top:5px;left:6px;max-height:calc(100% - 10px);width:min(295px,calc(100% - 12px));padding:5px 9px}
+ #cadStyle select{margin:1px 0 5px}
+ #cadStyle label{margin:5px 0 0}
 }

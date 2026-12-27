@@ -108,6 +108,8 @@ function model(vertices,faces,source={}){
   const result={id:source.id??id(),kind:'mesh',vertices,faces,color:source.color??'#a1bbd3'}
   if(source.material)result.material=source.material
   if(source.label)result.label=source.label
+  if(source.display)result.display={...source.display}
+  if(source.hidden)result.hidden=true
   return result
 }
 function winding(m){

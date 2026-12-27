@@ -2,12 +2,12 @@ import {glyphs} from './glyphs.js'
 import {dist,area} from './geometry.js'
 import {unit,formatLength,lengthText,areaText} from '../units.js'
 import {esc} from '../ui.js'
-import {classic,finishes,pointsOf,lineLength,distance3} from './project.js'
+import {classic,finishes,pointsOf,lineLength,distance3,displayModes} from './project.js'
 import {planeArea} from './kernel.js'
 
 export const tools={
  select:['MousePointer2','Seleziona','V','Trascina verso destra per includere gli oggetti interi, verso sinistra anche quelli toccati. Maiusc aggiunge.'],
- wall:['BrickWall','Muro','M','Indica due punti sull’asse del muro. Continua il tracciato o premi Esc.'],
+ wall:['BrickWall','Muro','M','Scegli dove mettere lo spessore rispetto al verso del tratto. Indica il primo punto.'],
  room:['House','Stanza','R','Indica gli angoli opposti o scrivi le misure interne, es. 4m × 3m.'],
  door:['DoorOpen','Porta','P','Tocca un muro nel punto dove vuoi il centro della porta.'],
  window:['PanelsTopLeft','Finestra','F','Tocca un muro nel punto dove vuoi il centro della finestra.'],
@@ -24,6 +24,7 @@ export const tools={
  pull:['ArrowUpFromLine','Spingi/Tira','E','Trascina una faccia del solido o del muro. Sul muro scegli la sommità, un fianco o una testata.'],
  move:['Move','Sposta','S','Trascina o indica presa e destinazione. Puoi digitare X × Y × Z.'],
  paste:['Clipboard','Incolla','','Indica dove posare la copia. Alt sospende gli agganci. Esc annulla.'],
+ parallel:['SquareStack','Offset','','Indica il lato della parallela. Puoi digitare un’altra distanza o annullare con Esc.'],
  grip:['Crosshair','Copia con punto','','Scegli il punto di presa sulla selezione, poi indica la destinazione.'],
  rotate:['RotateCw','Ruota','U','Trascina intorno alla selezione oppure digita i gradi.'],
  scale:['Scaling','Scala','Z','Trascina dal centro verso l’esterno o scrivi un fattore, es. 1,25.'],
@@ -55,7 +56,7 @@ const topTools={
  Modifica:action('copy','Copy','Copia (Ctrl + C)','Copia')+action('paste','Clipboard','Incolla (Ctrl + V)','Incolla')+toolList('move')+cmd('grip','Crosshair','Copia con punto')+sep+toolList('pull rotate scale')+cmd('offset','SquareStack','Offset')+cmd('follow','Route','Seguimi')+cmd('duplicate','Copy','Duplica')+cmd('intersect','Blend','Interseca')+cmd('subtract','Scissors','Sottrai')+cmd('union','Combine','Unisci')+toolList('erase'),
  Misura:toolList('measure dim angle guide')+cmd('pdf','PencilRuler','Calibra pianta PDF')+cmd('print','Printer','Scala di stampa')+cmd('axes','Axis3d','Imposta assi')+cmd('clearMarks','Trash2','Pulisci quote'),
  Organizza:cmd('group','Group','Raggruppa')+cmd('ungroup','Ungroup','Separa')+cmd('component','Component','Crea componente')+cmd('tag','Tag','Nuovo tag')+cmd('catalog','LibraryBig','Libreria')+cmd('all','BoxSelect','Seleziona tutto'),
- Visualizza:toolList('orbit pan')+cmd('perspective','Focus','Prospettiva')+cmd('walk','Footprints','Cammina')+cmd('section','Slice','Piano di sezione')+cmd('shadow','Sun','Ombre')+cmd('scene','Camera','Salva scena')+cmd('render','Aperture','Rendering')+cmd('preview','Sofa','Vista arredata')
+ Visualizza:cmd('styles','Box','Stile solidi')+cmd('hide','EyeOff','Nascondi')+cmd('show','Eye','Mostra')+cmd('showAll','Layers2','Mostra tutto')+sep+toolList('orbit pan')+cmd('perspective','Focus','Prospettiva')+cmd('walk','Footprints','Cammina')+cmd('section','Slice','Piano di sezione')+cmd('shadow','Sun','Ombre')+cmd('scene','Camera','Salva scena')+cmd('render','Aperture','Rendering')+cmd('preview','Sofa','Vista arredata')
 }
 export const tabs={info:['SlidersHorizontal','Proprietà'],list:['ListTree','Struttura'],colors:['SwatchBook','Materiali'],views:['Camera','Scene']}
 export function markup(){
@@ -70,6 +71,11 @@ export function markup(){
  '<div class="cadTop"><div class="cadCluster">'+action('plan','Grid2x2','Pianta 2D','Pianta 2D')+action('iso','Box','Vista 3D','Vista 3D')+action('walk','Footprints','Cammina nel progetto','Cammina')+'</div>'+
  '<div class="cadCluster">'+action('cut','Layers2','Sezione pareti anteriori','Sezione')+action('fit','Scan','Inquadra tutto')+action('wide','Maximize2','Area di lavoro estesa')+action('sidebar','PanelRight','Pannelli laterali')+'</div></div>'+
  '<div id="cadScenes"></div><div id="cadAxis" role="toolbar" aria-label="Comandi della selezione e degli assi"></div>'+
+ '<section id="cadStyle" hidden aria-label="Stile solidi"><div class="spread"><b>Stile solidi</b>'+action('closeStyles','X','Chiudi stili')+'</div>'+
+ '<select id="styleScope" aria-label="Applica stile a"></select><div class="styleChoices">'+
+ Object.entries(displayModes).map(([k,name])=>'<button type="button" data-mode="'+k+'">'+name+'</button>').join('')+
+ '</div><label for="styleTransparency" class="spread">Trasparenza <output id="styleAmount"></output></label>'+
+ '<input type="range" min="0" max="100" step="1" id="styleTransparency"></section>'+
  '<div class="cadBottom"><div class="cadCluster">'+action('multi','BoxSelect','Selezione multipla','Multipla')+action('grid','Grid2x2','Mostra o nascondi griglia')+action('snap','Magnet','Aggancia a griglia, vertici, spigoli e facce','Aggancio')+action('ortho','DraftingCompass','Allinea agli assi di disegno','Orto')+'</div><div class="cadCluster">'+units+action('out','Minus','Riduci zoom')+'<button data-act="reset" title="Ripristina zoom">100%</button>'+action('in','Plus','Aumenta zoom')+'</div></div>'+
  '</div><aside id="cadPanel"><div class="cadTabRow">'+Object.entries(tabs).map(([k,[ic,t]])=>'<button data-tab="'+k+'" title="'+t+'">'+glyph(ic,18)+t+'</button>').join('')+'</div>'+
  '<div id="cadInfo"><div class="cadSection" id="cadProps"></div><div class="cadSection" id="cadList"></div></div><div id="cadMore" class="cadSection" hidden></div></aside>'+
@@ -147,6 +153,16 @@ export function properties(item,defaults,scene,tool){
 export function extent(i,k){
  const a=pointsOf(i).map(p=>p[k]);return Math.max(...a)-Math.min(...a)
 }
+export function hiddenList(s){
+ const rows=[],counts={}
+ for(const i of s.items){
+   const k=i.kind,n=counts[k]=(counts[k]||0)+1
+   if(!i.hidden)continue
+   const name=esc(i.label||(k==='solid'&&!i.h?'Faccia':names[k])+' '+n)
+   rows.push('<button type="button" data-show="'+esc(i.id)+'" title="Mostra '+name+'">'+glyph('Eye',16)+'<span>'+name+'</span><small>Mostra</small></button>')
+ }
+ return rows.length?'<div class="hiddenRows"><div class="spread"><b>Nascosti ('+rows.length+')</b>'+cmd('showAll','Layers2','Mostra tutto')+'</div>'+rows.join('')+'</div>':''
+}
 export function layers(scene,sel){
  const counts={}
  function row(i){
@@ -173,5 +189,5 @@ export function side(tab,s,ids,opts){
  '<p>Per aggiungere più elementi usa Maiusc oppure Multipla. I tag nascosti sono esclusi da rendering e computo.</p>'
 }
 export function paletteMenu(){
- return '<div class="cadPalette"><h3>Strumenti</h3><div>'+Object.keys(tools).filter(k=>!['place','grip','paste'].includes(k)).map(toolButton).join('')+'</div><h3>Operazioni</h3><div>'+Object.values(topTools).slice(1).join('').replace(/<button data-tool="[^"]+"[\s\S]*?<\/button>/g,'')+cmd('bill','Calculator','Computo')+'</div></div>'
+ return '<div class="cadPalette"><h3>Strumenti</h3><div>'+Object.keys(tools).filter(k=>!['place','grip','paste','parallel'].includes(k)).map(toolButton).join('')+'</div><h3>Operazioni</h3><div>'+Object.values(topTools).slice(1).join('').replace(/<button data-tool="[^"]+"[\s\S]*?<\/button>/g,'')+cmd('bill','Calculator','Computo')+'</div></div>'
 }
