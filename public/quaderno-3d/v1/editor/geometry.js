@@ -99,7 +99,9 @@ function checkWall(wall, unique) {
   if (!Array.isArray(wall.openings) || wall.openings.length > 30) return 'Massimo 30 aperture per muro.'
   for (let i = 0; i < wall.openings.length; i++) {
     const o = wall.openings[i]
-    if (!shape(o, ['id', 'kind', 'at', 'w', 'h', 'sill']) || !unique(o.id) ||
+    const keys = ['id', 'kind', 'at', 'w', 'h', 'sill']
+    if (o?.kind === 'door' && (o.swing === 1 || o.swing === -1)) keys.push('swing')
+    if (!shape(o, keys) || !unique(o.id) ||
         !['door', 'window'].includes(o.kind)) return 'Apertura non valida o identificativo ripetuto.'
     if (!between(o.h, .1, 20) || !between(o.w, .1, length + EPS)) return 'Controlla altezza e larghezza del vano.'
     if (!between(o.sill, 0, 20) || (o.kind === 'door' && o.sill !== 0) ||

@@ -73,6 +73,13 @@ function bounds(items) {
   }
   return {x:(x+X)/2,y:(y+Y)/2,ends}
 }
+// Per i file precedenti il verso iniziale rimane quello verso il centro
+// della pianta. Una volta scelto è relativo all'asse del muro e segue
+// spostamenti, copie e rotazioni, indipendentemente dal resto del disegno.
+const swingSide=(o,n,a,center)=>o.swing??(dot(n,sub(center,a))>=0?1:-1)
+export function doorSwing(scene,wall,door){
+  return swingSide(door,normal(vector(wall.a,wall.b)),wall.a,bounds(scene.items))
+}
 function height(w,c,opts,center) {
   if(Number.isFinite(opts.section))return Math.min(w.h,Math.max(0,opts.section-(w.z??0)))
   if(!opts.cut || c.plan) return w.h
@@ -372,7 +379,7 @@ function build(c,scene,opts,styles) {
       panel(from,i,0,H,from===0,false)
       if(c.plan || high>=H-EPS){lid(lastTop,i);lastTop=j}
       if(c.plan) {
-        const s=dot(n,sub(center,a))>=0?1:-1
+        const s=swingSide(o,n,a,center)
         symbols.push({o,i,j,base:pt(i,0),u,n,s,T,pt})
       } else {
         panel(i,j,0,low,false,false)

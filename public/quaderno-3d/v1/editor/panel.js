@@ -47,6 +47,7 @@ export function glyph(k,size=19){
 export const action=(k,ic,name,label='')=>'<button type="button" data-act="'+k+'" title="'+name+'" aria-label="'+name+'">'+glyph(ic)+(label?'<span>'+label+'</span>':'')+'</button>'
 const cmd=(k,ic,name)=>action(k,ic,name,name)
 export const toWallButton=cmd('toWall','BrickWall','Trasforma in muro')
+export const doorControls=cmd('flipDoor','FlipVertical','Inverti direzione')
 const transparency=cmd('transparency','Transparency','Trasparenza')
 export const orthoButton=action('ortho','Ortho','Orto · Vincola agli assi (F8)','Orto')
 export function measureControls(tool,mode,hasReading){
@@ -167,6 +168,7 @@ export function properties(item,defaults,scene,tool){
     if(w)fields+=numField('t','Spessore',item.t)+numField('z','Quota base',item.z||0)
     if(opening)fields+=numField('at','Centro da inizio',item.at)
     if(item.kind==='window')fields+=numField('sill','Davanzale',item.sill)
+    if(item.kind==='door')buttons='<div class="cadOptions cadDoor">'+doorControls+'</div>'
     if(item.kind==='solid'||item.kind==='floor'){
       fields+=numField('z','Quota base',item.z||0)
       fields+=numField('sizeX','Ingombro X',extent(item,'x'))+numField('sizeY','Ingombro Y',extent(item,'y'))

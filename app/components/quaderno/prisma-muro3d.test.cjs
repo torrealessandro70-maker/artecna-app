@@ -1,10 +1,10 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- node:test */
 const {test,before}=require('node:test')
 const assert=require('node:assert/strict')
-let prismaMuro,pareteVerticale,muroConVani,asMesh,meshStats,boolean,extrudePlane,closedLine,validate,makeWall
+let prismaMuro,pareteVerticale,muroConVani,corpiParete,anelloMuro,asMesh,meshStats,boolean,extrudePlane,closedLine,validate,makeWall
 before(async()=>{
   const base='../../../public/quaderno-3d/v1/editor/'
-  ;({prismaMuro,pareteVerticale,muroConVani}=await import(base+'prisma-muro.js'))
+  ;({prismaMuro,pareteVerticale,muroConVani,corpiParete,anelloMuro}=await import(base+'prisma-muro.js'))
   ;({asMesh,meshStats,boolean,extrudePlane}=await import(base+'kernel.js'))
   ;({closedLine}=await import(base+'project.js'))
   ;({validate,makeWall}=await import(base+'geometry.js'))
@@ -98,6 +98,50 @@ test('Vani · conserva un foro singolo al centro senza modificare lo spessore',(
   near(result.openings[0].at,3)
   near(result.a.y,.1);near(result.b.y,.1)
 })
+test('Vani · finestra senza architrave, spalle più corte dello spessore e tagli rettangolari misti',()=>{
+  const m=asMesh(box())
+  for(const angle of [0,.5,Math.PI/2,4.2]){
+    const item=rotate(cut(m,.1,.9,5.8,2.4),angle),w=muroConVani(item)
+    validWall(item,w)
+    const [window]=w.openings
+    assert.equal(window.kind,'window')
+    near(window.at,3);near(window.h,2.1);near(window.w,5.8);near(window.sill,.9)
+    const mixed=rotate(cut(cut(cut(m,.8,-.1,.9,2.2),2.6,.8,1,1.3),4.4,1,.8,2.1),angle)
+    const result=muroConVani(mixed)
+    validWall(mixed,result)
+    assert.equal(result.openings.length,3)
+    const windows=result.openings.filter(o=>o.kind==='window')
+    assert.equal(windows.length,2)
+    assert(windows.some(o=>o.sill===1&&o.h===2))
+  }
+})
+test('Corpo 3D · il taglio a tutta altezza conserva i due tronconi e il vano non interrotto',()=>{
+  const item=cut(cut(asMesh(box()),2.8,-.1,.4,3.2),1,-.05,.9,2.15)
+  for(const angle of [0,.59,Math.PI/4,Math.PI/2]){
+    const m=rotate(item,angle),prev=structuredClone(m),parts=corpiParete(m)
+    assert.deepEqual(m,prev)
+    assert.equal(parts.length,2)
+    near(parts.reduce((v,p)=>v+meshStats(p).volume,0),meshStats(m).volume)
+    const [door,plain]=parts.sort((a,b)=>b.vertices.length-a.vertices.length)
+    const w=muroConVani(door)
+    validWall(door,w)
+    near(len(w.a,w.b),2.8);near(w.t,.2);near(w.z,3)
+    assert.equal(w.openings.length,1)
+    const prism=prismaMuro(plain)
+    assert.equal(prism.points.length,4)
+    near(prism.z,3);near(prism.h,3)
+  }
+})
+test('Corpo 3D · componenti separate anche a quote diverse, nessun muro nei vuoti interni',()=>{
+  const m=asMesh(box()),body=boolean(m,box(0,0,7,5,.3,1.8),'union')
+  const prisms=corpiParete(body).map(prismaMuro).sort((a,b)=>a.z-b.z)
+  assert.equal(prisms.length,2)
+  near(prisms[0].z,3);near(prisms[0].h,3);near(prisms[1].z,7);near(prisms[1].h,1.8)
+  assert.throws(()=>corpiParete(boolean(m,box(1,.05,4,1,.1,1),'subtract')),/interni/)
+  const niche=boolean(m,box(1,-.1,4,1,.2,3),'subtract')
+  assert.equal(corpiParete(niche).length,1)
+  assert.throws(()=>muroConVani(niche))
+})
 test('Vani · le dimensioni al limite restano valide dopo una rotazione',()=>{
   for(const t of [.04,.8]){
     const body=boolean(box(0,0,3,6,t,3),box(1,-.1,4,.1,t+.2,.1),'subtract')
@@ -107,6 +151,44 @@ test('Vani · le dimensioni al limite restano valide dopo una rotazione',()=>{
     assert.equal(result.openings[0].h,.1)
     validWall(item,result)
   }
+})
+test('Anello · il vuoto della stanza resta intatto con quattro spessori e in pianta ruotata',async()=>{
+  const {geometry}=await import('../../../public/quaderno-3d/v1/editor/render.js')
+  const {area}=await import('../../../public/quaderno-3d/v1/editor/geometry.js')
+  const body=boolean(box(0,0,3,7,5,3),box(.12,.25,2,6.53,4.35,5),'subtract')
+  for(const angle of [0,.45,Math.PI/2,1.9,-2.16]){
+    const m=rotate(body,angle),prev=structuredClone(m),parts=anelloMuro(m)
+    assert.deepEqual(m,prev)
+    assert.deepEqual(parts.map(w=>w.t).sort((a,b)=>a-b),[.12,.25,.35,.4])
+    assert(parts.every(w=>w.h===3&&w.z===3))
+    const scene={name:'Stanza',items:parts.map(w=>({...makeWall(w.a,w.b,w.h,w.t),z:w.z}))}
+    const {faces}=geometry({plan:true,az:0,el:Math.PI/2},scene,{})
+    assert.equal(faces.length,4)
+    near(faces.reduce((sum,f)=>sum+area(f.v),0)*3,meshStats(m).volume)
+    const c=Math.cos(angle),s=Math.sin(angle)
+    const rectangles=faces.map(f=>{
+      const xs=f.v.map(p=>(p.x-50)*c+(p.y+12)*s),ys=f.v.map(p=>(p.y+12)*c-(p.x-50)*s)
+      const x=Math.min(...xs),X=Math.max(...xs),y=Math.min(...ys),Y=Math.max(...ys)
+      near(area(f.v),(X-x)*(Y-y))
+      return {x,X,y,Y}
+    })
+    for(const x of [-.01,.06,3.8,6.78,7.01])for(const y of [-.01,.1,2.4,4.8,5.01]){
+      const count=rectangles.filter(r=>x>r.x&&x<r.X&&y>r.y&&y<r.Y).length
+      assert.equal(count,Number(x>0&&x<7&&y>0&&y<5&&(x<.12||x>6.65||y<.25||y>4.6)))
+    }
+  }
+})
+test('Anello · esclude solai con piccoli fori, scavi ciechi, vuoti multipli e contorni non paralleli',()=>{
+  const outer=box(0,0,3,7,5,3)
+  const angled=box(.2,.2,2,6.6,4.6,5)
+  angled.points[0].x+=.1
+  for(const cutter of [box(2,1,2,1,1,5),box(.2,.2,3.5,6.6,4.6,5),box(.02,.2,2,6.6,4.6,5),angled]){
+    const body=boolean(outer,cutter,'subtract')
+    assert.throws(()=>anelloMuro(body))
+  }
+  const left=boolean(outer,box(.2,.2,2,3,4.6,5),'subtract')
+  const pair=boolean(left,box(3.4,.2,2,3.4,4.6,5),'subtract')
+  assert.throws(()=>anelloMuro(pair))
 })
 test('Corpo 3D · nicchie, vuoti interni, fori verticali, falde e corpi slegati rimangono inalterati',()=>{
   const m=asMesh(box()),slope=structuredClone(m)

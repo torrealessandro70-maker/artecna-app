@@ -606,3 +606,21 @@
  #modal:has(.q3wallConvert) footer button{font-size:13px;padding:8px 10px}
  .q3wallConvert .measure{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+#convertCounts{display:flex;flex-wrap:wrap;gap:6px 12px;line-height:1.45;font-size:14px;margin:10px 0}
+#convertCounts span{font-weight:600;white-space:nowrap}
+#convertCounts span::before{content:"";display:inline-block;width:9px;height:9px;margin-right:5px;border-radius:50%;background:currentColor}
+.q3ready{color:#00725a}
+.q3adjust{color:#915300}
+.q3existing{color:#536479}
+.q3pending{color:#a73529}
+.q3wallConvert .q3skipped.q3pending{background:#fff1ed;color:#932d24}
+#studio #cadAxis [data-act=remainingWalls]{color:#932d24;background:#fff1ed}
+#studio #cadAxis [data-act=remainingWalls] span{display:inline}
+#cadAxis:has([data-act=remainingWalls]){flex-wrap:wrap;justify-content:flex-end}
+@media (max-width:420px){
+ #modal:has(.q3wallConvert) footer button{white-space:normal;line-height:1.2}
+ #studio #cadAxis :is([data-act=remainingWalls],[data-act=toWall]) svg{display:none}
+}
+#studio #cadAxis [data-act=flipDoor] span{display:inline}
+#studio :is(.cadDoor,#cadAxis) [data-act=flipDoor]{background:#e8f3ff;color:#115690;border:1px solid #97bfdf}
+#cadAxis:has([data-act=flipDoor]){flex-wrap:wrap;justify-content:flex-end}

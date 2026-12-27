@@ -2,7 +2,7 @@ import {dist,id,makeWall,projectWall} from './geometry.js'
 import {check,copy,distance3,visible} from './project.js'
 import {wallAxisPoints,joinWallAxes} from './wall-side.js'
 import {profiloMuro} from './profilo-muro.js'
-import {prismaMuro,pareteVerticale,muroConVani} from './prisma-muro.js'
+import {corpiParete,prismaMuro,pareteVerticale,muroConVani,anelloMuro} from './prisma-muro.js'
 
 const eps=1e-7
 export const trasformabile=item=>['solid','face','path','mesh'].includes(item?.kind)
@@ -18,18 +18,27 @@ export function vanoSotto(w,apertura){
   return {at:width/2,w:width,h:w.z-apertura.sill,sill:apertura.sill}
 }
 
-function descrivi(source){
+function descrivi(source,adatta){
   const ps=source.points
+  const profilo=points=>profiloMuro(points,{adatta})
   if(source.kind==='mesh'){
-    let prism
-    try{prism=prismaMuro(source)}
-    catch{
-      const {a,b,t,h,z,openings}=muroConVani(source)
-      return {tratti:[{a,b,t,openings}],h,z}
-    }
-    return {tratti:profiloMuro(prism.points),h:prism.h,z:prism.z}
+    // Un'apertura a tutta altezza lascia più corpi nello stesso oggetto.
+    // Ogni tratto conserva le proprie quote e i propri vani.
+    const tratti=corpiParete(source).flatMap(part=>{
+      let prism
+      try{prism=prismaMuro(part)}
+      catch{
+        try{return [muroConVani(part)]}
+        catch(error){
+          try{return anelloMuro(part)}
+          catch{throw error}
+        }
+      }
+      return profilo(prism.points).map(w=>({...w,h:prism.h,z:prism.z}))
+    })
+    return {tratti,h:tratti[0].h,z:tratti[0].z}
   }
-  if(source.kind==='solid')return {tratti:profiloMuro(ps),h:source.h,z:source.z??0}
+  if(source.kind==='solid')return {tratti:profilo(ps),h:source.h,z:source.z??0}
   if(source.kind==='face'&&!sameLevel(ps)){
     const {a,b,h,z}=pareteVerticale(source)
     return {tratti:[{a,b}],h,z}
@@ -39,7 +48,7 @@ function descrivi(source){
   if(!sameLevel(ps))throw Error('La linea cambia quota. Usa una linea sul piano o una faccia verticale.')
   const z=ps[0].z??0
   if(source.kind==='face'||distance3(ps[0],ps.at(-1))<eps)
-    return {tratti:profiloMuro(ps),h:0,z}
+    return {tratti:profilo(ps),h:0,z}
   // Gli estremi di una linea aperta definiscono la traccia del muro.
   // Elimina solo i punti intermedi allineati e consecutivi nello stesso verso.
   const path=[]
@@ -59,12 +68,13 @@ function descrivi(source){
 
 function creaTratti(entry,params){
   const {source,tratti,h,z}=entry
+  if(source.kind==='wall')return [copy(source)]
   const walls=[]
   for(const tratto of tratti){
     const {a,b}=tratto.t?tratto:wallAxisPoints(tratto.a,tratto.b,params.t,params.side)
-    const w=makeWall(a,b,h||params.h,tratto.t||params.t)
+    const w=makeWall(a,b,tratto.h??(h||params.h),tratto.t||params.t)
     if(!walls.length)w.id=source.id
-    if(z)w.z=z
+    if(tratto.z??z)w.z=tratto.z??z
     w.color=source.color
     for(const k of ['material','label'])if(k in source)w[k]=source[k]
     if(source.display?.mode==='transparent')w.display={...source.display}
@@ -77,25 +87,52 @@ function creaTratti(entry,params){
 
 // Nessuna scrittura durante l'analisi. Un profilo è accettato interamente
 // oppure rimane nel progetto, senza perderne tratti, colori o lavorazioni.
-export function analizzaPareti(scene,keys,architrave=null){
-  const ids=new Set(keys),ready=[],skipped=[],linked=new Set()
+export function analizzaPareti(scene,keys,muroDestinazione=null,{adatta=false}={}){
+  const ids=new Set(keys),ready=[],skipped=[],linked=new Set(),existing=[]
   const groups=new Map()
   for(const g of scene.meta?.groups||[])if(g.component)for(const k of g.ids)groups.set(k,g)
   for(const source of visible(scene).items){
     if(!ids.has(source.id))continue
     const name=source.label||tipi[source.kind]
+    if(source.kind==='wall')existing.push(source)
     try{
-      const entry=source===architrave&&source.kind==='wall'&&!source.openings.length?
-        {source,tratti:[{a:source.a,b:source.b,t:source.t}],h:source.h,z:source.z}:
-        {source,...descrivi(source)}
+      let entry
+      if(source===muroDestinazione&&source.kind==='wall'){
+        entry={source,tratti:[source],h:source.h,z:source.z}
+      }else{
+        try{entry={source,...descrivi(source,false)}}
+        catch(error){
+          if(!adatta||!trasformabile(source))throw error
+          entry={source,...descrivi(source,true),rettifica:true}
+        }
+      }
       const walls=creaTratti(entry,{t:.15,side:'center',h:2.8})
       const issue=check({name:'Pareti',items:walls})
       if(issue)throw Error(issue)
       ready.push(entry)
-      if(groups.has(source.id))linked.add(groups.get(source.id))
-    }catch(e){skipped.push({name,reason:e.message})}
+    }catch(e){skipped.push({source,name,reason:e.message})}
   }
-  return {ready,skipped,linked,altezza:ready.some(e=>!e.h),spessore:ready.some(e=>!e.tratti[0].t),
+  // Un riquadro può comprendere anche gli assi e i bordi usati per disegnare
+  // il solido. Non generare un secondo muro sulla stessa traccia.
+  const footprints=ready.filter(e=>e.source.kind!=='wall'&&e.tratti[0].t)
+    .flatMap(e=>e.tratti.map(w=>({...w,z:w.z??e.z,h:w.h??e.h}))).concat(existing)
+  for(let i=ready.length-1;i>=0&&footprints.length;i--){
+    const {source,tratti,z}=ready[i]
+    if(source.kind!=='path'||tratti[0].t)continue
+    if(tratti.every(({a,b})=>footprints.some(w=>{
+      const base=w.z||0
+      if(Math.abs(z-base)>eps&&Math.abs(z-base-w.h)>eps)return false
+      if(!contienePunto(w,a)||!contienePunto(w,b))return false
+      return Math.abs((b.x-a.x)*(w.b.y-w.a.y)-(b.y-a.y)*(w.b.x-w.a.x))<=eps*dist(w.a,w.b)
+    }))){
+      ready.splice(i,1)
+      skipped.push({source,name:source.label||tipi.path,duplicate:true,reason:'Traccia già coperta da una parete selezionata.'})
+    }
+  }
+  for(const {source} of ready)if(groups.has(source.id))linked.add(groups.get(source.id))
+  const pending=skipped.filter(e=>trasformabile(e.source)&&!e.duplicate)
+  return {ready,skipped,existing,linked,pending,rettifiche:ready.filter(e=>e.rettifica).length,
+    altezza:ready.some(e=>!e.h),spessore:ready.some(e=>!e.tratti[0].t),
     stili:ready.some(e=>e.source.display&&e.source.display.mode!=='transparent')}
 }
 
@@ -116,6 +153,20 @@ export function vicino(walls,p){
     if(here&&!inside||here===inside&&d<min){min=d;inside=here;chosen={index,at:q.at}}
   }
   return chosen
+}
+
+// L'origine può produrre più tratti. Limita la ricerca all'oggetto indicato,
+// anche se la selezione contiene altre pareti esattamente sovrapposte.
+export function trattoIndicato(plan,walls,id,p){
+  let start=0
+  for(const {source,tratti} of plan.ready){
+    if(source.id===id){
+      const hit=vicino(walls.slice(start,start+tratti.length),p)
+      return {...hit,index:start+hit.index}
+    }
+    start+=tratti.length
+  }
+  return null
 }
 
 // Restituisce una scena nuova. Il primo tratto mantiene l'identità di origine.

@@ -6,9 +6,9 @@ import {capture,prepare,translated,deltaTo} from './trasferisci.js'
 import {camera,fit,overlays,snap,lineCursor,alignLine,distance3,boxKeys,clamp,fmt,clean,vertices,linePick,wallPoint} from './view.js'
 import {trasformabile,contienePunto,vanoSotto} from './trasforma-muro.js'
 import {pannelloMuri} from './pannello-muri.js'
-import {toWallButton,tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands,wallSides,wallControls,orthoButton,measureControls,info} from './panel.js'
+import {toWallButton,doorControls,tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands,wallSides,wallControls,orthoButton,measureControls,info} from './panel.js'
 import {pianoFaccia} from './faccia.js'
-import {render,wallHeight} from './render.js'
+import {render,wallHeight,doorSwing} from './render.js'
 import {pageImage} from './base-pdf.js'
 import {sameScene,closedLine,replaceContour,canStyle,withDisplay,canTransparency,transparencyItems,withTransparency} from './project.js'
 import {joinedContour,selectedContour} from './contorno.js'
@@ -98,6 +98,7 @@ function updateRoom(s,r){
        const prev=old.openings.find(p=>p.kind===o.kind&&
          Math.abs((reversed?dist(old.a,old.b)-p.at:p.at)-old.t/2-(o.at-i.t/2))<1e-6)
        if(prev?.display)o.display={...prev.display}
+       if(prev?.swing)o.swing=reversed?-prev.swing:prev.swing
      }
    }
  }
@@ -125,6 +126,7 @@ export function studio({initial,preview,choose,validRoom}){
  let lock=null,cam,frame=0,lastSize='',gesture=null,tab='info',sceneKey={},axes=null,edit=null,placeable=null,corner=null,faceRect=null,pathPreview=null
  let clipboard=null,batch=null,moving=null,marker=null,reference=null
  let wallSide=preferredSide(),chain=[],parallel=null,lastDistance=.1
+ let openingSelection=[],remainingWalls=[]
  let guideMode='across',selectedGuide=null,guideOp=null,guideClip=null,lastTape=null
  let seriesStep=.6,seriesCount=4
  const styleBox=q('#cadStyle'),scope=q('#styleScope'),opacityInput=q('#styleTransparency')
@@ -145,7 +147,17 @@ export function studio({initial,preview,choose,validRoom}){
    return scene.name+' · '+level.name+' · '+lengthText(level.z)
  }
  let hoverFace=null,hoverPoint=null
- const getHit=p=>tool==='pull'?pick(p.x,p.y):linePick(cam,drawScene(),p)||pick(p.x,p.y)
+ const getHit=(p,e)=>{
+   const surface=pick(p.x,p.y)
+   if(tool==='pull')return surface
+   // Una traccia rimasta sul bordo non deve intercettare il clic sul
+   // corpo in pianta. Alt consente di riprendere la linea sottostante.
+   if(tool==='select'&&v.plan&&!e?.altKey){
+     const item=find(scene,surface)
+     if(item&&(item.kind==='wall'||item.kind==='mesh'||item.kind==='solid'&&item.h>0))return surface
+   }
+   return linePick(cam,drawScene(),p)||surface
+ }
  const wallMeasure=()=>tool==='pull'&&keys.length===1&&active()?.kind==='wall'&&typeof face==='string'?wallAxis(active(),face):null
  const scalarInput=()=>tool==='rotate'||tool==='scale'
  const measureType=()=>tool==='rotate'?'Gradi (°)':tool==='scale'?'Fattore':withUnit(
@@ -164,7 +176,8 @@ export function studio({initial,preview,choose,validRoom}){
    }
    cam=camera(w,h,v)
    ctx.clearRect(0,0,w,h)
-   const state=drawScene(),preview=parallel&&ghost?[ghost.items.at(-1).id]:batch&&ghost?batch.ids:keys,selected=preview.at(-1),selection=new Set(preview)
+   const state=drawScene(),preview=parallel&&ghost?[ghost.items.at(-1).id]:batch&&ghost?batch.ids:openingSelection.length?openingSelection:keys
+   const selected=preview.at(-1),selection=new Set(preview)
    const target=ghost&&drag?.snap
    pick=render(ctx,state,cam,{...opts,selected,hover:target?.id??marker?.id??hover,selection,face:tool==='pull'||typeof face!=='string'?face:null,hoverFace})
    const sel=find(state,selected)
@@ -196,6 +209,7 @@ export function studio({initial,preview,choose,validRoom}){
  function draw(){if(!frame)frame=requestAnimationFrame(paint)}
  function reframe(){lastSize='';draw()}
  function cancel(){
+   openingSelection=[]
    selectedGuide=null;guideOp=null;lastTape=null
    parallel=null
    closeStyles()
@@ -241,10 +255,15 @@ export function studio({initial,preview,choose,validRoom}){
      controls.innerHTML=axisButtons()+(moving?stop:'')
      if(tool==='line')controls.insertAdjacentHTML('beforeend',orthoButton)
      if(tool==='line'&&draft.length>=3)controls.insertAdjacentHTML('beforeend',action('closeLine','Square','Chiudi faccia','Chiudi faccia'))
-   }else if(tool==='select'&&(opts.multi||keys.length||clipboard)){
+   }else if(openingSelection.length&&['door','window'].includes(tool)){
+     controls.innerHTML='<b>'+openingSelection.length+' sel.</b>'+toWallButton
+     q('#cadTip').textContent='Tocca una delle pareti selezionate per trasformarle insieme e inserire il vano solo qui.'
+   }else if(tool==='select'&&(opts.multi||keys.length||clipboard||remainingWalls.length)){
      const copyable=keys.length&&!keys.some(k=>open(find(scene,k)))
      controls.innerHTML=(opts.multi||keys.length?'<b>'+keys.length+' sel.</b>':'')+
        (selectedItems().some(trasformabile)?toWallButton:'')+
+       (keys.length===1&&i?.kind==='door'?doorControls:'')+
+       (remainingWalls.length?action('remainingWalls','BoxSelect','Seleziona le forme da verificare','Da verificare · '+remainingWalls.length):'')+
        (copyable?action('copyQuick','Copy','Copia selezione','Copia'):'')+
        (clipboard?action('pasteQuick','Clipboard','Incolla selezione','Incolla'):'')
    }else controls.innerHTML=''
@@ -404,6 +423,7 @@ export function studio({initial,preview,choose,validRoom}){
    }
  }
  function select(key,multiple=false,faceIndex=null){
+   remainingWalls=[]
    selectedGuide=null;lastTape=null
    if(tool==='pull'&&(key!==current()||faceIndex!==face))input.value=''
    const parent=owner(scene,key)
@@ -417,6 +437,7 @@ export function studio({initial,preview,choose,validRoom}){
    sync()
  }
  function boxSelect(d,p){
+   remainingWalls=[]
    selectedGuide=null;lastTape=null
    const hit=boxKeys(visible(scene),cam,d.p,p,opts)
    const result=new Set(d.additive?keys:[])
@@ -517,6 +538,7 @@ export function studio({initial,preview,choose,validRoom}){
      history.push(scene);if(history.length>60)history.shift()
      scene=next;future=[]
    }
+   remainingWalls=[]
    keys=Array.isArray(key)?key:key?[key]:[]
    input.value='';sync()
    return true
@@ -528,14 +550,19 @@ export function studio({initial,preview,choose,validRoom}){
  }
  function replace(next,{modified=false,plan=false}={}){
    const msg=check(next);if(msg){toast(msg);return false}
-   cancel();history=[];future=[];keys=[];face=null;edit=null;demo=false;axes=null;tab='info'
+   cancel();history=[];future=[];keys=[];remainingWalls=[];face=null;edit=null;demo=false;axes=null;tab='info'
    sceneKey={};scene=next;saved=modified?null:scene;v.plan=plan;v.az=.59;v.el=.55;opts.cut=true;opts.section=null;opts.multi=false
    tool=plan?'room':'select';setMenu('Disegna');reframe();sync()
  }
  function chooseTool(k){
    if(tracing()&&!finish())return
    if(k==='move'&&selectedGuide)return startGuide('move',selectedGuide)
+   const savedSelection=openingSelection.length?openingSelection:
+     keys.length>1&&selectedItems().some(trasformabile)?keys.slice():[]
    cancel()
+   remainingWalls=[]
+   if(['door','window'].includes(k))openingSelection=savedSelection
+   if(k==='select'&&savedSelection.length)keys=savedSelection
    if(!['pull','move','select','rotate','scale','paint','grip'].includes(k)){keys=[];face=null}
    tool=k
    if(['pull','orbit','opening','relief'].includes(k)&&v.plan){v.plan=false;reframe()}
@@ -793,11 +820,19 @@ export function studio({initial,preview,choose,validRoom}){
    else toast('Seleziona il comando con cui vuoi applicare la misura.')
  }
  function convertWalls(ids,request=null){
-   return pannelloMuri({scene,keys:ids,request,defaults,side:wallSide,field,val,askForm,apply:({next,selection})=>{
+   if(request){
+     request.targetId=ids[0]
+     if(openingSelection.includes(request.targetId))ids=openingSelection
+   }
+   return pannelloMuri({scene,keys:ids,request,defaults,side:wallSide,field,val,askForm,apply:({next,selection,report})=>{
      if(!commit(next,selection))return false
+     remainingWalls=report?.remaining||[]
+     if(ids.length>1)opts.cut=false
      done()
-     toast(request?(request.kind==='door'?'Porta inserita':'Finestra inserita'):
-       (selection.length===1?'Muro creato':selection.length+' muri creati'))
+     const created=report?.created??(request?0:selection.length)
+     const msg=created===1?'1 muro creato':created+' muri creati'
+     toast([created?msg:'',request?(request.kind==='door'?'Porta inserita':'Finestra inserita'):'',
+       remainingWalls.length?remainingWalls.length+' da verificare':''].filter(Boolean).join(' · '))
      return true
    }})
  }
@@ -825,7 +860,8 @@ export function studio({initial,preview,choose,validRoom}){
      }
    }
    if(w?.kind!=='wall')return toast('Tocca il tratto di muro su cui inserire l’apertura.')
-   if(vanoSotto(w,defaults[tool]))return convertWalls([w.id],{kind:tool,pos,step:gridStep(e),architrave:w})
+   if(vanoSotto(w,defaults[tool])||openingSelection.includes(w.id))
+     return convertWalls([w.id],{kind:tool,pos,step:gridStep(e),architrave:w})
    const o={id:id(),kind:tool,...defaults[tool]}
    const len=dist(w.a,w.b)
    o.at=clamp(gridValue(projectWall(w,pos).at,gridStep(e)),o.w/2,len-o.w/2)
@@ -1069,7 +1105,7 @@ export function studio({initial,preview,choose,validRoom}){
      if(drag?.directGuide)guideOp=null
      marker=null;gesture=gestureInfo();ghost=null;drag=null;reading='';cursor=null;tips();draw();return
    }
-   let key=getHit(p)
+   let key=getHit(p,e)
    const fi=pick.face?.(p.x,p.y)??null
    if(e.button===0&&placing()){
      drag={k:'drop',p};updatePlacement(p,e);return
@@ -1198,7 +1234,7 @@ export function studio({initial,preview,choose,validRoom}){
        const c=center(placeable.items)
        pathPreview=placeable.items.slice(0,36).map(i=>vertices(i).slice(0,36).map(a=>({x:a.x+cursor.x-c.x,y:a.y+cursor.y-c.y})))
      }
-     const hit=drawing(tool)?null:getHit(p)
+     const hit=drawing(tool)?null:getHit(p,e)
      if(tool==='pull'){
        const fi=pick.face?.(p.x,p.y)
        hoverFace=typeof fi==='string'&&(!groupOf(hit)||groupOf(hit).id===edit)?fi:null
@@ -1370,7 +1406,7 @@ export function studio({initial,preview,choose,validRoom}){
    const pop=redo?future:history
    if(!pop.length)return
    const base=scene.underlay,floor=scene.meta?.activeStorey
-   cancel();(redo?history:future).push(scene);scene=pop.pop()
+   cancel();remainingWalls=[];(redo?history:future).push(scene);scene=pop.pop()
    if(base?.source!==scene.underlay?.source||base?.metres!==scene.underlay?.metres||floor!==scene.meta?.activeStorey)reframe()
    keys=[];edit=null;face=null;tool='select';sync()
  }
@@ -1590,7 +1626,18 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='cancelOp')return escape()
    if(tracing()&&!['grid','gridSnap','snap','ortho','wide','in','out','fit','reset','sidebar','cut','plan','iso','palette'].includes(k)&&!finish())return
    if(placing()&&!['grid','gridSnap','snap','wide','in','out','fit','reset','sidebar','cut','plan','iso','ortho'].includes(k))done()
-   if(k==='toWall')return convertWalls(keys)
+   if(k==='toWall')return convertWalls(openingSelection.length?openingSelection:keys)
+   if(k==='flipDoor'){
+     const door=active(),wall=owner(scene,current())
+     if(keys.length!==1||door?.kind!=='door'||wall?.kind!=='wall')return toast('Seleziona una porta.')
+     const swing=-doorSwing(visible(scene),wall,door)
+     if(change(door.id,o=>{o.swing=swing}))toast(v.plan?'Apertura invertita.':'Apertura invertita. Controlla l’arco in Pianta 2D.')
+     return
+   }
+   if(k==='remainingWalls'){
+     keys=remainingWalls.filter(id=>find(visible(scene),id))
+     remainingWalls=[];tab='info';return done()
+   }
    if(k==='keepDim'&&ruler){
      const next=copy(scene)
      meta(next).marks.push({id:id(),type:'dim',points:ruler.map(point),offset:28})
@@ -1669,7 +1716,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='new')return modal('Nuovo disegno','<p>Inizia su una pianta vuota.'+(scene!==saved?' Le modifiche non salvate al disegno attuale andranno perse.':'')+'</p><label>Nome<input id="cadNewName" maxlength="90" value="Nuovo progetto"></label>','Crea disegno',()=>replace({name:q('#cadNewName').value.trim()||'Nuovo progetto',items:[]},{plan:true}))
    if(k==='save'){
      if(draft.length>1)return toast('Chiudi la forma o interrompi il tracciamento prima di salvare.')
-     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.openings?.some(o=>o.display)||i.hidden||'z'in i)
+     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.openings?.some(o=>o.display||o.swing)||i.hidden||'z'in i)
      const file=new Blob([JSON.stringify({formato:extended?'ARTECNA-MODELLO-3':'ARTECNA-MODELLO-2',scene})],{type:'application/json'})
      if(file.size>16e6)fail('Modello oltre 16 MB. Riduci la complessità delle copie prima di esportare.')
      save(file,'ARTECNA-modello-3D.json')

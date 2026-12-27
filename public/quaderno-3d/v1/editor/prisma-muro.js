@@ -37,6 +37,59 @@ const range=(ps,k)=>{
   return [Math.min(...values),Math.max(...values)]
 }
 
+// Un taglio passante a tutta altezza può lasciare più tronconi nella stessa
+// mesh. Un guscio chiuso interno è invece una cavità e va conservato.
+function separati(a,b){
+  const across=(axis,p)=>axis[0]*p.x+axis[1]*p.y+axis[2]*p.z
+  for(const axis of [[1,0,0],[0,1,0],[0,0,1],...a.axes,...b.axes]){
+    const av=a.vertices.map(p=>across(axis,p)),bv=b.vertices.map(p=>across(axis,p))
+    if(Math.max(...av)+eps<Math.min(...bv)||Math.max(...bv)+eps<Math.min(...av))return true
+  }
+  return false
+}
+
+export function corpiParete(item){
+  requireShape(item?.kind==='mesh','Seleziona un corpo 3D.')
+  const m=asMesh(item),adj=m.vertices.map(()=>[]),seen=new Set(),parts=[]
+  for(const f of m.faces)for(const k of f)adj[k].push(f)
+  for(const first of m.faces){
+    if(seen.has(first))continue
+    const vertices=[],faces=[],queue=[first],ids=new Map()
+    seen.add(first)
+    while(queue.length){
+      const face=queue.pop()
+      faces.push(face.map(k=>{
+        if(!ids.has(k)){
+          ids.set(k,vertices.length)
+          vertices.push(m.vertices[k])
+          for(const next of adj[k])if(!seen.has(next)){
+            seen.add(next)
+            queue.push(next)
+          }
+        }
+        return ids.get(k)
+      }))
+    }
+    if(!parts.length&&seen.size===m.faces.length)return [m]
+    // Oltre agli assi del modello verifica quelli del tratto. Due pareti
+    // ruotate e separate possono avere riquadri sovrapposti in pianta.
+    let longest=0,axes=[]
+    for(const f of faces)for(let i=0;i<f.length;i++){
+      const a=vertices[f[i]],b=vertices[f[(i+1)%f.length]],len=length(a,b)
+      if(len<=longest||!near(a.z,b.z))continue
+      longest=len
+      const x=(b.x-a.x)/len,y=(b.y-a.y)/len
+      axes=[[x,y,0],[-y,x,0]]
+    }
+    const part={...m,vertices,faces,axes}
+    requireShape(parts.every(p=>separati(part,p)),'Il corpo contiene volumi interni o sovrapposti.')
+    parts.push(part)
+  }
+  for(const part of parts)delete part.axes
+  requireShape(near(meshStats(m).volume,parts.reduce((s,p)=>s+meshStats(p).volume,0)))
+  return parts
+}
+
 // Sui due estremi annulliamo gli spigoli interni condivisi. Restano
 // contorni orientati, inclusi quelli di eventuali aperture passanti.
 function cap(m,z,sign){
@@ -104,6 +157,40 @@ export function prismaMuro(item){
   return {points,z,h}
 }
 
+// Una stanza scavata in un parallelepipedo ha lo stesso vuoto rettangolare
+// su entrambe le basi. Il bordo interno deve seguire tutti e quattro i lati.
+export function anelloMuro(item){
+  const {points,holes,z,h}=extrusion(checked(item))
+  const message='Servono due rettangoli concentrici o sfalsati con lati paralleli e spessori da 4 a 80 cm.'
+  requireShape(holes.length===1&&points.length===4&&holes[0].length===4,message)
+  const [p,q]=points,d=length(p,q),c=(q.x-p.x)/d,s=(q.y-p.y)/d
+  const world=(x,y)=>({x:p.x+x*c-y*s,y:p.y+x*s+y*c})
+  function bounds(ring){
+    const ps=ring.map(v=>({x:(v.x-p.x)*c+(v.y-p.y)*s,y:(v.y-p.y)*c-(v.x-p.x)*s}))
+    const [x,X]=range(ps,'x'),[y,Y]=range(ps,'y')
+    requireShape(ps.every(v=>(near(v.x,x)||near(v.x,X))&&(near(v.y,y)||near(v.y,Y)))&&
+      near(Math.abs(area(ps)),(X-x)*(Y-y)),message)
+    return [x,X,y,Y]
+  }
+  const [left,right,bottom,top]=bounds(points),[x,X,y,Y]=bounds(holes[0])
+  const widths=[x-left,right-X,y-bottom,top-Y].map(metric)
+  requireShape(widths.every(t=>t>=.04&&t<=.8)&&X-x>=.1-eps&&Y-y>=.1-eps,message)
+  // Tagli diritti fra i due muri passanti, senza sovrapporre gli angoli.
+  // I capi degli assi non si toccano e il renderer mantiene questi tagli.
+  const horizontal=right-left>=top-bottom
+  const a=horizontal?left:x,b=horizontal?right:X,u=horizontal?y:bottom,v=horizontal?Y:top
+  const segments=[
+    [world(a,(bottom+y)/2),world(b,(bottom+y)/2),widths[2]],
+    [world(a,(Y+top)/2),world(b,(Y+top)/2),widths[3]],
+    [world((left+x)/2,u),world((left+x)/2,v),widths[0]],
+    [world((X+right)/2,u),world((X+right)/2,v),widths[1]]
+  ]
+  return segments.map(([a,b,t])=>{
+    const key=Math.abs(b.x-a.x)>=Math.abs(b.y-a.y)?'x':'y'
+    return a[key]<=b[key]?{a,b,t,h,z}:{a:b,b:a,t,h,z}
+  })
+}
+
 export function pareteVerticale(item){
   const message='Scegli una faccia rettangolare verticale con base orizzontale.'
   requireShape(item?.kind==='face',message)
@@ -128,23 +215,30 @@ export function pareteVerticale(item){
 }
 
 // Il prospetto di un muro rettilineo presenta un unico contorno esterno.
-// Una porta interrompe il bordo inferiore. Le finestre sono anelli interni.
+// Una porta interrompe il bordo inferiore. Le finestre possono essere
+// anelli interni o interrompere il bordo superiore fra due spalle.
 function openingsOf(outer,holes,L,h){
-  const message='Sono riconoscibili solo vani rettangolari passanti con architrave e spalle laterali.'
+  const message='Sono riconoscibili solo vani rettangolari passanti con spalle laterali.'
   const start=outer.findIndex(p=>same(p,{x:0,y:0}))
   requireShape(start>=0&&outer.length%4===0,message)
   const ring=outer.slice(start).concat(outer.slice(0,start))
-  requireShape(same(ring.at(-3),{x:L,y:0})&&same(ring.at(-2),{x:L,y:h})&&same(ring.at(-1),{x:0,y:h}),message)
+  const right=ring.findIndex(p=>same(p,{x:L,y:0}))
+  requireShape(right%4===1&&right<=ring.length-3&&same(ring[right+1],{x:L,y:h})&&same(ring.at(-1),{x:0,y:h}),message)
   const openings=[]
   function append(kind,x0,x1,sill,top){
     const w=metric(x1-x0),height=metric(top-sill)
-    requireShape(x0>eps&&x1<L-eps&&w>=.1&&height>=.1&&top<h-eps,message)
+    requireShape(x0>eps&&x1<L-eps&&w>=.1&&height>=.1&&sill>=0&&top<=h+eps,message)
     openings.push({kind,at:(x0+x1)/2,w,sill:metric(sill),h:height})
   }
-  for(let i=1;i<ring.length-3;i+=4){
+  for(let i=1;i<right;i+=4){
     const [a,b,c,d]=ring.slice(i,i+4)
-    requireShape(near(a.y,0)&&near(d.y,0)&&near(a.x,b.x)&&near(c.x,d.x)&&near(b.y,c.y),message)
+    requireShape(near(a.y,0)&&near(d.y,0)&&near(a.x,b.x)&&near(c.x,d.x)&&near(b.y,c.y)&&b.y<h-eps,message)
     append('door',a.x,d.x,0,b.y)
+  }
+  for(let i=right+2;i<ring.length-1;i+=4){
+    const [a,b,c,d]=ring.slice(i,i+4)
+    requireShape(near(a.y,h)&&near(d.y,h)&&near(a.x,b.x)&&near(c.x,d.x)&&near(b.y,c.y)&&b.y>eps,message)
+    append('window',d.x,a.x,b.y,h)
   }
   for(const hole of holes){
     const [x0,x1]=range(hole,'x'),[sill,top]=range(hole,'y')
@@ -160,18 +254,27 @@ function openingsOf(outer,holes,L,h){
 export function muroConVani(item){
   const m=checked(item),[z,top]=range(m.vertices,'z'),h=top-z
   const lids=cap(m,top,1)
-  requireShape(lids.length===1&&lids[0].length===4)
-  const lid=lids[0],i=length(lid[0],lid[1])>=length(lid[1],lid[2])?0:1
-  const p=lid[i],q=lid[i+1],len=length(p,q)
+  requireShape(lids.length<=31&&lids.every(l=>l.length===4&&area(l)>0))
+  const [p,q]=lids[0],len=length(p,q)
   let c=(q.x-p.x)/len,s=(q.y-p.y)/len
+  // Con un taglio fino alla sommità il singolo tratto sopra una spalla
+  // può essere più corto dello spessore. Confronta gli ingombri completi.
+  const span=(x,y)=>{
+    const values=m.vertices.map(v=>v.x*x+v.y*y)
+    return Math.max(...values)-Math.min(...values)
+  }
+  if(span(c,s)<span(-s,c))[c,s]=[-s,c]
   if(c< -eps||near(c,0)&&s<0){c=-c;s=-s}
   // Base ortonormale destrorsa: sviluppo, quota sul muro, profondità.
   const vertices=m.vertices.map(v=>({x:v.x*c+v.y*s,y:v.z-z,z:v.x*s-v.y*c}))
   const [left,right]=range(vertices,'x'),L=right-left
   for(const v of vertices)v.x-=left
   const {points,holes,z:back,h:t}=extrusion({...m,vertices})
-  requireShape(metric(t)>=.04&&metric(t)<=.8&&L>t+eps&&near(area(lid),L*t))
+  requireShape(metric(t)>=.04&&metric(t)<=.8&&L>t+eps)
+  const openings=openingsOf(points,holes,L,h)
+  const gaps=openings.reduce((n,o)=>n+(near(o.sill+o.h,h)?o.w:0),0)
+  requireShape(near(lids.reduce((n,l)=>n+area(l),0),(L-gaps)*t))
   const center=back+t/2
   const at=x=>({x:x*c+center*s,y:x*s-center*c})
-  return {a:at(left),b:at(right),t:metric(t),z,h,openings:openingsOf(points,holes,L,h)}
+  return {a:at(left),b:at(right),t:metric(t),z,h,openings}
 }

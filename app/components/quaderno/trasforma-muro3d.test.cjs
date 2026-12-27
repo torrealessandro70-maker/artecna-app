@@ -156,3 +156,97 @@ test('Pareti · in pianta il riquadro riconosce un architrave sopra un vano a tu
   assert.deepEqual(boxKeys(next,cam,{x:415,y:280},{x:385,y:320}),['sopra'])
   assert.deepEqual(boxKeys(next,cam,{x:385,y:280},{x:415,y:320}),[])
 })
+
+test('Pianta · da 5 selezionati a 5 muri con rettifica esplicita, senza modifiche durante l’analisi',()=>{
+  const walls=Array.from({length:5},(_,i)=>solid('p'+i,loop([[0,i],[5,i],[5,i+.2],[0,i+.2]])))
+  walls[1].points[3].x=.004
+  walls[3].points[1].y+=.001
+  const s=scene(...walls),ids=walls.map(i=>i.id),prev=structuredClone(s)
+  assert.equal(planOf(s).ready.length,3)
+  const plan=analizzaPareti(s,ids,null,{adatta:true})
+  assert.equal(plan.rettifiche,2)
+  assert.equal(plan.ready.length,5);assert.equal(plan.pending.length,0)
+  const {next,selection}=applicaPareti(s,plan,creaPareti(plan,defaults))
+  assert.deepEqual(selection,ids)
+  assert(next.items.every(w=>w.kind==='wall'&&w.h===2.9))
+  assert.deepEqual(s,prev);assert.equal(check(next),'')
+})
+
+test('Pianta · i muri esistenti, i pavimenti e le tracce sovrapposte non generano doppioni',()=>{
+  const a=solid('solido'),b={...solid('secondo'),z:4}
+  const [wall]=creaPareti(planOf(scene(b)),defaults)
+  wall.openings.push({id:'vecchio',kind:'door',w:.9,h:2.1,sill:0,at:1})
+  const line={id:'bordo',kind:'path',color,points:loop([[0,0],[6,0]])}
+  const floor={...solid('f'),kind:'floor'}
+  const other={...line,id:'altra',points:[point(0,0,9),point(6,0,9)]}
+  const s=scene(wall,floor,a,line,other)
+  const plan=planOf(s)
+  assert.equal(plan.existing.length,1);assert.equal(plan.pending.length,0)
+  assert.deepEqual(plan.ready.map(e=>e.source.id),['solido','altra'])
+  assert.deepEqual(plan.skipped.filter(e=>e.duplicate).map(e=>e.source.id),['bordo'])
+  const {next}=applicaPareti(s,plan,creaPareti(plan,defaults))
+  assert.deepEqual(next.items[0],wall);assert.deepEqual(next.items[1],floor)
+  assert.deepEqual(next.items[3],line);assert.equal(next.items[4].z,9)
+})
+
+test('Pianta · il clic individua la parete del vano anche con tratti sovrapposti',async()=>{
+  const {trattoIndicato}=await import('../../../public/quaderno-3d/v1/editor/trasforma-muro.js')
+  const s=scene(solid('sotto'),{...corner(),z:3},solid('fine'))
+  const plan=planOf(s),items=creaPareti(plan,defaults)
+  const hit=trattoIndicato(plan,items,'angolo',{x:3,y:.1})
+  assert.equal(items[hit.index].z,3)
+  assert.equal(trattoIndicato(plan,items,'nessuno',{x:3,y:.1}),null)
+  const {next}=applicaPareti(s,plan,items,vano(items[hit.index],hit.at))
+  assert.equal(next.items.length,4)
+  assert.equal(next.items.filter(w=>w.openings.length).length,1)
+  assert.equal(next.items.find(w=>w.openings.length).z,3)
+})
+
+test('Pianta · un nuovo vano sul muro già pronto conserva quello esistente e converte la selezione',()=>{
+  const [native]=creaPareti(planOf(scene(solid('nativo'))),defaults)
+  native.openings.push({id:'prima',kind:'window',w:1,h:1.2,sill:.9,at:1})
+  const s=scene(solid('nuovo'),native),prev=structuredClone(s)
+  const plan=analizzaPareti(s,['nuovo','nativo'],native,{adatta:true})
+  const items=creaPareti(plan,defaults)
+  assert.throws(()=>applicaPareti(s,plan,items,vano(native)),/sovrappongono/)
+  const {next}=applicaPareti(s,plan,items,vano(native,3.8))
+  assert.equal(next.items[0].kind,'wall');assert.equal(next.items[1].openings.length,2)
+  assert.deepEqual(next.items[1].openings[0],native.openings[0]);assert.deepEqual(s,prev)
+})
+
+test('Pianta · i due tronconi in una sola mesh mantengono le rispettive quote e il gruppo',async()=>{
+  const {asMesh,boolean}=await import('../../../public/quaderno-3d/v1/editor/kernel.js')
+  const body=boolean(asMesh({...solid('basso'),z:-3}),{...solid('alto'),z:1,h:1.6},'union')
+  const s=scene(body,solid('altro'))
+  meta(s).groups.push({id:'insieme',name:'Facciata',angle:0,scale:1,component:null,ids:[body.id]})
+  const plan=planOf(s),{next}=applicaPareti(s,plan,creaPareti(plan,defaults))
+  assert.equal(check(next),'')
+  assert.equal(next.items.length,3)
+  assert.deepEqual(next.meta.groups[0].ids,next.items.slice(0,2).map(i=>i.id))
+  const bodies=next.items.slice(0,2).sort((a,b)=>a.z-b.z)
+  near(bodies[0].z,-3);near(bodies[0].h,2.9);near(bodies[1].z,1);near(bodies[1].h,1.6)
+})
+
+test('Pianta · una forma irregolare resta evidenziabile, la parte compatibile è atomica',()=>{
+  const s=scene(solid('a'),solid('irregolare',loop([[0,1],[4,1],[4,1.2],[.4,1.2]])),solid('c'))
+  const plan=analizzaPareti(s,['a','irregolare','c'],null,{adatta:true})
+  assert.deepEqual(plan.pending.map(e=>e.source.id),['irregolare'])
+  assert.equal(plan.rettifiche,0)
+  const {next,selection}=applicaPareti(s,plan,creaPareti(plan,defaults))
+  assert.deepEqual(selection,['a','c'])
+  assert.deepEqual(next.items[1],s.items[1])
+})
+
+test('Pianta · in una selezione mista un unico anello produce quattro muri e lascia il centro libero',async()=>{
+  const {boolean}=await import('../../../public/quaderno-3d/v1/editor/kernel.js')
+  const outer=solid('stanza',loop([[0,0],[7,0],[7,5],[0,5]]))
+  const inner={...solid('vuoto',loop([[.3,.3],[6.7,.3],[6.7,4.7],[.3,4.7]])),z:-.1,h:3.2}
+  const ring=boolean(outer,inner,'subtract')
+  const s=scene(ring,solid('tramezzo',loop([[3,.3],[3.1,.3],[3.1,4.7],[3,4.7]])))
+  const plan=analizzaPareti(s,s.items.map(w=>w.id),null,{adatta:true})
+  const result=applicaPareti(s,plan,creaPareti(plan,defaults))
+  assert.equal(result.next.items.length,5)
+  assert.equal(plan.rettifiche,0)
+  assert.equal(plan.pending.length,0)
+  near(compute(result.next).stats.volume,(35-6.4*4.4+.1*4.4)*2.9)
+})
