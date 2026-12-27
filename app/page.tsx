@@ -12328,8 +12328,8 @@ onDocumentAction={gestisciAzioneDocumento}
     salvato={caricaEconomia} excel={generaExcelDaPreventivoAi} />
 )}
 
-{mostraQuaderno3D && <VistaQuaderno3D key={utente.id} chiudi={() => setMostraQuaderno3D(false)} />}
-<PianiSicurezza key={utente.id} utenteId={utente.id} db={supabase} cantieri={cantieri}
+{mostraQuaderno3D && <VistaQuaderno3D key={`quaderno-3d:${utente.id}`} chiudi={() => setMostraQuaderno3D(false)} />}
+<PianiSicurezza key={`piani-sicurezza:${utente.id}`} utenteId={utente.id} db={supabase} cantieri={cantieri}
   attivo={sezioneAttiva === 'creaPos' ? 'pos' : sezioneAttiva === 'creaPimus' ? 'pimus' : null}
   chiudi={() => setSezioneAttiva('home')} />
 

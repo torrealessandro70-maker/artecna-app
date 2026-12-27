@@ -9,6 +9,31 @@ const { estrai } = require('../../../tools/quaderno-3d/triangolazione.cjs')
 const base = path.resolve(__dirname, '../../../public/quaderno-3d/v1')
 const read = file => fs.readFileSync(path.join(base, file), 'utf8').replace(/\r/g, '')
 
+test('Avvio 3D · il Quaderno nel menu ha una chiave stabile e distinta dai pannelli adiacenti', () => {
+  const file = path.resolve(__dirname, '../../page.tsx')
+  const page = ts.createSourceFile(file, fs.readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true)
+  const panels = ['VistaQuaderno3D', 'PianiSicurezza', 'AgendaContainer']
+  const keys = new Map()
+  function visit(node) {
+    if (ts.isJsxSelfClosingElement(node) && panels.includes(node.tagName.getText())) {
+      const key = node.attributes.properties.find(p => ts.isJsxAttribute(p) && p.name.text === 'key')
+      assert.ok(key?.initializer?.expression, node.tagName.getText())
+      keys.set(node.tagName.getText(), key.initializer.expression.getText())
+    }
+    ts.forEachChild(node, visit)
+  }
+  visit(page)
+  assert.equal(keys.size, panels.length)
+  // Sulla pagina autenticata i due identificativi indicano lo stesso utente.
+  const evaluate = id => panels.map(panel => String(vm.runInNewContext(keys.get(panel), {
+    utente: { id }, idUtenteImpostazioni: id,
+  })))
+  const first = evaluate('utente-1')
+  assert.equal(new Set(first).size, panels.length, 'Chiavi React duplicate: ' + first.join(', '))
+  assert.deepEqual(evaluate('utente-1'), first)
+  assert.notEqual(evaluate('utente-2')[0], first[0])
+})
+
 test('Avvio 3D · i precaricamenti corrispondono ai moduli richiesti subito dal disegno', () => {
   const html = read('index.html')
   const preloads = [...html.matchAll(/<link rel="modulepreload" href="([^"]+)"/g)].map(m => m[1])
