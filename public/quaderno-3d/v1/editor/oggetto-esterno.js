@@ -57,7 +57,12 @@ const tint='#91afc8'
 // Unifica i vertici dello stesso spigolo anche negli STL, che descrivono
 // triangoli indipendenti. Orienta ciascuna componente senza chiudere fori.
 function shells(source,map,items,warnings){
-  const points=[],byPoint=new Map(),edges=new Map(),loops=[]
+  const points=[],byPoint=new Map(),indexed=new Map(),seams=new Map(),loops=[]
+  const edgeKey=(a,b)=>a<b?a+':'+b:b+':'+a
+  function append(table,key,side){
+    if(!table.has(key))table.set(key,[])
+    table.get(key).push(side)
+  }
   const index=i=>{
     const p=map(source.vertices[i])
     const key=axes.map(k=>Math.round(p[k]*1e8)).join(',')
@@ -71,13 +76,17 @@ function shells(source,map,items,warnings){
     const record={loop,color:source.colors[j]||tint,links:[]}
     loops.push(record)
     for(let i=0;i<loop.length;i++){
-      const a=loop[i],b=loop[(i+1)%loop.length],key=a<b?a+':'+b:b+':'+a
-      if(!edges.has(key))edges.set(key,[])
-      const edge=edges.get(key)
-      edge.push({record,forward:a<b})
-      record.links.push(edge)
+      const next=(i+1)%loop.length,a=loop[i],b=loop[next]
+      append(indexed,edgeKey(face[i],face[next]),{record,forward:a<b,seam:edgeKey(a,b)})
     }
   }
+  // Gli indici del file distinguono le parti a contatto (gradini, ante,
+  // ripiani). Riunisci per posizione solo gli spigoli rimasti senza coppia.
+  for(const edge of indexed.values()){
+    if(edge.length===1)append(seams,edge[0].seam,edge[0])
+    else for(const side of edge)side.record.links.push(edge)
+  }
+  for(const edge of seams.values())for(const side of edge)side.record.links.push(edge)
   for(const root of loops){
     if(root.reverse!==undefined)continue
     root.reverse=false

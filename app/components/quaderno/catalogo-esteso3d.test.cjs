@@ -86,3 +86,23 @@ test('Importazione · file non supportato e blocchi ricorsivi non producono ogge
   assert.throws(()=>dxf([0,'LINE',10,'NaN',20,0,11,10,21,10]))
   assert.throws(()=>dxf([0,'INSERT',2,'X',10,0,20,0],[0,'BLOCK',2,'X',10,0,20,0,0,'INSERT',2,'X',10,0,20,0,0,'ENDBLK']),/complesso/)
 })
+
+test('Importazione · gradini e mobili a contatto restano solidi distinti con lo stesso volume',()=>{
+  for(const key of ['scala','in-modulo-lineare','in-lavatrice','ed-finestra-arco','in-scaldasalviette']){
+    const original=catalog.creaOggetto(key),src=[]
+    let offset=1
+    for(const part of original.items){
+      const {vertices,faces}=kernel.asMesh(part)
+      for(const v of vertices)src.push('v '+v.x+' '+v.y+' '+v.z)
+      for(const f of faces)src.push('f '+f.map(i=>i+offset).join(' '))
+      offset+=vertices.length
+    }
+    const model=ext.readModel('elementi.obj',bytes(src.join('\n')))
+    const result=ext.createExternal(ext.layout(model,'m','Z'))
+    assert.deepEqual(result.warnings,[],key)
+    assert.equal(result.items.length,original.items.length,key)
+    assert.ok(result.items.every(m=>m.kind==='mesh'))
+    const volume=items=>items.reduce((sum,m)=>sum+kernel.meshStats(m).volume,0)
+    near(volume(original.items),volume(result.items))
+  }
+})
