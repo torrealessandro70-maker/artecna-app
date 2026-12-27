@@ -10,6 +10,7 @@ import {render,wallHeight} from './render.js'
 import {pageImage} from './base-pdf.js'
 import {sameScene,closedLine,replaceContour,canStyle,withDisplay,canTransparency,transparencyItems,withTransparency} from './project.js'
 import {joinedContour,selectedContour} from './contorno.js'
+import {strokeContour,draftContact} from './ciclo-linee.js'
 import {wallAxis,resizeWall,screenAxis} from './wall-pull.js'
 import {wallSnap} from './wall-snap.js'
 import {wallAxisPoints,joinWallAxes} from './wall-side.js'
@@ -605,7 +606,9 @@ export function studio({initial,preview,choose,validRoom}){
    cancel();tool='select';face=null;sync()
  }
  function mergeFace(match){
-   if(!commit(replaceContour(scene,match),match.face.id))return false
+   const saved=match.ids.length?commit(replaceContour(scene,match),match.face.id):
+     add([...match.rest.map(r=>r.item),match.face],match.face.id)
+   if(!saved)return false
    done()
    toast('Faccia creata · '+info(match.face))
    return true
@@ -639,7 +642,8 @@ export function studio({initial,preview,choose,validRoom}){
       (tool!=='line'||length(draft[0],p)<1e-6))return finish(true)
    if(length(a,p)<.005)return
    if(tool==='line'){
-     const match=joinedContour(visible(scene).items.filter(editableLine),[...draft,p])
+     const lines=visible(scene).items.filter(editableLine),points=[...draft,p]
+     const match=joinedContour(lines,points)||strokeContour(lines,points)
      if(match)return mergeFace(match)
    }
    if(tool==='room'){
@@ -943,11 +947,8 @@ export function studio({initial,preview,choose,validRoom}){
      const use=opts.snap&&!e.altKey,ortho=opts.ortho||e.shiftKey
      const state=visible(scene)
      if(!e.altKey&&draft.length>=3){
-       const start=draft[0]
-       if(dist(p,cam.project(start.x,start.y,start.z))<10){
-         const projected=lock||ortho?lineCursor(p,cam,a,{snap:true,ortho},axes,lock,start):start
-         if(distance3(start,projected)<1e-6)return {...start,hint:'Chiudi'}
-       }
+       const hit=draftContact(draft,p,cam,q=>lock||ortho?lineCursor(p,cam,a,{snap:true,ortho},axes,lock,q):q)
+       if(hit)return {...hit,hint:'Chiudi'}
      }
      const target=!use?null:withGuides(p,cam.plan?snap(p,cam,state,null,true,false,opts.step,axes,false):
        targetAt(p,cam,state,{...opts,faces:!a}))

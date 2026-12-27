@@ -297,7 +297,7 @@ export function closedLine(pts){
 
 // Sostituisci solo i lati usati dal contorno. Conserva le appartenenze
 // senza duplicare nel computo il perimetro come insieme di linee aperte.
-export function replaceContour(scene,{face,ids}){
+export function replaceContour(scene,{face,ids,rest=[]}){
  const used=new Set(ids)
  const items=visible(scene).items.filter(i=>used.has(i.id))
  if(!used.size||items.length!==used.size||items.some(i=>i.kind!=='path'))
@@ -308,10 +308,13 @@ export function replaceContour(scene,{face,ids}){
  }
  const next=copy(scene)
  next.items=next.items.filter(i=>!used.has(i.id))
- next.items.push(face)
+ next.items.push(...rest.map(r=>r.item),face)
  if(next.meta){
    for(const group of [...next.meta.groups,...next.meta.tags,...(next.meta.storeys||[])]){
-     if(group.ids.some(k=>used.has(k)))group.ids=[...group.ids.filter(k=>!used.has(k)),face.id]
+     if(group.ids.some(k=>used.has(k))){
+       const extra=rest.filter(r=>r.source?group.ids.includes(r.source):next.meta.groups.includes(group))
+       group.ids=[...group.ids.filter(k=>!used.has(k)),...extra.map(r=>r.item.id),face.id]
+     }
    }
  }
  return next

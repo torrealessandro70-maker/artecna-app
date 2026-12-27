@@ -3,6 +3,10 @@ import { id } from './geometry.js'
 import { localLibrary } from './libreria.js'
 import { camera, fit, overlays } from './view.js'
 import { render } from './render.js'
+import { modelliInterni,creaInterno } from './interni.js'
+import { modelliStrutture,creaStruttura } from './strutture.js'
+import { personalLayout,resizedCopy } from './oggetto-esterno.js'
+import { dimensionFields,importPanel } from './pannello-importa.js'
 
 // Misure locali in metri, centro in pianta all'origine. Ogni anteprima usa
 // esattamente i volumi che verranno consegnati al modellatore.
@@ -33,7 +37,7 @@ export const catalogo = modelli.map(([key,name,cat,w,d,h,rw,rd,rh,optional])=>{
   if(optional)fields.push(optional)
   fields.push(['z',key==='tetto'?'Quota alla gronda':'Quota di base',quota[key]||0,0,15])
   return {key,name,cat,fields}
-})
+}).concat(modelliInterni,modelliStrutture)
 
 export function creaOggetto(key,options={}){
   const model=catalogo.find(m=>m.key===key)
@@ -47,6 +51,8 @@ export function creaOggetto(key,options={}){
     }
     params[k]=value
   }
+  if(key.startsWith('in-'))return creaInterno(key,params)
+  if(key.startsWith('ed-'))return creaStruttura(key,params)
   const {w,d,h,z,n,s}=params,{legno,rovere,ferro,pietra,bianco,calce}=colors
   const items=[], label=model.name
   const X=w/2,Y=d/2
@@ -199,6 +205,8 @@ function preview(items){
 
 const fmt=n=>n.toLocaleString('it-IT',{maximumFractionDigits:3})
 const mine='I miei oggetti',stars='Preferiti'
+const categories=['Tutti',stars,mine,...[...new Set(catalogo.map(m=>m.cat))].sort((a,b)=>a.localeCompare(b,'it'))]
+const searchText=s=>s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').trim()
 const count=n=>n===1?'1 elemento':n+' elementi'
 
 // Per le selezioni personali usiamo il disegnatore completo. La proiezione
@@ -220,11 +228,15 @@ export function apriCatalogo(onPlace,{selection=[],name=''}={}){
   dialog.className='q3dialog q3catalog'
   dialog.setAttribute('aria-labelledby','q3catTitle')
   dialog.innerHTML=`
-    <header><div><h2 id="q3catTitle">Libreria oggetti</h2><p>Configura il modello, poi indica il punto di posa.</p></div><button class="q3close" aria-label="Chiudi">×</button></header>
+    <header><div><h2 id="q3catTitle">Libreria oggetti</h2><p>${catalogo.length} modelli · Modifica le misure e scegli dove posarli.</p></div><button class="q3close" aria-label="Chiudi">×</button></header>
     <div class="q3cats"><div class="q3finder">
       <div class="q3search"><input type="search" placeholder="Cerca nella libreria" aria-label="Cerca oggetti">
+        <button class="q3import primary">Importa modello</button>
+        <input hidden type="file" class="q3importFile" accept=".obj,.stl,.glb,.gltf,.dxf">
         <button class="q3save soft">Salva selezione</button></div>
-      <div class="q3filter">${['Tutti',stars,mine,'Edilizia','Arredi','Bagno'].map(cat=>'<button data-cat="'+cat+'">'+cat+'</button>').join('')}</div>
+      <p class="q3formats">OBJ · STL · GLB · glTF incorporato · DXF ASCII · max 12 MB</p>
+      <div class="q3filter">${categories.map(cat=>'<button data-cat="'+cat+'">'+cat+'</button>').join('')}</div>
+      <label class="q3category">Categoria<select aria-label="Categoria"></select></label>
       <p class="q3local" role="status"></p><p class="q3warn q3storage" role="alert"></p>
       <div class="q3assets"><p hidden></p></div>
     </div><div class="q3settings"><div class="q3focus"></div><h3></h3>
@@ -243,6 +255,29 @@ export function apriCatalogo(onPlace,{selection=[],name=''}={}){
   const list=el('.q3assets'),search=el('input[type=search]'),error=el('.q3storage'),editor=el('.q3edit')
   const input=el('#q3objectName'),focus=el('.q3settings .q3focus'),warn=el('.q3settings .q3warn')
   const saveButton=el('.q3save')
+  const selectCategory=el('.q3category select')
+  for(const cat of categories)selectCategory.add(new Option(cat,cat))
+  selectCategory.onchange=()=>setCategory(selectCategory.value)
+  const file=el('.q3importFile'),importButton=el('.q3import')
+  importButton.onclick=()=>file.click()
+  file.onchange=async()=>{
+    const source=file.files[0]
+    file.value=''
+    if(!source)return
+    importButton.disabled=true
+    error.textContent=''
+    try{
+      await importPanel(source,drawSelection,store&&((name,items)=>{
+        const key=store.save(name,items)
+        search.value=''
+        build();setCategory(mine);select(key)
+      }),(name,items)=>{
+        if(onPlace({name,items})===false)return false
+        close()
+      })
+    }catch(e){error.textContent=e.message}
+    finally{importButton.disabled=false}
+  }
   let store,assets,current,object,category='Tutti',returnTo
   try{store=localLibrary(catalogo.map(model=>model.key))}catch(e){error.textContent=e.message}
   saveButton.disabled=!store||!selection.length
@@ -278,16 +313,26 @@ export function apriCatalogo(onPlace,{selection=[],name=''}={}){
       el('.q3params').replaceChildren()
       const canvas=document.createElement('canvas')
       focus.replaceChildren(canvas)
-      drawSelection(canvas,current.items,true)
-      el('.q3details').textContent=count(current.items.length)+' · La copia sarà un gruppo indipendente.'
       object=null;el('.q3add').disabled=false
+      const base=personalLayout(current.items)
+      if(base)dimensionFields(el('.q3params'),base,(sizes,z)=>{
+        try{
+          object={name:current.name,items:resizedCopy(current.items,base,sizes,z)}
+          drawSelection(canvas,object.items,true)
+          warn.textContent='';el('.q3add').disabled=false
+        }catch(e){
+          object=null;warn.textContent=e.message;el('.q3add').disabled=true
+        }
+      })
+      else drawSelection(canvas,current.items,true)
+      el('.q3details').textContent=count(current.items.length)+' · '+(base?'Le misure valgono per la copia.':'Muri e aperture mantengono le misure salvate.')
     }else{
       el('.q3params').innerHTML=current.fields.map(([k,label,value])=>'<label>'+label+(k==='n'?'':' ('+unit()+')')+'<input autocomplete="off" inputmode="'+(k==='n'?'numeric':'text')+'" type="text" maxlength="24" value="'+(k==='n'?String(value):formatLength(value))+'" data-param="'+k+'"></label>').join('')
       refresh()
     }
   }
   function filter(){
-    const term=search.value.toLowerCase().trim()
+    const term=searchText(search.value)
     let found=null,selected=false
     for(const b of all('[data-asset]')){
       const m=assets.get(b.dataset.asset)
@@ -297,7 +342,7 @@ export function apriCatalogo(onPlace,{selection=[],name=''}={}){
       star.title=(favorite?'Togli dai preferiti':'Aggiungi ai preferiti')+' · '+m.name
       star.setAttribute('aria-label',star.title)
       const match=category==='Tutti'||category===m.cat||category===stars&&favorite
-      b.parentElement.hidden=b.hidden=!match||!m.name.toLowerCase().includes(term)
+      b.parentElement.hidden=b.hidden=!match||!searchText(m.name+' '+m.cat).includes(term)
       if(!b.hidden){
         if(!found)found=m
         if(m===current)selected=true
@@ -315,14 +360,20 @@ export function apriCatalogo(onPlace,{selection=[],name=''}={}){
   }
   function setCategory(cat){
     category=cat
+    selectCategory.value=category
     for(const b of all('[data-cat]'))b.setAttribute('aria-pressed',String(b.dataset.cat===cat))
     list.scrollTop=list.scrollLeft=0
     filter()
   }
+  function thumbnail(button){
+    const m=assets.get(button.dataset.asset)
+    if(m.items)drawSelection(button.firstElementChild,m.items)
+    else button.firstElementChild.outerHTML=preview(creaOggetto(m.key).items)
+  }
   const lazy=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
     for(const {isIntersecting,target} of entries)if(isIntersecting&&target.isConnected){
       lazy.unobserve(target)
-      drawSelection(target,assets.get(target.parentElement.dataset.asset).items)
+      thumbnail(target)
     }
   },{root:list,rootMargin:'140px'})
   function build(){
@@ -334,12 +385,9 @@ export function apriCatalogo(onPlace,{selection=[],name=''}={}){
       const card=document.createElement('div'),b=document.createElement('button'),star=document.createElement('button')
       card.className='q3card'
       b.dataset.asset=m.key
-      if(m.items){
-        const canvas=document.createElement('canvas')
-        b.append(canvas)
-        if(lazy)lazy.observe(canvas)
-        else drawSelection(canvas,m.items)
-      }else b.innerHTML=preview(creaOggetto(m.key).items)
+      b.append(document.createElement('canvas'))
+      if(lazy)lazy.observe(b)
+      else thumbnail(b)
       const label=document.createElement('span')
       label.textContent=m.name;b.append(label);b.title=m.name
       b.onclick=()=>select(m.key)
@@ -401,13 +449,13 @@ export function apriCatalogo(onPlace,{selection=[],name=''}={}){
   el('.q3remove').onclick=()=>edit('remove')
   el('.q3back').onclick=()=>editing(false)
   dialog.oncancel=e=>{if(!editor.hidden){e.preventDefault();editing(false)}}
-  el('.q3params').oninput=refresh
+  el('.q3params').oninput=e=>{if(e.target.dataset.param)refresh()}
   search.oninput=filter
   for(const b of all('[data-cat]'))b.onclick=()=>setCategory(b.dataset.cat)
   el('.q3add').onclick=()=>{
     if(!current)return
     try{
-      const model=current.items?store.place(current.key):object
+      const model=object||(current.items?store.place(current.key):null)
       if(model&&onPlace(model)!==false)close()
     }catch(e){warn.textContent=e.message}
   }
