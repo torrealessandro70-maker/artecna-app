@@ -100,7 +100,7 @@ export function snap(p, cam, scene, anchor, enabled, ortho, stepSize=.05, axes=n
   return result
 }
 
-export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, scene, reading, visibleH, dragging, sides=6, axes, faceRect, showAxis=true, selectedMark, pathPreview}){
+export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, scene, reading, guide, visibleH, dragging, sides=6, axes, faceRect, showAxis=true, selectedMark, pathPreview}){
   const at=(p,z)=>cam.project(p.x,p.y,z??p.z??0)
   const blue='#095bb5',teal='#007c77',orange='#d35b08'
   function line(a,b,col=blue,size=1.6,dash=[]){
@@ -221,7 +221,20 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
     dot(p,5,cursor.hint?orange:blue)
     if(cursor.hint)label({x:p.x,y:p.y+24},cursor.hint,'#fff3df','#8b4108')
   }
-  if(reading)label({x:cam.w/2,y:cam.h-64},reading)
+  if(guide?.origin){
+    const {x,y,origin}=guide
+    const move=(d,r=0)=>({x:origin.x+x*d-y*r,y:origin.y+y*d+x*r})
+    for(const [color,width] of [['white',5],[orange,2]]){
+      line(move(-20),move(20),color,width)
+      for(const d of [-1,1])for(const r of [-5,5])line(move(d*20),move(d*13,r),color,width)
+    }
+  }
+  if(guide?.snap){
+    const p=at(guide.snap)
+    if(guide.origin)line(guide.origin,p,teal,1.8,[5,4])
+    dot(p,6,teal)
+  }
+  if(reading)label({x:cam.w/2,y:cam.h-(guide?94:64)},reading,guide?.snap?teal:blue)
   ctx.restore()
 }
 

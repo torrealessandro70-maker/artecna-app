@@ -4,6 +4,8 @@ import {camera,fit,overlays,snap,clamp,fmt,clean,vertices,linePick,wallPoint} fr
 import {tools,markup,properties,layers,extent,side,paletteMenu,action} from './panel.js'
 import {pianoFaccia} from './faccia.js'
 import {render,wallHeight} from './render.js'
+import {wallAxis,resizeWall,screenAxis} from './wall-pull.js'
+import {wallSnap} from './wall-snap.js'
 import {leggiStanze} from '../import-stanza.js'
 import {boolean,offset,follow,asMesh,push,faceNormal,convexParts} from './kernel.js'
 import {finishes,copy,meta,cleanup,check,classic,visible,center,transform,fresh,group,symbol,replacePart,surface,path,rectify,circle,arc,number} from './project.js'
@@ -69,9 +71,11 @@ export function studio({initial,preview,choose,validRoom}){
  const groupOf=key=>scene.meta?.groups.find(g=>g.ids.includes(key))
  const selectedItems=(s=scene)=>keys.map(k=>s.items.find(i=>i.id===k)).filter(Boolean)
  const drawScene=()=>visible(ghost||scene)
- const getHit=p=>linePick(cam,drawScene(),p)||pick(p.x,p.y)
+ let hoverFace=null,hoverPoint=null
+ const getHit=p=>tool==='pull'?pick(p.x,p.y):linePick(cam,drawScene(),p)||pick(p.x,p.y)
+ const wallMeasure=()=>tool==='pull'&&keys.length===1&&active()?.kind==='wall'&&typeof face==='string'?wallAxis(active(),face):null
  const measureType=()=>lock?'Asse '+lock+' (m)':tool==='move'?(open(active())?'Δ (m)':'ΔX × Y × Z (m)'):tool==='rotate'?'Gradi (°)':tool==='scale'?'Fattore':
-   tool==='room'||tool==='rect'?'L × P (m)':tool==='pull'?(active()?.kind==='mesh'||face>=2?'Spinta (m)':'Altezza (m)'):
+   tool==='room'||tool==='rect'?'L × P (m)':tool==='pull'?(active()?.kind==='mesh'||face>=2?'Spinta (m)':active()?.kind==='solid'?'Altezza (m)':'Misura (m)'):
    ['circle','poly'].includes(tool)?'Raggio (m)':draft.length?'Lunghezza (m)':active()?.kind==='wall'?'Asse (m)':open(active())?'Centro (m)':'Misura (m)'
  function paint(){
    frame=0
@@ -86,19 +90,32 @@ export function studio({initial,preview,choose,validRoom}){
    cam=camera(w,h,v)
    ctx.clearRect(0,0,w,h)
    const state=drawScene(),selected=current()
-   pick=render(ctx,state,cam,{...opts,selected,hover,selection:new Set(keys),face})
+   const target=ghost&&drag?.snap
+   pick=render(ctx,state,cam,{...opts,selected,hover:target?.id??hover,selection:new Set(keys),face:tool==='pull'||typeof face!=='string'?face:null,hoverFace})
    const sel=find(state,selected)
    const visibleH=sel?.kind==='wall'?wallHeight(sel,state,cam,opts):sel?.h
-   overlays(ctx,cam,{draft,cursor,tool,ruler,selected:keys.length===1?selected:null,dims:!keys.length,scene:state,reading,visibleH,dragging:!!drag&&!!ghost,sides:defaults.sides,axes,faceRect,pathPreview})
+   const pointed=hoverFace&&find(scene,hover)
+   const measure=pointed?.kind==='wall'?wallAxis(pointed,hoverFace):wallMeasure()
+   const direction=measure&&screenAxis(cam,measure)
+   const guide=direction&&{...direction,origin:hoverPoint,snap:target?.point}
+   if(guide&&drag?.k==='pull'){
+     const size=wallAxis(sel,drag.fi).size
+     const pixels=(size-measure.size)*direction.pixels
+     guide.origin={x:drag.p.x+pixels*direction.x,y:drag.p.y+pixels*direction.y}
+     input.placeholder=fmt(size)
+   }
+   const value=reading||(measure?measure.label+' '+fmt(measure.size)+' m':'')
+   overlays(ctx,cam,{draft,cursor,tool,ruler,selected:keys.length===1?selected:null,dims:!keys.length,scene:state,reading:value,guide,visibleH,dragging:!!drag&&!!ghost,sides:defaults.sides,axes,faceRect,pathPreview})
    actEl('reset').textContent=Math.round(100*v.unit/v.fit)+'%'
  }
  function draw(){if(!frame)frame=requestAnimationFrame(paint)}
  function reframe(){lastSize='';draw()}
  function cancel(){
+   hoverFace=null;hoverPoint=null
    lock=null;draft=[];ruler=null;cursor=null;hover=null;drag=null;ghost=null;reading='';input.value='';corner=null;faceRect=null;pathPreview=null;placeable=null
  }
  function tips(){
-   const i=active(),start=!!draft.length
+   const i=active(),start=!!draft.length,axis=wallMeasure()
    q('#cadTip').textContent=corner?'Tocca l’angolo opposto sulla stessa superficie.':start?({
     room:'Tocca l’angolo opposto o scrivi le misure interne, es. 4 × 3.',
     wall:'Indica il punto successivo oppure punta e digita la lunghezza in metri.',
@@ -109,8 +126,9 @@ export function studio({initial,preview,choose,validRoom}){
    q('#cadActive').textContent=tools[tool][1]+(lock?' · '+lock:'')
    q('#cadComplete').hidden=!start&&!corner
    q('#cadComplete').textContent=tool==='solid'?'Chiudi':corner?'Annulla':'Termina'
-   q('#cadLabel').textContent=measureType()
-   input.placeholder=({room:'4 × 3',rect:'4 × 3',scale:'1,25',rotate:'45',move:open(i)?'0,20':'1 × 0,5 × 0',pull:'2,80'})[tool]||'es. 3,50'
+   if(axis)q('#cadTip').textContent='Trascina o digita la misura finale. La faccia opposta resta ferma.'+(opts.snap?' Rilascia su «A filo».':'')
+   q('#cadLabel').textContent=axis?axis.label+' (m)':measureType()
+   input.placeholder=axis?fmt(axis.size):({room:'4 × 3',rect:'4 × 3',scale:'1,25',rotate:'45',move:open(i)?'0,20':'1 × 0,5 × 0',pull:'es. 0,25'})[tool]||'es. 3,50'
  }
  function setMenu(k){
    qa('#studio [data-menu]').forEach(b=>b.classList.toggle('active',b.dataset.menu===k))
@@ -124,6 +142,7 @@ export function studio({initial,preview,choose,validRoom}){
    sync()
  }
  function sync(){
+   hoverFace=null;hoverPoint=null
    const state=visible(scene)
    keys=keys.filter(k=>find(state,k))
    if(edit&&!scene.meta?.groups.some(g=>g.id===edit))edit=null
@@ -137,7 +156,7 @@ export function studio({initial,preview,choose,validRoom}){
    actEl('cut').disabled=v.plan
    qa('#studio [data-tool]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tool===tool)))
    qa('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)))
-   canvas.style.cursor=tool==='select'?'default':['orbit','pan'].includes(tool)?'grab':tool==='move'?'move':tool==='pull'?'ns-resize':'crosshair'
+   canvas.style.cursor=tool==='select'?'default':['orbit','pan'].includes(tool)?'grab':tool==='move'?'move':tool==='pull'&&body(active())?'ns-resize':'crosshair'
    q('#cadInfo').hidden=tab!=='info'
    const more=q('#cadMore');more.hidden=tab==='info'
    const editGroup=scene.meta?.groups.find(g=>g.id===edit)
@@ -152,6 +171,7 @@ export function studio({initial,preview,choose,validRoom}){
    tips();draw()
  }
  function select(key,multiple=false,faceIndex=null){
+   if(tool==='pull'&&(key!==current()||faceIndex!==face))input.value=''
    const parent=owner(scene,key)
    if(parent&&groupOf(parent.id)?.id!==edit&&groupOf(parent.id))key=parent.id
    const g=groupOf(key),picked=!key?[]:g&&g.id!==edit?g.ids:[key]
@@ -211,6 +231,11 @@ export function studio({initial,preview,choose,validRoom}){
    const k=el.dataset.prop,n=dec(el.value)
    if(!el.value.trim()||!number(n,['z','distance'].includes(k)?-100:k==='sill'?0:.001,400)){toast('Controlla la misura in metri.');sync();return}
    if(active()){
+     if(wallMeasure()?.key===k){
+       try{if(!change(current(),i=>resizeWall(i,face,n)))sync()}
+       catch(error){toast(error.message);sync()}
+       return
+     }
      if(!change(current(),i=>{
        if(k==='length')i.b=point(along(i,n))
        else if(k==='sizeX'||k==='sizeY'){
@@ -300,7 +325,8 @@ export function studio({initial,preview,choose,validRoom}){
    return s
  }
  function extrusion(i,fi,d){
-   if(i.kind==='wall'||(i.kind==='solid'&&(!i.h||fi===1||fi==null))){
+   if(i.kind==='wall')return resizeWall(i,fi,d)
+   if(i.kind==='solid'&&(!i.h||fi===1||fi==null)){
      i.h=d;return
    }
    if(!body(i)||fi==null)fail('Seleziona la faccia da spingere.')
@@ -341,7 +367,8 @@ export function studio({initial,preview,choose,validRoom}){
      commit(transformed(tool==='rotate'?{angle:x*Math.PI/180}:{scale:x}))
    }else if(tool==='pull'){
      if(keys.length!==1||groupOf(i.id)&&groupOf(i.id).id!==edit)fail('Apri il gruppo con la matita, poi scegli la faccia.')
-     if(change(i.id,o=>extrusion(o,face,x)))face=null
+     if(drag?.k==='pull'){drag=null;ghost=null;reading='';tips();draw()}
+     if(change(i.id,o=>extrusion(o,face,x))&&i.kind!=='wall')face=null
    }else if(keys.length===1&&x>0&&!['mesh','path'].includes(i.kind))change(i.id,o=>{
      if(o.kind==='wall')o.b=along(o,x)
      else if(open(o))o.at=x
@@ -470,13 +497,15 @@ export function studio({initial,preview,choose,validRoom}){
    fingers.set(e.pointerId,p)
    if(fingers.size===2){
      if(drag?.created)draft=[]
-     gesture=gestureInfo();ghost=null;drag=null;reading='';cursor=null;draw();return
+     gesture=gestureInfo();ghost=null;drag=null;reading='';cursor=null;tips();draw();return
    }
-   const key=getHit(p),i=find(scene,key)
+   const key=getHit(p),i=find(scene,key),fi=pick.face?.(p.x,p.y)??null
+   hover=null;hoverFace=null;hoverPoint=null
    let k=e.button===1||e.button===2?(e.shiftKey||v.plan?'pan':'orbit'):tool
    if(k==='select'&&open(i)&&!opts.multi&&!e.shiftKey)k='move'
-   if(k==='pull'&&(!body(i)&&i?.kind!=='wall'||groupOf(key)&&groupOf(key).id!==edit))k='badPull'
-   drag={k,p,key,anchor:cursorAt(p,e),world:cam.ground(p),moved:false,dx:v.dx,dy:v.dy,az:v.az,el:v.el,fi:pick.face?.(p.x,p.y)??null}
+   if(k==='pull'&&(!body(i)&&!(i?.kind==='wall'&&typeof fi==='string')||groupOf(key)&&groupOf(key).id!==edit))k='badPull'
+   drag={k,p,key,anchor:cursorAt(p,e),world:cam.ground(p),moved:false,dx:v.dx,dy:v.dy,az:v.az,el:v.el,fi}
+   if(k==='badPull')select(null)
    if(['move','rotate','scale','pull'].includes(k)){
      if(k==='pull'||!keys.includes(key))select(key,false,drag.fi)
      if(k!=='pull'&&keys.length)drag.pivot=center(selectedItems())
@@ -490,16 +519,26 @@ export function studio({initial,preview,choose,validRoom}){
    if(d.k==='pull'){
      const next=copy(scene),i=find(next,d.key)
      if(!i)return
-     if(i.kind==='wall'||(i.kind==='solid'&&(!i.h||d.fi===1||d.fi===null))){
+     if(i.kind==='wall'){
+       const axis=wallAxis(i,d.fi),dir=screenAxis(cam,axis)
+       const delta=(dx*dir.x+dy*dir.y)/dir.pixels
+       const increment=axis.key==='t'?Math.min(.01,step):step
+       const proposed=axis.size+delta
+       const rounded=axis.size+clean(increment*Math.round(delta/increment))
+       d.snap=opts.snap&&!e.altKey?wallSnap(i,d.fi,proposed,visible(scene).items,Math.min(.12,9/dir.pixels),rounded):null
+       const value=d.snap?.value??clamp(rounded,axis.min,axis.max)
+       resizeWall(i,d.fi,value)
+       reading=axis.label+' '+fmt(value)+' m'+(d.snap?' · A filo':'')
+     }else if(i.kind==='solid'&&(!i.h||d.fi===1||d.fi===null)){
        const change=-dy/(cam.unit*Math.max(.2,Math.cos(cam.el)))
-       i.h=clamp(round(i.h+change),i.kind==='wall'?.1:.02,20)
+       i.h=clamp(round(i.h+change),.02,20)
        reading='Altezza '+fmt(i.h)+' m'
      }else{
        const m=asMesh(i),f=m.faces[d.fi]
        if(!f)fail('Scegli una faccia visibile.')
        const n=faceNormal(f.map(j=>m.vertices[j]))
-       const a=cam.project(0,0),b=cam.project(n.x,n.y,n.z)
-       const t=dist(a,b)<cam.unit*.15?-dy/cam.unit:((b.x-a.x)*dx+(b.y-a.y)*dy)/dist(a,b)**2
+       const dir=screenAxis(cam,n)
+       const t=(dx*dir.x+dy*dir.y)/dir.pixels
        const x=round(t);reading='Spinta '+fmt(x)+' m'
        if(!x)return next
        extrusion(i,d.fi,x)
@@ -551,12 +590,19 @@ export function studio({initial,preview,choose,validRoom}){
        pathPreview=placeable.items.slice(0,36).map(i=>vertices(i).slice(0,36).map(a=>({x:a.x+cursor.x-c.x,y:a.y+cursor.y-c.y})))
      }
      const hit=drawing(tool)?null:getHit(p)
+     if(tool==='pull'){
+       const fi=pick.face?.(p.x,p.y)
+       hoverFace=typeof fi==='string'&&(!groupOf(hit)||groupOf(hit).id===edit)?fi:null
+       hoverPoint=hoverFace?p:null
+       hover=hit;draw();return
+     }
      if(corner&&!q('#modal').open){try{openingAt(p,null,true)}catch{/* la parete è di taglio */}}
      if(cursor||hover!==hit){hover=hit;draw()}
      return
    }
    const d=drag,dx=p.x-d.p.x,dy=p.y-d.p.y
-   if(!d.moved&&Math.hypot(dx,dy)<4)return
+   const threshold=d.k==='pull'&&typeof d.fi==='string'&&e.pointerType==='mouse'?2:4
+   if(!d.moved&&Math.hypot(dx,dy)<threshold)return
    d.moved=true
    if(drawing(d.k)){
      if(!draft.length){draft=[point(d.anchor)];d.created=true;keys=[];ruler=null;tips()}
@@ -593,20 +639,20 @@ export function studio({initial,preview,choose,validRoom}){
      if(!close&&dist(draft.at(-1),cursorAt(p,e))>.001)draft.push(point(cursorAt(p,e)))
      finish(close)
    }else if(drawing(d.k))pointAt(cursorAt(p,e))
-   else if(d.k==='badPull')toast('Scegli una faccia o un muro. Apri prima il gruppo, se presente.')
+   else if(d.k==='badPull')toast('Scegli una faccia libera del muro o del solido. Apri prima il gruppo, se presente.')
    else if(d.k==='window'||d.k==='door')place(p,d.key)
    else if((d.k==='opening'||d.k==='relief'))openingAt(p,d.key)
    else if(d.k==='place')insertAt(cursorAt(p,e))
    else if(d.k==='paint'&&d.key){select(owner(scene,d.key).id);paintKeys(keys)}
    else if(d.k==='erase'&&!d.moved&&d.key){select(d.key);remove(keys)}
    else if(d.k==='select'&&!d.moved)select(d.key,e.shiftKey||opts.multi,d.fi)
-   else if(next){if(commit(next))face=null}
-   else if(d.issue)toast(d.issue)
+   else if(next){if(commit(next)&&!(d.k==='pull'&&typeof d.fi==='string'))face=null}
+   else if(d.issue){tips();toast(d.issue)}
    else if(d.k==='move'&&!d.key)toast('Trascina un elemento della scena.')
    draw()
  }
  canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=protect(pointerEnd)
- canvas.onpointerleave=()=>{if(!drag){hover=null;if(!draft.length)cursor=null;draw()}}
+ canvas.onpointerleave=()=>{if(!drag){hover=null;hoverFace=null;hoverPoint=null;if(!draft.length)cursor=null;draw()}}
  canvas.addEventListener('wheel',e=>{
    e.preventDefault();zoom(Math.exp(clamp(-e.deltaY*.0017,-.45,.45)),local(e))
  },{passive:false})

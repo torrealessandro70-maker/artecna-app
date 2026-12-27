@@ -317,14 +317,20 @@ function geometry(c,scene,opts) {
     }
     shadows.push({v:[pt(0,-1),pt(L,-1),pt(L,1),pt(0,1)],h:H})
     function lid(i,j) {
+      faceIndex=H>=w.h-EPS?'top':null
       if(j-i>EPS)top([pt(i,-1,H),pt(j,-1,H),pt(j,1,H),pt(i,1,H)],id,cap)
+      faceIndex=null
     }
     function panel(i,j,z0,z1,left=true,right=true) {
+      faceIndex=front>0?'side+':'side-'
       if(j-i>EPS)vertical(pt(i,front),pt(j,front),z0,z1,id,col,[true,right,true,left],null,0,H)
+      faceIndex=null
     }
     for(const x of [0,L]){
       const A=pt(x,-1),B=pt(x,1)
+      faceIndex=x===0?'a':'b'
       if(cross(sub(B,A),view)*(x===0?1:-1)>0)vertical(A,B,0,H,id,col)
+      faceIndex=null
     }
     let from=0,lastTop=0
     for(const o of cuts) {
@@ -466,7 +472,8 @@ export function render(ctx,scene,camera,opts={}) {
     if(sel||over){
       path(ctx,vs)
       const chosen=sel&&opts.face!=null&&opts.face===face.faceIndex
-      ctx.fillStyle=chosen?'#f884244d':sel?'#0c85ff30':'#31b8ff1b'
+      const pointed=over&&opts.hoverFace!=null&&opts.hoverFace===face.faceIndex
+      ctx.fillStyle=chosen?'#f8842466':pointed?'#f884244d':sel?'#0c85ff30':'#31b8ff1b'
       ctx.fill()
     }
     ctx.beginPath()

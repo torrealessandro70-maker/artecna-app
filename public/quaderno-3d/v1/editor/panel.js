@@ -20,7 +20,7 @@ export const tools={
  poly:['Hexagon','Poligono','K','Indica il centro e il primo vertice. Scegli i lati nelle proprietà.'],
  arc:['SplinePointer','Arco','A','Indica gli estremi della corda e un punto sull’arco.'],
  solid:['Pentagon','Forma','D','Disegna il contorno. Tocca il primo vertice o premi Invio per estrudere.'],
- pull:['ArrowUpFromLine','Spingi/Tira','E','Trascina la faccia di un solido o un muro. Digita l’altezza o la spinta.'],
+ pull:['ArrowUpFromLine','Spingi/Tira','E','Trascina una faccia del solido o del muro. Sul muro scegli la sommità, un fianco o una testata.'],
  move:['Move','Sposta','S','Trascina un elemento oppure digita gli spostamenti X × Y × Z in metri.'],
  rotate:['RotateCw','Ruota','U','Trascina intorno alla selezione oppure digita i gradi.'],
  scale:['Scaling','Scala','Z','Trascina dal centro verso l’esterno o scrivi un fattore, es. 1,25.'],
@@ -65,7 +65,7 @@ export function markup(){
  '<div class="cadTop"><div class="cadCluster">'+action('plan','Grid2x2','Pianta 2D','Pianta 2D')+action('iso','Box','Vista 3D','Vista 3D')+action('walk','Footprints','Cammina nel progetto','Cammina')+'</div>'+
  '<div class="cadCluster">'+action('cut','Layers2','Sezione pareti anteriori','Sezione')+action('fit','Scan','Inquadra tutto')+action('wide','Maximize2','Area di lavoro estesa')+action('sidebar','PanelRight','Pannelli laterali')+'</div></div>'+
  '<div id="cadAxis"></div><div id="cadScenes"></div>'+
- '<div class="cadBottom"><div class="cadCluster">'+action('multi','BoxSelect','Selezione multipla','Multipla')+action('grid','Grid2x2','Mostra o nascondi griglia')+action('snap','Magnet','Aggancia a griglia e vertici','Aggancio')+action('ortho','DraftingCompass','Blocca sugli assi X o Y','Orto')+'</div><div class="cadCluster">'+action('out','Minus','Riduci zoom')+'<button data-act="reset" title="Ripristina zoom">100%</button>'+action('in','Plus','Aumenta zoom')+'</div></div>'+
+ '<div class="cadBottom"><div class="cadCluster">'+action('multi','BoxSelect','Selezione multipla','Multipla')+action('grid','Grid2x2','Mostra o nascondi griglia')+action('snap','Magnet','Aggancia a griglia, vertici e facce dei muri','Aggancio')+action('ortho','DraftingCompass','Blocca sugli assi X o Y','Orto')+'</div><div class="cadCluster">'+action('out','Minus','Riduci zoom')+'<button data-act="reset" title="Ripristina zoom">100%</button>'+action('in','Plus','Aumenta zoom')+'</div></div>'+
  '</div><aside id="cadPanel"><div class="cadTabRow">'+Object.entries(tabs).map(([k,[ic,t]])=>'<button data-tab="'+k+'" title="'+t+'">'+glyph(ic,18)+t+'</button>').join('')+'</div>'+
  '<div id="cadInfo"><div class="cadSection" id="cadProps"></div><div class="cadSection" id="cadList"></div></div><div id="cadMore" class="cadSection" hidden></div></aside>'+
  '<div class="cadStatus"><div class="cadHelp"><b id="cadActive"></b><span id="cadTip"></span></div><div class="cadInput"><button id="cadComplete" data-act="done" hidden>Termina</button><label id="cadLabel" for="cadValue">Misura</label><input id="cadValue" type="text" autocomplete="off" placeholder="metri" maxlength="40"><button data-act="apply" aria-label="Applica misura" title="Applica misura (Invio)">'+glyph('Check',17)+'</button></div></div>'
