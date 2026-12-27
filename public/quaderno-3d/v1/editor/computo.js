@@ -1,4 +1,5 @@
 import {area,dist} from './geometry.js'
+import {lineLength} from './project.js'
 import {meshStats} from './kernel.js'
 import {catalogo} from './catalogo.js'
 import {excel} from './computo-xlsx.js'
@@ -10,7 +11,6 @@ const valid = n=>Number.isFinite(n)&&n>=0&&n<=9999999.99
 const columns=['Codice','Descrizione','U.M.','Quantità','Prezzo unitario','Importo']
 const materials=new Set(['rovere','noce','pietra','marmo','cemento','mattone','intonaco','metallo','vetro','tegole','erba'])
 const descrizione = i=>materials.has(i.material)?' · '+i.material:''
-const lineLength=points=>points.slice(1).reduce((s,p,k)=>s+dist(p,points[k]),0)
 
 export function compute(scene,prices={},{byMaterial=false}={}){
   const registry=new Map()

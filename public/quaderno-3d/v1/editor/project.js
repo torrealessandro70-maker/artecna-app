@@ -7,6 +7,9 @@ export const finishes={
   tegole:['Tegole','#ba5934'],erba:['Erba','#799961']
 }
 export const pointsOf=i=>i.kind==='wall'?[i.a,i.b]:i.kind==='mesh'?i.vertices:i.points
+// Nei disegni salvati prima delle linee 3D i vertici hanno solo x e y.
+export const distance3=(a,b)=>Math.hypot(b.x-a.x,b.y-a.y,(b.z??0)-(a.z??0))
+export const lineLength=pts=>pts.reduce((sum,p,k)=>k?sum+distance3(pts[k-1],p):0,0)
 export const copy=o=>structuredClone(o)
 export const number=(x,a,b)=>Number.isFinite(x)&&x>=a&&x<=b
 const text=(t,len)=>typeof t==='string'&&t.trim()&&t.length<=len&&!/[\u0000-\u001f]/.test(t)
@@ -40,7 +43,7 @@ function checkItems(s,ids){
    if('z'in i&&(!['floor','solid'].includes(i.kind)||!number(i.z,-100,100)))return 'Quota di base fuori intervallo.'
    const b=base(i)
    if(i.kind==='path'){
-     if(!plain(b,['kind','points','color','id'])||!list(i.points,512)||i.points.length<2||!i.points.every(pt)||i.points.some((p,k)=>k&&dist(p,i.points[k-1])<1e-6))return 'Traccia non valida. Allontana i punti consecutivi.'
+     if(!plain(b,['kind','points','color','id'])||!list(i.points,512)||i.points.length<2||!i.points.every(p=>pt(p)||vec(p))||i.points.some((p,k)=>k&&distance3(p,i.points[k-1])<1e-6))return 'Traccia non valida. Allontana i punti consecutivi.'
      n+=i.points.length
    }else if(i.kind==='mesh'){
      if(!plain(b,['kind','vertices','faces','color','id'])||!list(i.vertices,2048)||i.vertices.length<4||!i.vertices.every(vec)||
@@ -112,12 +115,12 @@ export function center(items){
 }
 export function transform(items,{x=0,y=0,z=0,angle=0,scale=1,origin=center(items)}){
  const c=Math.cos(angle)*scale,d=Math.sin(angle)*scale
- if(z&&items.some(i=>i.kind==='path'||i.kind==='wall'))throw Error('Lo spostamento verticale richiede un solido o un pavimento.')
+ if(z&&items.some(i=>i.kind==='wall'))throw Error('I muri restano sul piano di base. Escludili per spostare la selezione in altezza.')
  for(const i of items){
    for(const p of pointsOf(i)){
      const a=p.x-origin.x,b=p.y-origin.y
      p.x=origin.x+x+c*a-d*b;p.y=origin.y+y+d*a+c*b
-     if(i.kind==='mesh')p.z=p.z*scale+z
+     if(i.kind==='mesh'||(i.kind==='path'&&(z||'z'in p)))p.z=(p.z??0)*scale+z
    }
    if(['solid','floor'].includes(i.kind)&&(z||i.z))i.z=(i.z||0)*scale+z
    if('h'in i)i.h*=scale
@@ -158,10 +161,12 @@ export function replacePart(s,part){
 }
 export function surface(pts,h=0){
  if(pts.length<3||area(pts)<1e-5)throw Error('Per creare una faccia servono almeno tre vertici non allineati.')
- return {kind:'solid',id:id(),h,points:pts.map(({x,y})=>({x,y})),color:'#c6d6e0'}
+ const z=pts[0].z??0
+ if(pts.some(p=>Math.abs((p.z??0)-z)>1e-6))throw Error('Usa punti alla stessa quota per creare una faccia orizzontale.')
+ return {kind:'solid',id:id(),h,...(z?{z}:{}),points:pts.map(({x,y})=>({x,y})),color:'#c6d6e0'}
 }
 export function path(pts){
- return {kind:'path',id:id(),points:pts.map(({x,y})=>({x,y})),color:'#124d76'}
+ return {kind:'path',id:id(),points:pts.map(({x,y,z=0})=>z===0?{x,y}:{x,y,z}),color:'#124d76'}
 }
 export function rectify(a,b,c=null){
  if(!c)return [a,{x:b.x,y:a.y},b,{x:a.x,y:b.y}]

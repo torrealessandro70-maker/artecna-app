@@ -269,3 +269,26 @@
  #studio .cadInput label{max-width:65px}
  #studio .cadInput input{width:89px}
 }
+
+/* Comandi contestuali sul disegno, disponibili anche senza tastiera. */
+#cadAxis{
+ position:absolute;right:14px;top:61px;display:flex;align-items:center;gap:3px;padding:3px;
+ background:#fff;border:1px solid #ccdbe9;border-radius:9px;box-shadow:0 2px 6px #19344f20;
+ max-width:calc(100% - 28px);overflow:auto
+}
+#cadAxis:empty{display:none}
+#cadScenes:has(+ #cadAxis:not(:empty)){max-width:calc(100% - 260px)}
+#studio #cadAxis button{padding:0 9px;min-width:32px;font-size:13px;font-weight:600;min-height:32px}
+#cadAxis b{padding:0 6px;color:#23486c;font-size:13px;white-space:nowrap}
+#cadAxis [data-axis]{color:var(--axis);border-bottom:3px solid var(--axis);font-weight:bold}
+#cadAxis [data-axis=X]{--axis:#b92e31}
+#cadAxis [data-axis=Y]{--axis:#047853}
+#cadAxis [data-axis=Z]{--axis:#1569bb}
+#studio #cadAxis [data-axis][aria-pressed=true]{color:white;background:var(--axis)}
+#studio #cadAxis [data-act=cancelOp]{color:#a53625}
+@container(max-width:550px){
+ #cadAxis{right:6px;top:52px;max-width:calc(100% - 12px)}
+ #studio #cadAxis button{padding-inline:7px;gap:4px}
+ #cadAxis b{padding:0 3px}
+ #cadAxis button span{font-size:12px}
+}
