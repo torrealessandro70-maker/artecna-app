@@ -5,6 +5,7 @@ import { camera, fit, overlays } from './view.js'
 import { render } from './render.js'
 import { modelliInterni,creaInterno } from './interni.js'
 import { modelliStrutture,creaStruttura } from './strutture.js'
+import { finestre,finestraNelMuro } from './finestre.js'
 import { personalLayout,resizedCopy } from './oggetto-esterno.js'
 import { dimensionFields,importPanel } from './pannello-importa.js'
 
@@ -223,7 +224,7 @@ function drawSelection(canvas,items,large=false){
   overlays(ctx,cam,{draft:[],scene,showAxis:false})
 }
 
-export function apriCatalogo(onPlace,{selection=[],name=''}={}){
+export function apriCatalogo(onPlace,{selection=[],name='',onWindow}={}){
   const dialog=document.createElement('dialog')
   dialog.className='q3dialog q3catalog'
   dialog.setAttribute('aria-labelledby','q3catTitle')
@@ -250,11 +251,14 @@ export function apriCatalogo(onPlace,{selection=[],name=''}={}){
       <p class="q3warn" role="alert"></p>
       <div class="q3manage"><button type="button" class="q3back plain">Annulla</button><button class="q3confirm primary" type="submit"></button></div>
     </form>
-    <footer><button class="q3cancel plain">Annulla</button><button class="q3add primary">Posiziona nel disegno</button></footer>`
+    <footer><button class="q3cancel plain">Annulla</button>
+      <button class="q3free soft" hidden title="Posiziona come oggetto indipendente, senza foro">Posa libera</button>
+      <button class="q3add primary">Posiziona nel disegno</button></footer>`
   const el=k=>dialog.querySelector(k),all=k=>dialog.querySelectorAll(k)
   const list=el('.q3assets'),search=el('input[type=search]'),error=el('.q3storage'),editor=el('.q3edit')
   const input=el('#q3objectName'),focus=el('.q3settings .q3focus'),warn=el('.q3settings .q3warn')
   const saveButton=el('.q3save')
+  const free=el('.q3free'),add=el('.q3add')
   const selectCategory=el('.q3category select')
   for(const cat of categories)selectCategory.add(new Option(cat,cat))
   selectCategory.onchange=()=>setCategory(selectCategory.value)
@@ -278,7 +282,7 @@ export function apriCatalogo(onPlace,{selection=[],name=''}={}){
     }catch(e){error.textContent=e.message}
     finally{importButton.disabled=false}
   }
-  let store,assets,current,object,category='Tutti',returnTo
+  let store,assets,current,object,opening,category='Tutti',returnTo
   try{store=localLibrary(catalogo.map(model=>model.key))}catch(e){error.textContent=e.message}
   saveButton.disabled=!store||!selection.length
   saveButton.title=selection.length?'Salva '+count(selection.length)+' su questo dispositivo':'Seleziona prima gli elementi nel disegno'
@@ -291,19 +295,25 @@ export function apriCatalogo(onPlace,{selection=[],name=''}={}){
         data[key]=key==='n'?Number(field.value.trim().replace(',','.')):parseLength(field.value)
       }
       object=creaOggetto(current.key,data)
-      el('.q3add').disabled=false
+      opening=free.hidden?null:finestraNelMuro(current.key,data)
+      add.disabled=free.disabled=false
       warn.textContent=''
       focus.innerHTML=preview(object.items)
-      el('.q3details').textContent=current.key==='scala'?'Alzata '+lengthText(data.h/data.n)+' · Pedata '+lengthText(data.d/data.n):
+      el('.q3details').textContent=opening?'Il davanzale si misura dalla base del muro. Posa libera lascia il muro intatto.':
+        ['ed-oblo','ed-finestra-arco'].includes(current.key)?'Solo posa libera. Il muro accetta aperture rettangolari.':
+        current.key==='scala'?'Alzata '+lengthText(data.h/data.n)+' · Pedata '+lengthText(data.d/data.n):
         current.key==='tetto'?'Pendenza '+fmt(200*data.h/data.d)+'% · Superficie '+areaText(2*data.w*Math.hypot(data.d/2,data.h)):
         'Ingombro in pianta '+formatLength(data.w)+' × '+lengthText(data.d)
     }catch(e){
-      object=null;warn.textContent=e.message;el('.q3add').disabled=true
+      object=opening=null;warn.textContent=e.message;add.disabled=free.disabled=true
       el('.q3details').textContent=''
     }
   }
   function select(key){
     current=assets.get(key)
+    opening=null
+    free.hidden=!onWindow||!!current.items||!finestre.has(key)
+    add.textContent=free.hidden?'Posiziona nel disegno':'Inserisci nel muro'
     for(const b of all('[data-asset]'))b.setAttribute('aria-pressed',String(b.dataset.asset===key))
     el('.q3settings h3').textContent=current.name
     el('.q3settings').scrollTop=0
@@ -327,7 +337,7 @@ export function apriCatalogo(onPlace,{selection=[],name=''}={}){
       else drawSelection(canvas,current.items,true)
       el('.q3details').textContent=count(current.items.length)+' · '+(base?'Le misure valgono per la copia.':'Muri e aperture mantengono le misure salvate.')
     }else{
-      el('.q3params').innerHTML=current.fields.map(([k,label,value])=>'<label>'+label+(k==='n'?'':' ('+unit()+')')+'<input autocomplete="off" inputmode="'+(k==='n'?'numeric':'text')+'" type="text" maxlength="24" value="'+(k==='n'?String(value):formatLength(value))+'" data-param="'+k+'"></label>').join('')
+      el('.q3params').innerHTML=current.fields.map(([k,label,value])=>'<label>'+(!free.hidden&&k==='z'?'Davanzale':label)+(k==='n'?'':' ('+unit()+')')+'<input autocomplete="off" inputmode="'+(k==='n'?'numeric':'text')+'" type="text" maxlength="24" value="'+(k==='n'?String(value):formatLength(value))+'" data-param="'+k+'"></label>').join('')
       refresh()
     }
   }
@@ -355,7 +365,11 @@ export function apriCatalogo(onPlace,{selection=[],name=''}={}){
     el('.q3local').textContent=category===mine?'Gli oggetti sono salvati solo in questo browser.':
       category===stars?'I preferiti sono salvati solo in questo browser.':''
     el('.q3settings').hidden=!found
-    if(!found){el('.q3add').disabled=true;current=null;object=null}
+    if(!found){
+      add.disabled=free.hidden=true
+      add.textContent='Posiziona nel disegno'
+      current=object=opening=null
+    }
     else if(!selected)select(found.key)
   }
   function setCategory(cat){
@@ -452,9 +466,13 @@ export function apriCatalogo(onPlace,{selection=[],name=''}={}){
   el('.q3params').oninput=e=>{if(e.target.dataset.param)refresh()}
   search.oninput=filter
   for(const b of all('[data-cat]'))b.onclick=()=>setCategory(b.dataset.cat)
-  el('.q3add').onclick=()=>{
+  add.onclick=free.onclick=event=>{
     if(!current)return
     try{
+      if(event.currentTarget===add&&opening){
+        if(onWindow(opening)!==false)close()
+        return
+      }
       const model=object||(current.items?store.place(current.key):null)
       if(model&&onPlace(model)!==false)close()
     }catch(e){warn.textContent=e.message}

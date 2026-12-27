@@ -76,6 +76,7 @@ dialog.q3dialog[open]{display:flex;flex-direction:column}
 .q3details,.q3settings .q3warn{margin:14px 0 0;font-size:13px}
 .q3details{color:#415e7a}
 .q3catalog footer{justify-content:flex-end}
+.q3catalog footer:has(.q3free:not([hidden])) .q3cancel{margin-right:auto}
 .q3body{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:18px 20px}
 .q3metrics{display:flex;gap:14px;overflow-x:auto;border-bottom:1px solid var(--qline);padding-bottom:14px;white-space:nowrap;margin-bottom:12px}
 .q3metrics:empty{display:none}
@@ -150,6 +151,7 @@ dialog.q3dialog[open]{display:flex;flex-direction:column}
   .q3assets [data-asset]:not([hidden]){min-height:108px;font-size:12px}
   .q3catalog footer{padding-inline:8px;gap:7px;flex-wrap:nowrap}
   .q3catalog footer button{font-size:13px;padding:8px 10px}
+  .q3catalog footer:has(.q3free:not([hidden])) button{padding-inline:6px;white-space:normal;line-height:1.2}
   .q3assets p{flex:1}
   .q3catalog .q3edit{padding:15px}
   .q3assets [data-asset] span{padding:6px 2px}

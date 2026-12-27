@@ -1,5 +1,6 @@
 // Geometria in metri, z verso l'alto. Le sezioni del visore sono temporanee.
 import { ShapeUtils, Vector2 } from '../vendor/three.triangulation.min.js'
+import {coloriInfissi,sezioniFinestra} from './finestre.js'
 
 const EPS=1e-8
 const min=Math.min,max=Math.max,abs=Math.abs
@@ -200,6 +201,12 @@ export function preparaMondo(scene,settings={}){
           block(reverse?x+2*s:X-3*s,reverse?x+3*s:X-2*s,.85,.96,-.064,.064,knob)
           for(const y of [-.074,.052])block(reverse?x+2*s:X-5*s,reverse?x+5*s:X-2*s,.91,.93,y,y+.022,knob)
         }
+      }else if(o.windowType){
+        sezioniFinestra(o,H,(l,r,b,h,y,Y,finish)=>{
+          const m=surface(finish==='grafite'?'metallo':finish,coloriInfissi[finish])
+          block(l,r,b,h,y,Y,m)
+        },(l,r,b,h,y,Y)=>quad(P(l,y,b),P(r,y,b),P(r,Y,h),P(l,Y,h),glass))
+        if(low>0)block(x,X,max(0,low-.045),low,-t-.035,t+.035,frame)
       }else{
         block(x,X,low,low+s,-d,d,frame);block(x,X,top-s,top,-d,d,frame)
         for(const [l,r] of [[x,x+s],[X-s,X],[o.at-s*.55,o.at+s*.55]])

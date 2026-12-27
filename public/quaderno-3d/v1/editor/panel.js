@@ -1,4 +1,5 @@
 import {glyphs} from './glyphs.js'
+import {finestre} from './finestre.js'
 import {dist,area} from './geometry.js'
 import {unit,formatLength,lengthText,areaText} from '../units.js'
 import {esc} from '../ui.js'
@@ -75,7 +76,7 @@ export const toolButton=k=>{
 }
 const toolList=s=>s.split(' ').map(toolButton).join('')
 const topTools={
- Disegna:action('pdf','Image','Importa pianta PDF','Pianta PDF')+sep+toolList('line free rect rotated circle poly arc solid')+sep+toolList('wall room opening relief'),
+ Disegna:action('pdf','Image','Importa pianta PDF','Pianta PDF')+sep+toolList('line free rect rotated circle poly arc solid')+sep+toolList('wall room door window opening relief'),
  Modifica:toWallButton+sep+action('copy','Copy','Copia (Ctrl + C)','Copia')+action('paste','Clipboard','Incolla (Ctrl + V)','Incolla')+toolList('move')+cmd('grip','Crosshair','Copia con punto')+sep+toolList('pull rotate scale')+cmd('offset','SquareStack','Offset')+cmd('follow','Route','Seguimi')+cmd('duplicate','Copy','Duplica')+cmd('intersect','Blend','Interseca')+cmd('subtract','Scissors','Sottrai')+cmd('union','Combine','Unisci')+toolList('erase'),
  Misura:toolList('measure tape dim angle guide')+cmd('pdf','PencilRuler','Calibra pianta PDF')+cmd('print','Printer','Scala di stampa')+cmd('axes','Axis3d','Imposta assi')+cmd('clearMarks','Trash2','Pulisci quote e guide'),
  Organizza:cmd('levels','Layers','Livelli')+cmd('group','Group','Raggruppa')+cmd('ungroup','Ungroup','Separa')+cmd('component','Component','Crea componente')+cmd('tag','Tag','Nuovo tag')+cmd('catalog','LibraryBig','Libreria')+cmd('all','BoxSelect','Seleziona tutto'),
@@ -130,6 +131,12 @@ function doorLeaf(door){
  return '<label class="cadLeaf">Anta<select data-prop="glazing">'+choices.map(([key,label])=>
    '<option value="'+key+'"'+((door.glazing||'solid')===key?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'
 }
+function windowFields(o){
+ const options=[...finestre.values()].map(({key,name})=>
+   '<option value="'+key+'"'+(key===o.windowType?' selected':'')+'>'+name+'</option>').join('')
+ return numField('sill','Davanzale',o.sill)+(o.windowType?numField('depth','Profondità',o.depth):'')+
+   '<label class="cadLeaf">Modello<select data-prop="windowType"><option value="">Finestra standard</option>'+options+'</select></label>'
+}
 const palette=['#f2ede4','#ffffff','#e0c3a7','#a3b8a2','#a1bbd3','#d18b70']
 export function properties(item,defaults,scene,tool){
  let title='Strumento', content='',fields='',desc='',buttons=''
@@ -142,7 +149,7 @@ export function properties(item,defaults,scene,tool){
       desc='Misure interne e spessore dei muri'
     }else if(tool==='door'||tool==='window'){
       const d=defaults[tool]
-      fields=numField('w','Larghezza',d.w)+numField('h','Altezza',d.h)+(tool==='window'?numField('sill','Davanzale',d.sill):doorLeaf(d))
+      fields=numField('w','Larghezza',d.w)+numField('h','Altezza',d.h)+(tool==='window'?windowFields(d):doorLeaf(d))
       desc='Tocca un muro, una linea o un solido. Puoi trasformare la parete e inserire il vano insieme.'
     }else if(['paste','grip','line','tape','measure','dim'].includes(tool)){
       desc=tools[tool][3]
@@ -173,7 +180,8 @@ export function properties(item,defaults,scene,tool){
     if('h' in item)fields+=numField('h',item.kind==='floor'?'Spessore':'Altezza',item.h)
     if(w)fields+=numField('t','Spessore',item.t)+numField('z','Quota base',item.z||0)
     if(opening)fields+=numField('at','Centro da inizio',item.at)
-    if(item.kind==='window')fields+=numField('sill','Davanzale',item.sill)
+    if(w)buttons='<div class="cadOptions">'+toolList('door window')+'</div>'
+    if(item.kind==='window')fields+=windowFields(item)
     if(item.kind==='door'){
       fields+=doorLeaf(item)
       buttons='<div class="cadOptions cadDoor">'+doorControls+'</div>'
@@ -184,7 +192,7 @@ export function properties(item,defaults,scene,tool){
     }
     if(!opening&&item.kind!=='path'){
       const samples=item.kind==='floor'?['#dec299','#c9c8c3','#956844']:palette
-      buttons='<div class="cadColors">'+samples.map(c=>'<button title="Finitura '+c+'" data-paint="'+c+'" style="background:'+c+'" aria-pressed="'+(item.color===c)+'"></button>').join('')+'</div>'
+      buttons+='<div class="cadColors">'+samples.map(c=>'<button title="Finitura '+c+'" data-paint="'+c+'" style="background:'+c+'" aria-pressed="'+(item.color===c)+'"></button>').join('')+'</div>'
     }
     buttons+='<div class="cadEdit">'+(!opening?action('duplicate','Copy','Duplica elemento','Duplica'):'')+action('remove','Trash2','Elimina elemento','Elimina')+'</div>'
  }

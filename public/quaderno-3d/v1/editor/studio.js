@@ -1,6 +1,7 @@
 import {unit,setUnit,parseLength,formatLength,lengthText} from '../units.js'
 import {q,qa,esc,save,toast,modal,dirty} from '../ui.js'
 import {id,dist,along,projectWall,makeWall,makeRoom,fromRoom,openingCenter} from './geometry.js'
+import {finestre} from './finestre.js'
 import {targetAt,wallTarget} from './agganci.js'
 import {capture,prepare,translated,deltaTo} from './trasferisci.js'
 import {camera,fit,overlays,snap,lineCursor,alignLine,distance3,boxKeys,clamp,fmt,clean,vertices,linePick,wallPoint} from './view.js'
@@ -100,8 +101,9 @@ function updateRoom(s,r){
          Math.abs((reversed?dist(old.a,old.b)-p.at:p.at)-old.t/2-(o.at-i.t/2))<1e-6)
        if(prev?.display)o.display={...prev.display}
        if(prev?.swing)o.swing=reversed?-prev.swing:prev.swing
-       if(prev&&(prev.hinge==='end')!==reversed)o.hinge='end'
+       if(prev?.kind==='door'&&(prev.hinge==='end')!==reversed)o.hinge='end'
        if(prev?.glazing)o.glazing=prev.glazing
+       if(prev?.windowType){o.windowType=prev.windowType;o.depth=prev.depth}
      }
    }
  }
@@ -608,6 +610,26 @@ export function studio({initial,preview,choose,validRoom}){
    commit(cleanup(s),null)
  }
  function prop(el){
+   if(el.dataset.prop==='windowType'){
+     const key=el.value,model=finestre.get(key)
+     if(key&&!model)return sync()
+     const setModel=o=>{
+       if(model){
+         o.windowType=key
+         o.depth=model.d
+       }else{
+         delete o.windowType
+         delete o.depth
+       }
+     }
+     if(active()?.kind==='window'){
+       if(!change(current(),setModel))sync()
+     }else if(!active()&&tool==='window'){
+       setModel(defaults.window)
+       sync()
+     }
+     return
+   }
    if(el.dataset.prop==='glazing'){
      if(!['solid','clear','frosted'].includes(el.value))return sync()
      const setLeaf=door=>{
@@ -650,7 +672,7 @@ export function studio({initial,preview,choose,validRoom}){
      return
    }
    const d=['door','window'].includes(tool)?defaults[tool]:defaults
-   const range={h:[.1,20],t:[.04,.8],w:[.1,20],sill:[0,20],solidHeight:[.02,20],sides:[3,60],distance:[-100,100]}[k]
+   const range={h:[.1,20],t:[.04,.8],w:[.1,20],sill:[0,20],depth:[.001,20],solidHeight:[.02,20],sides:[3,60],distance:[-100,100]}[k]
    if(!range||!number(n,...range)||(k==='sides'&&!Number.isInteger(n))){toast('Misura fuori intervallo.');sync();return}
    d[k]=n;el.value=k==='sides'?String(n):formatLength(n);draw()
  }
@@ -1648,8 +1670,15 @@ export function studio({initial,preview,choose,validRoom}){
        const {apriCatalogo}=await import('./catalogo.js')
        const selection=selectedItems(),g=groupOf(current())
        const name=g&&g.ids.length===selection.length?g.name:selection.length===1?selection[0].label:undefined
-       return apriCatalogo(data=>{chooseTool('place');placeable=data;window.scrollTo(0,0)},
-         {selection:selection.length===keys.length?selection:[],name})
+       return apriCatalogo(data=>{chooseTool('place');placeable=data;window.scrollTo(0,0)},{
+         selection:selection.length===keys.length?selection:[],name,
+         onWindow:opening=>{
+           defaults.window=opening
+           chooseTool('window')
+           window.scrollTo(0,0)
+           toast('Tocca il muro nel punto in cui vuoi il centro della finestra.')
+         }
+       })
      }
      const state=visible(scene,k==='bill')
      if(!state.items.length&&!(k==='print'&&state.underlay&&!state.underlay.hidden))fail('Inserisci prima un elemento visibile nel progetto.')
@@ -1781,7 +1810,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='new')return modal('Nuovo disegno','<p>Inizia su una pianta vuota.'+(scene!==saved?' Le modifiche non salvate al disegno attuale andranno perse.':'')+'</p><label>Nome<input id="cadNewName" maxlength="90" value="Nuovo progetto"></label>','Crea disegno',()=>replace({name:q('#cadNewName').value.trim()||'Nuovo progetto',items:[]},{plan:true}))
    if(k==='save'){
      if(draft.length>1)return toast('Chiudi la forma o interrompi il tracciamento prima di salvare.')
-     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.openings?.some(o=>o.display||o.swing||o.hinge||o.glazing)||i.hidden||'z'in i||'cutA'in i)
+     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.openings?.some(o=>o.display||o.swing||o.hinge||o.glazing||o.windowType)||i.hidden||'z'in i||'cutA'in i)
      const file=new Blob([JSON.stringify({formato:extended?'ARTECNA-MODELLO-3':'ARTECNA-MODELLO-2',scene})],{type:'application/json'})
      if(file.size>16e6)fail('Modello oltre 16 MB. Riduci la complessità delle copie prima di esportare.')
      save(file,'ARTECNA-modello-3D.json')
@@ -1881,6 +1910,11 @@ export function studio({initial,preview,choose,validRoom}){
      if(corner)cancel()
      const n=Number(k.at(-1))
      v.plan=k==='plan'||n===4;v.az=[Math.PI,0,Math.PI/2,-Math.PI/2][n]??.59;v.el=n<4 ? .1 : .55;cursor=null
+     // Mostra il muro anteriore soltanto se il taglio nasconderebbe la finestra scelta.
+     if(!v.plan&&opts.cut&&active()?.kind==='window'){
+       const o=active(),wall=owner(scene,o.id)
+       if(wallHeight(wall,visible(scene),v,opts)<o.sill+o.h)opts.cut=false
+     }
      if(guideOp)guideOp.plan=v.plan
      if(v.plan&&lock==='Z'){
        lock=null

@@ -1,5 +1,6 @@
 // Orthographic solid modelling on Canvas 2D. Geometry is in metres, picking in CSS pixels.
 import { convexParts, faceNormal } from './kernel.js'
+import {coloriInfissi,finestre,sezioniFinestra} from './finestre.js'
 import {paintBase} from './base-pdf.js'
 import { ShapeUtils, Vector2 } from '../vendor/three.triangulation.min.js'
 
@@ -198,7 +199,14 @@ function frame(ctx,c,a,b,z,opening) {
   function rect(x,y,w,h,fill) {ctx.fillStyle=fill;ctx.fillRect(x,y,w,h)}
   function grad(x,y) {return ctx.createLinearGradient(0,0,x,y)}
   const m=Math.min(W*.11,H*.1,.065)
-  if(opening.kind==='door'&&opening.glazing){
+  if(opening.windowType){
+    // A scala ridotta proietta sul piano del vano gli stessi pezzi di libreria.
+    const glass=grad(W,H*.66)
+    for(const [t,col] of [[0,'#74abc36e'],[.32,'#ffffff8c'],[.35,'#c7e6fb44'],[1,'#4e8cab77']])glass.addColorStop(t,col)
+    const draw=(l,r,b,h,fill)=>rect(l-opening.at+W/2,opening.sill+H-h,r-l,h-b,fill)
+    sezioniFinestra(opening,Infinity,(l,r,b,h,y,Y,mat)=>draw(l,r,b,h,coloriInfissi[mat]),
+      (l,r,b,h)=>draw(l,r,b,h,glass))
+  }else if(opening.kind==='door'&&opening.glazing){
     // Il vano è già ritagliato nel muro. Dipingi solo i montanti e i
     // traversi opachi, lasciando trasparente la superficie della lastra.
     const s=Math.min(.047,W*.11,H*.09)
@@ -427,7 +435,26 @@ function build(c,scene,opts,styles) {
         } else {
           top([pt(i,-1),pt(j,-1),pt(j,1),pt(i,1)],o.id,'#dfcdb5')
         }
-        if(high<=H+EPS) {
+        // Sotto otto pixel di profondità basta una faccia per il disegno.
+        // I tagli, i vasistas e le geometrie usate dagli agganci restano in 3D.
+        const simple=styles&&o.depth*c.unit<8&&high<=H&&o.windowType!=='ed-finestra-vasistas'
+        if(o.windowType&&!simple){
+          // Telaio, maniglie e vetri condividono la presa e lo stile del vano.
+          const wallMaterial=material
+          material=null
+          sezioniFinestra(o,H,(l,r,b,h,y,Y,finish)=>{
+            const color=coloriInfissi[finish],f=(front>0?Y:y)/T,x=end>0?r:l
+            wallVertical(pt(l,f),pt(r,f),b,h,o.id,color)
+            wallVertical(pt(x,y/T),pt(x,Y/T),b,h,o.id,color)
+            top([pt(l,y/T,h),pt(r,y/T,h),pt(r,Y/T,h),pt(l,Y/T,h)],o.id,tint(color,.85,38))
+          },(l,r,b,h,y,Y)=>{
+            const v=[pt(l,y/T,b),pt(r,y/T,b),pt(r,Y/T,h),pt(l,Y/T,h)]
+            let n=faceNormal(v)
+            if(dot(n,view)*Math.cos(c.el)+n.z*Math.sin(c.el)<0)n={x:-n.x,y:-n.y,z:-n.z}
+            faces.push({id:o.id,v,n,d:planeDot(n,v[0]),fill:coloriInfissi.vetro+'40',material:'vetro'})
+          })
+          material=wallMaterial
+        }else if(high<=H+EPS) {
           if(o.kind==='door') {
             const left=Math.max(.001,Math.abs(w.cutA||0),i-.048),right=Math.min(L-.001,L-Math.abs(w.cutB||0),j+.048)
             const f=front*(1+.013/T), head=Math.min(high+.048,H)
@@ -643,7 +670,7 @@ export function render(ctx,scene,camera,opts={}) {
     }
     const inherited=ctx.globalAlpha
     if(alpha<1)ctx.globalAlpha=inherited*alpha
-    if(!detail?.o?.glazing||opts.xray){
+    if(opts.xray||(!detail?.o?.glazing&&!detail?.o?.windowType)){
       ctx.fillStyle=fill;ctx.fill()
       // Close antialiasing gaps between coplanar patches without drawing seams.
       if(seams){ctx.strokeStyle=fill;ctx.lineWidth=.85;ctx.stroke()}
@@ -748,6 +775,11 @@ export function render(ctx,scene,camera,opts={}) {
     } else {
       for(const offset of [-.22,.22]) {
         const a=P(c,pt(i,offset)), b=P(c,pt(j,offset))
+        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()
+      }
+      const cols=finestre.get(o.windowType)?.cols
+      for(let k=1;k<cols;k++){
+        const x=i+(j-i)*k/cols,a=P(c,pt(x,-.62)),b=P(c,pt(x,.62))
         ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()
       }
     }

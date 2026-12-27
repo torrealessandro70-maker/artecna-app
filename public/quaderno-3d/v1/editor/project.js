@@ -252,7 +252,10 @@ export function transform(items,{x=0,y=0,z=0,angle=0,scale=1,origin=center(items
    if(i.kind==='wall'){
      i.t*=scale
      if('cutA'in i){i.cutA*=scale;i.cutB*=scale}
-     for(const o of i.openings)for(const k of ['w','h','at','sill'])o[k]*=scale
+     for(const o of i.openings){
+       for(const k of ['w','h','at','sill'])o[k]*=scale
+       if(o.windowType)o.depth*=scale
+     }
    }
  }
  return items

@@ -1,4 +1,5 @@
 import {id} from './geometry.js'
+import {finestre,partiFinestra,coloriInfissi,frame,handle} from './finestre.js'
 
 // Le misure sono gli ingombri esterni, in metri. I pezzi sono definiti
 // in frazioni del volume, con l'origine al centro della base e fronte +Y.
@@ -16,10 +17,9 @@ function add(cat,code,name,w,d,h,build,repeat,z=0){
 
 const steel='metallo',oak='rovere',wood='noce',white='intonaco',glass='vetro',stone='pietra',concrete='cemento'
 const swatches={
-  metallo:'#536775',rovere:'#d6aa73',noce:'#975f39',intonaco:'#efece5',
-  vetro:'#98cbd9',pietra:'#c8c0b4',cemento:'#adb5bc',marmo:'#dfded8',
+  ...coloriInfissi,pietra:'#c8c0b4',cemento:'#adb5bc',marmo:'#dfded8',
   erba:'#749459',tegole:'#bf5c3c',mattone:'#bb785a',
-  sole:'#f7bf4b',rosso:'#d7563f',blu:'#337cad',grafite:'#293842',acqua:'#5db8c8',foglie:'#4f8658'
+  sole:'#f7bf4b',rosso:'#d7563f',blu:'#337cad',acqua:'#5db8c8',foglie:'#4f8658'
 }
 const coating={sole:steel,rosso:steel,blu:steel,grafite:steel,acqua:glass,foglie:'erba'}
 const each=(n,fn)=>{for(let i=0;i<n;i++)fn(i)}
@@ -62,15 +62,10 @@ export function creaStruttura(key,{w,d,h,z,n}){
 }
 
 const infisso=(...args)=>add('Infissi',...args)
-function frame(box,t,s,bottom,mat){
-  both(i=>box(i*(1-t),0,0,t,.8,1,mat))
-  box(t,0,1-s,1-2*t,.8,s,mat)
-  if(bottom)box(t,0,0,1-2*t,.8,s,mat)
+for(const {key,name,w,d,h,z} of finestre.values()){
+  infisso(key.slice(3),name,w,d,h,parts=>partiFinestra(key,parts),null,z)
 }
-function handle(box,x,base,dir){
-  box(x-.012,.8,base-.024,.024,.13,.048,steel)
-  box(x-(dir<0?.102:.012),.93,base-.008,.114,.07,.016,'grafite')
-}
+
 for(const [code,name,leaves,panels,finish] of [
   ['liscia','Porta interna liscia',1,0,oak],
   ['pannelli','Porta a due bugne',1,2,wood],
@@ -105,40 +100,6 @@ for(const [code,name,leaves,panels,finish] of [
       else handle(box,x+span*(i?.067:.93),.48,i?1:-1)
     })
   })
-}
-
-for(const [code,name,cols,rows,mat,wide,high] of [
-  ['anta','Finestra a un battente',1,1,wood,.75,1.3],
-  ['due','Finestra a due battenti',2,1,white,1.3,1.35],
-  ['tre','Finestra a tre battenti',3,1,oak,1.8,1.4],
-  ['inglese','Finestra inglesina',4,3,white,1.5,1.4],
-  ['luce','Finestra con sopraluce',2,2,wood,1.3,1.7],
-  ['nastro','Finestra a nastro',5,1,steel,4,.72],
-  ['officina','Vetrata industriale',6,4,steel,5.4,3.8],
-  ['facciata','Facciata continua a montanti',4,2,'grafite',5.6,5.8],
-  ['vasistas','Vasistas con bracci laterali',1,1,white,.85,.58]
-]){
-  infisso('finestra-'+code,name,wide,code==='vasistas'?.36:.14,high,({box,side})=>{
-    const t=.065/cols,s=.057/rows,span=(1-t)/cols
-    frame(box,t,s,true,mat)
-    each(cols,i=>{
-      const x=t+span*i
-      if(i)box(x-t,0,s,t,.8,1-2*s,mat)
-      if(code==='vasistas'){
-        side([[0,s],[.075,s],[.99,1-s],[.915,1-s]],x,span-t,glass)
-        both(j=>box(.067+j*.84,0,.66,.026,.81,.04,steel))
-        box(.39,.91,.89,.22,.09,.04,steel)
-        return
-      }
-      const step=code==='luce'?.69:(1-s)/rows
-      each(rows,j=>{
-        if(j)box(x,.05,j*step,span-t,.75,s,mat)
-        box(x,.22,j*step+s,span-t,.31,j===rows-1?1-2*s-j*step:step-s,glass)
-      })
-    })
-    if(cols<=3)handle(box,cols===2?.5:1-Math.max(.013,t/2),.45,-1)
-    else box(0,.8,0,1,.2,s,steel)
-  },null,['officina','facciata'].includes(code)?0:.9)
 }
 
 infisso('oblo','Finestra a oblò',.8,.12,.8,({disc})=>{
