@@ -1,6 +1,6 @@
 // Orthographic solid modelling on Canvas 2D. Geometry is in metres, picking in CSS pixels.
 import { convexParts, faceNormal } from './kernel.js'
-import { ShapeUtils, Vector2 } from '../vendor/three.core.min.js'
+import { ShapeUtils, Vector2 } from '../vendor/three.triangulation.min.js'
 
 const EPS = 1e-7
 const point = (x, y, z = 0, edge = true) => ({x, y, z, edge})

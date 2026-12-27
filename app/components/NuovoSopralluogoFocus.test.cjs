@@ -6,6 +6,13 @@ const compile = s => ts.transpileModule(s, { compilerOptions: { module: ts.Modul
 const nodes = x => x == null ? [] : Array.isArray(x) ? x.flatMap(nodes) : typeof x === 'object' ? [x, ...nodes(x.props?.children)] : []
 const text = x => x == null ? '' : Array.isArray(x) ? x.map(text).join('') : typeof x === 'object' ? text(x.props?.children) : String(x)
 const jsx = (type, props) => ({ type, props })
+const IconaApp = () => null
+function pulsanteRitorno(tree, label) {
+  const buttons = nodes(tree).filter(n => n.type === 'button' && text(n).trim() === label)
+  assert.equal(buttons.length, 1, label)
+  assert(nodes(buttons[0]).some(n => n.type === IconaApp && n.props.nome === 'ArrowLeft'))
+  return buttons[0]
+}
 function mount(props = {}) {
   const slots = []; let cursor = 0, effects = []
   const react = {
@@ -19,6 +26,7 @@ function mount(props = {}) {
     const exports = {}; vm.runInNewContext(compile(source(file)), { exports, require(id) {
       if (id === 'react') return react
       if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx }
+      if (id === '../design/IconaApp') return { IconaApp }
       if (id === 'react-dom') return { createPortal(content, target) { portalCalls.push(target); return content } }
       if (id === './VistaOperativa') return modules.focus
       if (!children.has(id)) children.set(id, () => null)
@@ -94,9 +102,9 @@ test('VistaOperativa inattiva restituisce soltanto il contenuto; default Variant
   const m = mount(), child = { type: 'form', props: {} }
   m.resetCursor(); assert.strictEqual(m.focusComponent({ attiva: false, titolo: 'Modifica', onChiudi() {}, children: child }), child)
   m.resetCursor(); const normal = m.focusComponent({ titolo: 'Nuova variante', onChiudi() {}, children: child })
-  assert(text(normal).includes('← Torna al cantiere'))
+  pulsanteRitorno(normal, 'Torna al cantiere')
   m.resetCursor(); const scoped = m.focusComponent({ titolo: 'Nuovo sopralluogo', etichettaRitorno: '← Torna ai sopralluoghi', onChiudi() {}, children: child })
-  assert(text(scoped).includes('← Torna ai sopralluoghi'))
+  pulsanteRitorno(scoped, 'Torna ai sopralluoghi')
   assert(text(scoped).includes('display: none !important')); assert.equal(scoped.props.style.width, '100%')
 })
 
@@ -136,7 +144,7 @@ test('Torna dalla modifica contestuale conserva UUID e callback Torna al cantier
   const view = m.focus(m.edit(sopralluogoEsistente)); assert.equal(view.props.contesto, context.nome)
   view.props.onChiudi(); const tree = m.render()
   assert(nodes(tree).some(n => n.props?.['data-cantiere-id'] === context.id))
-  const button = nodes(tree).find(n => n.type === 'button' && text(n) === '← Torna al cantiere')
+  const button = pulsanteRitorno(tree, 'Torna al cantiere')
   assert.strictEqual(button.props.onClick, ritorno); assert.equal(back, 0); button.props.onClick(); assert.equal(back, 1)
 })
 test('Salva modifica usa il callback originale; dopo successo resta aperto col reset già previsto', async () => {

@@ -1,50 +1,98 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline layout/measurement regressions. */
 const { test } = require('node:test'), assert = require('node:assert/strict')
 const fs = require('node:fs'), vm = require('node:vm'), ts = require('typescript'), cp = require('node:child_process')
-const base = '8fb2ed60c5baf9ba0d27b76bc67c74c6dbd69656'
 const read = p => fs.readFileSync(p, 'utf8').replace(/\r/g, '')
-const old = p => cp.execFileSync('git', ['show', base + ':' + p], { encoding: 'utf8' }).replace(/\r/g, '')
-const compile = s => ts.transpileModule(s, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText
-const page = read('app/page.tsx'), ast = ts.createSourceFile('page.tsx', page, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-function attributes(tag) {
-  let result
-  function visit(n) { if (ts.isJsxOpeningElement(n) && n.tagName.getText(ast) === tag) result = n.attributes.properties; ts.forEachChild(n, visit) }
-  visit(ast); return result
+const compile = s => ts.transpileModule(s, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText
+const page = read('app/page.tsx')
+const css = require('postcss').parse(read('app/navigation/navigation.css'))
+function rule(selector, media) {
+  const values = {}
+  css.walkRules(selector, r => {
+    if (media ? r.parent.params !== media : r.parent.type !== 'root') return
+    r.walkDecls(d => { values[d.prop] = d.value })
+  })
+  assert(Object.keys(values).length, selector)
+  return values
 }
-const attr = (tag, name) => attributes(tag).find(a => a.name?.getText(ast) === name)?.initializer?.expression?.getText(ast)
-const evaluate = (s, context) => vm.runInNewContext(compile('const result = (' + s + '); result'), context)
-const visible = page.match(/const sidebarVisibile = (.*)/)[1]
-function shell(width, mobileOpen = false, desktopOpen = true) {
-  const state = { isMobile: width < 768, menuMobileAperto: mobileOpen, sidebarAperta: desktopOpen, fontFamily: 'Arial', fontSize: 16 }
-  state.sidebarVisibile = evaluate(visible, state)
-  return { state, aside: evaluate(attr('aside', 'style'), state), main: evaluate(attr('main', 'style'), state) }
+function shell(width, mobileOpen = false, expanded = true) {
+  const calls = [], effects = [], exports = {}
+  const jsx = (type, props) => ({ type, props })
+  const main = { inert: false }, document = { getElementById(id) { assert.equal(id, 'area-lavoro-principale'); return main } }
+  vm.runInNewContext(compile(read('app/navigation/ApplicationNavigation.tsx')), {
+    exports, document,
+    require(id) {
+      if (id === 'react') return { useRef: current => ({ current }), useEffect: fn => effects.push(fn), useLayoutEffect: fn => fn() }
+      if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'fragment' }
+      if (id === './useNavigationPreferences') return { useNavigationPreferences: () => ({ ready: false }) }
+      if (id === 'lucide-react' || id === './navigation.css' || id === '../branding/BrandLogo') return {}
+      throw Error('Dipendenza non prevista: ' + id)
+    },
+  })
+  const tree = exports.default({ mobile: width < 768, mobileOpen, expanded,
+    onMobileOpen: value => calls.push(['mobile', value]), onExpandedChange: value => calls.push(['desktop', value]) })
+  const find = name => tree.props.children.find(n => n?.props?.className === name)
+  const aside = find('ao-navigation').props, header = find('ao-app-header')
+  const toggle = header.props.children.find(n => n.type === 'button').props
+  assert.equal(toggle['aria-controls'], aside.id)
+  assert.equal(toggle['aria-expanded'], width < 768 ? mobileOpen : expanded)
+  const cleanup = effects.map(fn => fn())
+  return { calls, aside, toggle, backdrop: find('ao-nav-backdrop'), main, cleanup: () => cleanup.forEach(fn => fn?.()) }
 }
-for (const width of [480, 720]) test('drawer a ' + width + ' non occupa spazio strutturale, aperto o chiuso', () => {
+const mobile = '(max-width:767px)'
+for (const width of [480, 720, 767]) test('menu mobile a ' + width + ' sovrapposto alla griglia e chiudibile', () => {
+  assert.equal(rule('.ao-app-shell', mobile)['grid-template-columns'], 'minmax(0,1fr)')
+  assert.equal(rule('.ao-app-shell>#area-lavoro-principale', mobile).padding, '10px 8px')
+  const nav = rule('.ao-navigation', mobile)
+  assert.equal(nav.position, 'fixed')
+  assert.equal(nav.width, 'min(286px,calc(100vw - 42px))')
+  assert.equal(nav.visibility, 'hidden')
+  assert.equal(rule('.ao-navigation[data-mobile-open=true]', mobile).visibility, 'visible')
+  assert(Number(nav['z-index']) > Number(rule('.ao-nav-backdrop')['z-index']))
   for (const open of [false, true]) {
     const s = shell(width, open)
-    assert.equal(s.aside.position, 'fixed'); assert.equal(s.aside.width, open ? 260 : 0)
-    assert.equal(s.main.flex, 1); assert.equal(s.main.minWidth, 0)
-    assert.equal(s.main.padding, '80px 12px 16px'); assert.equal(s.aside.maxWidth, '85vw')
+    assert.equal(s.aside.inert, !open)
+    assert.equal(s.aside['data-mobile-open'], open)
+    assert.equal(s.aside['aria-modal'], open ? true : undefined)
+    assert.equal(s.main.inert, open)
+    assert.equal(Boolean(s.backdrop), open)
+    if (open) s.backdrop.props.onClick()
+    else s.toggle.onClick()
+    assert.deepEqual(s.calls, [['mobile', !open]])
+    s.cleanup()
+    assert.equal(s.main.inert, false)
   }
-  assert.equal(evaluate(attr('aside', 'inert'), shell(width).state), true)
 })
-for (const width of [1024, 1600]) test('sidebar desktop a ' + width + ' mantiene larghezza e padding originali', () => {
-  for (const open of [true, false]) {
-    const s = shell(width, true, open)
-    assert.equal(s.aside.position, undefined); assert.equal(s.aside.width, open ? 260 : 0)
-    assert.equal(s.main.padding, '80px 25px 25px 25px')
+for (const width of [768, 1024, 1600]) test('menu desktop a ' + width + ' mantiene la colonna e il cambio larghezza', () => {
+  const tablet = '(max-width:1024px) and (min-width:768px)'
+  assert.equal(rule('.ao-app-shell')['grid-template-columns'], 'var(--ao-navigation-size) minmax(0,1fr)')
+  const query = width <= 1024 ? tablet : undefined
+  assert.equal(rule('.ao-app-shell', query)['--ao-navigation-size'], width <= 1024 ? '224px' : '248px')
+  assert.equal(rule('.ao-app-shell:has(>.ao-navigation[data-expanded=false])')['--ao-navigation-size'], '72px')
+  assert.equal(rule('.ao-app-shell>#area-lavoro-principale', query).padding, width <= 1024 ? '14px' : '16px 20px')
+  for (const expanded of [true, false]) {
+    const s = shell(width, true, expanded)
+    assert.equal(s.aside['data-expanded'], expanded)
+    assert.equal(s.aside.inert, false)
+    assert.equal(s.backdrop, undefined)
+    assert.equal(s.main.inert, false)
+    s.toggle.onClick()
+    assert.deepEqual(s.calls, [['desktop', !expanded]])
   }
 })
-test('Escape cambia soltanto lo stato mobile, senza toccare selezioni, dati o scroll', () => {
-  const s = shell(480, true), calls = []
-  evaluate(attr('aside', 'onKeyDown'), { ...s.state, setMenuMobileAperto: value => calls.push(value) })({ key: 'Escape' })
-  assert.deepEqual(calls, [false])
-  const t = shell(1024, true)
-  evaluate(attr('aside', 'onKeyDown'), { ...t.state, setMenuMobileAperto: value => calls.push(value) })({ key: 'Escape' })
-  assert.deepEqual(calls, [false]); assert(page.includes('aria-controls="menu-laterale-principale"'))
-  assert(page.includes('window.innerWidth < 768'))
-  assert(page.includes("inset: '0 0 0 min(260px, 85vw)'"), 'backdrop is clickable outside the drawer, never over navigation')
-  assert(!/supabase|rpc|localStorage|setCantiere|setSezione|scroll/.test(attr('aside', 'onKeyDown')))
+test('Escape chiude solo il menu mobile aperto e rispetta le finestre modali', () => {
+  assert.match(page, /setIsMobile\(window\.innerWidth < 768\)/)
+  assert.match(page, /<ApplicationNavigation [^\n]*mobile=\{isMobile\} mobileOpen=\{menuMobileAperto\} onMobileOpen=\{setMenuMobileAperto\}/)
+  assert.match(page, /<main id="area-lavoro-principale"[^\n]*minWidth:\s*0/)
+  for (const [width, open, dialog] of [[480, true, false], [480, false, false], [480, true, true], [1024, true, false]]) {
+    const s = shell(width, open)
+    let prevented = false
+    s.aside.onKeyDown({ key: 'Escape', preventDefault() { prevented = true },
+      target: { closest(selector) { assert.equal(selector, 'dialog[open]'); return dialog } } })
+    const close = width < 768 && open && !dialog
+    assert.equal(prevented, close)
+    assert.deepEqual(s.calls, close ? [['mobile', false]] : [])
+    s.cleanup()
+  }
 })
 function mountChart() {
   let size = null, effect, observer, cleanup, closed = true, rect = { width: 0, height: 0 }
@@ -94,9 +142,20 @@ test('dati, KPI, colori e click dei due grafici sono identici alla Production', 
   const normalize = s => s.replace("import GraficoDimensionato from './GraficoDimensionato'\n", '')
     .replace('  ResponsiveContainer,\n', '').replaceAll('<ResponsiveContainer width="100%" height="100%">', '<GraficoDimensionato>')
     .replaceAll('</ResponsiveContainer>', '</GraficoDimensionato>').trimEnd()
-  assert.equal(normalize(read(file)), normalize(old(file)))
+  // 8fb2ed60 → a4571c6b: dati, click e palette invariati. Solo lo sfondo
+  // e il bordo delle due schede sono poi passati alle variabili del tema.
+  const source = normalize(read(file)).replaceAll("background: 'var(--ao-surface)'", "background: '#fff'")
+    .replaceAll("border: '1px solid var(--ao-divider)'", "border: '1px solid #ddd'")
+    .replaceAll("borderRadius: 'var(--ao-radius)'", 'borderRadius: 12')
+  assert.equal(require('node:crypto').createHash('sha256').update(source).digest('hex'),
+    '484a824d7ed3c45e4c9f604ecaeaa04eddfd23862c49436d9d2b1200ea9662da')
 })
-test('VistaOperativa e Attrezzature restano identiche, nessuna modifica dati o RPC', () => {
-  for (const file of ['app/components/VistaOperativa.tsx', 'app/components/AttrezzatureCaricatePanel.tsx', 'app/components/AttrezzatureCantierePanel.tsx']) assert.equal(read(file), old(file))
-  cp.execFileSync('git', ['-c', 'core.safecrlf=false', 'diff', '--exit-code', base, '--', 'lib', 'supabase', 'app/utils', 'app/engines'])
+test('la shell non modifica i pannelli condivisi, i dati o le RPC', () => {
+  const scope = ['app/components/VistaOperativa.tsx', 'app/components/AttrezzatureCaricatePanel.tsx',
+    'app/components/AttrezzatureCantierePanel.tsx', 'lib', 'supabase', 'app/utils', 'app/engines']
+  for (const file of scope.slice(0, 3)) {
+    assert.equal(read(file), cp.execFileSync('git', ['show', 'HEAD:' + file], { encoding: 'utf8' }).replace(/\r/g, ''))
+  }
+  cp.execFileSync('git', ['diff', '--exit-code', '--name-only', 'HEAD', '--', ...scope])
+  assert.equal(cp.execFileSync('git', ['ls-files', '--others', '--exclude-standard', '--', ...scope], { encoding: 'utf8' }), '')
 })

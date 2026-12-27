@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline UI and operation-state regression harness. */
 const { test } = require('node:test'), assert = require('node:assert/strict')
-const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript'), cp = require('node:child_process')
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript'), crypto = require('node:crypto')
 const compile = s => ts.transpileModule(s, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText
 const source = name => fs.readFileSync(path.join(__dirname, name), 'utf8')
 const nodes = x => x == null ? [] : Array.isArray(x) ? x.flatMap(nodes) : typeof x === 'object' ? [x, ...nodes(x.props?.children)] : []
@@ -68,22 +68,54 @@ function controller({ upload, read } = {}) {
   const visit = n => { if (ts.isVariableDeclaration(n) && n.name.getText(sf) === 'caricaFileAnalisiDocumento') declaration = n; ts.forEachChild(n, visit) }; visit(sf)
   const states = [], lock = { current: false }, calls = [], values = {}
   const ctx = { exports: {}, invioAnalisiDocumento: lock, analisiPreventivoRef: { current: null }, cantiereSelezionatoDaId: { id: 'smoke' }, cantiereScheda: 'SMOKE', supabase: { storage: { from() { return { upload() { calls.push('upload'); return upload?.promise ?? Promise.resolve({ error: null }) }, getPublicUrl() { return { data: { publicUrl: 'mock://documento' } } } } } } }, async leggiPdfTesto() { calls.push('lettura'); return read?.promise ?? 'Testo capitolato' }, parsePreventivoItems() { return [{ descrizione: 'Voce', totale: 10 }] }, buildDocumentProfileFromText() { return { total: { value: 10 } } }, buildDocumentInsights() { return {} }, parseImporto: Number, console: { error() {} }, alert() {}, setProgressoAnalisiDocumento(p) { states.push(p) } }
-  for (const name of ['FileUrlAnalisi', 'FilePathAnalisi', 'FileTipoAnalisi', 'VociAnalizzate', 'WarningsAnalisiExcel', 'ImportoRilevatoDocumento', 'FileAnalisiDocumento', 'NomeFileAnalisiDocumento', 'TestoEstrattoDocumento', 'DocumentInsightsDocumento', 'AnalisiInCorso']) ctx['set' + name] = v => { values[name] = v }
+  // useFogliComputo restituisce un elenco vuoto per i PDF, senza aprire il dialogo Excel.
+  ctx.scegliFogli = async file => {
+    assert.equal(file.name, 'Capitolato.pdf')
+    return []
+  }
+  for (const name of ['SopralluogoAnalisi', 'FileUrlAnalisi', 'FilePathAnalisi', 'FileTipoAnalisi', 'VociAnalizzate', 'WarningsAnalisiExcel', 'ImportoRilevatoDocumento', 'FileAnalisiDocumento', 'NomeFileAnalisiDocumento', 'TestoEstrattoDocumento', 'DocumentInsightsDocumento', 'AnalisiInCorso']) ctx['set' + name] = v => { values[name] = v }
   let parser
   const findParser = n => { if (ts.isVariableDeclaration(n) && n.name.getText(sf) === 'analizzaDocumentoCantiere') parser = n; ts.forEachChild(n, findParser) }; findParser(sf)
   vm.runInNewContext(compile('const analizzaDocumentoCantiere = ' + parser.initializer.getText(sf) + '; exports.run = ' + declaration.initializer.getText(sf)), ctx)
-  return { run: () => ctx.exports.run({ name: 'Capitolato.pdf' }), states, calls, values, lock }
+  return { run: (id = 'sopralluogo-A') => ctx.exports.run({ name: 'Capitolato.pdf' }, id), states, calls, values, lock }
 }
 test('controller reale: ricezione/upload, lettura, estrazione, completamento e lock senza doppio upload', async () => {
   const upload = deferred(), read = deferred(), c = controller({ upload, read }), pending = c.run()
-  assert(c.states.at(-1).testo.includes('Documento ricevuto')); await c.run(); assert.equal(c.calls.length, 1)
-  upload.resolve({ error: null }); await new Promise(setImmediate); assert.equal(c.values.AnalisiInCorso, true)
-  read.resolve('Testo capitolato'); await pending; assert.equal(c.states.at(-1).testo, 'Analisi completata'); assert.equal(c.values.VociAnalizzate.length, 1); assert.equal(c.lock.current, false)
+  assert.equal(c.states.at(-1).stato, 'in_corso')
+  assert.match(c.states.at(-1).testo, /Lettura del documento/)
+  assert.equal(c.lock.current, true)
+  await c.run('sopralluogo-B')
+  await new Promise(setImmediate)
+  assert.deepEqual(c.calls, ['upload'])
+  assert.equal(c.values.SopralluogoAnalisi, 'sopralluogo-A')
+  assert.equal(c.values.NomeFileAnalisiDocumento, 'Capitolato.pdf')
+  upload.resolve({ error: null })
+  await new Promise(setImmediate)
+  assert.equal(c.values.AnalisiInCorso, true)
+  assert.equal(c.states.at(-1).stato, 'in_corso')
+  read.resolve('Testo capitolato')
+  await pending
+  assert.deepEqual(c.calls, ['upload', 'lettura'])
+  assert.equal(c.values.TestoEstrattoDocumento, 'Testo capitolato')
+  assert.equal(c.values.VociAnalizzate.length, 1)
+  assert.equal(c.states.at(-1).stato, 'completata')
+  assert.equal(c.states.at(-1).testo, 'Analisi completata')
+  assert.equal(c.values.AnalisiInCorso, false)
+  assert.equal(c.lock.current, false)
 })
 for (const phase of ['upload', 'lettura']) test('controller reale: stato errore ' + phase, async () => {
   const upload = deferred(), read = deferred(), c = controller({ upload, read }), pending = c.run()
-  upload.resolve({ error: phase === 'upload' ? { message: 'negato' } : null }); if (phase === 'lettura') { await new Promise(setImmediate); read.reject(Error('parser')) }
-  await pending; assert.equal(c.states.at(-1).stato, 'errore'); assert.equal(c.lock.current, false)
+  upload.resolve({ error: phase === 'upload' ? { message: 'negato' } : null })
+  if (phase === 'lettura') {
+    await new Promise(setImmediate)
+    assert.deepEqual(c.calls, ['upload', 'lettura'])
+    read.reject(Error('parser'))
+  }
+  await pending
+  assert.deepEqual(c.calls, phase === 'upload' ? ['upload'] : ['upload', 'lettura'])
+  assert.equal(c.states.at(-1).stato, 'errore')
+  assert.equal(c.values.VociAnalizzate.length, 0)
+  assert.equal(c.lock.current, false)
 })
 test('Nuovo sopralluogo affiancato ad Archivio, handler originali e flex wrap', () => {
   const m = mount('SopralluoghiPanel.tsx', { sopralluogoModificaId: null, buttonPrimary: {}, cardStyle: {} }); let panel = m.render()
@@ -92,10 +124,34 @@ test('Nuovo sopralluogo affiancato ad Archivio, handler originali e flex wrap', 
   let archive = null; const l = mount('SopralluoghiList.tsx', { azioneNuovo: list.props.azioneNuovo, sopralluoghi: [], mostraElencoSopralluoghi: false, setMostraElencoSopralluoghi: v => { archive = v }, buttonSecondary: {} }).render()
   const nav = nodes(l).find(n => n.props?.['aria-label'] === 'Navigazione sopralluoghi'); assert.equal(nav.props.style.flexWrap, 'wrap'); assert(find(nav, 'button', 'Nuovo sopralluogo')); find(nav, 'button', 'Archivio sopralluoghi').props.onClick(); assert.equal(archive, true)
 })
-test('payload AI/modello e salvataggio immutati; solo il callback osservatore viene aggiunto', () => {
-  const old = cp.execFileSync('git', ['show', '8b7d3b2932e830631d4f8d09d459cedeab1d4a72:app/page.tsx'], { encoding: 'utf8' }).replace(/\r\n/g, '\n'), cur = source('../page.tsx').replace(/\r\n/g, '\n')
-  const body = s => s.slice(s.indexOf('const generaPreventivoDaDocumentoAnalizzato ='), s.indexOf('const miglioraVocePreventivoAi ='))
-  assert.equal(body(cur).replace(" onProgress?.({ fase: 'prezzi' })\n", '').replace(', onProgress?: (p: ProgressoGenerazioneDocumento) => void', '').replace('   onProgress,\n', '').replace(/ if \(vociBozzaDocumento\.some\(v => v\.erroreStimaDocumento\)\) onProgress\?\.\(\{\n   fase: 'errore', messaggio: 'Analisi prezzi non completata\. La bozza è disponibile per la revisione\.',\n \}\)\n/, ''), body(old))
+test('il progresso non cambia il salvataggio, il modello o il payload delle stime', () => {
+  // Frammenti identici prima e dopo l'introduzione del progresso (8b7d3b29 → 92d2c6d7).
+  // Le regole di determinazione dei prezzi sono invece cambiate successivamente.
+  const page = source('../page.tsx').replace(/\r/g, '')
+  const start = page.indexOf('const generaPreventivoDaDocumentoAnalizzato =')
+  const end = page.indexOf('const miglioraVocePreventivoAi =', start)
+  assert(start >= 0 && end > start)
+  const body = page.slice(start, end)
+  function checkSection(first, last, expected) {
+    const from = body.indexOf(first), to = body.indexOf(last, from)
+    assert(from >= 0 && to > from, first)
+    assert.equal(body.lastIndexOf(first), from)
+    const section = body.slice(from, to + last.length)
+    assert.equal(crypto.createHash('sha256').update(section).digest('hex'), expected, first)
+    return from
+  }
+  const save = checkSection('const { data: preventivoDocumentoCreato, error }', '.single()',
+    'eddb15f4a8f894a23edc0b0762fa3c59f8dd97aab12a81c44dc0a46ea1f95348')
+  const request = checkSection('const { data, error } = await supabase.auth.getSession()', 'return response.json()',
+    '14d808d3e77100cf7d23645a609785c884fc948323080215eee7c82281517ef9')
+  assert.equal(body.match(/\.insert\(/g)?.length, 1)
+  assert.equal(body.match(/\bfetch\(/g)?.length, 1)
+  assert.doesNotMatch(body, /\.(?:delete|update|upsert|rpc)\(/)
+  const progress = body.indexOf("onProgress?.({ fase: 'prezzi' })")
+  assert(save < progress && progress < request)
+  assert.match(body, /testoEstrattoDocumento,\s*onProgress,\s*\)/)
+  assert.match(body, /erroreStimaDocumento\)\) onProgress\?\.\(\{\s*fase: 'errore'/)
+  assert(body.indexOf('setVociPreventivoAi(vociBozzaDocumento)') > request)
 })
 
 test('errore reale stime: bozza conservata, barra errore non sovrascritta da Preventivo pronto', async () => {

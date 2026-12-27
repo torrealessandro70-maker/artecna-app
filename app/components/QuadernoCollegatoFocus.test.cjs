@@ -1,10 +1,36 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline navigation; no persistence or provider. */
 const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript'),cp=require('node:child_process');
 const read=f=>fs.readFileSync(path.join(__dirname,f),'utf8'),jsx=(type,props,key)=>({type,props,key}),nodes=x=>x==null?[]:Array.isArray(x)?x.flatMap(nodes):typeof x==='object'?[x,...nodes(x.props?.children)]:[],text=x=>x==null?'':Array.isArray(x)?x.map(text).join(''):typeof x==='object'?text(x.props?.children):String(x),tick=()=>new Promise(setImmediate);
-function mount(file,props,stored={}){const slots=[],pending=[],deps=[];let cursor=0,confirm=true;const react={useState(v){const i=cursor++;if(!(i in slots))slots[i]=typeof v==='function'?v():v;return[slots[i],v=>slots[i]=typeof v==='function'?v(slots[i]):v]},useRef(v){const i=cursor++;return slots[i]??(slots[i]={current:v})},useMemo(fn){cursor++;return fn()},useCallback(fn,d){const i=cursor++;if(!deps[i]||d.some((v,j)=>v!==deps[i][j])){deps[i]=d;slots[i]=fn}return slots[i]},useEffect(fn,d){const i=cursor++;if(!deps[i]||d.some((v,j)=>v!==deps[i][j])){deps[i]=d;pending.push(fn)}}};const exports={};vm.runInNewContext(ts.transpileModule(read(file),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:n=>n==='react'?react:n==='react/jsx-runtime'?{jsx,jsxs:jsx}:n==='react-dom'?{flushSync:fn=>fn()}:{default:n},window:{confirm:()=>confirm,addEventListener(){},removeEventListener(){}},localStorage:{getItem:k=>stored[k]??null,setItem:(k,v)=>stored[k]=v}});return{props,render(){cursor=0;const t=exports.default(props);pending.splice(0).forEach(f=>f());return t},setConfirm:v=>confirm=v}}
+function mount(file,props,stored={}){const slots=[],pending=[],deps=[],alerts=[];let cursor=0,confirm=true;const react={useState(v){const i=cursor++;if(!(i in slots))slots[i]=typeof v==='function'?v():v;return[slots[i],v=>slots[i]=typeof v==='function'?v(slots[i]):v]},useRef(v){const i=cursor++;return slots[i]??(slots[i]={current:v})},useMemo(fn){cursor++;return fn()},useCallback(fn,d){const i=cursor++;if(!deps[i]||d.some((v,j)=>v!==deps[i][j])){deps[i]=d;slots[i]=fn}return slots[i]},useEffect(fn,d){const i=cursor++;if(!deps[i]||d.some((v,j)=>v!==deps[i][j])){deps[i]=d;pending.push(fn)}}};const exports={};vm.runInNewContext(ts.transpileModule(read(file),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText,{exports,require:n=>n==='react'?react:n==='react/jsx-runtime'?{jsx,jsxs:jsx}:n==='react-dom'?{flushSync:fn=>fn()}:{default:n},alert:message=>alerts.push(message),window:{confirm:()=>confirm,addEventListener(){},removeEventListener(){}},localStorage:{getItem:k=>stored[k]??null,setItem:(k,v)=>stored[k]=v}});return{props,alerts,render(){cursor=0;const t=exports.default(props);pending.splice(0).forEach(f=>f());return t},setConfirm:v=>confirm=v}}
 const button=(t,s)=>nodes(t).find(n=>n.type==='button'&&text(n)===s),focus=t=>nodes(t).find(n=>n.type==='./QuadernoCollegatoFocus'),workspace=t=>nodes(t).find(n=>n.type==='./SopralluogoAppunti'),sopralluogo={id:'s1',cliente:'Fixture'},base={sopralluogoAperto:sopralluogo,fotoSopralluoghi:[],buttonPrimary:{},buttonSecondary:{}};
 test('tab Quaderno isola workspace e Torna ripristina lo stesso fascicolo/tab precedente',()=>{const m=mount('SopralluogoDettaglio.tsx',base);let t=m.render();t=m.render();button(t,'Documenti').props.onClick();t=m.render();a(nodes(t).find(n=>n.props?.['aria-label']==='Documenti del sopralluogo').props.style.display==='block');const old=workspace(t).props;button(t,'Quaderno').props.onClick();t=m.render();a.equal(focus(t).props.aperto,true);a.equal(focus(t).props.etichettaRitorno,'← Torna al sopralluogo');a.equal(t.props.style.display,'none');a.equal(workspace(t).props.sopralluogoAperto,old.sopralluogoAperto);focus(t).props.onChiudi();t=m.render();a.equal(focus(t).props.aperto,false);a.equal(t.props.style.display,'flex');a.equal(nodes(t).find(n=>n.props?.['aria-label']==='Documenti del sopralluogo').props.style.display,'block')});
-test('ingresso cantiere diretto: stesso sopralluogo, nessuna creazione, callback ritorno originale',()=>{let back=0;const callback=()=>back++,m=mount('SopralluogoDettaglio.tsx',{...base,apriQuadernoDirettamente:true,tornaAlCantiere:callback});m.render();const t=m.render();a.equal(focus(t).props.aperto,true);a.equal(focus(t).props.etichettaRitorno,'← Torna al cantiere');a.strictEqual(focus(t).props.onChiudi,callback);a.equal(nodes(t).filter(n=>n.type==='./SopralluogoAppunti').length,1);focus(t).props.onChiudi();a.equal(back,1)});
+test('ingresso cantiere diretto: stesso sopralluogo, nessuna creazione e ritorno dopo salvataggio', async () => {
+  let back = 0
+  const callback = () => back++
+  const m = mount('SopralluogoDettaglio.tsx', { ...base, apriQuadernoDirettamente: true, tornaAlCantiere: callback })
+  m.render()
+  const t = m.render()
+  a.equal(focus(t).props.aperto, true)
+  a.equal(focus(t).props.etichettaRitorno, '← Torna al cantiere')
+  a.equal(nodes(t).filter(n => n.type === './SopralluogoAppunti').length, 1)
+  a.strictEqual(workspace(t).props.sopralluogoAperto, sopralluogo)
+  a.equal(back, 0)
+  const guard = workspace(t).props.primaDiUscireRef
+  guard.current = async () => false
+  focus(t).props.onChiudi()
+  await tick()
+  a.equal(back, 0)
+  a.equal(focus(m.render()).props.aperto, true)
+  a.match(m.alerts[0], /Quaderno non salvato/)
+  let complete
+  guard.current = () => new Promise(resolve => { complete = resolve })
+  focus(m.render()).props.onChiudi()
+  a.equal(back, 0)
+  complete(true)
+  await tick()
+  a.equal(back, 1)
+  a.equal(m.alerts.length, 1)
+})
 test('riapertura mantiene editor montato e stesso ID; nessuna mutazione del record',()=>{const m=mount('SopralluogoDettaglio.tsx',base),before=JSON.stringify(base);m.render();let t=m.render(),w=workspace(t);button(t,'Quaderno').props.onClick();t=m.render();a.strictEqual(workspace(t).props.sopralluogoAperto,w.props.sopralluogoAperto);focus(t).props.onChiudi();t=m.render();a(workspace(t));button(t,'Quaderno').props.onClick();a(workspace(m.render()));a.equal(JSON.stringify(base),before)});
 test('nuovo fascicolo non eredita il focus precedente; Galleria chiude solo focus',()=>{const props={...base},m=mount('SopralluogoDettaglio.tsx',props);m.render();button(m.render(),'Quaderno').props.onClick();workspace(m.render()).props.onApriGalleria();let t=m.render();a.equal(focus(t).props.aperto,false);a.equal(nodes(t).find(n=>n.props?.['aria-label']==='Galleria fotografica').props.style.display,'block');props.sopralluogoAperto={id:'s2'};m.render();a.equal(focus(m.render()).props.aperto,false)});
 test('sezione Quaderno già memorizzata riapre lo stesso workspace senza scritture',()=>{const m=mount('SopralluogoDettaglio.tsx',base,{'artecna:sopralluogo:s1:sezione':'quaderno'});m.render();const t=m.render();a.equal(focus(t).props.aperto,true);a.equal(workspace(t).props.sopralluogoAperto.id,'s1')});

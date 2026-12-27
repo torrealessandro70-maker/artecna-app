@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Isolated UI regression; all backend calls observed. */
+require('../engines/preventivo-generation/supporto-tsx.cjs')
 const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 const compile=s=>ts.transpileModule(s,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022}}).outputText;
+const stampa = require('../engines/varianti/stampaSingolaVariante')
 const grouping={};vm.runInNewContext(compile(fs.readFileSync(path.join(__dirname,'../lib/gruppiVarianti.ts'),'utf8')),{exports:grouping});
 const {gruppoVariante:group}=grouping;
 for(const [state,count,result]of [['bozza',0,'vuote'],['bozza',2,'operative'],['proposta',1,'operative'],['bozza',undefined,'altre'],['proposta',undefined,'altre'],['bozza',null,'altre'],['proposta',0,'altre'],['approvata',undefined,'approvate'],['rifiutata',0,'altre'],['annullata',4,'altre'],['futuro',2,'altre'],['bozza',NaN,'altre']])test(`${state}, count ${count} -> ${result}`,()=>a.equal(group(state,count),result));
@@ -12,7 +14,7 @@ const tick=()=>new Promise(setImmediate);
 function harness(rows){const slots=[],reads=[];let cursor=0,pending=[];
  const react={useState(init){const i=cursor++;if(!(i in slots))slots[i]=typeof init==='function'?init():init;return[slots[i],v=>slots[i]=typeof v==='function'?v(slots[i]):v]},useRef(init){const i=cursor++;return slots[i]??(slots[i]={current:init})},useMemo(fn,deps){const i=cursor++;if(!slots[i]||deps.some((d,j)=>d!==slots[i].deps[j]))slots[i]={deps,value:fn()};return slots[i].value},useCallback(fn,deps){return react.useMemo(()=>fn,deps)},useEffect(fn,deps){const i=cursor++;const old=slots[i];if(!old||deps.some((d,j)=>d!==old.deps[j])){slots[i]={deps};pending.push(()=>{old?.cleanup?.();slots[i].cleanup=fn()})}}};
  const db={rpc(name,args){reads.push({name,args});a.equal(name,'leggi_varianti_cantiere','No classification RPC or write allowed');const q={order(){return q},range(){return Promise.resolve({data:rows,error:null})}};return q}};
- const exports={};vm.runInNewContext(compile(fs.readFileSync(path.join(__dirname,'VariantiCantierePanel.tsx'),'utf8')),{exports,require:id=>id==='react'?react:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:id==='../lib/gruppiVarianti'?grouping:id.endsWith('/supabaseClient')?{supabase:db}:id==='./VistaOperativa'?{default:'VistaOperativa'}:{}});
+ const exports={};vm.runInNewContext(compile(fs.readFileSync(path.join(__dirname,'VariantiCantierePanel.tsx'),'utf8')),{exports,require:id=>id==='react'?react:id==='react/jsx-runtime'?{jsx,jsxs:jsx}:id==='../lib/gruppiVarianti'?grouping:id==='../engines/varianti/stampaSingolaVariante'?stampa:id.endsWith('/supabaseClient')?{supabase:db}:id==='./VistaOperativa'?{default:'VistaOperativa'}:{}});
  const render=()=>{cursor=0;const tree=exports.default({cantiereId:'site'});const effects=pending;pending=[];effects.forEach(f=>f());return tree};
  return{render,reads,async settle(){let t;for(let i=0;i<3;i++){t=render();await tick()}return t}};
 }

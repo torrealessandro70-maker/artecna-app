@@ -8,9 +8,55 @@ test('zero documenti: inizio esistente in focus, nessuna generazione al render',
 test('uno: apre esattamente il documento associato e ne conserva origine/stato/UUID',()=>{let opened;load(f,hooks).default({sopralluogo:{id:'B'},preventivi:docs,children:p=>{opened=p}});a.equal(opened,docs[1]);a.equal(opened.origine_ai,false)})
 test('più documenti: nessuna priorità silenziosa, scelta per UUID poi editor esistente',()=>{let selected=null,opened;const h={useState:()=>[selected,v=>selected=v]},render=()=>load(f,h).default({sopralluogo:{id:'A'},preventivi:[...docs,{...docs[0],id:'pA2'}],children:p=>{opened=p}});let tree=render();a.equal(opened,undefined);const buttons=nodes(tree).filter(n=>n.type==='button');a.equal(buttons.length,2);buttons[1].props.onClick();render();a.equal(opened.id,'pA2')})
 test('ritorno chiude solo focus e nessuna mutazione dei dati',()=>{let closed=0;const snapshot=JSON.stringify(docs);const t=load(f,hooks).default({sopralluogo:{id:'A'},preventivi:docs,children:()=>null,onChiudi:()=>closed++});t.props.onChiudi();a.equal(closed,1);a.equal(JSON.stringify(docs),snapshot)})
-test('riga A e B inviano UUID differenti, PDF usa callback dedicata',()=>{let i=0,ids=[];const h={...hooks,useState:v=>[i++===1?['A','B']:v,()=>{}]};const m=load('app/components/SopralluoghiList.tsx',h),tree=m.default({sopralluoghi:[{id:'A'},{id:'B'}],mostraElencoSopralluoghi:false,onApriPreventivo:id=>ids.push(id),buttonPrimary:{},buttonSecondary:{}});const btns=nodes(tree).filter(n=>n.type==='button'&&txt(n).includes('🤖 Preventivo'));a.equal(btns.length,2);for(const b of btns)b.props.onClick({stopPropagation(){}});a.deepEqual(ids,['A','B']);const s=fs.readFileSync('app/components/SopralluoghiList.tsx','utf8');a(s.includes('onApriPdf?.(String(s.id))'));a(!s.includes("alert('Preventivo AI: azione in arrivo')"))})
+test('riga A e B inviano UUID differenti, PDF usa callback dedicata', () => {
+  let i = 0, stopped = 0
+  const ids = [], pdf = [], IconaApp = () => null
+  const h = { ...hooks, useState: v => [i++ === 1 ? ['A', 'B'] : v, () => {}] }
+  const m = load('app/components/SopralluoghiList.tsx', h, { '../design/IconaApp': { IconaApp } })
+  const tree = m.default({
+    sopralluoghi: [{ id: 'A' }, { id: 'B' }], mostraElencoSopralluoghi: false,
+    onApriPreventivo: id => ids.push(id), onApriPdf: id => pdf.push(id),
+    buttonPrimary: {}, buttonSecondary: {},
+  })
+  const buttons = label => nodes(tree).filter(n => n.type === 'button' && txt(n).trim() === label)
+  const preventivi = buttons('Preventivo'), documenti = buttons('PDF')
+  a.equal(preventivi.length, 2)
+  a.equal(documenti.length, 2)
+  const event = { stopPropagation() { stopped++ } }
+  for (const b of preventivi) {
+    a(nodes(b).some(n => n.type === IconaApp && n.props.nome === 'Bot'))
+    b.props.onClick(event)
+  }
+  a.equal(stopped, 2)
+  a.deepEqual(ids, ['A', 'B'])
+  a.deepEqual(pdf, [])
+  for (const b of documenti) b.props.onClick(event)
+  a.deepEqual(pdf, ['A', 'B'])
+  a.deepEqual(ids, ['A', 'B'])
+})
 test('ingresso Registro riusa componenti canonici e non usa AI globale di altro documento',()=>{const calls=[],base={documentoIngresso:docs[1],sezioneAttiva:'registro',registroTab:'preventivi',preventivi:docs,preventivoAiGenerato:docs[0],mostraRevisionePreventivoAi:true};for(const name of ['Edit','Cantiere','NomeFile','Importo','Note'])base['setPreventivoRegistro'+name]=v=>calls.push(v);const tree=load('app/components/RegistroPanel.tsx',{...hooks,useEffect:f=>f()}).default(base);const table=nodes(tree).find(n=>n.type==='./RegistroPreventiviPanel');a(table);a.equal(table.props.preventivi[0],docs[1]);a.equal(table.props.preventivoAiGenerato,null);a.equal(table.props.mostraRevisionePreventivoAi,false);a.equal(calls[0],'pB');a(!nodes(tree).some(n=>n.type==='./RegistroHeaderToolbar'))})
-test('stesso documento AI verificato può aprire la revisione canonica',()=>{const p={documentoIngresso:docs[0],sezioneAttiva:'registro',registroTab:'preventivi',preventivi:docs,preventivoAiGenerato:docs[0],mostraRevisionePreventivoAi:true};const tree=load('app/components/RegistroPanel.tsx',hooks).default(p);const table=nodes(tree).find(n=>n.type==='./RegistroPreventiviPanel');a.equal(table.props.preventivoAiGenerato,docs[0]);a.equal(table.props.mostraRevisionePreventivoAi,true)})
+test('stesso documento AI verificato può aprire la revisione canonica', () => {
+  const panel = load('app/components/RegistroPanel.tsx', hooks, {
+    '../engines/preventivo/salvataggio': load('app/engines/preventivo/salvataggio.ts', hooks),
+  })
+  const doc = { ...docs[0], json_voci_ai: [{ revisione_artecna: 3 }] }
+  const render = ingresso => {
+    const tree = panel.default({
+      documentoIngresso: ingresso, sezioneAttiva: 'registro', registroTab: 'preventivi',
+      preventivi: [ingresso, docs[1]], preventivoAiGenerato: ingresso, mostraRevisionePreventivoAi: true,
+    })
+    const table = nodes(tree).find(n => n.type === './RegistroPreventiviPanel')
+    a.equal(table.props.preventivoAiGenerato, ingresso)
+    a.equal(table.props.mostraRevisionePreventivoAi, true)
+    return table.props.pannelloRevisione
+  }
+  const revisione = render(doc)
+  a(nodes(revisione).some(n => n.type === './RevisionePreventivoAiPanel'))
+  a(nodes(revisione).some(n => n.type === 'p' && n.props.children.includes(3)))
+  a.equal(nodes(revisione).find(n => n.type === 'fieldset').props.disabled, false)
+  const bloccata = render({ ...doc, stato_preventivo: 'creazione_cantiere:in_corso' })
+  a.equal(nodes(bloccata).find(n => n.type === 'fieldset').props.disabled, true)
+})
 test('generazione resta solo azione esplicita, nel componente originale',()=>{let generated=[];const h={...hooks,useState:v=>[typeof v==='boolean'?true:v,()=>{}]},tree=load('app/components/SopralluogoAzioniPreventivo.tsx',h).default({soloPreventivo:true,sopralluogoAperto:{id:'B'},generaPreventivoDaSopralluogo:s=>generated.push(s.id),buttonPrimary:{}});a.deepEqual(generated,[]);const generate=nodes(tree).find(n=>n.type==='button'&&txt(n).trim()==='Genera Preventivo');generate.props.onClick();a.deepEqual(generated,['B']);a(!txt(tree).includes('Esporta PDF'))})
 test('generatori Preventivo, writer e responsive certificato invariati',()=>{const p='app/page.tsx',old=cp.execFileSync('git',['show','HEAD:'+p],{encoding:'utf8'}),now=fs.readFileSync(p,'utf8');for(const [start,end] of [['const generaPreventivoDaSopralluogo','const convertiSopralluogoInCantiere']]){const take=s=>s.slice(s.indexOf(start),s.indexOf(end,s.indexOf(start)+start.length));a.equal(take(now),take(old))}const path='app/components/SopralluoghiList.tsx',before=cp.execFileSync('git',['show','HEAD:'+path],{encoding:'utf8'}),after=fs.readFileSync(path,'utf8');a.equal(after.match(/<style>[\s\S]*?<\/style>/)[0],before.match(/<style>[\s\S]*?<\/style>/)[0]);a(!fs.readFileSync(f,'utf8').includes('supabase'));a(now.includes('onApriPreventivo={(id: string)'))})
 

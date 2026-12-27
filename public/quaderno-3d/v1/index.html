@@ -8,14 +8,32 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob:; worker-src 'self'; base-uri 'none'; form-action 'none'">
   <title>Quaderno 3D · ARTECNA</title>
   <link rel="stylesheet" href="app.css">
-  <link rel="stylesheet" href="room.css">
   <link rel="stylesheet" href="editor/studio.css">
+  <!-- Inizia subito a caricare i moduli dell'editor, anche su connessioni ad alta latenza. -->
+  <link rel="modulepreload" href="avvio.js">
+  <link rel="modulepreload" href="editor/studio.js">
+  <link rel="modulepreload" href="vendor/three.triangulation.min.js">
+  <link rel="modulepreload" href="editor/render.js">
+  <link rel="modulepreload" href="editor/kernel.js">
+  <link rel="modulepreload" href="editor/panel.js">
+  <link rel="modulepreload" href="editor/glyphs.js">
+  <link rel="modulepreload" href="editor/geometry.js">
+  <link rel="modulepreload" href="editor/project.js">
+  <link rel="modulepreload" href="editor/view.js">
+  <link rel="modulepreload" href="editor/faccia.js">
+  <link rel="modulepreload" href="editor/wall-pull.js">
+  <link rel="modulepreload" href="editor/wall-snap.js">
+  <link rel="modulepreload" href="ui.js">
+  <link rel="modulepreload" href="icons.js">
+  <link rel="modulepreload" href="room.js">
+  <link rel="modulepreload" href="import-stanza.js">
+  <link rel="stylesheet" href="room.css">
   <link rel="stylesheet" href="editor/computo.css">
   <link rel="stylesheet" href="editor/visore.css">
 </head>
 <body>
   <header id="top">
-    <div class="brand"><img src="/branding/artecna-original.png" alt="ARTECNA Lavori edili"><b>Quaderno 3D · Modellazione</b></div>
+    <div class="brand"><img src="/branding/artecna-original.png" loading="lazy" decoding="async" fetchpriority="low" alt="ARTECNA Lavori edili"><b>Quaderno 3D · Modellazione</b></div>
     <div class="about">
       <button id="torna" class="soft" hidden>Modella</button>
       <button id="pagina" class="soft" hidden>Stanze del foglio</button>

@@ -1,5 +1,5 @@
 // Geometria in metri, z verso l'alto. Le sezioni del visore sono temporanee.
-import { ShapeUtils, Vector2 } from '../vendor/three.core.min.js'
+import { ShapeUtils, Vector2 } from '../vendor/three.triangulation.min.js'
 
 const EPS=1e-8
 const min=Math.min,max=Math.max,abs=Math.abs

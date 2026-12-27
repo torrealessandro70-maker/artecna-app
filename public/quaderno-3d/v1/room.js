@@ -1,7 +1,6 @@
 import {q,qa,esc,icon,btn,save,toast,modal,euroNum as fmt,dirty} from './ui.js'
-import {pianta} from './plan.js'
 import {leggiStanze} from './import-stanza.js'
-import {disegnaFallback} from './canvas3d.js'
+let pianta,disegnaFallback
 export const defaultRoom=()=>({nome:'Soggiorno',L:5.2,P:4.1,H:2.85,S:.16,aperture:[
  {tipo:'porta',lato:'ovest',centro:2.88,larghezza:.9,altezza:2.12,davanzale:0},
  {tipo:'finestra',lato:'nord',centro:3.78,larghezza:1.78,altezza:1.45,davanzale:.91}
@@ -238,6 +237,9 @@ function activateFallback(){
 }
 export async function start(){
  if(ready){request();return}
+ // Pianta e vista arredata sono indipendenti dall'editor dei muri.
+ const [plan,canvas2d]=await Promise.all([import('./plan.js'),import('./canvas3d.js')])
+ pianta=plan.pianta;disegnaFallback=canvas2d.disegnaFallback
  ready=true;setUp()
  try{
   const c=canvas.getContext('webgl2',{alpha:true,antialias:true,preserveDrawingBuffer:true,powerPreference:'low-power'})

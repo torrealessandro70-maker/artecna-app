@@ -24,7 +24,29 @@ test('Preventivo, workflow economici e responsive non modificati',()=>{a.equal(c
 
 test('strumenti, undo/redo e funzioni editor originali identici; writer cambia solo guardia readonly',()=>{const file='app/components/SopralluogoAppunti.tsx',old=cp.execFileSync('git',['show','HEAD:'+file],{encoding:'utf8'}),now=fs.readFileSync(file,'utf8'),functions=s=>{const ast=ts.createSourceFile(file,s,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),m=new Map();function walk(n){if(ts.isVariableDeclaration(n)&&ts.isIdentifier(n.name)&&n.initializer&&(ts.isArrowFunction(n.initializer)||ts.isFunctionExpression(n.initializer)))m.set(n.name.text,n.initializer.getText(ast).replace(/\s/g,''));ts.forEachChild(n,walk)}walk(ast);return m},before=functions(old),after=functions(now),allowed=new Set(['creaSvgPaginaStampa','incorporaImmaginiSvg','generaPdfQuadernoBlob','caricaNota']);for(const [name,body] of before){if(allowed.has(name))continue;const next=after.get(name);a.equal(name==='salvaNota'?next.replace('richiestaExportPdf||',''):next,body,name)}})
 
-test('righe A/B invocano callback PDF con UUID corretto senza altre azioni',()=>{let i=0,ids=[];const jsx=(type,props)=>({type,props}),nodes=x=>Array.isArray(x)?x.flatMap(nodes):x?.props?[x,...nodes(x.props.children)]:[],txt=x=>Array.isArray(x)?x.map(txt).join(''):x?.props?txt(x.props.children):typeof x==='string'?x:'';const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync('app/components/SopralluoghiList.tsx','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:n=>n==='react'?{useState:v=>[i++===1?['A','B']:v,()=>{}],useEffect:()=>{},useMemo:f=>f()}:n==='react/jsx-runtime'?{jsx,jsxs:jsx}:{}});const tree=exports.default({sopralluoghi:[{id:'A'},{id:'B'}],onApriPdf:id=>ids.push(id),buttonPrimary:{},buttonSecondary:{}});const buttons=nodes(tree).filter(n=>n.type==='button'&&txt(n).trim()==='📄 PDF');a.equal(buttons.length,2);for(const b of buttons)b.props.onClick({stopPropagation(){}});a.deepEqual(ids,['A','B'])})
+test('righe A/B invocano callback PDF con UUID corretto senza altre azioni', () => {
+  let i = 0, stopped = 0
+  const ids = [], IconaApp = () => null, jsx = (type, props) => ({ type, props })
+  const nodes = x => Array.isArray(x) ? x.flatMap(nodes) : x?.props ? [x, ...nodes(x.props.children)] : []
+  const txt = x => Array.isArray(x) ? x.map(txt).join('') : x?.props ? txt(x.props.children) : typeof x === 'string' ? x : ''
+  const exports = {}, hooks = { useState: v => [i++ === 1 ? ['A', 'B'] : v, () => {}], useEffect: () => {}, useMemo: f => f() }
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync('app/components/SopralluoghiList.tsx', 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, { exports, require: n => n === 'react' ? hooks : n === 'react/jsx-runtime' ? { jsx, jsxs: jsx } : n === '../design/IconaApp' ? { IconaApp } : {} })
+  const tree = exports.default({
+    sopralluoghi: [{ id: 'A' }, { id: 'B' }], onApriPdf: id => ids.push(id),
+    onApriPreventivo: () => a.fail('Il pulsante PDF non deve aprire il preventivo'),
+    buttonPrimary: {}, buttonSecondary: {},
+  })
+  const buttons = nodes(tree).filter(n => n.type === 'button' && txt(n).trim() === 'PDF')
+  a.equal(buttons.length, 2)
+  for (const b of buttons) {
+    a(nodes(b).some(n => n.type === IconaApp && n.props.nome === 'FileText'))
+    b.props.onClick({ stopPropagation() { stopped++ } })
+  }
+  a.equal(stopped, 2)
+  a.deepEqual(ids, ['A', 'B'])
+})
 
 test('Canvg non riceve anteprime polilinea senza geometria; nessuna modifica ai nodi editor',()=>{const s=fs.readFileSync('app/components/SopralluogoAppunti.tsx','utf8'),start=s.indexOf('const incorporaImmaginiSvg ='),end=s.indexOf('const rasterizzaPaginaQuaderno',start),body=s.slice(start,end);a(body.includes("if (rigoroso) documento.querySelectorAll('polyline,polygon')"));a(body.includes("if (!nodo.getAttribute('points')?.trim()) nodo.remove()"));a(body.includes('parser.parseFromString'))})
 

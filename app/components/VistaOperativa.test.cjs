@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline presentation harness; every write RPC is forbidden. */
+require('../engines/preventivo-generation/supporto-tsx.cjs')
 const { test } = require('node:test'), assert = require('node:assert/strict')
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript'), cp = require('node:child_process')
 const compile = s => ts.transpileModule(s, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022 } }).outputText
@@ -18,6 +19,7 @@ function hooks() {
   }
   return { react, start() { cursor = 0 }, flush() { const pending = effects; effects = []; pending.forEach(f => f()) } }
 }
+const stampa = require('../engines/varianti/stampaSingolaVariante')
 const grouping = {}; vm.runInNewContext(compile(fs.readFileSync(path.join(__dirname, '../lib/gruppiVarianti.ts'), 'utf8')), { exports: grouping });
 const focus = {}; vm.runInNewContext(compile(source('VistaOperativa.tsx')), { exports: focus, require(id) { if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx }; return {} } })
 function mount({ rows = [{ id: 'storica', titolo: 'Storica', stato: 'approvata', numero: 1, importo_delta_approvato: null }] } = {}) {
@@ -28,6 +30,8 @@ function mount({ rows = [{ id: 'storica', titolo: 'Storica', stato: 'approvata',
     if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx }
     if (id === './VistaOperativa') return focus
     if (id === '../lib/gruppiVarianti') return grouping
+    if (id === '../engines/varianti/stampaSingolaVariante') return stampa
+    if (id === '../design/IconaApp') return { IconaApp: 'IconaApp' }
     if (id.endsWith('/supabaseClient')) return { supabase: db }
     return {}
   } })
@@ -77,11 +81,14 @@ test('portal nel workspace esistente: intestazione, tutta larghezza, ripristino 
   vm.runInNewContext(compile(source('VistaOperativa.tsx')), { exports, document: { getElementById(id) { assert.equal(id, 'area-lavoro-principale'); return area } }, require(id) {
     if (id === 'react') return h.react
     if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx }
+    if (id === '../design/IconaApp') return { IconaApp: 'IconaApp' }
     if (id === 'react-dom') return { createPortal(content, target) { assert.equal(target, area); return content } }
   } })
   const ritorno = { current: { focus(options) { calls.push(options) } } }, chiudi = () => calls.push('chiudi')
   h.start(); const tree = exports.default({ titolo: 'Nuova variante', contesto: 'Cantiere A', onChiudi: chiudi, ritornoFocusRef: ritorno, children: 'modulo' })
   assert.equal(tree.props.style.width, '100%'); assert.equal(tree.props.style.minWidth, 0)
+  assert.equal(find(find(tree, 'button'), 'IconaApp').props.nome, 'ArrowLeft')
+  assert.equal(text(find(tree, 'button')).trim(), 'Torna al cantiere')
   assert(text(tree).includes('Cantiere A')); assert.equal(find(tree, 'button').props.onClick, chiudi)
   assert(text(find(tree, 'style')).includes(':has(> [data-attivita-operativa])'))
   assert(text(find(tree, 'style')).includes('display: none !important'))
@@ -93,11 +100,23 @@ test('portal nel workspace esistente: intestazione, tutta larghezza, ripristino 
   assert.equal(area.scrollTop, 420); assert(calls.includes('ritorno'))
 })
 
-test('errori e stato occupato restano nel contenuto operativo, salvataggio invariato', () => {
+test('errori e stato occupato restano nel contenuto operativo, salvataggio invariato', async () => {
+  const m = mount()
+  find(await m.settle(), 'button', 'Nuova variante').props.onClick()
+  fill(m.render(), '   ')
+  const view = operational(m.render())
+  assert.equal(view.props.occupata, false)
+  assert.equal(find(view, 'button', 'Salva bozza').props.disabled, true)
+  await find(view, 'form').props.onSubmit({ preventDefault() {} })
+  const invalid = operational(m.render())
+  assert.match(text(nodes(invalid).find(n => n.props?.role === 'alert')), /titolo non vuoto/)
+  assert.deepEqual(m.reads, ['leggi_varianti_cantiere'])
+
   const cur = source('VariantiCantierePanel.tsx'), old = cp.execFileSync('git', ['show', 'HEAD:app/components/VariantiCantierePanel.tsx'], { encoding: 'utf8' }).replace(/\r\n/g, '\n')
   const handlers = s => s.slice(s.indexOf('  function resetForm() {', s.indexOf('export default function VariantiCantierePanel')), s.indexOf('  function confermaProposta('))
   assert.equal(handlers(cur), handlers(old))
-  const focusMarkup = cur.slice(cur.indexOf('<VistaOperativa titolo="Nuova variante"'), cur.indexOf('</VistaOperativa>', cur.indexOf('<VistaOperativa titolo="Nuova variante"')))
+  const focusMarkup = cur.match(/<VistaOperativa\b[^>]*\btitolo="Nuova variante"[\s\S]*?<\/VistaOperativa>/)?.[0]
+  assert(focusMarkup)
   assert(focusMarkup.includes('occupata={salvataggio}'))
   assert(focusMarkup.includes('{erroreSalvataggio && <p role="alert">'))
   assert(focusMarkup.includes('{salvataggio && <p role="status">'))
@@ -107,8 +126,12 @@ test('errori e stato occupato restano nel contenuto operativo, salvataggio invar
 test('toolbar unica senza guida duplicata, riposo senza form', async () => {
   const m = mount(), tree = await m.settle()
   const toolbar = nodes(tree).find(n => n.props?.role === 'toolbar')
-  assert(toolbar); assert.equal(typeof find(toolbar, 'button', '+ Nuova variante').props.onClick === 'function', true)
-  assert.equal(nodes(tree).filter(n => n.type === 'button' && text(n) === '+ Nuova variante').length, 1)
+  assert(toolbar)
+  const buttons = nodes(tree).filter(n => n.type === 'button' && text(n).trim() === 'Nuova variante')
+  assert.equal(buttons.length, 1)
+  assert.equal(buttons[0], find(toolbar, 'button', 'Nuova variante'))
+  assert.equal(find(buttons[0], 'IconaApp').props.nome, 'Plus')
+  assert.equal(typeof buttons[0].props.onClick, 'function')
   assert(!nodes(tree).some(n => n.props?.onCrea)); assert(!find(tree, 'form'))
 })
 

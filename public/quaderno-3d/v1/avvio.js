@@ -84,3 +84,5 @@ if(integrato)window.addEventListener('message',event=>{
   q('#pagina').onclick=mostra
   mostra()
 })
+// Il canale è pronto anche se l'immagine del marchio sta ancora caricando.
+avvisa('quaderno3d:disponibile')

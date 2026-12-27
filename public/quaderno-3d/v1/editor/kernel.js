@@ -1,6 +1,6 @@
 // Distances in metres. Loops use the right-hand rule with outward normals.
 // A boundary consists of planar polygons, including any holes as separate patches.
-import { ShapeUtils, Vector2 } from '../vendor/three.core.min.js'
+import { ShapeUtils, Vector2 } from '../vendor/three.triangulation.min.js'
 import { id } from './geometry.js'
 
 const E=1e-7, limit=2048

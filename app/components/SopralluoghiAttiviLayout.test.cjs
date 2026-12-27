@@ -8,4 +8,94 @@ test('altri stati noti hanno label UI e stati sconosciuti restano consultabili',
 test('cliente, indirizzo e note lunghi completi, quantità record e dati invariati',()=>{const {active,row,snapshot}=render();for(const s of [row.cliente,row.indirizzo,row.tipo_lavoro,row.note])a(text(active).includes(s));a.equal(nodes(active).filter(n=>n.type==='tr').length,2);a.equal(JSON.stringify(row),snapshot)})
 test('mobile resta impilato alla soglia esistente e colgroup non occupa spazio',()=>{const s=read(),before=old(),start='@container sopralluoghi-lista (max-width: 1100px) {\n        .sopralluoghi-tabella thead';const block=x=>{x=x.replace(/\r/g,'');const p=x.indexOf(start);return x.slice(p,x.indexOf('      }',p)+7)};a.equal(block(s),block(before));a(s.includes('.sopralluoghi-attivi-tabella colgroup { display: none; }'));a(s.includes('min-width: 1100.01px'));a(!s.includes('innerWidth'))})
 test('azioni desktop adattive e touch target; handler invariati rispetto al parent',()=>{a(read().includes('grid-template-columns: repeat(2, minmax(0, 1fr))'));a(read().includes('min-height: 44px'));const handlers=s=>{const ast=ts.createSourceFile(file,s,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),out=[];function walk(n){if(ts.isJsxAttribute(n)&&/^on/.test(n.name.getText(ast))){const h=n.getText(ast).replace(/\s/g,'');if(!h.includes('onApriPdf')&&!h.includes('PDFsopralluogo:azioneinarrivo')&&!h.includes('onApriPreventivo')&&!h.includes('PreventivoAI:azioneinarrivo'))out.push(h)};ts.forEachChild(n,walk)}walk(ast);return out.sort()};a.deepEqual(handlers(read()),handlers(old()))})
-test('filtri, ordinamento, query, localStorage e toggle identici; Archivio non modificato',()=>{const norm=s=>s.replace(/\r/g,'').replace('  onApriPdf?: (sopralluogoId: string) => void\n','').replace('  onApriPdf,\n','').replace('  onApriPreventivo?: (sopralluogoId: string) => void\n','').replace('  onApriPreventivo,\n',''),before=norm(old()),after=norm(read()),renderStart='  return (\n    <>';a.equal(after.slice(0,after.indexOf(renderStart)),before.slice(0,before.indexOf(renderStart)));const marker='<h3>Archivio sopralluoghi</h3>';a.equal(after.slice(after.indexOf(marker)),before.slice(before.indexOf(marker)));a.equal(cp.spawnSync('git',['diff','--quiet','4f147d38aef416e36c8bfe86c51f7a2239aee766','--','supabase','lib','app/engines',':(exclude)supabase/migrations/20261106_preflight_eliminazione_readonly.sql',':(exclude)supabase/validators/preflight-eliminazione/**']).status,0)})
+test('logica della lista e Archivio invariati rispetto alla versione locale', () => {
+  const parti = input => {
+    const s = input.replace(/\r/g, '')
+    const ast = ts.createSourceFile(file, s, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+    const lista = ast.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'SopralluoghiList')
+    const render = lista.body.statements.find(ts.isReturnStatement)
+    const archivio = s.indexOf('<h3>Archivio sopralluoghi</h3>')
+    a(archivio > render.getStart(ast))
+    return [s.slice(0, render.getStart(ast)), s.slice(archivio)]
+  }
+  a.deepEqual(parti(read()), parti(old()))
+  const percorsi = ['supabase', 'lib', 'app/engines',
+    ':(exclude)supabase/migrations/20261106_preflight_eliminazione_readonly.sql',
+    ':(exclude)supabase/validators/preflight-eliminazione/**']
+  const git = (...args) => cp.execFileSync('git', [...args, '--', ...percorsi], { encoding: 'utf8' })
+  a.equal(git('diff', '--name-only', 'HEAD'), '')
+  a.equal(git('ls-files', '--others', '--exclude-standard'), '')
+})
+
+test('filtri, ordinamento e toggle lavorano sui dati locali, Archivio carica solo le foto della riga scelta', async () => {
+  const ordine = 'artecna:sopralluoghi:ordine', attivi = 'artecna:sopralluoghi:in-lavorazione'
+  const storage = new Map([[ordine, '["C","A","B"]'], [attivi, '["A","B"]']])
+  const localStorage = { getItem: k => storage.get(k), setItem: (k, v) => storage.set(k, v) }
+  const slots = [], effects = [], queries = []
+  let cursor = 0
+  const hooks = {
+    useState(initial) {
+      const i = cursor++
+      if (!(i in slots)) slots[i] = initial
+      return [slots[i], next => { slots[i] = typeof next === 'function' ? next(slots[i]) : next }]
+    },
+    useMemo: fn => fn(),
+    useEffect(fn, deps) {
+      const i = cursor++, old = slots[i]
+      if (!old || deps.some((v, j) => !Object.is(v, old[j]))) effects.push(fn)
+      slots[i] = deps
+    },
+  }
+  const exports = {}
+  vm.runInNewContext(ts.transpileModule(read(), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+  }).outputText, { exports, localStorage, require: n => n === 'react' ? hooks : n === 'react/jsx-runtime' ? { jsx, jsxs: jsx } : {} })
+  const sopralluoghi = [
+    { id: 'A', cliente: 'Zeta', data_sopralluogo: '2026-11-07' },
+    { id: 'B', cliente: 'Alfa', data_sopralluogo: '2026-11-05', note: 'Infissi' },
+    { id: 'C', cliente: 'Beta', data_sopralluogo: '2026-11-06', tipo_lavoro: 'Infissi' },
+  ]
+  const snapshot = JSON.stringify(sopralluoghi), state = {}
+  const props = {
+    sopralluoghi, buttonPrimary: {}, buttonSecondary: {}, mostraElencoSopralluoghi: true,
+    supabase: { from: table => ({ select: columns => ({ eq: async (key, id) => {
+      queries.push({ table, columns, key, id })
+      return { data: [{ id: 'prima', created_at: '2026-11-01' }, { id: 'ultima', created_at: '2026-11-02' }] }
+    } }) }) },
+  }
+  for (const k of ['UltimoSopralluogo', 'SopralluogoAperto', 'MostraElencoSopralluoghi', 'FirmaCliente',
+    'MostraGestioneFotoSopralluogo', 'MostraFotoPreventivoSopralluogo', 'FotoSopralluoghi']) props['set' + k] = v => { state[k] = v }
+  function mostra() {
+    cursor = 0
+    const tree = exports.default(props)
+    effects.splice(0).forEach(fn => fn())
+    return tree
+  }
+  const tables = () => nodes(mostra()).filter(n => n.type === 'table')
+  const clienti = () => tables().map(t => nodes(t).filter(n => n.type === 'tr').slice(1)
+    .map(r => text(nodes(r).filter(n => n.type === 'td')[1])))
+  const click = (tree, label) => nodes(tree).find(n => n.type === 'button' && text(n).trim() === label).props.onClick()
+  const filtra = (type, value) => nodes(mostra()).find(n => n.type === 'input' && n.props.type === type).props.onChange({ target: { value } })
+  mostra() // Applica le preferenze lette al montaggio.
+  a.deepEqual(clienti(), [['Zeta', 'Alfa'], ['Zeta', 'Beta', 'Alfa']])
+  click(tables()[0], 'Cliente')
+  a.deepEqual(clienti(), [['Alfa', 'Zeta'], ['Alfa', 'Beta', 'Zeta']])
+  filtra('search', ' INFISSI ')
+  a.deepEqual(clienti(), [['Alfa'], ['Alfa', 'Beta']])
+  filtra('date', '2026-11-06')
+  a(text(mostra()).includes('Nessun lavoro attivo trovato'))
+  a.deepEqual(clienti(), [['Beta']])
+  click(mostra(), 'Reset filtri')
+  click(tables()[1], 'Metti in lavorazione')
+  a.deepEqual(clienti(), [['Alfa', 'Beta', 'Zeta'], ['Alfa', 'Beta', 'Zeta']])
+  a.deepEqual(JSON.parse(storage.get(attivi)), ['A', 'B', 'C'])
+  a.deepEqual(JSON.parse(storage.get(ordine)), ['C', 'A', 'B'])
+  a.deepEqual(queries, [])
+  await click(tables()[1], 'Apri sopralluogo')
+  a.strictEqual(state.SopralluogoAperto, sopralluoghi[1])
+  a.strictEqual(state.UltimoSopralluogo, sopralluoghi[1])
+  a.equal(state.MostraElencoSopralluoghi, false)
+  a.deepEqual(queries, [{ table: 'foto_sopralluogo', columns: 'id,sopralluogo_id,nota,immagine_base64,tag,includi_preventivo,created_at', key: 'sopralluogo_id', id: 'B' }])
+  a.deepEqual(Array.from(state.FotoSopralluoghi, f => f.id), ['ultima', 'prima'])
+  a.equal(JSON.stringify(sopralluoghi), snapshot)
+})
