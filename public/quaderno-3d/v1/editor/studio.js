@@ -10,7 +10,7 @@ import {render,wallHeight} from './render.js'
 import {pageImage} from './base-pdf.js'
 import {sameScene,closedLine,replaceContour,canStyle,withDisplay,canTransparency,transparencyItems,withTransparency} from './project.js'
 import {joinedContour,selectedContour} from './contorno.js'
-import {strokeContour,draftContact} from './ciclo-linee.js'
+import {strokeContour,draftContact,flatFace} from './ciclo-linee.js'
 import {wallAxis,resizeWall,screenAxis} from './wall-pull.js'
 import {wallSnap} from './wall-snap.js'
 import {wallAxisPoints,joinWallAxes} from './wall-side.js'
@@ -18,7 +18,7 @@ import {prepareParallel} from './parallel.js'
 import {setupToolbar} from './toolbar.js'
 import {preferences,savePreferences,gridValue} from './scatto.js'
 import {activeStorey,levelChange,syncStoreys} from './livelli.js'
-import {measuredGuide,guideEnds,guideDistance} from './riferimenti.js'
+import {measuredGuide,guideEnds,along3} from './riferimenti.js'
 import {pickGuide,guideTarget} from './guide-snap.js'
 import {guideReading,guideTravel,adjustedMarks} from './guide-edit.js'
 import {pullingPlane,parallelPlanes,solidSnap} from './solid-snap.js'
@@ -29,6 +29,11 @@ import {finishes,copy,meta,cleanup,check,classic,visible,center,transform,fresh,
 const point=p=>({x:p.x,y:p.y})
 const vertex=p=>({...point(p),z:p.z??0})
 const sideKey='artecna.quaderno3d.latoMuro.v1'
+const xrayKey='artecna.quaderno3d.raggiX.v1'
+function preferredXray(){
+  try{return globalThis.localStorage?.getItem(xrayKey)==='true'}
+  catch{return false}
+}
 function preferredSide(){
   try{
     const side=globalThis.localStorage?.getItem(sideKey)
@@ -104,7 +109,13 @@ export function studio({initial,preview,choose,validRoom}){
  const canvas=q('#cadCanvas'),ctx=canvas.getContext('2d'),input=q('#cadValue')
  const defaults={h:2.8,t:.15,solidHeight:.3,sides:6,distance:0,door:{w:.9,h:2.1,sill:0},window:{w:1.4,h:1.3,sill:.9}}
  const v={plan:false,az:.59,el:.55,dx:0,dy:0,unit:90,center:{x:0,y:0,z:0}}
- const opts={grid:true,...preferences(),ortho:false,cut:true,sun:null,section:null,multi:false,material:'mattone',color:null}
+ const opts={grid:true,...preferences(),xray:preferredXray(),ortho:false,cut:true,sun:null,section:null,multi:false,material:'mattone',color:null}
+ function xrayButton(){
+   const button=actEl('xray')
+   button.setAttribute('aria-pressed',String(opts.xray))
+   button.querySelector('b').textContent=opts.xray?'ON':'OFF'
+ }
+ xrayButton()
  const gridStep=e=>opts.gridSnap&&!e.altKey?opts.step:0
  let lastPointer=null
  let scene=fromRoom(initial),saved=scene,history=[],future=[],demo=true,keys=[],hover=null,face=null
@@ -118,7 +129,7 @@ export function studio({initial,preview,choose,validRoom}){
  let stylePreview=null,transparencyPanel=false
  const levels=q('#transparencyLevels')
  const fingers=new Map()
- const sourcePoint=p=>tool==='line'?vertex(p):tool==='wall'&&p.raised?{...point(p),raised:p.raised}:point(p)
+ const sourcePoint=p=>tool==='line'?vertex(p):tool==='tape'?vertex(v.plan?point(p):p):tool==='wall'&&p.raised?{...point(p),raised:p.raised}:point(p)
  const tracing=()=>tool==='line'&&draft.length>1
  const placing=()=>tool==='paste'||tool==='grip'||!!moving||!!parallel||!!guideOp
  const current=()=>keys.at(-1), active=()=>find(scene,current())
@@ -170,7 +181,7 @@ export function studio({initial,preview,choose,validRoom}){
    const wallPreview=tool==='wall'&&cursor&&draft.length&&dist(draft[0],cursor)>.001?
      {...wallAxisPoints(draft[0],cursor,defaults.t,wallSide),t:defaults.t,start:chain.length>=2?chain[0].from:null}:null
    const selectedMark=ghost&&guideOp?guideOp.preview:selectedGuide?.id
-   overlays(ctx,cam,{draft,cursor,tool,ruler,lock,selection,selected:preview.length===1?selected:null,dims:!preview.length,scene:state,reading:value,guide,visibleH,dragging:!!drag&&!!ghost,sides:defaults.sides,axes,faceRect,pathPreview,wallPreview,selectedMark,guideMode})
+   overlays(ctx,cam,{draft,cursor,tool,ruler,lock,selection,selected:preview.length===1?selected:null,dims:!preview.length,scene:state,reading:value,guide,visibleH,dragging:!!drag&&!!ghost,sides:defaults.sides,axes,faceRect,pathPreview,wallPreview,selectedMark,guideMode,guideOp})
    if(drag?.box&&drag.end){
      const {p,end}=drag,inside=end.x>=p.x
      ctx.save();ctx.fillStyle=inside?'#126cca33':'#07945838'
@@ -199,7 +210,7 @@ export function studio({initial,preview,choose,validRoom}){
     solid:'Continua il profilo. Chiudi sul punto di partenza o con Invio.',
     line:lock?'Premi di nuovo '+lock+' per liberare l’asse. Esc conserva la linea.':'Orto ON/OFF (F8) · Maiusc vincola il tratto. Esc conserva la linea.',
     measure:'Indica il secondo punto o scrivi la distanza e premi Invio.',
-    tape:'Punta nella direzione voluta e digita una distanza oppure indica il secondo punto.'
+    tape:lock==='Z'?'Indica l’altezza o punta in basso per scendere. Perpendicolare crea una guida orizzontale alla quota.':'Punta nella direzione voluta o scegli X, Y o Z (↑) e digita una distanza.'
    })[tool]||tools[tool][3]:tools[tool][3]
    q('#cadActive').textContent=tools[tool][1]+(lock?' · '+lock:'')
    q('#cadComplete').hidden=!start&&!corner
@@ -209,22 +220,23 @@ export function studio({initial,preview,choose,validRoom}){
    if(tool==='select'&&opts.multi)q('#cadTip').textContent='Aggiungi oggetti o riquadri. → interi, ← anche parziali.'
    if(moving)q('#cadTip').textContent='Indica la destinazione. Esc annulla lo spostamento.'
    const controls=q('#cadAxis')
+   const axisButtons=()=>['X','Y','Z'].map(k=>'<button data-axis="'+k+'" title="Blocca asse '+k+(k==='Z'?' · Altezza (↑)':'')+'" aria-label="Blocca asse '+k+'" aria-pressed="'+(k===lock)+'">'+k+'</button>').join('')
    const stop=action('cancelOp','X','Annulla posizionamento','Annulla')
    if(guideOp){
      const title=guideOp.step?'Passo '+lengthText(guideOp.step):guideOp.mode==='move'?'Sposta guida':'Copia guida'
-     controls.innerHTML='<b>'+title+'</b>'+stop
+     controls.innerHTML='<b>'+title+'</b>'+axisButtons()+stop
      q('#cadTip').textContent=guideOp.step?(guideOp.count?'Indica il lato dove creare le copie.':'Trascina per ripetere la guida a passo costante. Rilascia per confermare.'):guideOp.fixed?'Indica il lato a '+lengthText(guideOp.fixed)+'.':'Indica la destinazione oppure punta il lato e digita la distanza. Alt sospende gli agganci.'
    }else if(selectedGuide){
-     controls.innerHTML=guideCommands()
-     q('#cadTip').textContent='Trascina per spostare. Usa Copia per una parallela o Serie per più copie.'
+     controls.innerHTML=axisButtons()+guideCommands()
+     q('#cadTip').textContent='Trascina per spostare. Z cambia quota. Copia e Serie creano parallele.'
    }else if(tool==='tape'||tool==='measure'){
-     controls.innerHTML=measureControls(tool,guideMode,!!ruler)
+     controls.innerHTML=(tool==='tape'?axisButtons():'')+measureControls(tool,guideMode,!!ruler)
      if(tool==='measure'&&ruler)q('#cadTip').textContent='Crea una quota o una guida, oppure indica il primo punto di una nuova misura.'
    }else if(tool==='paste'||tool==='grip')controls.innerHTML='<b>'+(tool==='grip'?'Presa':'Incolla')+'</b>'+stop
    else if(parallel)controls.innerHTML='<b>Offset · '+lengthText(lastDistance)+'</b>'+stop
    else if(tool==='wall')controls.innerHTML=wallControls(wallSide)
    else if(tool==='line'||tool==='move'&&!open(i)){
-     controls.innerHTML=['X','Y','Z'].map(k=>'<button data-axis="'+k+'" title="Blocca asse '+k+'" aria-label="Blocca asse '+k+'" aria-pressed="'+(k===lock)+'">'+k+'</button>').join('')+(moving?stop:'')
+     controls.innerHTML=axisButtons()+(moving?stop:'')
      if(tool==='line')controls.insertAdjacentHTML('beforeend',orthoButton)
      if(tool==='line'&&draft.length>=3)controls.insertAdjacentHTML('beforeend',action('closeLine','Square','Chiudi faccia','Chiudi faccia'))
    }else if(tool==='select'&&(opts.multi||keys.length||clipboard)){
@@ -606,8 +618,8 @@ export function studio({initial,preview,choose,validRoom}){
    cancel();tool='select';face=null;sync()
  }
  function mergeFace(match){
-   const saved=match.ids.length?commit(replaceContour(scene,match),match.face.id):
-     add([...match.rest.map(r=>r.item),match.face],match.face.id)
+   const saved=match.ids.length||match.created?.some(c=>c.source)?commit(replaceContour(scene,match),match.face.id):
+     add([...match.rest.map(r=>r.item),...match.created.map(c=>c.item)],match.face.id)
    if(!saved)return false
    done()
    toast('Faccia creata · '+info(match.face))
@@ -633,17 +645,19 @@ export function studio({initial,preview,choose,validRoom}){
    }
    done();return true
  }
- function pointAt(raw){
+ function pointAt(raw,click=false){
    const p=sourcePoint(raw),a=draft.at(-1)
    reference=null
    if(!a){draft=[p];keys=[];ruler=null;cursor=null;sync();return}
-   const length=tool==='line'?distance3:dist
+   const length=tool==='line'||tool==='tape'?distance3:dist
    if(['line','solid','free'].includes(tool)&&draft.length>=3&&length(draft[0],p)*cam.unit<10&&
       (tool!=='line'||length(draft[0],p)<1e-6))return finish(true)
    if(length(a,p)<.005)return
    if(tool==='line'){
-     const lines=visible(scene).items.filter(editableLine),points=[...draft,p]
-     const match=joinedContour(lines,points)||strokeContour(lines,points)
+     const items=visible(scene).items,points=[...draft,p]
+     const lines=items.filter(editableLine),faces=items.filter(i=>flatFace(i)&&(groupOf(i.id)?.id??null)===edit)
+     const gap=click?Math.min(.05,6/cam.unit):0
+     const match=strokeContour(lines,points,faces,gap)||(!faces.length&&joinedContour(lines,points))
      if(match)return mergeFace(match)
    }
    if(tool==='room'){
@@ -701,7 +715,12 @@ export function studio({initial,preview,choose,validRoom}){
    if(values.length>3||measurements.some(n=>!Number.isFinite(n)))return toast(scalarInput()?'Usa un numero senza unità.':'Scrivi la misura, per esempio 25cm, 250mm o 0,25m.')
    const [x,y,z]=measurements
    const a=draft.at(-1),i=active()
+   if(selectedGuide&&lock&&!guideOp)startGuide('move',selectedGuide)
    if(guideOp){
+     if(guideOp.axis&&!guideOp.step&&values.length===1&&number(Math.abs(x),.00001,300)){
+       guideOp.fixed=null
+       return placeGuide(x<0?x:x*(guideOp.sign||1),true)
+     }
      if(values.length!==1||!number(x,.00001,300))return toast('Scrivi una distanza positiva.')
      if(guideOp.step){
        seriesStep=guideOp.step=x;input.value='';reading='';ghost=null;tips();draw();return
@@ -711,8 +730,9 @@ export function studio({initial,preview,choose,validRoom}){
    }
    if(lastTape||tool==='measure'&&ruler&&!a){
      if(values.length!==1||x<=0)return toast('Scrivi una lunghezza positiva.')
-     const [from,to]=lastTape||ruler,end=point(along({a:from,b:to},x))
-     if(lastTape)return finishTape(from,end,selectedGuide)
+     const [from,to]=lastTape||ruler
+     if(lastTape)return finishTape(from,along3(from,to,x),selectedGuide)
+     const end=point(along({a:from,b:to},x))
      ruler=[from,end];input.value='';sync();return
    }
    if(parallel){
@@ -729,15 +749,19 @@ export function studio({initial,preview,choose,validRoom}){
      return
    }
    if(a){
+     if(tool==='tape'&&lock&&values.length===1&&x<0){
+       const d=axisVector(x)
+       return pointAt({x:a.x+d.x,y:a.y+d.y,z:a.z+(d.z||0)})
+     }
      if(x<=0||values.length>1)return toast('Indica la lunghezza positiva del segmento.')
      if(tool==='rotated'&&draft.length===2){
        const u=(a.x-draft[0].x)/dist(a,draft[0]),w=(a.y-draft[0].y)/dist(a,draft[0])
        pointAt({x:a.x-w*x,y:a.y+u*x});return
      }
-     if(tool==='line'){
+     if(tool==='line'||tool==='tape'){
        const d=cursor?distance3(a,cursor):0
-       const dir=lock||d<1e-6?axisVector(1):{x:(cursor.x-a.x)/d,y:(cursor.y-a.y)/d,z:(cursor.z-a.z)/d}
-       const sign=lock&&cursor&&(cursor.x-a.x)*dir.x+(cursor.y-a.y)*dir.y+(cursor.z-a.z)*(dir.z||0)<-1e-6?-1:1
+       const dir=lock||d<1e-6?axisVector(1):{x:(cursor.x-a.x)/d,y:(cursor.y-a.y)/d,z:((cursor.z??0)-a.z)/d}
+       const sign=lock&&cursor&&(cursor.x-a.x)*dir.x+(cursor.y-a.y)*dir.y+((cursor.z??0)-a.z)*(dir.z||0)<-1e-6?-1:1
        pointAt({x:a.x+x*sign*dir.x,y:a.y+x*sign*dir.y,z:a.z+x*sign*(dir.z||0)});return
      }
      const direction=axisVector(1)
@@ -868,6 +892,7 @@ export function studio({initial,preview,choose,validRoom}){
  function toggleAxis(axis){
    lock=axis&&axis!==lock?axis:null
    if(lock==='Z'&&v.plan){v.plan=false;reframe()}
+   if(guideOp){guideOp.axis=lock;guideOp.sign=0;guideOp.plan=v.plan}
    cursor=null;marker=null;ghost=null;reading='';sync()
  }
  function withGuides(p,hit){
@@ -881,7 +906,7 @@ export function studio({initial,preview,choose,validRoom}){
    selectedGuide=g;sync()
  }
  function finishTape(a,b,previous=null){
-   const g=measuredGuide(a,b,guideMode==='across')
+   const g=measuredGuide(a,b,guideMode==='across',true)
    const next=copy(scene),m=meta(next)
    if(previous){
      g.id=previous.id
@@ -892,8 +917,10 @@ export function studio({initial,preview,choose,validRoom}){
    lastTape=[a,b];ruler=lastTape;draw()
  }
  function startGuide(mode,source,options={}){
+   const axis=selectedGuide===source?lock:null
    selectGuide(scene.meta?.marks.includes(source)?source:null)
-   guideOp={mode,source,...options}
+   lock=axis
+   guideOp={mode,source,axis,plan:v.plan,angle:axes?.angle||0,...options}
    sync()
  }
  function placeGuide(distance,apply,hit=null){
@@ -943,6 +970,17 @@ export function studio({initial,preview,choose,validRoom}){
  function cursorAt(p,e){
    lastPointer=p
    const a=draft.at(-1)
+   if(tool==='tape'&&!cam.plan){
+     const use=opts.snap&&!e.altKey,ortho=opts.ortho||e.shiftKey
+     const target=use?withGuides(p,targetAt(p,cam,visible(scene),{...opts,faces:!a})):null
+     const from=a&&cam.project(a.x,a.y,a.z)
+     const rising=from&&!lock&&(ortho||use)&&Math.abs(p.x-from.x)<6&&Math.abs(p.y-from.y)>8
+     // Sul piano la misura Orto segue le coordinate XY reali, anche con
+     // una vista obliqua. In quota il gesto si legge sugli assi proiettati.
+     if(lock==='Z'||rising||a?.z||target?.z){
+       return lineCursor(p,cam,a,{snap:use,ortho,gridSnap:!!gridStep(e),step:opts.step},axes,lock,target)
+     }
+   }
    if(tool==='line'){
      const use=opts.snap&&!e.altKey,ortho=opts.ortho||e.shiftKey
      const state=visible(scene)
@@ -1013,7 +1051,9 @@ export function studio({initial,preview,choose,validRoom}){
      const g=pickGuide(p,cam,scene,e.pointerType==='touch'?10:6)
      if(g&&(g===selectedGuide||!key||find(scene,key)?.kind==='floor'||tool==='move'||e.ctrlKey||e.metaKey)){
        const mode=tool==='erase'?'delete':e.ctrlKey||e.metaKey?'copy':'move'
+       const axis=g===selectedGuide?lock:null
        selectGuide(g)
+       lock=axis;tips()
        drag={k:'onGuide',p,mode,source:g,directGuide:true}
        return
      }
@@ -1149,7 +1189,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(d.k==='onGuide'){
      if(d.mode==='delete')return
      if(!guideOp){
-       guideOp={mode:d.mode,source:d.source,grab:guideDistance(d.source,cam.ground(d.p))}
+       guideOp={mode:d.mode,source:d.source,axis:lock,origin:d.p,plan:v.plan,angle:axes?.angle||0}
        tips()
      }
      return updatePlacement(p,e)
@@ -1210,7 +1250,7 @@ export function studio({initial,preview,choose,validRoom}){
      const close=dist(draft[0],cursorAt(p,e))*cam.unit<=12
      if(!close&&dist(draft.at(-1),cursorAt(p,e))>.001)draft.push(point(cursorAt(p,e)))
      finish(close)
-   }else if(drawing(d.k))pointAt(cursorAt(p,e))
+   }else if(drawing(d.k))pointAt(cursorAt(p,e),!e.altKey)
    else if(d.k==='badPull')toast('Scegli una faccia libera del muro o del solido. Apri prima il gruppo, se presente.')
    else if(d.k==='window'||d.k==='door')place(p,d.key,e)
    else if((d.k==='opening'||d.k==='relief'))openingAt(p,d.key,e)
@@ -1399,7 +1439,7 @@ export function studio({initial,preview,choose,validRoom}){
        p=guideEnds(a)[0]
        selectGuide(scene.meta.marks.find(mark=>mark.id===a.id))
      }
-     v.center={...p,z:0};v.dx=v.dy=0;draw();return
+     v.center={...p,z:p.z??0};v.dx=v.dy=0;draw();return
    }
    if(k==='ungroup')m.groups=m.groups.filter(i=>i!==g)
    if(k==='dropPart'){m.parts=m.parts.filter(i=>i.id!==key);for(const h of m.groups)if(h.component===key)h.component=null}
@@ -1507,6 +1547,15 @@ export function studio({initial,preview,choose,validRoom}){
    }catch(e){toast(e.message)}
  }
  function act(k){
+   if(k==='xray'){
+     // La preferenza riguarda la vista, anche durante il disegno o la posa.
+     opts.xray=!opts.xray
+     xrayButton()
+     draw()
+     try{globalThis.localStorage.setItem(xrayKey,String(opts.xray))}
+     catch{toast('Il browser blocca le preferenze. Raggi X impostati solo per questa sessione.')}
+     return
+   }
    if(k==='undo'||k==='redo')return undo(k==='redo')
    if(k==='done')return finish()
    if(k==='closeLine'&&tool==='line'&&draft.length>=3)return finish(true)
@@ -1680,7 +1729,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(['snap','gridSnap','grid','ortho','cut','multi'].includes(k))opts[k]=!opts[k]
    if(['snap','gridSnap','ortho'].includes(k)){
      reference=null
-     if(k==='ortho')lock=null
+     if(k==='ortho'&&!guideOp)lock=null
      if(lastPointer&&drawing(tool))cursor=cursorAt(lastPointer,{})
      const name={snap:'Snap a oggetti e guide',gridSnap:'Scatto alla griglia',ortho:'Orto'}[k]
      const status=opts[k]?' attivo'+(k==='gridSnap'?' · '+lengthText(opts.step):''):' disattivato'
@@ -1692,7 +1741,11 @@ export function studio({initial,preview,choose,validRoom}){
      if(corner)cancel()
      const n=Number(k.at(-1))
      v.plan=k==='plan'||n===4;v.az=[Math.PI,0,Math.PI/2,-Math.PI/2][n]??.59;v.el=n<4 ? .1 : .55;cursor=null
-     if(v.plan&&lock==='Z')lock=null
+     if(guideOp)guideOp.plan=v.plan
+     if(v.plan&&lock==='Z'){
+       lock=null
+       if(guideOp){guideOp.axis=null;guideOp.sign=0;ghost=null;marker=null;reading=''}
+     }
      if(n<4)opts.cut=false
      if((v.plan&&['pull','orbit','opening','relief'].includes(tool))||(!v.plan&&['door','window'].includes(tool))){cancel();tool='select'}
      reframe()
@@ -1790,9 +1843,9 @@ export function studio({initial,preview,choose,validRoom}){
    if(e.altKey)return
    if(key==='f8'||key==='f9'){e.preventDefault();if(!e.repeat)act(key==='f8'?'ortho':'gridSnap');return}
    if(key==='t'&&e.shiftKey){e.preventDefault();chooseTool('tape');return}
-   if(key.startsWith('arrow')&&['line','wall','solid','move','measure','tape','dim','guide'].includes(tool)&&!open(active())){
+   if(key.startsWith('arrow')&&(guideOp||selectedGuide||['line','wall','solid','move','measure','tape','dim','guide'].includes(tool))&&!open(active())){
      e.preventDefault()
-     const axis={arrowright:'X',arrowleft:'Y',arrowup:tool==='move'||tool==='line'?'Z':null}[key]
+     const axis={arrowright:'X',arrowleft:'Y',arrowup:guideOp||selectedGuide||['line','move','tape'].includes(tool)?'Z':null}[key]
      toggleAxis(axis);return
    }
    if(key==='escape'){e.preventDefault();escape();return}

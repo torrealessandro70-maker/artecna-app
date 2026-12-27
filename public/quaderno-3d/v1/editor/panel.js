@@ -30,7 +30,7 @@ export const tools={
  scale:['Scaling','Scala','Z','Trascina dal centro verso l’esterno o scrivi un fattore, es. 1,25.'],
  paint:['PaintBucket','Riempi','I','Scegli una finitura, poi tocca l’elemento da rivestire.'],
  measure:['Ruler','Metro','T','Misura fra due punti sul piano, poi scegli se lasciare una quota o una guida.'],
- tape:['PencilRuler','Metro guida','Maiusc + T','Indica il primo punto sul piano. Scegli come orientare la guida.'],
+ tape:['PencilRuler','Metro guida','Maiusc + T','Indica il primo punto. Con Z o ↑ puoi misurare in altezza.'],
  dim:['AlignHorizontalJustifyCenter','Quota','N','Scegli due estremi per aggiungere una quota permanente sul piano.'],
  angle:['DraftingCompass','Goniometro','G','Indica il primo punto, il vertice e il punto finale dell’angolo.'],
  guide:['ScanLine','Guida','H','Due punti definiscono la retta guida. Inserisci l’eventuale distanza parallela.'],
@@ -88,7 +88,8 @@ export function markup(){
  '<div class="cadRibbon"><div class="ribbonScroll">'+Object.entries(topTools).map(([k,b])=>'<div class="ribbonPanel" data-ribbon="'+k+'" hidden>'+b+'</div>').join('')+'</div><div class="pinned">'+cmd('levels','Layers','Livelli')+action('catalog','LibraryBig','Libreria oggetti','Libreria')+action('render','Aperture','Apri rendering','Rendering')+action('bill','Calculator','Computo e preventivo','Computo')+'</div></div>'+
  '<div id="cadTools" role="toolbar" aria-label="Strumenti di modellazione">'+toolList('select wall room door window')+transparency+toolList('line rect solid pull move rotate scale paint measure erase orbit pan')+action('palette','LayoutGrid','Tutti gli strumenti','Tutti')+'</div>'+
  '<div id="cadDesk"><canvas id="cadCanvas" tabindex="0" aria-label="Modello 3D modificabile. Scegli uno strumento per disegnare."></canvas>'+
- '<div class="cadTop"><div class="cadCluster">'+action('plan','Grid2x2','Pianta 2D','Pianta 2D')+action('iso','Box','Vista 3D','Vista 3D')+action('walk','Footprints','Cammina nel progetto','Cammina')+'</div>'+
+ '<div class="cadTop"><div class="cadCluster">'+action('plan','Grid2x2','Pianta 2D','Pianta 2D')+action('iso','Box','Vista 3D','Vista 3D')+
+ action('xray','ScanEye','Raggi X su tutto il disegno','Raggi X <b>OFF</b>')+action('walk','Footprints','Cammina nel progetto','Cammina')+'</div>'+
  '<div class="cadCluster">'+action('cut','Layers2','Sezione pareti anteriori','Sezione')+action('fit','Scan','Inquadra tutto')+action('wide','Maximize2','Area di lavoro estesa')+action('sidebar','PanelRight','Pannelli laterali')+'</div></div>'+
  '<div id="cadScenes"></div><div id="cadAxis" role="toolbar" aria-label="Comandi della selezione e degli assi"></div>'+
  '<section id="cadStyle" hidden aria-labelledby="styleTitle"><div class="spread"><b id="styleTitle">Stile solidi</b>'+action('closeStyles','X','Chiudi pannello')+'</div>'+

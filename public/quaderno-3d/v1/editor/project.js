@@ -142,7 +142,12 @@ export function check(s){
      return 'Tutti gli elementi di un gruppo devono stare sullo stesso piano.'
  }
  for(const t of m.tags)if(!plain(t,['id','name','ids','hidden'])||!exact(t.ids,primary,!!m.storeys)||typeof t.hidden!=='boolean')return invalid
- for(const a of m.marks)if(!plain(a,['id','type','points','offset'])||!key(a.id)||!['guide','dim','angle'].includes(a.type)||!list(a.points,3)||a.points.length!==(a.type==='angle'?3:2)||!a.points.every(pt)||!number(a.offset,-300,300))return 'Quota o guida non valida.'
+ for(const a of m.marks){
+   if(!plain(a,['id','type','points','offset'])||!key(a.id)||!['guide','dim','angle'].includes(a.type)||
+      !list(a.points,3)||a.points.length!==(a.type==='angle'?3:2)||
+      !a.points.every(p=>pt(p)||a.type==='guide'&&vec(p))||
+      a.type==='guide'&&distance3(...a.points)===0||!number(a.offset,-300,300))return 'Quota o guida non valida.'
+ }
  for(const f of m.scenes){
    if(!plain(f,['id','name','plan','az','el','unit','center','dx','dy','width','height','hidden','cut','section','sun','storey'])||
      ('storey'in f&&!m.storeys?.some(l=>l.id===f.storey))||
@@ -297,23 +302,26 @@ export function closedLine(pts){
 
 // Sostituisci solo i lati usati dal contorno. Conserva le appartenenze
 // senza duplicare nel computo il perimetro come insieme di linee aperte.
-export function replaceContour(scene,{face,ids,rest=[]}){
- const used=new Set(ids)
+export function replaceContour(scene,{face,ids,rest=[],created=[{item:face,source:null}]}){
+ const split=new Set(created.map(c=>c.source).filter(Boolean)),used=new Set([...ids,...split])
  const items=visible(scene).items.filter(i=>used.has(i.id))
- if(!used.size||items.length!==used.size||items.some(i=>i.kind!=='path'))
-   throw Error('Scegli linee visibili sullo stesso piano.')
+ if(!used.size||items.length!==used.size||items.some(i=>split.has(i.id)?
+    i.kind!=='face'&&!(i.kind==='solid'&&i.h===0):i.kind!=='path'))
+   throw Error('Scegli linee e facce visibili sullo stesso piano.')
  for(const g of scene.meta?.groups||[]){
    const count=g.ids.filter(k=>used.has(k)).length
    if(count&&count!==used.size)throw Error('Scegli linee dello stesso gruppo.')
  }
  const next=copy(scene)
  next.items=next.items.filter(i=>!used.has(i.id))
- next.items.push(...rest.map(r=>r.item),face)
+ next.items.push(...rest.map(r=>r.item),...created.map(c=>c.item))
  if(next.meta){
    for(const group of [...next.meta.groups,...next.meta.tags,...(next.meta.storeys||[])]){
      if(group.ids.some(k=>used.has(k))){
-       const extra=rest.filter(r=>r.source?group.ids.includes(r.source):next.meta.groups.includes(group))
-       group.ids=[...group.ids.filter(k=>!used.has(k)),...extra.map(r=>r.item.id),face.id]
+       const grouped=next.meta.groups.includes(group)
+       const extra=rest.filter(r=>r.source?group.ids.includes(r.source):grouped)
+       const made=created.filter(c=>grouped||group.ids.includes(c.source)||(c.paths??ids).some(k=>group.ids.includes(k)))
+       group.ids=[...group.ids.filter(k=>!used.has(k)),...extra.map(r=>r.item.id),...made.map(c=>c.item.id)]
      }
    }
  }

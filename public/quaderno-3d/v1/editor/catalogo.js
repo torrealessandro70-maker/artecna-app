@@ -232,9 +232,9 @@ export function apriCatalogo(onPlace,{selection=[],name=''}={}){
     <div class="q3cats"><div class="q3finder">
       <div class="q3search"><input type="search" placeholder="Cerca nella libreria" aria-label="Cerca oggetti">
         <button class="q3import primary">Importa modello</button>
-        <input hidden type="file" class="q3importFile" accept=".obj,.stl,.glb,.gltf,.dxf">
+        <input hidden type="file" class="q3importFile" accept=".dwg,.ifc,.ifczip,.bim,.obj,.stl,.glb,.gltf,.dxf">
         <button class="q3save soft">Salva selezione</button></div>
-      <p class="q3formats">OBJ · STL · GLB · glTF incorporato · DXF ASCII · max 12 MB</p>
+      <p class="q3formats">DWG · BIM (IFC, IFCZIP, .bim) fino a 32 MB<br>OBJ · STL · GLB · glTF incorporato · DXF ASCII fino a 12 MB</p>
       <div class="q3filter">${categories.map(cat=>'<button data-cat="'+cat+'">'+cat+'</button>').join('')}</div>
       <label class="q3category">Categoria<select aria-label="Categoria"></select></label>
       <p class="q3local" role="status"></p><p class="q3warn q3storage" role="alert"></p>

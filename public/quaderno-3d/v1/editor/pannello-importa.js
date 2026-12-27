@@ -1,5 +1,6 @@
 import {unit,formatLength,lengthText,parseLength} from '../units.js'
 import {readModel,maxBytes,layout,createExternal} from './oggetto-esterno.js'
+import {maxCAD,isCAD} from './formati-cad.js'
 
 const dimensions=[['w','Larghezza'],['d','Profondità'],['h','Altezza']]
 export function dimensionFields(root,base,update){
@@ -36,14 +37,18 @@ export function dimensionFields(root,base,update){
 }
 
 export async function importPanel(file,draw,save,place){
-  if(file.size>maxBytes)throw Error('Il file supera 12 MB. Esporta un singolo oggetto semplificato.')
-  const raw=readModel(file.name,await file.arrayBuffer())
+  const ext=file.name.split('.').at(-1).toLowerCase(),native=isCAD(ext),dwg=ext==='dwg'
+  if(file.size>(native?maxCAD:maxBytes))throw Error('Il file supera '+(native?'32':'12')+' MB. Scegli un file più piccolo.')
+  if(!file.size)throw Error('Il file è vuoto.')
+  let raw=native?null:readModel(file.name,await file.arrayBuffer())
   const box=document.createElement('dialog')
   box.className='q3dialog q3importPanel'
   box.setAttribute('aria-labelledby','q3importTitle')
   box.innerHTML='<header><div><h2 id="q3importTitle">Importa modello</h2><p></p></div><button class="q3close" aria-label="Chiudi">×</button></header>'+
    '<div class="q3importBody"><div><div class="q3focus"><canvas></canvas></div><p class="q3details" role="status"></p><p class="q3notes"></p></div>'+
-   '<div><label>Nome dell’oggetto<input id="q3importName" maxlength="70"></label>'+
+   '<div><div class="q3filters" hidden><label>'+(dwg?'Layer DWG':'Categoria BIM')+'<select id="q3categoryFilter"></select></label>'+
+   '<label>Elemento<select id="q3partFilter"></select></label></div>'+
+   '<label>Nome dell’oggetto<input id="q3importName" maxlength="70"></label>'+
    '<div class="q3params q3source"><label>Unità del file<select id="q3sourceUnit">'+
    ['m','cm','mm','in','ft'].map(v=>'<option>'+v+'</option>').join('')+'</select></label>'+
    '<label>Asse verticale<select id="q3up"><option>Z</option><option>Y</option></select></label></div>'+
@@ -56,9 +61,8 @@ export async function importPanel(file,draw,save,place){
   const saveButton=q('[data-import=save]'),placeButton=q('[data-import=place]'),canvas=q('canvas')
   q('header p').textContent=file.name+' · Solo su questo dispositivo'
   name.value=file.name.replace(/\.[^.]+$/,'').replace(/[\u0000-\u001f]/g,' ').trim().slice(0,70)||'Oggetto importato'
-  unitSelect.value=raw.unit
-  up.value=raw.up
-  let model
+  const filters=q('.q3filters'),category=q('#q3categoryFilter'),part=q('#q3partFilter'),restore=q('.q3restore')
+  let model,worker,timer,seq=0
   function ready(ok){
     placeButton.disabled=!ok
     saveButton.disabled=!save||!ok
@@ -68,9 +72,10 @@ export async function importPanel(file,draw,save,place){
     model=null
     ready(false)
     q('.q3details').textContent=q('.q3notes').textContent=''
-    warn.textContent=e.message
+    warn.textContent=e.message+(native&&!filters.hidden&&part.value===''&&!e.message.includes('Scegli')?' Prova a scegliere un singolo elemento.':'')
   }
   function reset(){
+    if(!raw)return
     try{
       const data=layout(raw,unitSelect.value,up.value)
       dimensionFields(q('.q3sizes'),data,(sizes,z)=>{
@@ -88,7 +93,7 @@ export async function importPanel(file,draw,save,place){
     }catch(e){failed(e)}
   }
   unitSelect.onchange=up.onchange=reset
-  q('.q3restore').onclick=reset
+  restore.onclick=reset
   q('.q3close').onclick=q('[data-import=back]').onclick=()=>box.close()
   function confirm(action){
     if(!model)return
@@ -99,9 +104,76 @@ export async function importPanel(file,draw,save,place){
   }
   saveButton.onclick=()=>confirm(save)
   placeButton.onclick=()=>confirm(place)
-  box.onclose=()=>box.remove()
-  reset()
+  function stop(){
+    clearTimeout(timer)
+    worker?.terminate()
+  }
+  box.onclose=()=>{stop();box.remove()}
+  function busy(message){
+    model=raw=null
+    ready(false)
+    restore.disabled=up.disabled=unitSelect.disabled=true
+    q('.q3sizes').replaceChildren()
+    warn.textContent=q('.q3notes').textContent=''
+    q('.q3details').textContent=message
+    clearTimeout(timer)
+    timer=setTimeout(()=>fatal('Lettura troppo lunga. Scegli un file più piccolo.'),60000)
+  }
+  function fatal(message){
+    stop()
+    filters.hidden=true
+    failed(Error(message))
+  }
+  function indexParts(index){
+    const counts=new Map()
+    for(const entry of index)counts.set(entry.category,(counts.get(entry.category)||0)+1)
+    category.add(new Option(dwg?'Tutti i layer':'Tutte le categorie',''))
+    for(const [label,n] of counts)category.add(new Option(label+' ('+n+')',label))
+    filters.hidden=false
+    let list
+    part.onchange=()=>{
+      const ids=part.value===''?list.map(entry=>entry.id):[Number(part.value)]
+      busy('Preparazione anteprima…')
+      worker.postMessage({ids,seq:++seq})
+    }
+    category.onchange=()=>{
+      list=index.filter(entry=>!category.value||entry.category===category.value)
+      part.replaceChildren(new Option('Tutti gli elementi ('+list.length+')',''),
+        ...list.map(entry=>new Option(entry.name,String(entry.id))))
+      part.onchange()
+    }
+    category.onchange()
+  }
+  async function loadCAD(){
+    busy('Lettura '+ext.toUpperCase()+' sul dispositivo…')
+    try{
+      const buffer=await file.arrayBuffer()
+      if(!box.open)return
+      worker=new Worker(new URL('./lettore-cad-worker.js',import.meta.url),{type:'module'})
+      worker.onerror=e=>{e.preventDefault();fatal('Lettore non disponibile. Ricarica la pagina e riprova.')}
+      worker.onmessage=({data})=>{
+        if(!box.open||data.seq!==undefined&&data.seq!==seq)return
+        clearTimeout(timer)
+        if(data.error)return data.seq===undefined?fatal(data.error):failed(Error(data.error))
+        if(data.index){
+          unitSelect.value=data.unit
+          up.value=data.up
+          return indexParts(data.index)
+        }
+        raw=data.raw
+        restore.disabled=up.disabled=unitSelect.disabled=false
+        reset()
+      }
+      worker.postMessage({ext,buffer},[buffer])
+    }catch{fatal('Impossibile leggere il file su questo dispositivo.')}
+  }
   document.body.append(box)
   box.showModal()
+  if(native)loadCAD()
+  else{
+    unitSelect.value=raw.unit
+    up.value=raw.up
+    reset()
+  }
   return box
 }

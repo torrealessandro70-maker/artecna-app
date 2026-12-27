@@ -45,3 +45,6 @@ yarn-error.log*
 next-env.d.ts
 
 .vercel
+
+# Lettori CAD e BIM copiati dai pacchetti bloccati in package-lock.json
+/public/quaderno-3d/v1/vendor/lettori/

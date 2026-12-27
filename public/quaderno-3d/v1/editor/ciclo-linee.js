@@ -1,3 +1,4 @@
+import {planeArea,faceNormal} from './kernel.js'
 import {closedLine,distance3,path} from './project.js'
 
 // Formiamo il grafo soltanto al clic. Un incrocio in proiezione non basta:
@@ -12,20 +13,36 @@ function segment(a,b,source){
   const u=delta(b,a)
   return {a,b,u,source,min:Math.min(a.x,b.x),max:Math.max(a.x,b.x),cuts:[0,1],parts:[]}
 }
-function intersect(s,t){
-  if(t.min>s.max+eps||s.min>t.max+eps||
-    Math.max(s.a.y,s.b.y)+eps<Math.min(t.a.y,t.b.y)||Math.max(t.a.y,t.b.y)+eps<Math.min(s.a.y,s.b.y))return
+// Per un clic prolunghiamo solo estremità libere
+// fino al vero incrocio 3D. Così anche due tratti Orto rimangono in asse.
+function canReach(s,f){
+  if(f>=0&&f<=1)return true
+  const gap=f<0?s.before:s.after
+  return gap&&Math.abs(f-clamp(f))*Math.sqrt(dot(s.u,s.u))<=gap
+}
+function cut(s,f){
+  if(f<0)s.start=Math.max(s.start??-Infinity,f)
+  else if(f>1)s.end=Math.min(s.end??Infinity,f)
+  else s.cuts.push(f)
+}
+function intersect(s,t,gap){
+  const margin=eps+2*gap
+  if(t.min>s.max+margin||s.min>t.max+margin||
+    Math.max(s.a.y,s.b.y)+margin<Math.min(t.a.y,t.b.y)||Math.max(t.a.y,t.b.y)+margin<Math.min(s.a.y,s.b.y))return
   const n=cross(s.u,t.u),den=dot(n,n)
   if(den<=1e-22*dot(s.u,s.u)*dot(t.u,t.u)){
     for(const [side,other] of [[s,t],[t,s]])for(const p of [other.a,other.b]){
       const f=clamp(dot(delta(p,side.a),side.u)/dot(side.u,side.u))
-      if(f>0&&f<1&&distance3(p,lerp(side.a,side.b,f))<eps)side.cuts.push(f)
+      if(distance3(p,lerp(side.a,side.b,f))<eps)side.cuts.push(f)
     }
     return
   }
-  const v=delta(t.a,s.a),f=clamp(dot(cross(v,t.u),n)/den),g=clamp(dot(cross(v,s.u),n)/den)
-  if(distance3(lerp(s.a,s.b,f),lerp(t.a,t.b,g))>=eps)return
-  s.cuts.push(f);t.cuts.push(g)
+  const v=delta(t.a,s.a),f=dot(cross(v,t.u),n)/den,g=dot(cross(v,s.u),n)/den
+  if(distance3(lerp(s.a,s.b,clamp(f)),lerp(t.a,t.b,clamp(g)))<eps){
+    s.cuts.push(clamp(f));t.cuts.push(clamp(g))
+  }else if(gap&&canReach(s,f)&&canReach(t,g)&&distance3(lerp(s.a,s.b,f),lerp(t.a,t.b,g))<eps){
+    cut(s,f);cut(t,g)
+  }
 }
 function vertexIndex(){
   const cells=new Map()
@@ -42,42 +59,101 @@ function vertexIndex(){
     return v
   }
 }
-// Cerca un ritorno semplice senza percorrere di nuovo il lato appena
-// tracciato. Se ci sono più alternative valide non scegliamo al posto dell'utente.
-function loop(edge){
-  const queue=[{node:edge.b,length:1}]
-  let work=12000,solution
-  for(let i=0;i<queue.length;i++){
-    const current=queue[i]
-    if(current.length>=256)continue
-    for(const side of current.node.edges){
-      if(--work<0)return null
-      const next=side.a===current.node?side.b:side.a
-      if(next===edge.a){
-        if(current.length===1)return null
-        const points=[edge.a.p],sides=[edge,side]
-        for(let v=current;v;v=v.prev){
-          points.push(v.node.p)
-          if(v.side)sides.push(v.side)
+const other=(edge,v)=>edge.a===v?edge.b:edge.a
+// I bordi delle facce piane partecipano al grafo, ma non vengono
+// consumati come linee. Un solido estruso rimane sempre indipendente.
+export const flatFace=i=>i.kind==='face'||i.kind==='solid'&&i.h===0
+const vertices=i=>i.kind==='face'?i.points:i.points.map(p=>({...p,z:i.z??0}))
+
+// Per ogni piano che contiene il nuovo lato seguiamo il vano alla sua
+// sinistra, poi quello alla destra. A una T prendiamo il primo spigolo
+// in senso orario rispetto al ritorno. Scartiamo il giro esterno (area
+// orientata negativa) e i rami ciechi percorsi in entrambi i versi.
+function cell(start,first,normal,budget){
+  const ring=[]
+  let from=start,edge=first
+  do{
+    const to=other(edge,from),back=delta(from.p,to.p)
+    if(ring.at(-1)?.edge===edge)ring.pop()
+    else ring.push({from,edge})
+    let next=edge,best=Infinity
+    for(const side of to.edges){
+      if(--budget.left<0)return null
+      if(side===edge)continue
+      const p=other(side,to).p
+      if(Math.abs(dot(normal,delta(p,start.p)))>=eps)continue
+      const out=delta(p,to.p)
+      let turn=Math.atan2(dot(normal,cross(out,back)),dot(out,back))
+      if(turn<0)turn+=2*Math.PI
+      if(turn<best){next=side;best=turn}
+    }
+    from=to;edge=next
+  }while(from!==start||edge!==first)
+  if(ring.length<3||ring.length>256||ring[0].edge!==first)return null
+  let area=0
+  for(const {from,edge} of ring){
+    area+=dot(normal,cross(delta(from.p,start.p),delta(other(edge,from).p,start.p)))/2
+  }
+  if(area<=0)return null
+  const points=ring.map(r=>r.from.p)
+  try{return {item:closedLine(points),area,sides:ring.map(r=>r.edge)}}
+  catch{return null}
+}
+
+function inside(points,p,n){
+  if(points.some(q=>Math.abs(dot(n,delta(q,p)))>=eps))return false
+  // Proiezione sulla coppia di assi meno deformata, anche in verticale.
+  const [x,y]=['x','y','z'].sort((a,b)=>Math.abs(n[a])-Math.abs(n[b]))
+  let inRing=false,a=points.at(-1)
+  for(const b of points){
+    if((a[y]>p[y])!==(b[y]>p[y])&&p[x]<a[x]+(p[y]-a[y])*(b[x]-a[x])/(b[y]-a[y]))inRing=!inRing
+    a=b
+  }
+  return inRing
+}
+
+function rooms(edge,bases,budget){
+  const u=delta(edge.b.p,edge.a.p),normals=[]
+  // Se si colma il vuoto a metà di un lato il piano è determinato
+  // dal primo angolo, anche a più segmenti dal tratto nuovo.
+  const aligned=new Set([edge.a,edge.b])
+  for(const v of aligned)for(const side of v.edges){
+    if(--budget.left<0)return null
+    const w=other(side,v),n=cross(u,delta(w.p,v.p)),h=Math.hypot(n.x,n.y,n.z)
+    if(h<1e-14){aligned.add(w);continue}
+    const unit={x:n.x/h,y:n.y/h,z:n.z/h}
+    if(normals.every(a=>Math.abs(dot(a,unit))<1-1e-12))normals.push(unit)
+    if(normals.length>16)return null
+  }
+  const mid=lerp(edge.a.p,edge.b.p,.5)
+  let result=null
+  for(const n of normals){
+    const cells=[cell(edge.a,edge,n,budget),cell(edge.b,edge,n,budget)].filter(Boolean)
+    if(!cells.length)continue
+    // Se lo stesso tratto chiude su piani diversi la scelta è ambigua.
+    if(result)return null
+    const owners=bases.filter(b=>inside(b.points,mid,n))
+    if(owners.length>1)return null
+    const owner=owners[0]
+    if(owner){
+      if(cells.length!==2)return null
+      const reverse=dot(faceNormal(owner.points),n)<0
+      for(const {item} of cells){
+        if(reverse)item.points.reverse()
+        for(const k of ['color','material','label','display','hidden']){
+          if(k in owner.face)item[k]=owner.face[k]
         }
-        let face
-        try{face=closedLine(points)}catch{continue}
-        if(solution)return null
-        solution={face,sides}
-      }else{
-        let prev=current
-        while(prev&&prev.node!==next)prev=prev.prev
-        if(!prev)queue.push({prev:current,node:next,side,length:current.length+1})
       }
     }
+    result=cells.map(c=>({...c,owner}))
   }
-  return solution
+  return result
 }
-function remaining(strokes,consumed){
+function remaining(strokes,consumed,gap){
   const rest=[],ids=[]
   for(const [source,segments] of strokes){
     if(source){
-      if(!segments.some(s=>s.parts.some(e=>consumed.has(e))))continue
+      if(!segments.some(s=>s.parts.some(e=>consumed.has(e.side))))continue
       ids.push(source.id)
     }
     let points=[]
@@ -92,7 +168,12 @@ function remaining(strokes,consumed){
     for(const s of segments){
       let continuing=false
       for(const e of s.parts){
-        if(consumed.has(e)){flush();continuing=false;continue}
+        // In vista obliqua due clic Orto possono lasciare un residuo
+        // più corto del tratto minimo disegnabile. Vale solo per una punta libera
+        // del lato recuperato per prossimità, mai per una misura digitata.
+        const tip=gap&&s.parts.length>1&&(e.a.edges.length===1||e.b.edges.length===1)&&
+          distance3(e.a.p,e.b.p)<Math.min(.005,gap/4)&&s.parts.some(p=>consumed.has(p.side))
+        if(consumed.has(e.side)||!source&&e.side.border||tip){flush();continuing=false;continue}
         if(!points.length)points.push(e.a.p)
         if(continuing)points.pop()
         points.push(e.b.p);continuing=true
@@ -102,7 +183,7 @@ function remaining(strokes,consumed){
   }
   return {rest,ids}
 }
-export function strokeContour(paths,draft){
+export function strokeContour(paths,draft,faces=[],gap=0){
   if(draft.length<2)return null
   const strokes=new Map(),edges=[]
   for(const source of [...paths,null]){
@@ -112,41 +193,89 @@ export function strokeContour(paths,draft){
       const s=segment(points[i-1],points[i],source)
       edges.push(s);parts.push(s)
     }
+    if(gap&&parts.length){
+      const tolerance=source?gap/4:gap
+      parts[0].before=tolerance
+      parts.at(-1).after=tolerance
+    }
     strokes.set(source,parts)
   }
   const last=edges.pop()
+  const bases=faces.filter(flatFace).map(face=>({face,points:vertices(face)}))
+  for(const {points} of bases){
+    if(edges.length+points.length>5000)return null
+    for(let i=0;i<points.length;i++){
+      const s=segment(points[i],points[(i+1)%points.length])
+      s.border=true
+      edges.push(s)
+    }
+  }
   if(edges.length<2)return null
-  for(const e of edges)intersect(e,last)
-  if(last.cuts.length===2)return null
+  for(const e of edges)intersect(e,last,gap)
+  // Evita di costruire tutta la rete quando il solo contatto è il
+  // punto da cui parte il segmento appena disegnato.
+  const contacts=last.cuts.slice(2)
+  if(last.start)contacts.push(last.start)
+  if(last.end)contacts.push(last.end)
+  if(!contacts.some(t=>t!==contacts[0]))return null
   edges.sort((a,b)=>a.min-b.min)
   let budget=500000,cuts=0
   for(let i=0;i<edges.length;i++){
     const s=edges[i]
-    for(let j=i+1;j<edges.length&&edges[j].min<=s.max+eps;j++){
+    for(let j=i+1;j<edges.length&&edges[j].min<=s.max+eps+2*gap;j++){
       if(--budget<0)return null
-      intersect(s,edges[j])
+      intersect(s,edges[j],gap)
     }
     if((cuts+=s.cuts.length)>40000)return null
   }
   const vertex=vertexIndex()
+  let serial=0
   for(const s of [...edges,last]){
-    let a=vertex(s.a)
+    if(s.start&&!s.cuts.includes(0,2))s.cuts[0]=s.start
+    if(s.end&&!s.cuts.includes(1,2))s.cuts[1]=s.end
+    let a=vertex(lerp(s.a,s.b,s.cuts[0]))
     for(const fraction of s.cuts.sort((a,b)=>a-b)){
       const b=vertex(lerp(s.a,s.b,fraction))
       if(a===b)continue
-      const e={a,b}
-      s.parts.push(e)
-      if(s!==last){a.edges.push(e);b.edges.push(e)}
+      // Due contorni possono avere lo stesso bordo percorso in versi opposti.
+      let side=a.edges.find(e=>other(e,a)===b)
+      if(!side){
+        side={a,b,fresh:s===last,index:serial++}
+        a.edges.push(side);b.edges.push(side)
+      }
+      if(s.border)side.border=true
+      if(s.source)(side.paths??=[]).push(s.source.id)
+      s.parts.push({a,b,side})
       a=b
     }
   }
   if(last.parts.length>256)return null
-  for(const e of last.parts){
-    if(!e.a.edges.length||!e.b.edges.length)continue
-    const result=loop(e)
-    if(result)return {face:result.face,...remaining(strokes,new Set(result.sides))}
+  const consumed=new Set(),created=[],totals=new Map(),seen=new Set(),work={left:60000}
+  for(const {side} of last.parts){
+    if(!side.fresh||side.a.edges.length<2||side.b.edges.length<2)continue
+    const found=rooms(side,bases,work)
+    if(work.left<0)return null
+    if(!found)continue
+    for(const {sides,owner,item,area} of found){
+      // In una T la stessa stanza può toccare due porzioni del tratto
+      // nuovo. Contiamola una volta e controlliamo l'intera suddivisione.
+      const key=sides.map(e=>e.index).sort((a,b)=>a-b).join(',')
+      if(seen.has(key))continue
+      seen.add(key)
+      const source=owner?.face.id??null
+      if(owner){
+        if(!totals.has(owner))item.id=source
+        totals.set(owner,(totals.get(owner)||0)+area)
+      }
+      created.push({source,item,paths:[...new Set(sides.flatMap(e=>e.paths||[]))]})
+      for(const e of sides)consumed.add(e)
+    }
   }
-  return null
+  for(const [owner,total] of totals){
+    const area=planeArea(owner.points)
+    if(Math.abs(area-total)>eps*Math.max(1,area))return null
+  }
+  return created.length?{face:created[0].item,created,...remaining(strokes,consumed,gap)}:null
 }
 
 // Clic vicino a un vertice o a un tratto precedente. Il vincolo Orto

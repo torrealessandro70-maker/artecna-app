@@ -3,6 +3,7 @@ import {gridValue} from './scatto.js'
 import {dist,area,projectWall} from './geometry.js'
 import {pointsOf,angleAt,rectify,arc,circle,distance3} from './project.js'
 import {geometry} from './render.js'
+import {guideAxis,guideEnds,guidePoints} from './riferimenti.js'
 import {pageCorners,pageBox} from './base-pdf.js'
 export {distance3}
 
@@ -209,7 +210,7 @@ export function alignLine(p,cam,cursor,draft,scene,axes,reference){
   return best||cursor
 }
 
-export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, scene, reading, guide, visibleH, dragging, sides=6, axes, faceRect, showAxis=true, selectedMark, pathPreview, lock, selection, wallPreview,guideMode}){
+export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, scene, reading, guide, visibleH, dragging, sides=6, axes, faceRect, showAxis=true, selectedMark, pathPreview, lock, selection, wallPreview,guideMode,guideOp}){
   const at=(p,z)=>cam.project(p.x,p.y,z??p.z??0)
   const blue='#095bb5',teal='#007c77',orange='#d35b08'
   function line(a,b,col=blue,size=1.6,dash=[]){
@@ -220,9 +221,10 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
     ctx.lineWidth=1.5;ctx.strokeStyle='white';ctx.stroke()
   }
   // Limita il tratteggio alla finestra visibile anche con molte copie a zoom alto.
-  function drawGuide(g,col,active=false){
-    const d=longGuide(g),a=at(d.a),b=at(d.b),len=dist(a,b)
-    if(len<1e-8)return
+  function drawGuide(points,col,active=false){
+    // Proietta in 3D prima di prolungare la retta nella finestra.
+    const a=at(points[0]),b=at(points[1]),len=dist(a,b)
+    if(len<1e-8){dot(a,active?5:3,col);return}
     const dx=(b.x-a.x)/len,dy=(b.y-a.y)/len
     const center=(cam.w/2-a.x)*dx+(cam.h/2-a.y)*dy,span=Math.hypot(cam.w,cam.h)/2+4
     const pos=t=>({x:a.x+dx*t,y:a.y+dy*t})
@@ -270,11 +272,9 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
     const col=a.id===selectedMark?orange:teal
     if(a.type==='guide'){
       const active=a.id===selectedMark
-      drawGuide(a,col,active)
-      if(active){
-        const len=dist(u,v)||1
-        for(const pt of [u,v])dot(at({x:pt.x-(v.y-u.y)*a.offset/len,y:pt.y+(v.x-u.x)*a.offset/len}),4,col)
-      }
+      const points=guideEnds(a)
+      drawGuide(points,col,active)
+      if(active)for(const pt of points)dot(at(pt),4,col)
     }else if(a.type==='dim'){
       const p=at(u),q=at(v),n=dist(p,q)||1,off=a.offset
       for(const h of [p,q])line(h,{x:h.x-off*(q.y-p.y)/n,y:h.y+off*(q.x-p.x)/n},col,1)
@@ -283,6 +283,25 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
       line(at(u),at(v),col);line(at(v),at(w),col)
       label(at(v),fmt(angleAt(u,v,w))+'°',col)
     }
+  }
+  if(guideOp?.source&&!cam.plan&&guideAxis(guideOp)==='Z'){
+    // Durante il trascinamento allinea la verticale al punto di presa.
+    // Con il comando da pulsante usa il punto più vicino al centro vista.
+    const points=guideEnds(guideOp.source)
+    const a=at(points[0]),b=at(points[1]),dx=b.x-a.x,dy=b.y-a.y
+    const grip=guideOp.origin||{x:cam.w/2,y:cam.h/2}
+    const t=((grip.x-a.x)*dx+(grip.y-a.y)*dy)/(dx*dx+dy*dy||1)
+    const base={x:a.x+t*dx,y:a.y+t*dy},axis='#1569bb'
+    const next=guideOp.preview&&scene.meta?.marks.find(g=>g.type==='guide'&&g.id===guideOp.preview)
+    if(next&&guideOp.mode==='move')drawGuide(points,'#667f94')
+    line({x:base.x,y:0},{x:base.x,y:cam.h},axis,1.3,[7,5])
+    dot(base,4,axis)
+    if(next){
+      const tip={x:base.x,y:base.y+at(guideEnds(next)[0]).y-a.y}
+      line(base,tip,axis,2.4,[7,3])
+      dot(tip,5,orange)
+    }
+    label({x:base.x+19,y:base.y},'Z',axis)
   }
   for(const i of scene.items)if(i.kind==='path'){
     const active=i.id===selected||selection?.has(i.id),col=active?orange:i.color
@@ -297,7 +316,7 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
   if(showAxis){
     const len=cam.w>480?26:18,base={x:cam.w>480?52:40,y:cam.h-96}
     const dirs=lineAxes(cam,axes)
-    const anchor=tool==='line'?draft.at(-1):null
+    const anchor=tool==='line'||tool==='tape'?draft.at(-1):null
     if(anchor||axes){
       const o=at(anchor||axes),span=Math.hypot(cam.w,cam.h)+Math.hypot(o.x,o.y)
       const tip=cursor&&at(cursor),letters=[]
@@ -330,9 +349,11 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
   }
   if(cursor&&draft.length){
     const a=draft[0],b=draft[1]
-    if(tool==='tape'&&dist(a,cursor)>.00001){
-      const next=guideMode==='across'?{x:cursor.x+a.y-cursor.y,y:cursor.y+cursor.x-a.x}:a
-      drawGuide({points:[cursor,next],offset:0},teal)
+    if(tool==='tape'&&distance3(a,cursor)>.00001){
+      let points
+      try{points=guidePoints(a,cursor,guideMode==='across')}
+      catch{ /* Il cursore può trovarsi oltre il limite di disegno. */ }
+      if(points)drawGuide(points,teal)
     }
     if(tool==='circle'||tool==='poly')trace(circle(a,cursor,tool==='poly'?sides:48),blue,true)
     if(tool==='rotated'&&b)trace(rectify(a,b,cursor),blue,true)
@@ -363,7 +384,7 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
     }
   }
   if(ruler){
-    dimension(at(ruler[0]),at(ruler[1]),0,teal,lengthText(dist(...ruler)),true)
+    dimension(at(ruler[0]),at(ruler[1]),0,teal,lengthText(distance3(...ruler)),true)
   }
   function wallGuide(p){
     if(!p?.raised||cam.plan)return
@@ -402,7 +423,7 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
         dimension(b,s,-17,blue,lengthText(Math.abs(cursor.x-a.x)))
         dimension(s,p,-17,blue,lengthText(Math.abs(cursor.y-a.y)))
       }else{
-        const color=tool==='line'&&cursor.axis?lineAxes(cam,axes).find(d=>d.name===cursor.axis)?.color||blue:blue
+        const color=(tool==='line'||tool==='tape')&&cursor.axis?lineAxes(cam,axes).find(d=>d.name===cursor.axis)?.color||blue:blue
         line(b,p,color,2,[7,4])
         if(wallPreview&&dist(b,p)>32){
           const l=dist(b,p),x=(p.x-b.x)/l,y=(p.y-b.y)/l
@@ -449,11 +470,6 @@ export function overlays(ctx, cam, {draft, cursor, tool, ruler, selected, dims, 
   ctx.restore()
 }
 
-function longGuide(g){
-  const [a,b]=g.points,d=dist(a,b)||1,x=(b.x-a.x)/d,y=(b.y-a.y)/d
-  const p=t=>({x:a.x+x*t-y*g.offset,y:a.y+y*t+x*g.offset})
-  return {a:p(-12000),b:p(12000),guide:true}
-}
 function* segments(scene,plan){
  for(const i of scene.items){
    if(i.kind==='mesh')continue
@@ -465,7 +481,14 @@ function* segments(scene,plan){
      yield {a,b}
    }
  }
- for(const a of scene.meta?.marks||[])if(a.type==='guide')yield longGuide(a)
+ for(const mark of scene.meta?.marks||[])if(mark.type==='guide'){
+   // Lo snap sul piano non deve creare una copia a terra della guida
+   // in quota. In 3D è guideTarget a valutare il punto nello spazio.
+   const [a,b]=guideEnds(mark),d=dist(a,b)
+   if(d<1e-8||!plan&&(a.z||b.z))continue
+   const p=t=>({x:a.x+(b.x-a.x)*t/d,y:a.y+(b.y-a.y)*t/d})
+   yield {a:p(-12000),b:p(12000),guide:true}
+ }
 }
 function intersection(l,k){
  const u=l.b.x-l.a.x,v=l.b.y-l.a.y,x=k.b.x-k.a.x,y=k.b.y-k.a.y

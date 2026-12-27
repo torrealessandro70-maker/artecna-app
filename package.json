@@ -3,6 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
+    "predev": "node tools/quaderno-3d/lettori.cjs",
+    "prebuild": "node tools/quaderno-3d/lettori.cjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
@@ -13,6 +15,7 @@
     "test:hard-delete-contabilita-usage": "node --test --test-concurrency=1 supabase/validators/cantiere-prerequisiti/contabilitaUsage.test.cjs"
   },
   "dependencies": {
+    "@node-projects/acad-ts": "3.11.0",
     "@supabase/supabase-js": "^2.121.0",
     "@vercel/functions": "^3.9.11",
     "autoprefixer": "^10.5.0",
@@ -37,6 +40,7 @@
     "react-webcam": "^7.2.0",
     "recharts": "^3.8.1",
     "tesseract.js": "^7.0.0",
+    "web-ifc": "0.0.81",
     "xlsx": "^0.18.5"
   },
   "devDependencies": {

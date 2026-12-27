@@ -316,13 +316,14 @@ function build(c,scene,opts,styles) {
   group=faces;faceIndex=null
   for(const w of walls) {
     const wallBase=w.z??0
-    material=w.material
+    const style=styles?.get(w.id)
+    material=style?.plain?null:w.material
     const {a,b,id}=w,L=norm(sub(b,a))
     if(!(L>EPS))continue
     const u=vector(a,b),n=normal(u),H=height(w,c,opts,center),T=w.t/2
     if(H<=EPS)continue
     const front=dot(n,view)>=0?1:-1, end=dot(u,view)>0?1:-1
-    const col=w.color||'#efede4',cap=c.plan?tint(col,.64,26):tint(col,.56,112)
+    const col=style?.color||w.color||'#efede4',cap=c.plan?tint(col,.64,26):tint(col,.56,112)
     const cuts=[...(w.openings||[])].sort((a,b)=>a.at-b.at)
     const first=cuts[0],last=cuts[cuts.length-1]
     const x0=join(w,a,1,u,n,first?first.at-first.w/2:L/2)
@@ -338,7 +339,14 @@ function build(c,scene,opts,styles) {
     if(wallBase+H>0){
       const shadow={v:[pt(0,-1),pt(L,-1),pt(L,1),pt(0,1)],h:wallBase+H}
       if(wallBase)shadow.z=wallBase
-      castShadow(shadows,styles?.get(id),shadow)
+      castShadow(shadows,style,shadow)
+    }
+    if(style?.rear&&!c.plan){
+      // Base e spigolo lontano della parete. I bordi superiori sono già
+      // disegnati dai cappelli, quelli dei vani dalle porte e finestre.
+      const s=-front,x=end>0?0:L
+      rearFace(style,id,[pt(0,s,0,true),pt(L,s,0,x===L),pt(L,s,H,false),pt(0,s,H,x===0)],n)
+      rearFace(style,id,[pt(x,s),pt(x,front,0,false),pt(x,front,H,false),pt(x,s,H,false)],u)
     }
     function lid(i,j) {
       faceIndex=H>=w.h-EPS?'top':null
@@ -467,8 +475,21 @@ function shade(ctx,c,polys,opts) {
   ctx.restore()
 }
 
-function displayStyles(scene){
+function displayStyles(scene,xray){
   const styles=new Map()
+  // La vista globale non scrive `display` sugli elementi del modello.
+  // Calcolarla a ogni disegno include anche anteprime e nuovi elementi.
+  if(xray){
+    function show(item){
+      styles.set(item.id,{mode:'xray',alpha:.24,shadow:0,color:'#8ed6f5',rear:[],plain:true})
+    }
+    for(const item of scene.items){
+      if(!['solid','face','mesh','wall','floor'].includes(item.kind))continue
+      show(item)
+      for(const opening of item.openings||[])show(opening)
+    }
+    return styles
+  }
   function architectural(item){
     if(item.display?.mode!=='transparent')return
     const alpha=bound(item.display.opacity/100,0,1)
@@ -533,13 +554,13 @@ function rearFace(style,id,v,n){
   style.rear.push({id,v,...plane,back:true})
 }
 
-function withRearEdges(faces,styles){
+function rearEdges(faces,floors,styles){
   const behind=[]
   for(const style of styles.values())if(style.rear?.length){
     style.seen=new Set()
     behind.push(...style.rear)
   }
-  if(!behind.length)return faces
+  if(!behind.length)return behind
   const code=p=>[p.x,p.y,p.z].map(x=>Math.round(x*1e7)).join(':')
   // Ogni spigolo si disegna una volta. Il contorno anteriore ha la precedenza.
   function mark(face){
@@ -556,7 +577,8 @@ function withRearEdges(faces,styles){
     return visible
   }
   faces.forEach(mark)
-  return behind.filter(mark).concat(faces)
+  floors.forEach(mark)
+  return behind.filter(mark)
 }
 
 export function render(ctx,scene,camera,opts={}) {
@@ -565,12 +587,12 @@ export function render(ctx,scene,camera,opts={}) {
   ctx.lineCap=ctx.lineJoin='round'
   grid(ctx,c,opts.grid!==false)
   paintBase(ctx,c,scene.underlay)
-  const styles=displayStyles(scene)
+  const styles=displayStyles(scene,opts.xray)
   const {faces,floors,shadows,symbols}=build(c,scene,opts,styles)
   function interior(ctx,face,vs,sel,over,mode,alpha,seams=alpha===1) {
     const {detail,shade}=face
     path(ctx,vs)
-    let fill=mode==='hidden'?'#ffffff':face.fill
+    let fill=mode==='hidden'?'#ffffff':opts.xray?'#8ed6f5':face.fill
     if(shade&&mode!=='hidden') {
       const {low,high,color,light}=shade
       fill=ctx.createLinearGradient(low.x,low.y,high.x,high.y)
@@ -583,13 +605,13 @@ export function render(ctx,scene,camera,opts={}) {
     ctx.fillStyle=fill;ctx.fill()
     // Close antialiasing gaps between coplanar patches without drawing seams.
     if(seams){ctx.strokeStyle=fill;ctx.lineWidth=.85;ctx.stroke()}
-    if(detail) {
+    if(detail&&!opts.xray) {
       ctx.save();ctx.clip()
       if(detail==='plank')plank(ctx,c,face)
       else frame(ctx,c,detail.A,detail.B,detail.o.h,detail.o)
       ctx.restore()
     }
-    if(face.material&&!detail){
+    if(face.material&&!detail&&!opts.xray){
       ctx.save();ctx.clip();surface(ctx,c,face);ctx.restore()
     }
     if(sel||over){
@@ -639,21 +661,25 @@ export function render(ctx,scene,camera,opts={}) {
     if(flat||dashed)ctx.setLineDash([])
     if(fade)ctx.globalAlpha=inherited
   }
+  const rear=rearEdges(faces,floors,styles)
+  // Se tutta la vista è trasparente, si possono tracciare subito gli
+  // spigoli lontani senza cambiare l'ordine di selezione delle facce.
+  if(opts.xray)rear.forEach(paint)
   painter(floors,paint)
   shade(ctx,c,shadows,opts)
-  painter(withRearEdges(faces,styles),paint)
+  painter(!opts.xray&&rear.length?rear.concat(faces):faces,paint)
   for(const {o,i,j,base,u,n,s,T,pt} of symbols) {
     const sel=opts.selected===o.id||opts.selection?.has(o.id),over=opts.hover===o.id
     const alpha=styles.get(o.id)?.alpha??1,inherited=ctx.globalAlpha
     if(alpha<1)ctx.globalAlpha=inherited*alpha
-    const edge=sel?'#006cdd':over?'#278dcf':'#344f61'
+    const edge=sel?'#006cdd':over?'#278dcf':opts.xray?'#155777':'#344f61'
     const vs=[pt(i,-1),pt(j,-1),pt(j,1),pt(i,1)].map(p=>P(c,p))
     const A=P(c,base)
     path(ctx,vs)
-    ctx.fillStyle=sel?'#acdafa':over?'#ccedff':o.kind==='door'?'#fffbef':'#acd7ed'
+    ctx.fillStyle=sel?'#acdafa':over?'#ccedff':opts.xray?'#8ed6f5':o.kind==='door'?'#fffbef':'#acd7ed'
     ctx.lineWidth=sel?2:1;ctx.strokeStyle=edge
     if(alpha>0)ctx.fill()
-    if(alpha<1&&(sel||over))ctx.globalAlpha=inherited
+    if(alpha<1&&(sel||over||opts.xray))ctx.globalAlpha=inherited
     ctx.stroke()
     if(o.kind==='door') {
       const arc=[A]

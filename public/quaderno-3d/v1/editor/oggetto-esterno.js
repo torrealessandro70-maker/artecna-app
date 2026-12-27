@@ -34,7 +34,7 @@ export function layout(data,unit=data.unit,up=data.up){
   const paths=(data.paths||[]).map(ps=>ps.map(p=>orient(p,up)))
   const indices=new Set(data.faces.flat())
   const b=bounds([...Array.from(indices,i=>vertices[i]),...paths.flat()])
-  return {...b,paths,vertices,faces:data.faces,colors:data.colors||[],sizes:b.span.map(v=>v*units[unit]),warnings:data.warnings||[]}
+  return {...b,paths,vertices,ranges:data.ranges,faces:data.faces,colors:data.colors||[],sizes:b.span.map(v=>v*units[unit]),warnings:data.warnings||[]}
 }
 function mapper({origin,span},sizes,z){
   if(!Number.isFinite(z)||Math.abs(z)>100)throw Error('Quota di base fuori intervallo.')
@@ -130,8 +130,7 @@ function shells(source,map,items,warnings){
   if(open)warnings.add('Superfici senza volume · '+open+'.')
   if(skipped)warnings.add('Facce con vertici ripetuti escluse · '+skipped+'.')
 }
-export function createExternal(source,sizes=source.sizes,z=0){
-  const map=mapper(source,sizes,z),items=[],warnings=new Set(source.warnings)
+function convertPart(source,map,items,warnings){
   for(const ps of source.paths){
     const points=[]
     for(const p of ps){
@@ -142,6 +141,17 @@ export function createExternal(source,sizes=source.sizes,z=0){
     else warnings.add('Tratti di lunghezza nulla esclusi.')
   }
   shells(source,map,items,warnings)
+}
+export function createExternal(source,sizes=source.sizes,z=0){
+  const map=mapper(source,sizes,z),items=[],warnings=new Set(source.warnings)
+  if(source.ranges){
+    for(const {name,f,end,t,stop} of source.ranges){
+      const start=items.length
+      convertPart({vertices:source.vertices,faces:source.faces.slice(f,end),colors:source.colors.slice(f,end),paths:source.paths.slice(t,stop)},map,items,warnings)
+      for(let j=start;j<items.length;j++)items[j].label=name
+      if(items.length>640)complex()
+    }
+  }else convertPart(source,map,items,warnings)
   return {items:ensure(items),warnings:[...warnings]}
 }
 // Per le copie personali con muri e aperture manteniamo i parametri edilizi

@@ -30,7 +30,11 @@ dialog.q3dialog[open]{display:flex;flex-direction:column}
 .q3importBody .q3params{margin-top:12px}
 .q3importBody .q3notes{font-size:13px;color:#80520d;overflow-wrap:anywhere;margin-top:8px}
 .q3importBody .q3restore{font-size:13px;padding:7px 12px}
-.q3importPanel .q3warn{padding:10px 20px;background:#fff0e9;overflow-wrap:anywhere}
+.q3importPanel .q3warn{flex:none;padding:10px 20px;background:#fff0e9;overflow-wrap:anywhere;max-height:18dvh;overflow:auto}
+.q3importPanel .q3filters:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-bottom:12px}
+.q3importPanel .q3filters label{font-size:13px;font-weight:580;min-width:0}
+.q3importPanel .q3filters select{width:100%;text-overflow:ellipsis}
+.q3importPanel .q3details{overflow-wrap:anywhere}
 .q3importPanel [data-import=back]{margin-right:auto}
 .q3search .q3save{flex:none;padding-inline:12px}
 .q3local{font-size:13px;color:#425976;margin:0 0 9px}

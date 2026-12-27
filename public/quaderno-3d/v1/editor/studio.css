@@ -73,6 +73,23 @@
 .cadBottom{bottom:12px}
 .cadCluster{pointer-events:auto;background:white;border-radius:9px;box-shadow:0 2px 6px #19344f14,0 1px 2px #19344f0a;border:1px solid #d5dfe9;padding:3px;gap:1px}
 .cadCluster button{padding:0 9px}
+.cadTop [data-act=xray] b{display:inline-block;min-width:2.4em;font-size:11px;line-height:1.55;border-radius:4px;background:#e6eef5;color:#425870}
+#studio .cadTop [data-act=xray][aria-pressed=true]{color:white;background:#125caa}
+.cadTop [data-act=xray][aria-pressed=true] b{color:#0d4f92;background:#fff}
+@container(max-width:850px){
+ .cadTop button:is([data-act=walk],[data-act=cut]) span{display:none}
+}
+@container(max-width:610px){
+ .cadTop button:is([data-act=iso],[data-act=plan],[data-act=xray]) svg{display:none}
+}
+@container(max-width:410px){
+ #studio .cadTop button{padding-inline:4px}
+ #studio .cadTop button span{font-size:12px}
+}
+@container(max-width:375px){
+ #studio .cadTop button:is([data-act=plan],[data-act=iso]) span{white-space:normal;width:3.1em;line-height:1.1}
+ .cadTop [data-act=xray] b{display:block;width:2.7em;margin:auto;font-size:10px;line-height:1.3}
+}
 #cadUnit{
   width:64px;min-height:34px;padding:4px 21px 4px 7px;margin:0 4px 0 0;
   color:#0e539e;font-weight:650;font-size:15px;background-color:#edf5ff;
@@ -95,7 +112,7 @@
 @container(max-width:748px){
  .cadTop,.cadBottom{left:8px;right:8px}
  .cadCluster button{padding:0 7px}
- .cadTop button:is([data-act=walk],[data-act=cut]) span,.cadBottom button span{display:none}
+ .cadBottom button span{display:none}
  #cadScenes{left:8px;max-width:calc(100% - 16px)}
 }
 @container(min-width:545px) and (max-width:748px){
@@ -110,7 +127,6 @@
 @container(max-width:495px){
  .cadTop,.cadBottom{left:5px;right:5px}
  .cadTop{top:6px}.cadBottom{bottom:6px}
- .cadTop button:is([data-act=iso],[data-act=plan]) svg{display:none}
  .cadTop button span{font-size:13px}
  .cadCluster button{padding-inline:6px}
  #cadScenes{top:52px}
@@ -315,6 +331,14 @@
 #studio #cadAxis :is([data-wall-side],[data-guide-mode]){min-height:36px;border-radius:6px;color:#213e5b;white-space:nowrap}
 #studio #cadAxis :is([data-wall-side],[data-guide-mode])[aria-pressed=true]{color:white;background:#095bb5}
 #cadAxis:has([data-act=guideCopy]){flex-wrap:wrap;justify-content:flex-end}
+#cadAxis:has([data-guide-mode],[data-axis]+[data-act=cancelOp]){flex-wrap:wrap;justify-content:flex-end}
+#cadScenes:has(+ #cadAxis [data-guide-mode],+ #cadAxis [data-act=guideCopy]){max-width:max(0px,calc(100% - 510px))}
+@container(max-width:500px){
+ #studio #cadAxis:has([data-guide-mode]) [data-guide-mode]{font-size:12px;padding-inline:5px}
+ #studio #cadAxis:has([data-guide-mode]) [data-axis]{min-width:32px}
+ #studio #cadAxis:has([data-guide-mode]) [data-act=ortho]{order:-1}
+ #cadAxis:has([data-guide-mode]){max-width:235px;justify-content:center}
+}
 #cadAxis [data-act=guideDelete]{color:#a53625}
 .guideRepeat{display:flex;align-items:center;gap:10px;min-height:44px;margin:6px 0;cursor:pointer}
 #guideDynamic{width:21px;height:21px;margin:0;accent-color:#095bb5}
