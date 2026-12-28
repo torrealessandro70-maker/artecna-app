@@ -31,7 +31,9 @@ function bersaglio(t: EventTarget | null) {
 }
 
 function superficie() {
-  const modali = document.querySelectorAll<HTMLDialogElement>('dialog[open]:modal')
+  // La finestra di scelta è ancora aperta nel render che monta Spiegami.
+  // Il nuovo pannello deve appartenere alla pagina che resterà visibile.
+  const modali = document.querySelectorAll<HTMLDialogElement>('dialog[open]:modal:not(.g-dialogo)')
   return modali[modali.length-1] ??
     document.querySelector<HTMLElement>('.ao-navigation[data-mobile-open="true"]:not([inert])') ??
     document.body
@@ -80,7 +82,7 @@ export default function Spiegami({ fine }: { fine: () => void }) {
 
   useLayoutEffect(() => {
     const livello = piano.current!
-    livello.showPopover?.()
+    if (livello.isConnected) livello.showPopover?.()
     return () => { if (livello.isConnected) livello.hidePopover?.() }
   }, [contenitore])
 
