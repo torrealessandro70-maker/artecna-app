@@ -74,6 +74,13 @@
   border-top:4px solid var(--ao-action);font-size:.9rem;
 }
 .g-aiuto[data-alto=true],.ao-app-shell main .g-aiuto[data-alto=true]{top:max(12px,env(safe-area-inset-top));bottom:auto}
+/* In alto lascia liberi il menu principale e la chiusura delle schede. */
+.g-dinamica .g-barra-dinamica[data-alto=true]{
+  top:max(66px,env(safe-area-inset-top))
+}
+dialog[open] .g-dinamica .g-barra-dinamica[data-alto=true]{
+  top:max(min(18dvh,120px),env(safe-area-inset-top))
+}
 .g-aiuto .g-riga{gap:6px;margin-top:6px}
 .g-aiuto>b{display:block;font-size:.81rem;line-height:1.25;color:var(--ao-action)}
 .g-dinamica .g-aiuto select{flex:1;font-size:.86rem;text-overflow:ellipsis}
