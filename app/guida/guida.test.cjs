@@ -245,3 +245,13 @@ test('Guidami attende la fine della scrittura e annulla i suggerimenti superati'
   invia('input');fine()
   assert.equal(tempi.size+eventi.size,0)
 })
+test('Dopo il raggruppamento per operaio Guidami segue il numero della prestazione',()=>{
+  const {ritrova}=modulo('compilazione')
+  const selettore=guidaRiga=>({dataset:{guida:'ra-operaio',guidaRiga}})
+  const secondo=selettore('1')
+  const ambito={querySelectorAll:()=>[selettore('2'),secondo,selettore('0')]}
+  assert.equal(ritrova(ambito,selettore('1')),secondo)
+  assert.equal(ritrova(ambito,selettore('3')),undefined)
+  assert.equal(ritrova(ambito,{dataset:{guida:'ra-inizio',guidaRiga:'1'}}),undefined)
+  assert.match(leggi('components/RapportinoPrestazioniEditorV1.tsx'),/data-guida="ra-operaio" data-guida-riga=\{index\}/)
+})

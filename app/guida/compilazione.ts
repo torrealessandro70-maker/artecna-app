@@ -1,5 +1,16 @@
 type Campo = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 
+// Scegliendo l'operaio, il rapportino ricrea la prestazione dentro il gruppo
+// di destinazione. Il numero della prestazione resta lo stesso anche se cambia
+// l'ordine visivo. Non occorre conservare il nominativo o l'identificativo.
+export function ritrova(ambito: HTMLElement, nodo?: HTMLElement) {
+  if (!nodo || nodo.isConnected) return nodo
+  const {guida,guidaRiga} = nodo.dataset
+  if (guidaRiga===undefined) return
+  return Array.from(ambito.querySelectorAll<HTMLElement>('[data-guida-riga]'))
+    .find(n => n.dataset.guida===guida && n.dataset.guidaRiga===guidaRiga)
+}
+
 // Il valore rimane nel modulo. La guida conserva soltanto il riferimento al
 // comando che ha originato la proposta e non invoca la validazione del form.
 export function compilato(campo: Campo, chiave: string) {
@@ -55,6 +66,11 @@ export function ascoltaCompilazione(indica: (nodo: HTMLElement, avanti: boolean)
     if (campo.matches('[type="file"],[type="password"],[type="hidden"],[readonly],:disabled')) return
     const nodo = campo.closest<HTMLElement>('[data-guida]')
     if (!nodo || !nodo.matches('input,select,textarea,label')) return
+    // Rileva la scelta prima che il modulo smonti il selettore dell'operaio.
+    if (scelta && e.type!=='focusin' && nodo.dataset.guidaRiga!==undefined) {
+      indica(nodo,compilato(campo,nodo.dataset.guida!))
+      return
+    }
     indica(nodo,false)
     if (e.type==='focusin' || composizione || (e as InputEvent).isComposing) return
     // Attendi il render della scelta e l'eventuale comparsa di campi collegati.

@@ -70,6 +70,7 @@
   box-shadow:0 0 0 6px color-mix(in srgb,var(--ao-focus) 14%,transparent)!important;
 }
 .g-anello{position:fixed;pointer-events:none;border-radius:var(--ao-radius-small)}
+[data-guida-attivo="prossimo"]{outline-style:dashed!important}
 .g-aiuto,.ao-app-shell main .g-aiuto{
   z-index:20001;inset:auto 12px max(12px,env(safe-area-inset-bottom)) auto;
   width:min(430px,calc(100% - 24px));height:auto;

@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, X, ArrowDownToLine, ArrowUpToLine } from 'lucide-react'
 import { mantieniBozzaSal } from './PulsanteGuida'
 import { aiuti, ambitoAttivo, mostra, tappe } from './percorsi'
-import { ascoltaCompilazione, seguente } from './compilazione'
+import { ascoltaCompilazione, ritrova, seguente } from './compilazione'
 
 type Vista = {
   ambito: HTMLElement
@@ -36,9 +36,9 @@ export default function SullaPagina({ partenza, fine }: Props) {
 
   useLayoutEffect(()=>{
     if (!attivo) return
-    attivo.setAttribute('data-guida-attivo','')
+    attivo.setAttribute('data-guida-attivo',passo==='prossimo'?'prossimo':'')
     return ()=>attivo.removeAttribute('data-guida-attivo')
-  },[attivo])
+  },[attivo,passo])
 
   useLayoutEffect(()=>{
     if (!attivo) return
@@ -70,8 +70,10 @@ export default function SullaPagina({ partenza, fine }: Props) {
     }
   },[attivo,origine,passo,contenitore])
 
-  useLayoutEffect(()=>ascoltaCompilazione((nodo,avanti)=>{
+  useLayoutEffect(()=>ascoltaCompilazione((partenza,avanti)=>{
     imposta(prima=>{
+      const nodo=ritrova(prima.ambito,partenza)
+      if (!nodo) return prima
       if (!avanti && prima.origine===nodo && prima.passo==='campo') return prima
       const nodi = tappe(prima.ambito,nodo)
       const qui = nodi.indexOf(nodo)
@@ -100,7 +102,7 @@ export default function SullaPagina({ partenza, fine }: Props) {
       const inArchivio=nuovo.dataset.guidaScope==='qu-archivio'
       const staScrivendo=nuovo.contains(document.activeElement)
       imposta(attuale=>{
-        const origine = nuovo===attuale.ambito && attuale.origine?.isConnected ? attuale.origine : undefined
+        const origine = nuovo===attuale.ambito ? ritrova(nuovo,attuale.origine) : undefined
         const prossimi=tappe(nuovo,origine)
         if(attuale.ambito===nuovo && attuale.nodi.length===prossimi.length &&
           attuale.origine===origine && attuale.nodi.every((n,i)=>n===prossimi[i]))return attuale

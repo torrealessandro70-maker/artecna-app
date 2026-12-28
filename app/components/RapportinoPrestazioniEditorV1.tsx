@@ -64,7 +64,7 @@ export default function RapportinoPrestazioniEditorV1({ bozza, operai, onChange,
       return <fieldset key={p.chiave_client} disabled={disabled} style={{ minWidth: 0, display: 'grid', gap: 12,
         padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
         <legend>Prestazione {index + 1}</legend>
-        <label>Operaio<select data-guida="ra-operaio" style={input} value={p.operaio_id}
+        <label>Operaio<select data-guida="ra-operaio" data-guida-riga={index} style={input} value={p.operaio_id}
           onChange={e => modifica(p.chiave_client, { operaio_id: e.target.value })}>
           <option value="">Seleziona operaio</option>
           {operai.map(o => <option key={o.id} value={o.id}>{o.nome}</option>)}
