@@ -35,9 +35,9 @@ export default function GestioniQuadernoPendenti({ supabase, sopralluogo, revisi
     <p>Operazioni da riprendere. La bozza aperta non viene salvata automaticamente da questi comandi.</p>
     {operazioni.map(g => <div key={g.id}>
       <span>{g.tipo === 'duplica' ? 'Copia' : g.tipo === 'elimina' ? 'Eliminazione' : 'Rimozione richiamo'}: {g.titolo}</span>{' '}
-      <button type="button" disabled={busy || disabled} onClick={() => void riprendi(g)}>Riprendi operazione</button>{' '}
-      {g.tipo === 'duplica' && <button type="button" disabled={busy || disabled} onClick={() => void riprendi(g, true)}>Annulla copia incompleta</button>}
-      <button type="button" disabled={busy || disabled} onClick={() => void riprendi(g, false, true)}>Archivia richiesta non avviata</button>
+      <button type="button" disabled={busy || disabled} data-guida="qu-riprendi" onClick={() => void riprendi(g)}>Riprendi operazione</button>{' '}
+      {g.tipo === 'duplica' && <button type="button" disabled={busy || disabled} data-guida="qu-annulla-copia" onClick={() => void riprendi(g, true)}>Annulla copia incompleta</button>}
+      <button type="button" disabled={busy || disabled} data-guida="qu-archivia" onClick={() => void riprendi(g, false, true)}>Archivia richiesta non avviata</button>
     </div>)}
     {errore && <p role="alert">{errore}</p>}
   </aside>

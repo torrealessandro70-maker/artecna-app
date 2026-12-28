@@ -1,5 +1,6 @@
 'use client'
 
+import PulsanteGuida from '../guida/PulsanteGuida'
 import { IconaApp } from '../design/IconaApp'
 import {
   useRef,
@@ -125,7 +126,7 @@ export default function PopupFotoSopralluogo({
         background: 'rgba(15,23,42,0.55)',
       }}
     >
-      <div
+      <div data-guida-scope="so-foto"
         style={{
           width: '100%',
           maxWidth: 900,
@@ -144,13 +145,14 @@ export default function PopupFotoSopralluogo({
             gap: 12,
           }}
         >
-          <div>
+          <div style={{ minWidth: 0, overflowWrap: 'anywhere' }}>
             <h2 style={{ margin: 0 }}>Foto sopralluogo</h2>
             <div style={{ marginTop: 4, color: 'var(--ao-muted)', fontSize: 14 }}>
               Scatta tutte le foto, poi salvale insieme.
             </div>
           </div>
-          <button
+          <PulsanteGuida area="sopralluoghi" contesto="so-foto" />
+          <button data-guida="so-foto-chiudi"
             type="button"
             onClick={() => {
               setPopupFotoSopralluogo(false)
@@ -172,7 +174,7 @@ export default function PopupFotoSopralluogo({
         </div>
 
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
-          <button data-visual-action="primary"
+          <button data-guida="so-fotocamera" data-visual-action="primary"
             type="button"
             onClick={() => setCameraSopralluogoAttiva(!cameraSopralluogoAttiva)}
             disabled={salvataggioAttivo}
@@ -195,7 +197,7 @@ export default function PopupFotoSopralluogo({
             onChange={(event) => void aggiungiFoto(event)}
             style={{ display: 'none' }}
           />
-          <button
+          <button data-guida="so-foto-dispositivo"
             type="button"
             onClick={() => fotocameraNativaRef.current?.click()}
             disabled={salvataggioAttivo}
@@ -204,7 +206,7 @@ export default function PopupFotoSopralluogo({
             Fotocamera dispositivo
           </button>
 
-          <label
+          <label data-guida="so-foto-galleria"
             style={{
               ...buttonSecondary,
               display: 'inline-flex',
@@ -269,7 +271,7 @@ export default function PopupFotoSopralluogo({
               {fotoSopralluogoTemp.length} foto pronte
             </div>
 
-            <button
+            <button data-guida="so-foto-ingrandisci"
               type="button"
               onClick={() => setCameraSopralluogoFullscreen((valore) => !valore)}
               aria-label={cameraSopralluogoFullscreen ? 'Riduci fotocamera' : 'Ingrandisci fotocamera'}
@@ -291,7 +293,7 @@ export default function PopupFotoSopralluogo({
               {cameraSopralluogoFullscreen ? <IconaApp nome="Minimize" descrizione="Riduci fotocamera" /> : <IconaApp nome="Maximize" descrizione="Ingrandisci fotocamera" />}
             </button>
 
-            <button
+            <button data-guida="so-foto-scatta"
               type="button"
               onClick={scattaFotoSopralluogo}
               disabled={salvataggioAttivo}
@@ -318,7 +320,7 @@ export default function PopupFotoSopralluogo({
           </div>
         )}
 
-        <textarea
+        <textarea data-guida="so-foto-nota"
           placeholder="Nota comune per queste foto"
           value={notaFotoSopralluogo}
           onChange={(event) => setNotaFotoSopralluogo(event.target.value)}
@@ -375,7 +377,7 @@ export default function PopupFotoSopralluogo({
                     alt={`Foto pronta ${indice + 1}`}
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
-                  <button
+                  <button data-guida="so-foto-rimuovi"
                     type="button"
                     onClick={() => rimuoviFoto(indice)}
                     disabled={salvataggioAttivo}
@@ -409,7 +411,7 @@ export default function PopupFotoSopralluogo({
         )}
 
         {fotoSopralluogoTemp.length > 0 && (
-          <button data-visual-action="primary"
+          <button data-guida="so-foto-salva" data-visual-action="primary"
             type="button"
             onClick={() => void salvaTutte()}
             disabled={salvataggioAttivo}

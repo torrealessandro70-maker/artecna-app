@@ -3,13 +3,16 @@
 import { useCallback, useEffect, useState, type ComponentType } from 'react'
 import { createPortal } from 'react-dom'
 import { CircleHelp } from 'lucide-react'
-import './pulsante.css'
 
-export type Area = 'agenda' | 'attivita' | 'rapportini'
+export type Area = 'agenda' | 'attivita' | 'rapportini' | 'sopralluoghi' | 'quaderno' | 'preventivi'
 export type Origine = { area?: Area; contesto?: string }
 export type Richiesta = Origine & { origine: HTMLButtonElement }
 type Props = Richiesta & { chiudi: () => void }
 
+const areaPerTitolo: Record<string, Area | undefined> = {
+  Agenda: 'agenda', Attività: 'attivita', Rapportini: 'rapportini',
+  Sopralluoghi: 'sopralluoghi', Quaderno: 'quaderno', 'Crea preventivo': 'preventivi',
+}
 const evento = 'artecna-apri-guida'
 
 export default function PulsanteGuida({ area, contesto }: Origine) {
@@ -31,8 +34,7 @@ export function GuidaBarra({ titolo }: { titolo: string }) {
   const [errore, segnala] = useState(false)
   const [sessione, incrementa] = useState(0)
   const chiudi = useCallback(() => apri(null), [])
-  const area = titolo === 'Agenda' ? 'agenda' : titolo === 'Attività' ? 'attivita' :
-    titolo === 'Rapportini' ? 'rapportini' : undefined
+  const area = areaPerTitolo[titolo]
 
   useEffect(() => {
     const mostra = (e: Event) => {

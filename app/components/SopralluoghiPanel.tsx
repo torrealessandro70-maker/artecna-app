@@ -124,17 +124,17 @@ export default function SopralluoghiPanel(props: Props) {
   }, [props.sopralluogoModificaId])
 
   return (
-    <div className="field-owner field-surveys-panel" style={{ ...props.cardStyle, minWidth: 0, overflowWrap: 'anywhere' }}>
+    <div data-guida-scope="sopralluoghi" className="field-owner field-surveys-panel" style={{ ...props.cardStyle, minWidth: 0, overflowWrap: 'anywhere' }}>
       <h2><IconaApp nome="MapPin" /> Sopralluoghi</h2>
       {props.contestoCantiere && <div data-cantiere-id={props.contestoCantiere.id} style={{ marginBottom: 16 }}>
-        <button type="button" onClick={props.tornaAlCantiere} style={props.buttonSecondary}><IconaApp nome="ArrowLeft" /> Torna al cantiere</button>
+        <button data-guida="so-torna-cantiere" type="button" onClick={props.tornaAlCantiere} style={props.buttonSecondary}><IconaApp nome="ArrowLeft" /> Torna al cantiere</button>
         <p>Sopralluoghi del cantiere: <strong>{props.contestoCantiere.nome}</strong></p>
       </div>}
  <SopralluoghiList
         onApriPdf={props.onApriPdf}
         onApriPreventivo={props.onApriPreventivo}
         azioneNuovo={<>
-  <button data-visual-action="primary"
+  <button data-guida="so-nuovo" data-visual-action="primary"
     type="button"
     ref={nuovoSopralluogoRef}
     onClick={() => { setAperturaInFocus(true); setMostraNuovoSopralluogo((v) => !v) }}

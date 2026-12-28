@@ -40,14 +40,14 @@ export function ComandiPro({aperti,cambia,vista,espanso,espandi,anteprima,riordi
   apri3D:()=>void; espanso:boolean; espandi:()=>void; anteprima:()=>void; riordina:()=>void; attivo:string
 }) {
   const {nascosta,scura}=vista.value
-  if(nascosta)return <button className="qp-show" type="button" onClick={()=>vista.nascondi(false)}><Eye size={18}/> Mostra pannelli</button>
+  if(nascosta)return <button data-guida="qu-mostra-pannelli" className="qp-show" type="button" onClick={()=>vista.nascondi(false)}><Eye size={18}/> Mostra pannelli</button>
   return <nav className="qp-nav" aria-label="Quaderno Pro" data-print-ui="true">
     <strong>QUADERNO <b>PRO</b></strong>
     {['Strumenti','Foglio','Livelli','Proprietà'].map((nome,i)=>{
       const Icon=[PencilRuler,PanelRight,Layers,SlidersHorizontal][i]
-      return <button type="button" key={nome} aria-pressed={aperti[i]} onClick={()=>cambia(i)}><Icon size={19}/>{nome}</button>
+      return <button type="button" key={nome} data-guida={['qu-strumenti','qu-foglio','qu-livelli','qu-proprieta'][i]} aria-pressed={aperti[i]} onClick={()=>cambia(i)}><Icon size={19}/>{nome}</button>
     })}
-    <button className="qp-3d" type="button" onClick={apri3D} title="Apri il foglio in 3D" aria-label="Apri il foglio in 3D"><Box size={20}/>3D</button>
+    <button data-guida="qu-3d" className="qp-3d" type="button" onClick={apri3D} title="Apri il foglio in 3D" aria-label="Apri il foglio in 3D"><Box size={20}/>3D</button>
     <span className="qp-current">{attivo}</span>
     {([
       [FileSearch,'Anteprima foglio',anteprima],
@@ -55,8 +55,8 @@ export function ComandiPro({aperti,cambia,vista,espanso,espandi,anteprima,riordi
       [PanelsTopLeft,'Richiama tutti i pannelli',riordina],
       [espanso?Minimize:Scan,espanso?'Riduci quaderno':'Espandi quaderno',espandi],
       [EyeOff,'Nascondi pannelli',()=>vista.nascondi(true)]
-    ] as const).map(([Glyph,label,action])=>{
-      return <button key={label} type="button" title={label} aria-label={label} onClick={action}><Glyph size={20}/></button>
+    ] as const).map(([Glyph,label,action],i)=>{
+      return <button key={label} type="button" data-guida={['qu-anteprima','qu-tema','qu-richiama-pannelli',espanso?'qu-riduci':'qu-espandi','qu-nascondi'][i]} title={label} aria-label={label} onClick={action}><Glyph size={20}/></button>
     })}
   </nav>
 }

@@ -179,7 +179,7 @@ export default function RegistroPreventiviPanel({
             Stai revisionando:{' '}
             {preventivoInFocus?.nome_file || preventivoInFocus?.cantiere || 'Preventivo AI'}
           </strong>
-          <button data-visual-action="primary"
+          <button data-guida="pr-tutti" data-visual-action="primary"
             type="button"
             onClick={() => setMostraRevisionePreventivoAi(false)}
             style={{
@@ -193,7 +193,7 @@ export default function RegistroPreventiviPanel({
           </button>
         </div>
       ) : (
-        <button
+        <button data-guida="pr-mostra"
           type="button"
           onClick={() =>
             setMostraRegistroPreventiviCaricati(
@@ -225,7 +225,7 @@ export default function RegistroPreventiviPanel({
                     ordinaPreventiviCampo
                   )
                 }
-              ><button type="button" className="e9-sort-control">
+              ><button data-guida="pr-ordina-cantiere" type="button" className="e9-sort-control">
                 Cantiere 
               <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
@@ -239,7 +239,7 @@ export default function RegistroPreventiviPanel({
                     ordinaPreventiviCampo
                   )
                 }
-              ><button type="button" className="e9-sort-control">
+              ><button data-guida="pr-ordina-file" type="button" className="e9-sort-control">
                 Nome file 
               <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
@@ -253,7 +253,7 @@ export default function RegistroPreventiviPanel({
                     ordinaPreventiviCampo
                   )
                 }
-              ><button type="button" className="e9-sort-control">
+              ><button data-guida="pr-ordina-importo" type="button" className="e9-sort-control">
                 Importo 
               <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
@@ -267,7 +267,7 @@ export default function RegistroPreventiviPanel({
                     ordinaPreventiviCampo
                   )
                 }
-              ><button type="button" className="e9-sort-control">
+              ><button data-guida="pr-ordina-note" type="button" className="e9-sort-control">
                 Note 
               <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
 
@@ -288,7 +288,7 @@ export default function RegistroPreventiviPanel({
               >
                 <td style={excelTd}>
                   {preventivoRegistroEdit === String(p.id) ? (
-                    <input
+                    <input data-guida="pr-testata-cantiere"
                       readOnly={testataBloccata(p)}
                       value={preventivoRegistroCantiere}
                       onChange={(e) =>
@@ -303,7 +303,7 @@ export default function RegistroPreventiviPanel({
 
                 <td style={excelTd}>
                   {preventivoRegistroEdit === String(p.id) ? (
-                    <input
+                    <input data-guida="pr-testata-file"
                       readOnly={testataBloccata(p)}
                       value={preventivoRegistroNomeFile}
                       onChange={(e) =>
@@ -321,7 +321,7 @@ export default function RegistroPreventiviPanel({
 
                 <td style={excelTd}>
                   {preventivoRegistroEdit === String(p.id) && !p.json_voci_ai?.length ? (
-                    <input
+                    <input data-guida="pr-testata-importo"
                       value={preventivoRegistroImporto}
                       onChange={(e) =>
                         setPreventivoRegistroImporto(e.target.value)
@@ -335,7 +335,7 @@ export default function RegistroPreventiviPanel({
 
                 <td style={excelTd}>
                   {preventivoRegistroEdit === String(p.id) ? (
-                    <input
+                    <input data-guida="pr-testata-note"
                       readOnly={testataBloccata(p)}
                       value={preventivoRegistroNote}
                       onChange={(e) =>
@@ -352,15 +352,15 @@ export default function RegistroPreventiviPanel({
                   {p.natura === 'integrativo' ? <div>
                     <p>Preventivo Integrativo — documento della Variante, non un nuovo contratto</p>
                     <p>Variante: {p.variante_id} · Contratto: {p.preventivo_contrattuale_id}</p>
-                    <button type="button" onClick={() => generaExcelDaPreventivoAi(p)} style={buttonSecondary}>Genera Excel Integrativo</button>
+                    <button data-guida="pr-excel-integrativo" type="button" onClick={() => generaExcelDaPreventivoAi(p)} style={buttonSecondary}>Genera Excel Integrativo</button>
                   </div> : preventivoRegistroEdit === String(p.id) ? (
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                       {testataModificata(p) && <small>Salva o annulla le modifiche alla testata per continuare.</small>}
-                      {!p.origine_ai && !p.approvato && Array.isArray(p.json_voci_ai) && p.json_voci_ai.some((v: { origine_documento?: string }) => v.origine_documento === 'manuale') && <button type="button" disabled={occupato || testataModificata(p)} onClick={() => apriManuale(p)} style={buttonSecondary}>{daQuaderno(p) ? 'Riapri preventivo' : 'Revisione manuale'}</button>}
-                      {!p.origine_ai && ['manuale', 'rapido'].includes(p.json_voci_ai?.[0]?.origine_documento) && <button type="button" disabled={occupato || testataModificata(p)} onClick={() => generaExcelDaPreventivoAi(p)} style={buttonSecondary}>Genera Excel</button>}
+                      {!p.origine_ai && !p.approvato && Array.isArray(p.json_voci_ai) && p.json_voci_ai.some((v: { origine_documento?: string }) => v.origine_documento === 'manuale') && <button data-guida="pr-riapri" type="button" disabled={occupato || testataModificata(p)} onClick={() => apriManuale(p)} style={buttonSecondary}>{daQuaderno(p) ? 'Riapri preventivo' : 'Revisione manuale'}</button>}
+                      {!p.origine_ai && ['manuale', 'rapido'].includes(p.json_voci_ai?.[0]?.origine_documento) && <button data-guida="pr-esporta" type="button" disabled={occupato || testataModificata(p)} onClick={() => generaExcelDaPreventivoAi(p)} style={buttonSecondary}>Genera Excel</button>}
                       {p.origine_ai && (
                         <>
-                          <button data-visual-action="primary"
+                          <button data-guida="pr-esporta-ai" data-visual-action="primary"
                             disabled={occupato || testataModificata(p)}
                             onClick={() => generaExcelDaPreventivoAi(p)}
                             style={{
@@ -371,7 +371,7 @@ export default function RegistroPreventiviPanel({
                             <FileSpreadsheet size={16} aria-hidden="true" /> Genera Excel AI
                           </button>
 
-                          <button disabled={occupato || testataModificata(p)}
+                          <button data-guida="pr-revisione" disabled={occupato || testataModificata(p)}
                             onClick={() => {
                               const originali = JSON.parse(
                                 JSON.stringify(p.json_voci_ai || [])
@@ -397,7 +397,7 @@ export default function RegistroPreventiviPanel({
                       )}
 
                       {p.origine_ai && !p.approvato && (
-                        <button data-visual-action="primary"
+                        <button data-guida="pr-approva" data-visual-action="primary"
                           disabled={occupato || testataModificata(p)}
                           onClick={() => approvaPreventivoAiECreaCantiere(p)}
                           style={{
@@ -409,7 +409,7 @@ export default function RegistroPreventiviPanel({
                         </button>
                       )}
 
-                      <button data-visual-action="primary" aria-label="Salva modifica preventivo"
+                      <button data-guida="pr-salva-testata" data-visual-action="primary" aria-label="Salva modifica preventivo"
                         disabled={testataBloccata(p)}
                         onClick={() => salvaModificaRegistroPreventivo(p.id)}
                         style={buttonPrimary}
@@ -417,7 +417,7 @@ export default function RegistroPreventiviPanel({
                         <Save size={16} aria-hidden="true" />
                       </button>
 
-                      <button aria-label="Annulla modifica preventivo"
+                      <button data-guida="pr-annulla-testata" aria-label="Annulla modifica preventivo"
                         onClick={() => {
                           setPreventivoRegistroEdit(null)
                           setPreventivoRegistroCantiere('')
@@ -432,9 +432,9 @@ export default function RegistroPreventiviPanel({
                     </div>
                   ) : (
                     <div style={{ display: 'flex', gap: 6 }}>
-                      {daQuaderno(p) && !p.approvato && <button type="button" disabled={occupato || !!preventivoRegistroEdit}
+                      {daQuaderno(p) && !p.approvato && <button data-guida="pr-riapri" type="button" disabled={occupato || !!preventivoRegistroEdit}
                         onClick={() => apriManuale(p)} style={buttonSecondary}><IconaApp nome="NotebookPen" /> Riapri preventivo</button>}
-                      <button aria-label="Modifica preventivo"
+                      <button data-guida="pr-modifica" aria-label="Modifica preventivo"
                         onClick={() => {
                           setPreventivoRegistroEdit(String(p.id))
                           setPreventivoRegistroCantiere(p.cantiere || '')
@@ -449,7 +449,7 @@ export default function RegistroPreventiviPanel({
                         <Pencil size={16} aria-hidden="true" />
                       </button>
 
-                      <button data-visual-action="destructive" aria-label="Elimina preventivo" disabled={occupato || approvazioneInCorso(p)}
+                      <button data-guida="pr-elimina" data-visual-action="destructive" aria-label="Elimina preventivo" disabled={occupato || approvazioneInCorso(p)}
                         onClick={() => eliminaPreventivoCantiere(p.id)}
                         style={{
                           ...buttonSecondary,

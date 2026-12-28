@@ -45,8 +45,8 @@ export default function CreaPreventivoPanel({ db, excel, salvato, chiudi, cantie
 
   if (percorso === 'scelta') return <VistaOperativa titolo="Crea preventivo" contesto="Strumenti"
     etichettaRitorno="Torna alla Home" onChiudi={chiudi}>
-    <nav aria-label="Come vuoi iniziare?" className="crea-preventivo-scelta">
-      {percorsi.map(p => <button key={p.id} type="button" aria-label={p.nome} aria-describedby={'percorso-' + p.id}
+    <nav data-guida-scope="preventivi" aria-label="Come vuoi iniziare?" className="crea-preventivo-scelta">
+      {percorsi.map(p => <button data-guida={p.id === 'quaderno' ? 'pr-quaderno' : p.id === 'variante' ? 'pr-variante' : 'pr-manuale'} key={p.id} type="button" aria-label={p.nome} aria-describedby={'percorso-' + p.id}
         onClick={() => setPercorso(p.id)}>
         <span><IconaApp nome={p.icona} /><IconaApp nome="ArrowRight" /></span>
         <strong>{p.nome}</strong><span id={'percorso-' + p.id}>{p.testo}</span>
@@ -63,11 +63,11 @@ export default function CreaPreventivoPanel({ db, excel, salvato, chiudi, cantie
   </VistaOperativa>
 
   // Il pannello del cantiere gestisce già le proprie viste a tutta pagina.
-  if (percorso === 'variante') return <section className="qw-surface" aria-label="Preventivo integrativo">
-    <button type="button" onClick={torna}><IconaApp nome="ArrowLeft" /> Torna a Crea preventivo</button>
-    <h2 ref={intestazione} tabIndex={-1}><IconaApp nome="Files" /> Variante di cantiere</h2>
+  if (percorso === 'variante') return <section data-guida-scope="pr-variante" className="qw-surface" aria-label="Preventivo integrativo">
+    <button data-guida="pr-ritorno" type="button" onClick={torna}><IconaApp nome="ArrowLeft" /> Torna a Crea preventivo</button>
+    <h2 data-guida="pr-integrativo" ref={intestazione} tabIndex={-1}><IconaApp nome="Files" /> Variante di cantiere</h2>
     <label style={{ display: 'grid', maxWidth: 560, gap: 6 }}>Cantiere
-      <select value={cantiere} onChange={e => setCantiere(e.target.value)} style={{ width: '100%', minWidth: 0 }}>
+      <select data-guida="pr-scelta-cantiere" value={cantiere} onChange={e => setCantiere(e.target.value)} style={{ width: '100%', minWidth: 0 }}>
         <option value="">Scegli il cantiere</option>
         {disponibili.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
       </select>

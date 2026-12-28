@@ -6,15 +6,14 @@ import Esercitazione from './Esercitazione'
 import Spiegami from './Spiegami'
 import SullaPagina from './SullaPagina'
 import type { Area, Richiesta } from './PulsanteGuida'
-import { aiuti, ambitoAttivo, sezioni } from './percorsi'
+import { aiuti, ambitoAttivo, areaAmbito, percorsoMenu, prefissi, sezioni } from './percorsi'
 import './guida.css'
 
 type Modalita = 'menu' | 'spiega' | 'scegli' | 'prova' | 'mostra' | 'pagina'
 type Props = Richiesta & { chiudi: () => void }
-const etichette: Record<Area,string> = {agenda:'ag-',attivita:'at-',rapportini:'ra-'}
 
 function Elenco({area}:{area:Area}) {
-  const elenco=Object.entries(aiuti).filter(([k])=>k.startsWith(etichette[area]))
+  const elenco=Object.entries(aiuti).filter(([k])=>k.startsWith(prefissi[area]))
     .sort((a,b)=>a[1][0].localeCompare(b[1][0],'it'))
   const [scelta,cambia]=useState(elenco[0][0])
   return <div className="g-elenco">
@@ -24,7 +23,7 @@ function Elenco({area}:{area:Area}) {
       </select>
     </label>
     <p role="status">{aiuti[scelta][1]}</p>
-    <small>Per indicare un elemento sullo schermo apri {sezioni[area][0]} dal menu principale e scegli di nuovo «Spiegami».</small>
+    <small>Per indicare un elemento sullo schermo apri «{percorsoMenu(area)}» dal menu principale e scegli di nuovo «Spiegami».</small>
   </div>
 }
 
@@ -35,11 +34,12 @@ function Opzione({icona,nome,testo,apri}:{icona:ReactNode;nome:string;testo:stri
 }
 
 function Pannello({area,contesto,origine,chiudi}:Props){
-  const [sezione,cambia]=useState<Area>(area??'agenda')
   const [modo,apri]=useState<Modalita>('menu')
   const dialogo=useRef<HTMLDialogElement>(null)
   const [ambito]=useState(()=>origine.closest<HTMLElement>('[data-guida-scope]') ?? ambitoAttivo())
-  const qui=area===sezione && ambito?.isConnected ? ambito : null
+  const corrente=areaAmbito(ambito)||area
+  const [sezione,cambia]=useState<Area>(corrente??'agenda')
+  const qui=corrente===sezione && ambito?.isConnected ? ambito : null
   const ispezione=modo==='spiega'&&!!qui
   const esempio=modo==='mostra'||modo==='prova'
   const torna=()=>apri('menu')
@@ -78,7 +78,7 @@ function Pannello({area,contesto,origine,chiudi}:Props){
           <Opzione icona={<CirclePlay/>} nome="Mostrami" apri={()=>apri('mostra')}
             testo="Segui il cursore in una dimostrazione automatica."/>
         </div>
-        {!qui&&<p className="g-nota">Per il supporto sui comandi reali apri la sezione {sezioni[sezione][0]} e premi «? Guida».</p>}
+        {!qui&&<p className="g-nota">Per il supporto sui comandi reali apri «{percorsoMenu(sezione)}» e premi «? Guida».</p>}
       </>}
       {modo==='scegli' && <div className="g-scelte">
         <Opzione icona={<Route/>} nome="Con dati di esempio" testo="Prova i passaggi in sicurezza. Nessun dato aziendale viene modificato." apri={()=>apri('prova')}/>

@@ -25,18 +25,18 @@ export default function RicercaPrezziPreventivo({ prezzi, memoria, storico, aggi
     <h4 style={{ margin: '0 0 10px' }}><IconaApp nome="Search" /> Cerca prezzi</h4>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
       <label style={{ flex: '2 1 270px', minWidth: 0 }}>Codice o lavorazione
-        <input style={{ width: '100%' }} type="search" value={query} placeholder="SIC24_… oppure posa pavimento"
+        <input data-guida="pr-cerca" style={{ width: '100%' }} type="search" value={query} placeholder="SIC24_… oppure posa pavimento"
           onChange={e => { setQuery(e.target.value); setLimite(quanti) }} />
       </label>
       <label style={{ flex: '1 1 180px', minWidth: 0 }}>Fonte
-        <select style={{ width: '100%' }} value={fonte}
+        <select data-guida="pr-fonte" style={{ width: '100%' }} value={fonte}
           onChange={e => { setFonte(e.target.value as FonteManuale | ''); setLimite(quanti) }}>
           <option value="">Tutte le fonti</option>
           {Object.entries(fontiManuali).map(([v, nome]) => <option key={v} value={v}>{nome}</option>)}
         </select>
       </label>
       <label style={{ flex: '1 1 106px', minWidth: 0 }}>U.M.
-        <select style={{ width: '100%' }} value={um} onChange={e => { setUm(e.target.value); setLimite(quanti) }}>
+        <select data-guida="pr-filtro-um" style={{ width: '100%' }} value={um} onChange={e => { setUm(e.target.value); setLimite(quanti) }}>
           <option value="">Tutte</option>
           {unita.map(v => <option key={v} value={v}>{v === 'a_corpo' ? 'a corpo' : v === 'm2' ? 'm²' : v === 'm3' ? 'm³' : v}</option>)}
         </select>
@@ -61,14 +61,14 @@ export default function RicercaPrezziPreventivo({ prezzi, memoria, storico, aggi
               <strong>{euro.format(prezzo)} / {r.unita_misura}</strong>
               {ricarico > 0 && <div>Base {euro.format(base)} + {ricarico}%</div>}
             </div>
-            <button type="button" aria-label={'Aggiungi ' + (r.codice || r.descrizione.slice(0, 60)) + ' a ' + euro.format(prezzo) + ' / ' + r.unita_misura}
+            <button data-guida="pr-aggiungi-prezzo" type="button" aria-label={'Aggiungi ' + (r.codice || r.descrizione.slice(0, 60)) + ' a ' + euro.format(prezzo) + ' / ' + r.unita_misura}
               onClick={() => aggiungi(voceDaRiferimento(r, prezzi, memoria, storico))}>
               <IconaApp nome="Plus" /> Aggiungi
             </button>
           </li>
         })}
       </ul>
-      {risultati.length > limite && <button type="button" onClick={() => setLimite(limite + quanti)}>
+      {risultati.length > limite && <button data-guida="pr-altri" type="button" onClick={() => setLimite(limite + quanti)}>
         Mostra altri risultati
       </button>}
     </>}

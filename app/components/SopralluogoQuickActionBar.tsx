@@ -93,7 +93,7 @@ export default function SopralluogoQuickActionBar({
         marginBottom: 20,
       }}
     >
-      <a
+      <a data-guida="so-chiama"
         href={telefonoPulito ? `tel:${telefonoPulito}` : '#'}
         onClick={(e) => {
           if (!telefonoPulito) {
@@ -110,7 +110,7 @@ export default function SopralluogoQuickActionBar({
         </div>
       </a>
 
-      <a
+      <a data-guida="so-whatsapp"
         href={telefonoPulito ? `https://wa.me/${telefonoPulito.replace(/\D/g, '')}` : '#'}
         target="_blank"
         rel="noopener noreferrer"
@@ -129,7 +129,7 @@ export default function SopralluogoQuickActionBar({
         </div>
       </a>
 
-      <a
+      <a data-guida="so-mappa"
         href={
           indirizzoPulito
             ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
@@ -154,7 +154,7 @@ export default function SopralluogoQuickActionBar({
         </div>
       </a>
 
-      <a
+      <a data-guida="so-evento"
         href={calendarUrl}
         target="_blank"
         rel="noopener noreferrer"
@@ -173,7 +173,7 @@ export default function SopralluogoQuickActionBar({
         </div>
       </a>
 
-      <button
+      <button data-guida="so-promemoria-rapido"
         type="button"
         onClick={() => alert('Promemoria: funzione in arrivo')}
         style={{
@@ -190,7 +190,7 @@ export default function SopralluogoQuickActionBar({
         </div>
       </button>
 
-      <a
+      <a data-guida="so-naviga"
         href={
           indirizzoPulito
             ? `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(

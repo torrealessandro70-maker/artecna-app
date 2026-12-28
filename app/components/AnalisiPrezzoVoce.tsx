@@ -65,7 +65,7 @@ export default function AnalisiPrezzoVoce({descrizione,um,quantita,prezzo,prezzi
   return <section aria-label="Analisi AI prezzo" style={{marginTop:10,padding:10,border:'1px solid var(--ao-border)',borderRadius:8}}>
     <strong>Analisi AI prezzo</strong>
     <p>Confronto delle sole fonti disponibili. Nessuna ricerca Web, applicazione o salvataggio automatico.</p>
-    <button type="button" disabled={busy||!descrizione||!um||quantita<=0} onClick={analizza}>{busy?'Analisi in corso…':'Analizza riferimenti prezzo'}</button>
+    <button data-guida="pr-analisi-ai" type="button" disabled={busy||!descrizione||!um||quantita<=0} onClick={analizza}>{busy?'Analisi in corso…':'Analizza riferimenti prezzo'}</button>
     {avviso&&avviso.firma===firma&&<p role="status">{avviso.testo}</p>}
     {analisi&&valida&&<div role="status">
       <p>{analisi.result.esito==='proposta'?`Prezzo proposto: ${analisi.result.prezzo_proposto?.toLocaleString('it-IT')} €/${analisi.result.unita_misura}`:'Prezzo da verificare'}<br/>
@@ -73,7 +73,7 @@ export default function AnalisiPrezzoVoce({descrizione,um,quantita,prezzo,prezzi
       <p>{analisi.result.motivazione}</p>
       <ul>{analisi.result.fonti_considerate.map(f=><li key={f.id}>{f.fonte} · {f.codice||f.id} · {f.prezzo.toLocaleString('it-IT')} €/{analisi.result.unita_misura}</li>)}</ul>
       <ul>{analisi.result.avvertenze.map((a,i)=><li key={i}>{a}</li>)}</ul>
-      {analisi.result.esito==='proposta'&&<button type="button" disabled={busy} onClick={()=>{onUsa(analisi.input,analisi.result);setAnalisi(null)}}>Usa prezzo proposto</button>}
+      {analisi.result.esito==='proposta'&&<button data-guida="pr-usa-proposta" type="button" disabled={busy} onClick={()=>{onUsa(analisi.input,analisi.result);setAnalisi(null)}}>Usa prezzo proposto</button>}
     </div>}
   </section>
 }

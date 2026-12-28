@@ -41,13 +41,13 @@ export default function PrezzoWebVoce({descrizione,um,prezzi,memoria,onUsa,onInt
   return <div style={{marginTop:10,padding:10,border:'1px solid var(--ao-border)',borderRadius:8}}>
     <strong>Riferimenti prezzo — Web fallback</strong>
     <p>Ricerca: Catania → Sicilia → Sud Italia → Italia. Nessun prezzo sostituito automaticamente.</p>
-    <label>Ambito <select disabled={busy} value={ambito} onChange={e=>{setAmbito(e.target.value as AmbitoPrezzo|'');setEsito(null);onVerificato?.(null)}}>
+    <label>Ambito <select data-guida="pr-ambito-web" disabled={busy} value={ambito} onChange={e=>{setAmbito(e.target.value as AmbitoPrezzo|'');setEsito(null);onVerificato?.(null)}}>
       <option value="">Seleziona ambito</option><option>materiale</option><option>posa</option><option>fornitura e posa</option>
     </select></label>{' '}
-    <details><summary>Descrizione completa e criteri tecnici</summary><p>{descrizione}</p>
+    <details><summary data-guida="pr-criteri-web">Descrizione completa e criteri tecnici</summary><p>{descrizione}</p>
       <p>Categoria: {tecnica.categoria}<br/>Materiale: {tecnica.materiale}<br/>Intervento: {tecnica.intervento}<br/>
       U.M.: {tecnica.unita_misura}<br/>Qualificatori documentati: {qualificatori||'non specificato'}</p></details>
-    <button type="button" onClick={cerca} disabled={busy||!!errore||!ambito||!um}>{busy?'Ricerca in corso…':'Cerca riferimento Web'}</button>
+    <button data-guida="pr-cerca-web" type="button" onClick={cerca} disabled={busy||!!errore||!ambito||!um}>{busy?'Ricerca in corso…':'Cerca riferimento Web'}</button>
     {errore&&<p role="alert">{errore} — STOP, nessun retry automatico.</p>}
     {esito&&valido&&<div>
       <p>Origine: Web<br/>Area utilizzata: {esito.area||'Non disponibile'}<br/>
@@ -55,11 +55,11 @@ export default function PrezzoWebVoce({descrizione,um,prezzi,memoria,onUsa,onInt
         Prezzo proposto: {esito.prezzo_proposto===null?'Non disponibile':`${esito.prezzo_proposto.toLocaleString('it-IT')} €/${esito.unita_misura}`}<br/>
         Riferimenti: {esito.numero_riferimenti}<br/>Confidence: {esito.confidence}<br/>Prezzo da verificare<br/>{esito.stato}</p>
       <ul>{esito.percorso.map(p=><li key={p.area}>{p.area}: {p.riferimenti_validi} riferimenti validi — {p.stato}</li>)}</ul>
-      <details><summary>Vedi fonti</summary>{esito.fonti.map(f=><p key={f.url}><a href={f.url} target="_blank" rel="noopener noreferrer">{f.titolo}</a><br/>
+      <details><summary data-guida="pr-fonti-web">Vedi fonti</summary>{esito.fonti.map(f=><p key={f.url}><a data-guida="pr-fonte-web" href={f.url} target="_blank" rel="noopener noreferrer">{f.titolo}</a><br/>
         {f.prezzo.toLocaleString('it-IT')} €/{f.unita_misura} — {f.ambito} — {f.area} — IVA {f.iva}<br/>
         Data prezzo: <DateLabel value={f.data_prezzo||'Non dichiarata'}/> — Ricerca: {esito.data_ricerca.slice(0,10)}<br/>{f.evidenza}<br/>
         Geografia documentata: {f.geografia_documentata?.valore} — {f.geografia_documentata?.origine}: {f.geografia_documentata?.evidenza}</p>)}</details>
-      <button type="button" disabled={busy||esito.stato!=='OK'} onClick={()=>{applicaPrezzoWeb({},esito);onUsa(esito)}}>Usa prezzo proposto</button>
+      <button data-guida="pr-usa-web" type="button" disabled={busy||esito.stato!=='OK'} onClick={()=>{applicaPrezzoWeb({},esito);onUsa(esito)}}>Usa prezzo proposto</button>
     </div>}
   </div>
 }

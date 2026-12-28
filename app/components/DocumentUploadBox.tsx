@@ -38,7 +38,7 @@ export default function DocumentUploadBox({
     >
       <h3 style={{ marginTop: 0 }}>{titolo}</h3>
 
-      <input
+      <input data-guida="so-carica-documento"
         type="file"
         disabled={bloccato || inCorso || progresso?.stato === 'in_corso'}
         aria-busy={inCorso}

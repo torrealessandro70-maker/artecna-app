@@ -35,7 +35,7 @@ export default function SopralluogoFirmaCliente({
 }: Props) {
   return (
     <div style={{ marginTop: 20 }}>
-      <button data-visual-action="primary"
+      <button data-guida="so-firma" data-visual-action="primary"
         type="button"
         onClick={() => setMostraFirmaCliente(!mostraFirmaCliente)}
         style={{
@@ -58,7 +58,7 @@ export default function SopralluogoFirmaCliente({
         >
           <h4 style={{ marginTop: 0 }}>Firma cliente</h4>
 
-          <div
+          <div data-guida="so-firma-spazio"
             style={{
               resize: 'both',
               overflow: 'hidden',
@@ -98,7 +98,7 @@ export default function SopralluogoFirmaCliente({
               alignItems: 'center',
             }}
           >
-            <button data-visual-action="primary"
+            <button data-guida="so-firma-salva" data-visual-action="primary"
               type="button"
               onClick={async () => {
                 const firma =
@@ -125,7 +125,7 @@ export default function SopralluogoFirmaCliente({
               <IconaApp nome="Save" /> Salva firma
             </button>
 
-            <button
+            <button data-guida="so-firma-annulla"
               type="button"
               onClick={() => {
                 const data = firmaRef.current?.toData()
@@ -140,7 +140,7 @@ export default function SopralluogoFirmaCliente({
               <IconaApp nome="Undo2" /> Annulla ultimo tratto
             </button>
 
-            <button
+            <button data-guida="so-firma-cancella"
               type="button"
               onClick={() => {
                 firmaRef.current?.clear()
@@ -151,7 +151,7 @@ export default function SopralluogoFirmaCliente({
               <IconaApp nome="Trash2" /> Cancella firma
             </button>
 
-            <button
+            <button data-guida="so-firma-riduci"
               type="button"
               onClick={() => setAltezzaFirma((h) => Math.max(180, h - 40))}
               style={buttonSecondary}
@@ -159,7 +159,7 @@ export default function SopralluogoFirmaCliente({
               <IconaApp nome="Minus" /> Riduci firma
             </button>
 
-            <button
+            <button data-guida="so-firma-allarga"
               type="button"
               onClick={() => setAltezzaFirma((h) => h + 40)}
               style={buttonSecondary}

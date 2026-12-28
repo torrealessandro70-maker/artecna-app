@@ -110,7 +110,7 @@ export default function SopralluogoAzioniPreventivo({
 
   return (
     <div style={{ position: 'relative' }}>
-      <button data-visual-action="primary"
+      <button data-guida="so-azioni" data-visual-action="primary"
         type="button"
         onClick={() => setMenuAperto((aperto) => !aperto)}
         aria-expanded={menuAperto}
@@ -139,7 +139,7 @@ export default function SopralluogoAzioniPreventivo({
             boxShadow: '0 16px 35px rgba(15, 23, 42, 0.14)',
           }}
         >
-          <button
+          <button data-guida="so-genera"
             type="button"
             role="menuitem"
             onClick={() => void eseguiAzione(() => generaPreventivoDaSopralluogo(sopralluogoAperto))}
@@ -147,7 +147,7 @@ export default function SopralluogoAzioniPreventivo({
           >
             Genera Preventivo
           </button>
-          <button
+          <button data-guida="so-genera-ai"
             type="button"
             role="menuitem"
             onClick={() => void eseguiAzione(generaPreventivoAi)}
@@ -157,7 +157,7 @@ export default function SopralluogoAzioniPreventivo({
             {elaborazioneAi ? 'Generazione AI in corso...' : 'Genera Preventivo AI'}
           </button>
           {preventivoAiGenerato && (
-            <button
+            <button data-guida="so-apri-ai"
               type="button"
               role="menuitem"
               onClick={() => void eseguiAzione(apriPreventivoAiGeneratoInModifica)}
@@ -167,7 +167,7 @@ export default function SopralluogoAzioniPreventivo({
             </button>
           )}
           {!soloPreventivo && <>
-          <button
+          <button data-guida="so-converti"
             type="button"
             role="menuitem"
             onClick={() => void eseguiAzione(() => convertiSopralluogoInCantiere(sopralluogoAperto))}
@@ -175,7 +175,7 @@ export default function SopralluogoAzioniPreventivo({
           >
             Converti in Cantiere
           </button>
-          <button
+          <button data-guida="so-esporta"
             type="button"
             role="menuitem"
             onClick={() => void eseguiAzione(() => generaPdfSopralluogo(sopralluogoAperto))}
@@ -183,7 +183,7 @@ export default function SopralluogoAzioniPreventivo({
           >
             Esporta PDF
           </button>
-          <button
+          <button data-guida="so-condividi"
             type="button"
             role="menuitem"
             onClick={() => void eseguiAzione(condividiSopralluogo)}
@@ -191,7 +191,7 @@ export default function SopralluogoAzioniPreventivo({
           >
             Condividi
           </button>
-          <button
+          <button data-guida="so-esporta-fascicolo"
             type="button"
             role="menuitem"
             disabled

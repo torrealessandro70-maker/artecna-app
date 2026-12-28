@@ -86,7 +86,7 @@ export default function RegistroHeaderToolbar({
           alignItems: 'center',
         }}
       >
-        <input
+        <input data-guida={registroTab === 'preventivi' ? 'pr-ricerca-registro' : undefined}
           aria-label={registroTab === 'fatture-fornitori' ? 'Cerca fatture fornitori' : undefined}
           placeholder={registroTab === 'fatture-fornitori' ? 'Fornitore, numero, file o spesa' : registroTab === 'timbrature' ? 'Cerca operaio o cantiere...' : 'Ricerca libera...'}
           value={registroCerca}
@@ -99,7 +99,7 @@ export default function RegistroHeaderToolbar({
           }}
         />
 
-        {registroTab !== 'timbrature' && registroTab !== 'fatture-fornitori' && <input
+        {registroTab !== 'timbrature' && registroTab !== 'fatture-fornitori' && <input data-guida={registroTab === 'preventivi' ? 'pr-filtro-file' : undefined}
           placeholder={
             registroTab === 'preventivi'
               ? 'Cantiere / File'
@@ -120,7 +120,7 @@ export default function RegistroHeaderToolbar({
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span>Da</span>
 
-          <input
+          <input data-guida={registroTab === 'preventivi' ? 'pr-filtro-data' : undefined}
             type="date"
             aria-label={registroTab === 'fatture-fornitori' ? 'Data fattura dal' : undefined}
             value={registroFiltroDataDa}
@@ -136,7 +136,7 @@ export default function RegistroHeaderToolbar({
         <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
           <span>A</span>
 
-          <input
+          <input data-guida={registroTab === 'preventivi' ? 'pr-filtro-data' : undefined}
             type="date"
             aria-label={registroTab === 'fatture-fornitori' ? 'Data fattura al' : undefined}
             value={registroFiltroDataA}
@@ -165,7 +165,7 @@ export default function RegistroHeaderToolbar({
           </label>
         )}
 
-        <button data-visual-action="secondary"
+        <button data-guida={registroTab === 'preventivi' ? 'pr-reset' : undefined} data-visual-action="secondary"
           onClick={() => {
             if (registroTab === 'fatture-fornitori' && azzeraFiltriFornitori) return azzeraFiltriFornitori()
             setRegistroCerca('')

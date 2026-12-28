@@ -167,17 +167,17 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
     </QuadernoCollegatoFocus>
   }
 
-  if (selezione) return <section aria-label="Archivio Quaderno">
+  if (selezione) return <section aria-label="Archivio Quaderno" data-guida-scope="qu-archivio">
     {selezione.modalita !== 'apri' && <h4>Archivio Quaderno</h4>}
     {selezione.onCreazione && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-      <input aria-label="Titolo nuovo Quaderno" placeholder="Titolo nuovo Quaderno" value={titolo}
+      <input data-guida="qu-titolo-archivio" aria-label="Titolo nuovo Quaderno" placeholder="Titolo nuovo Quaderno" value={titolo}
         disabled={caricamento || selezione.disabled} onChange={event => setTitolo(event.target.value)} />
-      <button type="button" data-visual-action="primary" disabled={caricamento || selezione.disabled || !titolo.trim()}
+      <button type="button" data-guida="qu-crea" data-visual-action="primary" disabled={caricamento || selezione.disabled || !titolo.trim()}
         onClick={() => void nuovo()}><IconaApp nome="Plus" /> Crea Quaderno</button>
     </div>}
     {creato && !caricamento && !errore && !selezione.collegati.includes(creato.id) && progetti.some(p => p.id === creato.id) &&
       <p role="status">Quaderno «{creato.titolo}» creato. Premi «Collega» nella sua riga per usarlo nella variante.</p>}
-    <button type="button" disabled={caricamento || selezione.disabled} onClick={() => void carica()}><IconaApp nome="RefreshCw" /> Aggiorna archivio</button>
+    <button type="button" data-guida="qu-aggiorna" disabled={caricamento || selezione.disabled} onClick={() => void carica()}><IconaApp nome="RefreshCw" /> Aggiorna archivio</button>
     {errore && <p role="alert">{errore}</p>}
     {caricamento && <p role="status">Caricamento archivio…</p>}
     {!caricamento && !errore && progetti.length === 0 && <p>Nessun progetto salvato.</p>}
@@ -185,7 +185,7 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
       {progetti.map(p => <li key={p.id}>
         <strong>{p.titolo || 'Senza titolo'}</strong>{' · '}{new Date(p.updated_at).toLocaleString('it-IT')}{' '}
         <button type="button" disabled={caricamento || selezione.disabled || !!p.gestione_id}
-          aria-label={`Apri ${p.titolo || 'Senza titolo'}`} onClick={() => selezione.onSeleziona(p)}>
+          data-guida="qu-apri-archivio" aria-label={`Apri ${p.titolo || 'Senza titolo'}`} onClick={() => selezione.onSeleziona(p)}>
           <IconaApp nome="FolderOpen" /> Apri
         </button>
         {p.gestione_id && <span role="status"> Operazione da riprendere</span>}
@@ -193,20 +193,20 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
     </NotebookArchive> : <ul>{progetti.map(p => <li key={p.id}>
       {p.titolo || 'Senza titolo'} — {p.updated_at}{' '}
       <button type="button" disabled={caricamento || selezione.disabled || !!p.gestione_id || selezione.collegati.includes(p.id)}
-        onClick={() => selezione.onSeleziona(p)}>{selezione.collegati.includes(p.id) ? 'Collegato' : 'Collega'}</button>
+        data-guida="qu-collega" onClick={() => selezione.onSeleziona(p)}>{selezione.collegati.includes(p.id) ? 'Collegato' : 'Collega'}</button>
     </li>)}</ul>}
   </section>
 
-  return <section className="field-owner field-notebooks-panel" aria-label="Quaderno autonomo" style={{ padding: 16 }}>
+  return <section data-guida-scope="quaderno" className="field-owner field-notebooks-panel" aria-label="Quaderno autonomo" style={{ padding: 16 }}>
     <h2><IconaApp nome="NotebookPen" /> Strumenti · Quaderno</h2>
-    {onChiudi && !progettoInizialeId && <button type="button" onClick={() => { if (puoCambiare()) onChiudi() }}>Chiudi Quaderno e rileggi fonti</button>}
+    {onChiudi && !progettoInizialeId && <button data-guida="qu-chiudi-fonti" type="button" onClick={() => { if (puoCambiare()) onChiudi() }}>Chiudi Quaderno e rileggi fonti</button>}
     <p>Progetti indipendenti dai sopralluoghi. Salva le modifiche con il pulsante Salva dell’editor.</p>
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-      <input aria-label="Titolo nuovo progetto" placeholder="Titolo nuovo progetto" value={titolo}
+      <input data-guida="qu-titolo" aria-label="Titolo nuovo progetto" placeholder="Titolo nuovo progetto" value={titolo}
         onChange={event => setTitolo(event.target.value)} />
-      <button data-visual-action="primary" style={buttonPrimary} disabled={gestioneBusy || caricamento || !titolo.trim()} onClick={() => void nuovo()}><IconaApp nome="Plus" /> Nuovo progetto</button>
-      <label role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}><IconaApp nome="FolderOpen" /> Apri da file<input aria-label="Apri Quaderno da file" type="file" accept=".artecna" disabled={caricamento} style={{ display: 'none' }} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; void apriFile(file) }} /></label>
-      <button style={buttonSecondary} disabled={caricamento} onClick={() => void carica()}><IconaApp nome="RefreshCw" /> Aggiorna archivio</button>
+      <button data-guida="qu-nuovo" data-visual-action="primary" style={buttonPrimary} disabled={gestioneBusy || caricamento || !titolo.trim()} onClick={() => void nuovo()}><IconaApp nome="Plus" /> Nuovo progetto</button>
+      <label data-guida="qu-file" role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}><IconaApp nome="FolderOpen" /> Apri da file<input aria-label="Apri Quaderno da file" type="file" accept=".artecna" disabled={caricamento} style={{ display: 'none' }} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; void apriFile(file) }} /></label>
+      <button data-guida="qu-aggiorna" style={buttonSecondary} disabled={caricamento} onClick={() => void carica()}><IconaApp nome="RefreshCw" /> Aggiorna archivio</button>
       <span role="status">{caricamento ? 'Caricamento…' : pendenti ? 'Modifiche pendenti' : ''}</span>
     </div>
     {errore && <p role="alert">{errore}</p>}
@@ -215,12 +215,12 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
       {progetti.map(progetto => <li key={progetto.id}>
         <strong>{progetto.titolo || 'Senza titolo'}</strong>{' · '}
         {new Date(progetto.updated_at).toLocaleString('it-IT')}{' '}
-        <button style={buttonSecondary} disabled={gestioneBusy || !!progetto.gestione_id || (aperto === progetto.id && (progettoArchivioId !== aperto || archivioFocusAperto))} onClick={() => {
+        <button data-guida="qu-apri" style={buttonSecondary} disabled={gestioneBusy || !!progetto.gestione_id || (aperto === progetto.id && (progettoArchivioId !== aperto || archivioFocusAperto))} onClick={() => {
           if (puoCambiare()) { setImportato(undefined); setAperto(progetto.id); setProgettoArchivioId(progetto.id); setArchivioFocusAperto(true) }
         }}>Apri {progetto.titolo}</button>
         <details style={{ display: 'inline-block', marginLeft: 8 }}>
-          <summary aria-label={'Azioni progetto ' + progetto.titolo}>⋯</summary>
-          {(['rinomina', 'duplica', 'elimina'] as const).map(azione => <button key={azione} type="button" style={buttonSecondary}
+          <summary data-guida="qu-azioni" aria-label={'Azioni progetto ' + progetto.titolo}>⋯</summary>
+          {(['rinomina', 'duplica', 'elimina'] as const).map(azione => <button key={azione} data-guida={azione === 'rinomina' ? 'qu-rinomina' : azione === 'duplica' ? 'qu-duplica' : 'qu-elimina'} type="button" style={buttonSecondary}
             disabled={gestioneBusy || !!progetto.gestione_id} onClick={() => void gestisci(progetto, azione)}>{azione === 'rinomina' ? 'Rinomina' : azione === 'duplica' ? 'Duplica' : 'Elimina'}</button>)}
         </details>
         {progetto.gestione_id && <span role="status"> Operazione da riprendere</span>}
@@ -231,7 +231,7 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
       onConclusa={() => { setRevisioneGestione(n => n + 1); void carica() }} />
     {aperto && <QuadernoCollegatoFocus aperto={attivo && (Boolean(onChiudi && progettoInizialeId) || archivioFocusAperto)} attivo={Boolean(onChiudi && progettoInizialeId) || progettoArchivioId === aperto} contesto={progetti.find(p => p.id === aperto)?.titolo}
       etichettaRitorno={onChiudi && progettoInizialeId ? '← Torna al cantiere' : '← Torna all’Archivio'} onChiudi={() => { if (puoCambiare()) { if (onChiudi && progettoInizialeId) onChiudi(); else setArchivioFocusAperto(false) } }}>
-    {onChiudi && progettoInizialeId && <button type="button" onClick={() => { if (puoCambiare()) onChiudi() }}>Chiudi Quaderno e rileggi fonti</button>}
+    {onChiudi && progettoInizialeId && <button data-guida="qu-chiudi-fonti" type="button" onClick={() => { if (puoCambiare()) onChiudi() }}>Chiudi Quaderno e rileggi fonti</button>}
     <SopralluogoAppunti key={aperto} progettoQuadernoId={aperto} importazioneFile={importato}
       mostraAppuntiSopralluogo setMostraAppuntiSopralluogo={() => undefined} integrato
       supabase={supabase} buttonPrimary={buttonPrimary} buttonSecondary={buttonSecondary}

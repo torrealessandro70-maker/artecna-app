@@ -19,7 +19,7 @@ export default function StampaBozzaPreventivo(props: BozzaPreventivo) {
 
   return (
     <div role="group" aria-label="Stampa della bozza" style={{ display: 'grid', justifyItems: 'start', gap: 6, marginBlock: 12 }}>
-      <button type="button" disabled={typeof documento === 'string'} onClick={stampa}>
+      <button data-guida="pr-stampa" type="button" disabled={typeof documento === 'string'} onClick={stampa}>
         <IconaApp nome="Printer" /> Stampa / Salva PDF
       </button>
       <small>{typeof documento === 'string' ? documento :

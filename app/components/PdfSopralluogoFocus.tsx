@@ -40,7 +40,8 @@ export default function PdfSopralluogoFocus({ sopralluogo, db, generaPdf, onChiu
   }, [db, sopralluogo.id, fallisci])
   const richiesta = useMemo(() => ({ sopralluogoId: sopralluogo.id, onReady: pronto, onErrore: fallisci }), [sopralluogo.id, pronto, fallisci])
   return <VistaOperativa titolo="PDF sopralluogo" contesto={sopralluogo.cliente} etichettaRitorno="← Torna a Sopralluoghi" onChiudi={onChiudi}>
-    <p data-pdf-sopralluogo-id={sopralluogo.id} data-pdf-pagine={esportate?.pagine} data-pdf-quaderno-presente={esportate?.presente} role={errore ? 'alert' : 'status'} style={{ color: errore ? '#b91c1c' : '#334155' }}>{fase}</p>
+    <div data-guida-scope="so-pdf"><p data-guida="so-stato-pdf" data-pdf-sopralluogo-id={sopralluogo.id} data-pdf-pagine={esportate?.pagine} data-pdf-quaderno-presente={esportate?.presente} role={errore ? 'alert' : 'status'} style={{ color: errore ? '#b91c1c' : '#334155' }}>{fase}</p>
+    </div>
     <div aria-hidden="true" inert style={{ position: 'fixed', left: -100000, top: 0, width: 1400, visibility: 'hidden', pointerEvents: 'none' }}>
       <SopralluogoAppunti key={sopralluogo.id} richiestaExportPdf={richiesta} sopralluogoAperto={sopralluogo} supabase={db} integrato mostraAppuntiSopralluogo={false} setMostraAppuntiSopralluogo={() => {}} buttonPrimary={{}} buttonSecondary={{}} />
     </div>

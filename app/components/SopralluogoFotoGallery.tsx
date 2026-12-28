@@ -146,7 +146,7 @@ export default function SopralluogoFotoGallery({
         {TAG_TECNICI.map((tag) => {
           const attivo = filtriTag.includes(tag.valore)
           return (
-            <button
+            <button data-guida="so-filtra-tag"
               key={tag.valore}
               type="button"
               aria-pressed={attivo}
@@ -176,7 +176,7 @@ export default function SopralluogoFotoGallery({
       </div>
 
       {!selezioneFonti && modalitaGestione && fotoSelezionate.length > 0 && (
-        <button
+        <button data-guida="so-elimina-foto"
           type="button"
           onClick={() => void eliminaSelezionate()}
           style={{
@@ -226,7 +226,7 @@ export default function SopralluogoFotoGallery({
               }}
             >
               {modalitaGestione && foto.id && (
-                <label
+                <label data-guida="so-seleziona-foto"
                   style={{
                     position: 'absolute',
                     top: 8,
@@ -259,7 +259,7 @@ export default function SopralluogoFotoGallery({
 
               <div style={{ position: 'relative' }}>
                 {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <img data-guida="so-anteprima-foto"
                   role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.click();}}} src={foto.immagine_base64}
                   alt={foto.nota || `Foto sopralluogo ${indice + 1}`}
                   onClick={() =>
@@ -312,7 +312,7 @@ export default function SopralluogoFotoGallery({
 
                 {!selezioneFonti && <>
                 <details>
-                  <summary
+                  <summary data-guida="so-tag"
                     style={{
                       minHeight: 44,
                       display: 'flex',
@@ -328,7 +328,7 @@ export default function SopralluogoFotoGallery({
                     {TAG_TECNICI.map((tag) => {
                       const attivo = tagFoto.includes(tag.valore)
                       return (
-                        <button
+                        <button data-guida="so-tag-tecnico"
                           key={tag.valore}
                           type="button"
                           aria-pressed={attivo}
@@ -355,7 +355,7 @@ export default function SopralluogoFotoGallery({
                   </div>
                 </details>
 
-                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+                <label data-guida="so-foto-quaderno" style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
                   <input
                     type="checkbox"
                     checked={collegataAlQuaderno}
@@ -368,7 +368,7 @@ export default function SopralluogoFotoGallery({
                   Collega al Quaderno
                 </label>
 
-                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
+                <label data-guida="so-foto-preventivo" style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13 }}>
                   <input
                     type="checkbox"
                     checked={Boolean(foto.includi_preventivo)}

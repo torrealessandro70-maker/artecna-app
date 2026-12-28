@@ -1,5 +1,6 @@
 'use client'
 
+import PulsanteGuida from '../guida/PulsanteGuida'
 import { IconaApp } from '../design/IconaApp'
 import '../field-workspace/field.css'
 
@@ -29,13 +30,13 @@ type SezioneFascicolo =
   | 'ai'
   | 'azioni'
 
-const sezioni: Array<{ id: SezioneFascicolo; etichetta: string }> = [
-  { id: 'informazioni', etichetta: 'Informazioni' },
-  { id: 'quaderno', etichetta: 'Quaderno' },
-  { id: 'documenti', etichetta: 'Documenti' },
-  { id: 'galleria', etichetta: 'Galleria' },
-  { id: 'ai', etichetta: 'AI' },
-  { id: 'azioni', etichetta: 'Azioni' },
+const sezioni: Array<{ id: SezioneFascicolo; etichetta: string; guida: string }> = [
+  { id: 'informazioni', guida:'so-informazioni', etichetta: 'Informazioni' },
+  { id: 'quaderno', guida:'so-quaderno', etichetta: 'Quaderno' },
+  { id: 'documenti', guida:'so-documenti', etichetta: 'Documenti' },
+  { id: 'galleria', guida:'so-galleria', etichetta: 'Galleria' },
+  { id: 'ai', guida:'so-ai', etichetta: 'AI' },
+  { id: 'azioni', guida:'so-tab-azioni', etichetta: 'Azioni' },
 ]
 export default function SopralluogoDettaglio(props: Props) {
   const { sopralluogoAperto, buttonPrimary, buttonSecondary, supabase } = props
@@ -154,7 +155,7 @@ useEffect(() => {
         background: 'rgba(15,23,42,0.55)',
       }}
     >
-      <div
+      <div data-guida-scope="so-dettaglio"
         style={{
           width: '100%',
           maxWidth: 1040,
@@ -191,9 +192,10 @@ useEffect(() => {
               <h2 style={{ margin: '3px 0 0', overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {sopralluogoAperto.cliente || 'Sopralluogo'}
               </h2>
-              {props.tornaAlCantiere && <button type="button" onClick={props.tornaAlCantiere} style={buttonSecondary}><IconaApp nome="ArrowLeft" /> Torna al cantiere</button>}
+              {props.tornaAlCantiere && <button data-guida="so-torna-cantiere" type="button" onClick={props.tornaAlCantiere} style={buttonSecondary}><IconaApp nome="ArrowLeft" /> Torna al cantiere</button>}
             </div>
-            <button
+            <PulsanteGuida area="sopralluoghi" contesto="so-dettaglio" />
+            <button data-guida="so-chiudi"
               type="button"
               onClick={() => {
                props.setSopralluogoAperto(null)
@@ -218,7 +220,7 @@ useEffect(() => {
             style={{ display: 'flex', overflowX: 'auto', padding: '0 12px' }}
           >
             {sezioni.map((sezione) => (
-              <button
+              <button data-guida={sezione.guida}
                 key={sezione.id}
                 type="button"
                 onClick={() => {
@@ -291,7 +293,7 @@ useEffect(() => {
             aria-label="Quaderno del sopralluogo"
             style={{ display: sezioneAttiva === 'quaderno' ? 'block' : 'none' }}
           >
-              <button data-visual-action="primary" type="button" onClick={() => setQuadernoAperto(true)} style={buttonPrimary}>Apri Quaderno</button>
+              <button data-guida="so-quaderno" data-visual-action="primary" type="button" onClick={() => setQuadernoAperto(true)} style={buttonPrimary}>Apri Quaderno</button>
               <QuadernoCollegatoFocus aperto={quadernoAperto} contesto={sopralluogoAperto.cliente || 'Sopralluogo'}
                 etichettaRitorno={props.tornaAlCantiere ? '← Torna al cantiere' : '← Torna al sopralluogo'}
                 onChiudi={() => { void dopoSalvataggioQuaderno(props.tornaAlCantiere || (() => setQuadernoAperto(false))) }}>
@@ -326,11 +328,12 @@ onChiudiFascicolo={() =>
 >
   {props.documentIntelligence ? (
     <>
-      <button data-visual-action="primary" type="button" ref={aperturaAnalisiRef} onClick={() => setAnalisiDocumentoAperta(true)} style={buttonPrimary}>Analizza documento</button>
+      <button data-guida="so-analizza" data-visual-action="primary" type="button" ref={aperturaAnalisiRef} onClick={() => setAnalisiDocumentoAperta(true)} style={buttonPrimary}>Analizza documento</button>
       <AnalisiDocumentoFocus aperta={analisiDocumentoAperta} onChiudi={() => setAnalisiDocumentoAperta(false)}
         occupata={generazioneDocumento || props.documentIntelligence?.progressoAnalisiDocumento?.stato === 'in_corso'}
         contesto={sopralluogoAperto.cliente || 'Sopralluogo'} ritornoFocusRef={aperturaAnalisiRef}
         progresso={progressoGenerazioneDocumento && <ProgressoOperazione progresso={progressoGenerazioneDocumento} />}>
+      <div data-guida-scope="so-documento">
       <DocumentIntelligencePanel
         titolo="Documenti del sopralluogo"
         {...props.documentIntelligence}
@@ -354,7 +357,7 @@ onChiudiFascicolo={() =>
             Puoi usare queste informazioni per generare il preventivo.
           </p>
 
-          <button data-visual-action="primary"
+          <button data-guida="so-genera-documento" data-visual-action="primary"
             type="button"
             onClick={generaDocumento}
             disabled={generazioneDocumento || props.documentIntelligence?.progressoAnalisiDocumento?.stato === 'in_corso' || !props.generaPreventivoDaDocumentoAnalizzato}
@@ -365,6 +368,7 @@ onChiudiFascicolo={() =>
           </button>
         </div>
       )}
+      </div>
       </AnalisiDocumentoFocus>
     </>
   ) : (
@@ -395,14 +399,14 @@ onChiudiFascicolo={() =>
                   </div>
                 </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                  <button data-visual-action="primary"
+                  <button data-guida="so-aggiungi-foto" data-visual-action="primary"
                     type="button"
                     onClick={() => props.setPopupFotoSopralluogo(true)}
                     style={buttonPrimary}
                   >
                     <IconaApp nome="Plus" /> Aggiungi foto
                   </button>
-                  <button
+                  <button data-guida="so-gestisci-foto"
                     type="button"
                     onClick={() => {
                       props.setMostraGestioneFotoSopralluogo(

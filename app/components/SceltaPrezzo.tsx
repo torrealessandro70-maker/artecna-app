@@ -25,7 +25,7 @@ export default function SceltaPrezzo({ voce, aggiorna, ripetizione }: {
   const scarto = prezzo - costoValido
   const scegli = (a: AlternativaPrezzo, stima = false) => aggiorna(scegliPrezzo(voce, a, stima))
   return <section aria-label="Origine e scelta del prezzo" style={{ display: 'grid', gap: 7, marginBlock: 8, maxWidth: 'min(80ch, calc(100vw - 54px))', overflowWrap: 'anywhere' }}>
-    <div><strong>{voce.priceResolutionInvalidated && voce.fonte_prezzo !== 'Prezzo manuale' && voce.fonte_prezzo !== 'Media memoria scelta in revisione'
+    <div data-guida="pr-origine-prezzo"><strong>{voce.priceResolutionInvalidated && voce.fonte_prezzo !== 'Prezzo manuale' && voce.fonte_prezzo !== 'Media memoria scelta in revisione'
         ? 'Voce modificata, ricontrolla il prezzo' : voce.fonte_prezzo || (prezzo > 0 ? 'Prezzo in bozza' : 'Da prezzare')}</strong>
       {!voce.priceResolutionInvalidated && r?.codiceRisolto && !r.codiceRisolto.startsWith('ART_') && ' · ' + r.codiceRisolto}
       {!voce.priceResolutionInvalidated && manuale && ' · Scelta manuale'}
@@ -34,7 +34,7 @@ export default function SceltaPrezzo({ voce, aggiorna, ripetizione }: {
     {ripetizione && <span style={{ color: 'var(--ao-warning)' }}>Stessa descrizione, U.M. e quantità della voce {ripetizione}. Verifica che siano lavorazioni distinte.</span>}
     {ricarico && <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
       <span>Base SIC24 {euro.format(ricarico.base)} / {um}{ricarico.attivo && ' · Ricarico applicato +25%'}</span>
-      <button type="button" onClick={() => aggiorna(impostaRicarico(voce, !ricarico.attivo))}>
+      <button data-guida="pr-ricarico" type="button" onClick={() => aggiorna(impostaRicarico(voce, !ricarico.attivo))}>
         {ricarico.attivo ? 'Ripristina prezzo base' : 'Applica +25% · ' + euro.format(ricarico.conRicarico)}
       </button>
     </div>}
@@ -56,8 +56,8 @@ export default function SceltaPrezzo({ voce, aggiorna, ripetizione }: {
             {prezzo !== 0 && !attuale && Number.isFinite(differenza) && differenza !== 0 &&
               <span>{differenza > 0 ? '+' : ''}{euro.format(Math.round(differenza * 100) / 100)} sulla voce</span>}
             {a.motivo && <small>{a.motivo}</small>}
-            <details><summary style={{ cursor: 'pointer' }}>Descrizione della tariffa</summary>{a.descrizione}</details>
-            <button type="button" disabled={attuale} onClick={() => scegli(a)}>
+            <details><summary data-guida="pr-tariffa" style={{ cursor: 'pointer' }}>Descrizione della tariffa</summary>{a.descrizione}</details>
+            <button data-guida="pr-usa-tariffa" type="button" disabled={attuale} onClick={() => scegli(a)}>
               {attuale ? 'In uso' : 'Usa ' + euro.format(a.prezzo) + ' / ' + um}
             </button>
           </div>
@@ -71,18 +71,18 @@ export default function SceltaPrezzo({ voce, aggiorna, ripetizione }: {
       <strong>Prezzo da scegliere · escluso dal totale</strong>
       <p>{r.reasons?.join(' ')}</p>
       {confronti.map((a, i) => <details key={i} style={{ marginBlock: 6 }}>
-        <summary style={{ cursor: 'pointer' }}>{euro.format(a.prezzo)} / {a.unita} · {a.fonte} {a.codice}</summary>
+        <summary data-guida="pr-confronto" style={{ cursor: 'pointer' }}>{euro.format(a.prezzo)} / {a.unita} · {a.fonte} {a.codice}</summary>
         {a.motivo && <p>{a.motivo}</p>}
         <p>{a.descrizione}</p>
-        <button type="button" onClick={() => scegli(a)}>Usa {euro.format(a.prezzo)} / {a.unita}</button>
+        <button data-guida="pr-usa-tariffa" type="button" onClick={() => scegli(a)}>Usa {euro.format(a.prezzo)} / {a.unita}</button>
       </details>)}
-      {!!r.valutazioneAi && !confronti.length && <button type="button" onClick={() => scegli({
+      {!!r.valutazioneAi && !confronti.length && <button data-guida="pr-usa-stima" type="button" onClick={() => scegli({
         prezzo: r.valutazioneAi!, unita: um, fonte: 'Stima AI scelta in revisione · da verificare', descrizione: voce.descrizione ?? '', sic24Completo: false,
       }, true)}>Usa stima AI da verificare · {euro.format(r.valutazioneAi)} / {um}</button>}
     </div>}
     {prezzo > 0 && Number(voce.quantita) > 0 && <details>
-      <summary style={{ cursor: 'pointer' }}>Verifica margine sul costo</summary>
-      <label>Costo per {um} (€) <input inputMode="decimal" value={costo} style={{ width: 110 }}
+      <summary data-guida="pr-margine" style={{ cursor: 'pointer' }}>Verifica margine sul costo</summary>
+      <label>Costo per {um} (€) <input data-guida="pr-costo" inputMode="decimal" value={costo} style={{ width: 110 }}
         onChange={e => setCosto(e.target.value)} /></label>
       <small style={{ display: 'block' }}>Simulazione interna. Il costo inserito qui non viene salvato.</small>
       {costo && <div role="status">{Number.isFinite(costoValido) && costoValido > 0

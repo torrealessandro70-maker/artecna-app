@@ -31,12 +31,12 @@ export default function RichiamaQuadernoPanel({ supabase, busy, onConferma, onAn
     <p>Copia lo stato salvato: le pagine e gli allegati verranno aggiunti senza sostituire il lavoro aperto. Le modifiche pendenti saranno salvate insieme alla copia.</p>
     {loading && <p role="status">Caricamento progetti…</p>}
     {!loading && !errore && !progetti.length && <p>Nessun progetto accessibile.</p>}
-    <label>Progetto<select value={scelta} disabled={busy || loading} onChange={e => setScelta(e.target.value)}>
+    <label>Progetto<select data-guida="qu-scegli" value={scelta} disabled={busy || loading} onChange={e => setScelta(e.target.value)}>
       <option value="">Scegli progetto</option>
       {progetti.map(p => <option key={p.id} value={p.id}>{p.titolo || 'Senza titolo'} — {new Date(p.updated_at).toLocaleString('it-IT')}</option>)}
     </select></label>
-    <button type="button" disabled={!scelta || busy || loading} onClick={() => { setErrore(''); void onConferma(scelta).catch(e => setErrore(erroreQuaderno(e))) }}>Aggiungi al sopralluogo</button>
-    <button type="button" disabled={busy} onClick={onAnnulla}>Annulla</button>
+    <button data-guida="qu-aggiungi" type="button" disabled={!scelta || busy || loading} onClick={() => { setErrore(''); void onConferma(scelta).catch(e => setErrore(erroreQuaderno(e))) }}>Aggiungi al sopralluogo</button>
+    <button data-guida="qu-annulla" type="button" disabled={busy} onClick={onAnnulla}>Annulla</button>
     {busy && <p role="status">Copia in corso… Non chiudere il sopralluogo.</p>}
     {errore && <p role="alert">{errore}</p>}
   </section>

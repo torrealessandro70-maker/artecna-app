@@ -36,11 +36,11 @@ export default function RimozioneRichiamoPanel({ supabase, sopralluogo, versione
   }
   return <div style={{ marginTop: 12 }}>
     {!!elenco.length && <>
-      <label>Richiamo da rimuovere <select aria-label="Richiamo da rimuovere" value={scelta} disabled={disabled} onChange={e => setScelta(e.target.value)}>
+      <label>Richiamo da rimuovere <select data-guida="qu-rimuovi-scelta" aria-label="Richiamo da rimuovere" value={scelta} disabled={disabled} onChange={e => setScelta(e.target.value)}>
         <option value="">Scegli un richiamo</option>
         {elenco.map(r => <option key={r.id} value={r.id}>{r.sorgente_titolo} — {new Date(r.richiamato_at).toLocaleString('it-IT')}</option>)}
       </select></label>{' '}
-      <button type="button" disabled={disabled || !elenco.some(r => r.id === scelta)} onClick={() => void rimuovi()}>Rimuovi richiamo</button>
+      <button data-guida="qu-rimuovi" type="button" disabled={disabled || !elenco.some(r => r.id === scelta)} onClick={() => void rimuovi()}>Rimuovi richiamo</button>
       <p>Rimuove le pagine, gli elementi riconoscibili e i file della copia scelta. Il testo della nota e i contenuti di origine incerta restano conservati.</p>
       {disabled && <p>Salva o riconcilia le modifiche pendenti prima di rimuovere un richiamo.</p>}
     </>}

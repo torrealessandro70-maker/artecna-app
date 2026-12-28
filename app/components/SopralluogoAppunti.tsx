@@ -1,4 +1,5 @@
 "use client";
+import PulsanteGuida from '../guida/PulsanteGuida'
 import { IconaApp } from '../design/IconaApp'
 import "../field-workspace/field.css";
 import { eraseFreehand } from "@/app/engines/cad/operations/erase-freehand"
@@ -7369,7 +7370,7 @@ useEffect(() => {
 }, [richiestaExportPdf, pronto, documentoId]);
 
 return (
-  <section className="field-drawing" data-export-sopralluogo-id={richiestaExportPdf ? documentoId : undefined} ref={exportRootRef} inert={!!richiestaExportPdf || richiamoAperto || richiamoInCorso || richiamoIncerto} style={{ marginTop: 16 }}>
+  <section className="field-drawing" data-guida-scope={richiestaExportPdf ? undefined : 'qu-editor'} data-export-sopralluogo-id={richiestaExportPdf ? documentoId : undefined} ref={exportRootRef} inert={!!richiestaExportPdf || richiamoAperto || richiamoInCorso || richiamoIncerto} style={{ marginTop: 16 }}>
       <style>{`
         .smart-note-print {
           display: none;
@@ -7421,7 +7422,7 @@ return (
       {!integrato && (
         <button
           type="button"
-          onClick={() => setMostraAppuntiSopralluogo(!mostraAppuntiSopralluogo)}
+          data-guida="qu-note" onClick={() => setMostraAppuntiSopralluogo(!mostraAppuntiSopralluogo)}
           style={{ ...buttonPrimary, marginTop: 0 }}
         >
           <IconaApp nome="NotebookPen" /> {mostraAppuntiSopralluogo ? "Chiudi Note" : "Apri Note"}
@@ -7431,7 +7432,7 @@ return (
       {notaVisibile && (
 <VistaPro.Provider value={vistaPro.value}>
   <div
-    className="field-editor-surface" ref={quadernoContainerRef} inert={passaggioPreventivo}
+    className="field-editor-surface" data-guida-scope={quadernoEspanso ? 'qu-disegno' : undefined} ref={quadernoContainerRef} inert={passaggioPreventivo}
     data-dark={vistaPro.value.scura} data-quiet={vistaPro.value.nascosta}
     onChangeCapture={e => { if ((e.target as HTMLElement).closest(".qr-misura")) return; if (pronto && !progettoQuadernoId && !richiamoAperto) setQuadernoDirty(true); }}
     style={{
@@ -7468,14 +7469,16 @@ return (
               : "none",
           }}
         >
-{bozzaSeparata && !richiamoIncerto && <p>Bozza precedente conservata separatamente. <button type="button" onClick={() => void salvaSuFile(bozzaSeparata)}>Scarica bozza precedente</button></p>}
-{!progettoQuadernoId && <button type="button" disabled={!pronto || salvataggioInCorso || fileOccupato || richiamoInCorso || richiamoIncerto} onClick={() => setRichiamoAperto(true)}>Richiama dall’archivio</button>}
-{richiamoAperto && typeof document !== 'undefined' && createPortal(<div className="field-owner field-recall" style={{ position: 'fixed', inset: '5vh 5vw', overflow: 'auto', zIndex: 12000, background: '#fff', padding: 16, boxShadow: '0 0 0 100vmax #0008' }}>
+{quadernoEspanso && !richiestaExportPdf && <PulsanteGuida area="quaderno" contesto="qu-disegno" />}
+{bozzaSeparata && !richiamoIncerto && <p>Bozza precedente conservata separatamente. <button type="button" data-guida="qu-scarica-bozza" onClick={() => void salvaSuFile(bozzaSeparata)}>Scarica bozza precedente</button></p>}
+{!progettoQuadernoId && <button type="button" disabled={!pronto || salvataggioInCorso || fileOccupato || richiamoInCorso || richiamoIncerto} data-guida="qu-richiamo" onClick={() => setRichiamoAperto(true)}>Richiama dall’archivio</button>}
+{richiamoAperto && typeof document !== 'undefined' && createPortal(<div data-guida-scope="qu-richiamo" className="field-owner field-recall" style={{ position: 'fixed', inset: '5vh 5vw', overflow: 'auto', zIndex: 12000, background: '#fff', padding: 16, boxShadow: '0 0 0 100vmax #0008' }}>
+<PulsanteGuida area="quaderno" contesto="qu-richiamo" />
 <RichiamaQuadernoPanel supabase={supabase} busy={richiamoInCorso || richiamoIncerto} onConferma={aggiungiDallArchivio} onAnnulla={() => setRichiamoAperto(false)} />
 {richiamoIncerto && <div role="alert"><p>Operazione o conflitto da riconciliare. Nessun salvataggio automatico: la bozza resta separata dal risultato server.</p>
-<button type="button" disabled={richiamoInCorso} onClick={() => void riconciliaRichiamo(false)}>Rileggi e riconcilia dal server</button>
-{operazioneDaRiprendere && <button type="button" disabled={richiamoInCorso} onClick={() => void riconciliaRichiamo(true)}>Annulla operazione e riprendi pulizia</button>}
-<button type="button" onClick={() => void salvaSuFile(bozzaSeparata || undefined)}>Salva bozza separata su file</button></div>}
+<button type="button" disabled={richiamoInCorso} data-guida="qu-riconcilia" onClick={() => void riconciliaRichiamo(false)}>Rileggi e riconcilia dal server</button>
+{operazioneDaRiprendere && <button type="button" disabled={richiamoInCorso} data-guida="qu-annulla-operazione" onClick={() => void riconciliaRichiamo(true)}>Annulla operazione e riprendi pulizia</button>}
+<button type="button" data-guida="qu-bozza-file" onClick={() => void salvaSuFile(bozzaSeparata || undefined)}>Salva bozza separata su file</button></div>}
 </div>, document.body)}
 {Array.from(new Map(pagineQuaderno.filter(p => p.provenienzaQuaderno).map(p => [p.provenienzaQuaderno!.richiamoId, p.provenienzaQuaderno!])).values()).map(p => <p key={p.richiamoId}>Da archivio: {p.titolo} — stato salvato {new Date(p.salvatoIl).toLocaleString('it-IT')} — richiamato {new Date(p.richiamatoIl).toLocaleString('it-IT')} (progetto {p.progettoId})</p>)}
 {!progettoQuadernoId && pronto && <RimozioneRichiamoPanel supabase={supabase} sopralluogo={documentoId} versione={versioneNotaRef.current}
@@ -7497,7 +7500,7 @@ return (
 
   setMostraAppuntiSopralluogo(false)
 }}
-    aria-label="Chiudi Quaderno"
+    data-guida="qu-chiudi" aria-label="Chiudi Quaderno"
     title="Chiudi Quaderno"
     style={{
       position: "fixed",
@@ -7536,7 +7539,7 @@ return (
             <input
               value={titolo}
               onChange={(event) => setTitolo(event.target.value)}
-              placeholder="Titolo della nota"
+              data-guida="qu-titolo-nota" placeholder="Titolo della nota"
               style={{
                 flex: "1 1 280px",
                 padding: 12,
@@ -7549,7 +7552,7 @@ return (
            
             <button
               type="button"
-              onClick={() => void salvaNota()}
+              data-guida={progettoQuadernoId ? 'qu-salva' : 'qu-salva-ora'} onClick={() => void salvaNota()}
               disabled={!pronto || salvataggioInCorso || fileOccupato || passaggioPreventivo}
               style={buttonPrimary}
             >
@@ -7558,14 +7561,14 @@ return (
             {inPreventivo && preventivo?.onSviluppaPreventivo && <button
               type="button" data-visual-action="primary" style={buttonPrimary}
               disabled={!pronto || salvataggioInCorso || fileOccupato || allegatiInCorso || passaggioPreventivo}
-              onClick={() => void vaiAlPreventivo()}
+              data-guida={preventivo.tipo === 'variante' ? 'qu-variante' : 'qu-preventivo'} onClick={() => void vaiAlPreventivo()}
               title={preventivo.tipo === 'variante' ? 'Salva le modifiche del Quaderno e aggiorna il riferimento nella variante' : 'Salva gli appunti e usali per preparare il preventivo'}
             ><IconaApp nome="FileText" /> {passaggioPreventivo ? 'Verifica in corso…' : preventivo.tipo === 'variante' ? 'Salva e vai al preventivo della variante' : 'Salva e vai al preventivo'}</button>}
-            <details className="field-file-tools"><summary>File e CAD</summary><div className="field-file-actions"><button type="button" style={buttonSecondary} disabled={!pronto || fileOccupato || salvataggioInCorso} onClick={() => void salvaSuFile()}>Salva su file</button>
-            {!inPreventivo && <label role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}>Apri da file<input aria-label="Apri da file" type="file" accept=".artecna" disabled={fileOccupato || salvataggioInCorso} style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; apriDaFile(f); }} /></label>}
-            <button type="button" style={buttonSecondary} disabled={!pronto || fileOccupato || salvataggioInCorso} onClick={() => void esportaCad()}>Esporta CAD (.dxf) — pagina attiva</button>
-            <label role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}>Importa CAD (.dxf) — nuova pagina<input aria-label="Importa CAD (.dxf)" type="file" accept=".dxf" disabled={!pronto || fileOccupato || salvataggioInCorso} style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; importaCad(f); }} /></label>
-            <button type="button" onClick={stampaNota} style={buttonSecondary}>
+            <details className="field-file-tools"><summary data-guida="qu-file-cad">File e CAD</summary><div className="field-file-actions"><button type="button" style={buttonSecondary} disabled={!pronto || fileOccupato || salvataggioInCorso} data-guida="qu-salva-file" onClick={() => void salvaSuFile()}>Salva su file</button>
+            {!inPreventivo && <label data-guida="qu-file" role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}>Apri da file<input aria-label="Apri da file" type="file" accept=".artecna" disabled={fileOccupato || salvataggioInCorso} style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; apriDaFile(f); }} /></label>}
+            <button type="button" style={buttonSecondary} disabled={!pronto || fileOccupato || salvataggioInCorso} data-guida="qu-esporta-cad" onClick={() => void esportaCad()}>Esporta CAD (.dxf) — pagina attiva</button>
+            <label data-guida="qu-importa-cad" role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}>Importa CAD (.dxf) — nuova pagina<input aria-label="Importa CAD (.dxf)" type="file" accept=".dxf" disabled={!pronto || fileOccupato || salvataggioInCorso} style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; importaCad(f); }} /></label>
+            <button type="button" data-guida="qu-stampa-nota" onClick={stampaNota} style={buttonSecondary}>
               <IconaApp nome="Printer" /> Stampa nota
             </button></div></details>
             <span style={{ fontSize: 13, color: "#64748b" }}>
@@ -7574,7 +7577,7 @@ return (
   </div>
 <div className="qp-stage" data-expanded={quadernoEspanso}>
   <details className="qp-pages" data-print-ui="true">
-    <summary>Pagina {paginaCorrenteIndex + 1} di {pagineQuaderno.length} · Tavole e immagini</summary>
+    <summary data-guida="qu-pagine">Pagina {paginaCorrenteIndex + 1} di {pagineQuaderno.length} · Tavole e immagini</summary>
 <div
               style={{
                 display: "flex",
@@ -7584,7 +7587,7 @@ return (
                 marginBottom: 0,
               }}
             >
-              <button aria-label="Pagina precedente" title="Pagina precedente"
+              <button data-guida="qu-precedente" aria-label="Pagina precedente" title="Pagina precedente"
                 type="button"
                 onClick={() => vaiAllaPagina(paginaCorrenteIndex - 1)}
                 disabled={paginaCorrenteIndex === 0}
@@ -7597,7 +7600,7 @@ return (
                 Pagina {paginaCorrenteIndex + 1} di {pagineQuaderno.length}
               </strong>
 
-              <button aria-label="Pagina successiva" title="Pagina successiva"
+              <button data-guida="qu-successiva" aria-label="Pagina successiva" title="Pagina successiva"
                 type="button"
                 onClick={() => vaiAllaPagina(paginaCorrenteIndex + 1)}
                 disabled={paginaCorrenteIndex === pagineQuaderno.length - 1}
@@ -7608,7 +7611,7 @@ return (
 
               <button
                 type="button"
-                onClick={aggiungiPagina}
+                data-guida="qu-nuova-pagina" onClick={aggiungiPagina}
                 style={buttonPrimary}
               >
                 <IconaApp nome="Plus" /> Pagina
@@ -7616,7 +7619,7 @@ return (
 
 <button
   type="button"
-  onClick={() => {
+  data-guida="qu-sposta-tavola" onClick={() => {
     const prossimoValore =
       !spostaTavolaAttivo
 
@@ -7651,7 +7654,7 @@ return (
 
 <button
   type="button"
-  onClick={eliminaPaginaCorrente}
+  data-guida="qu-elimina-pagina" onClick={eliminaPaginaCorrente}
   disabled={pagineQuaderno.length <= 1}
   style={{
     ...buttonSecondary,
@@ -7688,7 +7691,7 @@ return (
               }}
             >
               <label
-                style={{
+                data-guida="qu-base" style={{
                   ...buttonSecondary,
                   cursor: "pointer",
                 }}
@@ -7832,7 +7835,7 @@ const dimensioniNaturali =
               </label>
               <button
                 type="button"
-                onClick={() => void salvaNota()}
+                data-guida={progettoQuadernoId ? 'qu-salva' : 'qu-salva-ora'} onClick={() => void salvaNota()}
                 style={buttonPrimary}
               >
                 <IconaApp nome="Save" /> Salva
@@ -7840,7 +7843,7 @@ const dimensioniNaturali =
 
 <button
   type="button"
-  onClick={() => {
+  data-guida="qu-poster" onClick={() => {
   // POSTER -> IMMAGINE NORMALE
   if (workspacePosterSelezionatoId) {
     const immaginePoster =
@@ -8135,7 +8138,7 @@ style={{
 
 <button
   type="button"
-  onClick={duplicaImmagineSelezionata}
+  data-guida="qu-duplica-immagine" onClick={duplicaImmagineSelezionata}
   disabled={!oggettoGraficoSelezionatoId}
   style={{
     ...buttonSecondary,
@@ -8154,7 +8157,7 @@ style={{
 
              <button
   type="button"
-  onClick={eliminaImmagineSelezionata}
+  data-guida="qu-elimina-immagine" onClick={eliminaImmagineSelezionata}
   disabled={!oggettoGraficoSelezionatoId}
   style={{
     ...buttonSecondary,
@@ -8175,7 +8178,7 @@ style={{
 
 <button
   type="button"
-  onClick={resettaFoglio}
+  data-guida="qu-reset-pagina" onClick={resettaFoglio}
   style={{
     ...buttonSecondary,
     borderColor: "#fca5a5",
@@ -8200,7 +8203,7 @@ style={{
 
 <button
   type="button"
-  aria-label="Riduci immagine selezionata"
+  data-guida="qu-riduci-immagine" aria-label="Riduci immagine selezionata"
   onClick={() =>
     aggiornaScalaImmagineSelezionata(
       percentualeScalaImmagine - 10,
@@ -8215,7 +8218,7 @@ style={{
 
 <button
   type="button"
-  aria-label="Ingrandisci immagine selezionata"
+  data-guida="qu-ingrandisci-immagine" aria-label="Ingrandisci immagine selezionata"
   onClick={() =>
     aggiornaScalaImmagineSelezionata(
       percentualeScalaImmagine + 10,
@@ -8238,12 +8241,12 @@ style={{
     )
   }
   style={{ width: 180 }}
-  aria-label="Scala dell'immagine selezionata"
+  data-guida="qu-scala-immagine" aria-label="Scala dell'immagine selezionata"
 />
 
 <button
   type="button"
-  onClick={() =>
+  data-guida="qu-ripristina-immagine" onClick={() =>
     aggiornaScalaImmagineSelezionata(100)
   }
   style={buttonSecondary}
@@ -8843,7 +8846,7 @@ fontSize: 17,
 
             {anteprimaQuaderno && (
               <div
-                role="dialog"
+                role="dialog" data-guida-scope="qu-anteprima"
                 aria-modal="true"
                 aria-label="Anteprima del foglio del Quaderno"
                 style={{
@@ -8882,9 +8885,10 @@ fontSize: 17,
                       flexWrap: "wrap",
                     }}
                   >
+                    <PulsanteGuida area="quaderno" contesto="qu-anteprima" />
                     <button
                       type="button"
-                      onClick={stampaFoglioQuaderno}
+                      data-guida="qu-stampa-foglio" onClick={stampaFoglioQuaderno}
                       style={buttonSecondary}
                     >
                       Stampa
@@ -8892,7 +8896,7 @@ fontSize: 17,
 
 <button
   type="button"
-  onClick={() => {
+  data-guida="qu-pdf" onClick={() => {
     void esportaPdfQuaderno()
   }}
   style={buttonSecondary}
@@ -8902,7 +8906,7 @@ fontSize: 17,
 
                     <button
                       type="button"
-                      onClick={() => {
+                      data-guida="qu-condividi" onClick={() => {
                         void condividiFoglioQuaderno();
                       }}
                       style={buttonSecondary}
@@ -8912,7 +8916,7 @@ fontSize: 17,
 
                     <button
                       type="button"
-                      onClick={chiudiAnteprimaQuaderno}
+                      data-guida="qu-chiudi-anteprima" onClick={chiudiAnteprimaQuaderno}
                       style={buttonSecondary}
                     >
                       Chiudi
@@ -14870,7 +14874,7 @@ title={`Apri ${pagina.titolo}`}
 {notaVisibile && (
   <>
 <textarea
-            ref={testoNotaRef}
+            data-guida="qu-appunti" ref={testoNotaRef}
             value={testo}
             onChange={(event) => { setTesto(event.target.value); setQuadernoDirty(true); }}
             placeholder="Scrivi ciò che osservi: muro umido, distacco intonaco, misure…"
@@ -14917,7 +14921,7 @@ title={`Apri ${pagina.titolo}`}
               </strong>
               <button
                 type="button"
-                onClick={aggiungiChecklist}
+                data-guida="qu-aggiungi-controllo" onClick={aggiungiChecklist}
                 style={{
                   ...buttonSecondary,
                   minHeight: 48,
@@ -14965,7 +14969,7 @@ title={`Apri ${pagina.titolo}`}
                 >
                   <input
                     type="checkbox"
-                    checked={voce.completata}
+                    data-guida="qu-spunta" checked={voce.completata}
                     aria-label={
                       voce.completata
                         ? `Segna come da completare: ${voce.testo || "controllo"}`
@@ -15017,7 +15021,7 @@ title={`Apri ${pagina.titolo}`}
                       }
                     }}
                     placeholder="Nuovo controllo..."
-                    aria-label="Testo del controllo"
+                    data-guida="qu-testo-controllo" aria-label="Testo del controllo"
                     style={{
                       flex: "1 1 auto",
                       width: "100%",
@@ -15051,7 +15055,7 @@ title={`Apri ${pagina.titolo}`}
                       fontSize: 24,
                       fontWeight: 700,
                     }}
-                    aria-label={`Elimina controllo: ${voce.testo || "senza testo"}`}
+                    data-guida="qu-elimina-controllo" aria-label={`Elimina controllo: ${voce.testo || "senza testo"}`}
                   >
                     <IconaApp nome="X" />
                   </button>
@@ -15075,7 +15079,7 @@ title={`Apri ${pagina.titolo}`}
 >
               <label className="field-note-inspector"
                 tabIndex={0}
-                onDragEnter={gestisciTrascinamentoAllegati}
+                data-guida="qu-allegati" onDragEnter={gestisciTrascinamentoAllegati}
                 onDragOver={gestisciTrascinamentoAllegati}
                 onDragLeave={terminaTrascinamentoAllegati}
                 onDrop={rilasciaAllegati}
@@ -15120,7 +15124,7 @@ title={`Apri ${pagina.titolo}`}
               </label>
               <button
                 type="button"
-                onClick={
+                data-guida={registrazioneAttiva ? 'qu-ferma-audio' : 'qu-audio'} onClick={
                   registrazioneAttiva
                     ? fermaRegistrazione
                     : () => void avviaRegistrazione()
@@ -15164,7 +15168,7 @@ minWidth: 280,
               {onApriGalleria && (
                 <button
                   type="button"
-                  onClick={onApriGalleria}
+                  data-guida="qu-galleria" onClick={onApriGalleria}
                   style={buttonSecondary}
                 >
                   Apri Galleria
@@ -15192,10 +15196,10 @@ minWidth: 280,
                       background: "#fff",
                     }}
                   >
-                    {allegato.storage_path.startsWith('file:') ? <a href={allegato.url} download={allegato.nome_file}>Scarica {allegato.nome_file}</a> : (progettoQuadernoId || allegato.storage_bucket === 'quaderno-sopralluoghi') ? <AllegatoQuadernoPrivato allegato={allegato} supabase={supabase} /> : <>
+                    {allegato.storage_path.startsWith('file:') ? <a data-guida="qu-scarica-allegato" href={allegato.url} download={allegato.nome_file}>Scarica {allegato.nome_file}</a> : (progettoQuadernoId || allegato.storage_bucket === 'quaderno-sopralluoghi') ? <AllegatoQuadernoPrivato allegato={allegato} supabase={supabase} /> : <>
                     {isAllegatoImmagine(allegato) && (
                       <a
-                        href={allegato.url}
+                        data-guida="qu-apri-foto" href={allegato.url}
                         target="_blank"
                         rel="noreferrer"
                         style={{ display: "block" }}
@@ -15223,7 +15227,7 @@ minWidth: 280,
                       />
                     )}
                     <a
-                      href={allegato.url}
+                      data-guida="qu-apri-foto" href={allegato.url}
                       target="_blank"
                       rel="noreferrer"
                       style={{ display: "block", marginTop: 8 }}
@@ -15233,7 +15237,7 @@ minWidth: 280,
                     </>}
                     <button
                       type="button"
-                      onClick={() => void eliminaAllegato(allegato)}
+                      data-guida="qu-elimina-allegato" onClick={() => void eliminaAllegato(allegato)}
                       style={{ ...buttonSecondary, marginTop: 8 }}
                     >
                       Elimina
@@ -15273,7 +15277,7 @@ minWidth: 280,
                 </div>
                 <button
                   type="button"
-                  onClick={() => void analizzaNota()}
+                  data-guida="qu-analizza" onClick={() => void analizzaNota()}
                   style={buttonPrimary}
                 >
                   <IconaApp nome="Sparkles" /> Analizza nota

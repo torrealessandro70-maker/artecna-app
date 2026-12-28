@@ -31,9 +31,9 @@ function RigaComputo({ voce, indice, conferma }: {
   return <li style={{ padding: 12, borderBottom: '1px solid var(--ao-border)', background: dubbia ? 'var(--ao-soft)' : undefined }}>
     <small>{origineComputo(c) || 'Lavorazione ' + (indice + 1)}{voce.codice && ' · ' + voce.codice}</small>
     {c?.daScansione && (dubbia || modifica) && conferma ? <div style={{ display: 'grid', gap: 6, marginBlock: 8 }}>
-      <label>Codice letto <input value={codice} onChange={e => setCodice(e.target.value)} /></label>
+      <label data-guida="so-codice">Codice letto <input value={codice} onChange={e => setCodice(e.target.value)} /></label>
       <label>Descrizione della lavorazione
-        <textarea rows={4} style={{ display: 'block', width: '100%', resize: 'vertical' }} value={descrizione}
+        <textarea data-guida="so-descrizione" rows={4} style={{ display: 'block', width: '100%', resize: 'vertical' }} value={descrizione}
           onChange={e => setDescrizione(e.target.value)} />
       </label>
     </div> : <div style={{ margin: '4px 0' }}>{voce.descrizione}</div>}
@@ -43,13 +43,13 @@ function RigaComputo({ voce, indice, conferma }: {
     {(dubbia || modifica) && conferma ? <>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'end', margin: '8px 0' }}>
         <label>Quantità
-          <input style={{ display: 'block', width: '9em' }} inputMode="decimal" value={q} onChange={e => setQ(e.target.value)} />
+          <input data-guida="so-quantita" style={{ display: 'block', width: '9em' }} inputMode="decimal" value={q} onChange={e => setQ(e.target.value)} />
         </label>
         <label>U.M.
-          <input style={{ display: 'block', width: '7em' }} value={um} onChange={e => setUm(e.target.value)} />
+          <input data-guida="so-um" style={{ display: 'block', width: '7em' }} value={um} onChange={e => setUm(e.target.value)} />
         </label>
         {c?.daScansione && <label>Prezzo unitario nel PDF (€)
-          <input style={{ display: 'block', width: '10em' }} inputMode="decimal" placeholder="Se presente"
+          <input data-guida="so-prezzo" style={{ display: 'block', width: '10em' }} inputMode="decimal" placeholder="Se presente"
             value={unitario} onChange={e => setUnitario(e.target.value)} />
         </label>}
       </div>
@@ -58,10 +58,10 @@ function RigaComputo({ voce, indice, conferma }: {
       {importo != null && <div>Importo nel file: {euro.format(importo)}</div>}
       {prezzo != null && <div>Prezzo unitario {decimale(prezzo)} € · Risultato: {calcolato == null ? '—' : euro.format(calcolato)}</div>}
       {differenza && <p>Il risultato è diverso dall’importo nel file. Controlla la quantità o correggi il file prima di procedere.</p>}
-      <button type="button" disabled={!valido} onClick={() => {
+      <button data-guida="so-conferma-riga" type="button" disabled={!valido} onClick={() => {
         if (valore !== undefined && valido) { conferma(indice, valore, um, c?.daScansione ? { codice, descrizione, prezzo } : undefined); setModifica(false) }
       }}>{differenza ? 'Conferma e usa ' + euro.format(calcolato!) : c?.daScansione ? 'Conferma riga letta' : 'Conferma quantità e U.M.'}</button>
-      {!dubbia && <button type="button" onClick={() => {
+      {!dubbia && <button data-guida="so-annulla-riga" type="button" onClick={() => {
         setQ(decimale(voce.quantita)); setUm(voce.unita ?? ''); setModifica(false)
         setCodice(voce.codice ?? ''); setDescrizione(voce.descrizione); setUnitario(decimale(voce.prezzo))
       }}>Annulla</button>}
@@ -71,10 +71,10 @@ function RigaComputo({ voce, indice, conferma }: {
       {calcolato != null && ' = ' + euro.format(calcolato)}
       {c?.quantitaConfermata && ' · Confermata'}
       {differenza && ' · Nel file ' + euro.format(importo)}
-      {conferma && <button type="button" onClick={() => setModifica(true)} style={{ marginLeft: 8 }}>Correggi</button>}
+      {conferma && <button data-guida="so-correggi-riga" type="button" onClick={() => setModifica(true)} style={{ marginLeft: 8 }}>Correggi</button>}
     </div>}
     {(voce.testoOrigine || c?.ubicazioneDimensioni) && <details open={dubbia && voce.quantita == null || undefined}>
-      <summary>Riga originale e misure</summary>
+      <summary data-guida="so-riga-originale">Riga originale e misure</summary>
       <div style={{ whiteSpace: 'pre-wrap' }}>{[voce.testoOrigine, c?.ubicazioneDimensioni].filter(Boolean).join('\n')}</div>
     </details>}
   </li>
@@ -91,8 +91,8 @@ export default function ControlloComputo({ voci, conferma }: { voci: VoceAnalizz
       : 'Quantità e unità di misura presenti per tutte le voci.'}
       {senzaPrezzo > 0 && ' Voci senza prezzo: ' + senzaPrezzo + '. Il totale può essere parziale.'}</p>
     <details open={daControllare > 0 || undefined}>
-      <summary style={{ cursor: 'pointer' }}>Controlla lavorazioni e quantità ({voci.length})</summary>
-      {daControllare > 0 && <label><input type="checkbox" checked={tutte} onChange={e => setTutte(e.target.checked)} /> Mostra anche le righe senza avvisi</label>}
+      <summary data-guida="so-controlla-computo" style={{ cursor: 'pointer' }}>Controlla lavorazioni e quantità ({voci.length})</summary>
+      {daControllare > 0 && <label data-guida="so-tutte-righe"><input type="checkbox" checked={tutte} onChange={e => setTutte(e.target.checked)} /> Mostra anche le righe senza avvisi</label>}
       <ol style={{ margin: '8px 0', padding: 0, listStyle: 'none', maxHeight: '55vh', overflow: 'auto', overflowWrap: 'anywhere' }}>
         {voci.map((v, i) => (tutte || !daControllare || controlloRichiesto(v)) &&
           <RigaComputo key={i} voce={v} indice={i} conferma={conferma} />)}

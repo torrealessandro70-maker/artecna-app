@@ -25,8 +25,8 @@
   border:1px solid var(--ao-border);background:var(--ao-surface);border-radius:var(--ao-radius-small)
 }
 .g-testa button,.g-aiuto .g-riga button[aria-label]{width:44px;flex-shrink:0}
-.g-aree{gap:4px;padding:4px;background:var(--ao-page);border-radius:var(--ao-radius-small);flex-wrap:wrap}
-.g-aree button{flex:1 1 auto;padding-inline:8px;background:transparent;border-color:transparent}
+.g-aree{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:var(--ao-page);border-radius:var(--ao-radius-small)}
+.g-aree button{padding-inline:8px;background:transparent;border-color:transparent}
 .g-aree button[aria-pressed=true],.g-aiuto .g-riga .g-primario{
   background:var(--ao-action);color:var(--ao-on-action);border-color:var(--ao-action)
 }
@@ -71,4 +71,8 @@
   .g-scelte .g-opzione>span:first-child{height:34px}
   .g-scelte .g-opzione svg{width:20px}
   .g-aiuto,.ao-app-shell main .g-aiuto{padding:10px}
+}
+
+@media(max-width:395px){
+  .g-aree{grid-template-columns:repeat(2,minmax(0,1fr))}
 }

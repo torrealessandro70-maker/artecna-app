@@ -38,7 +38,7 @@ export default function AllegatoQuadernoPrivato({ allegato, supabase }: { allega
   return <div>
     {url && allegato.mime_type?.startsWith('image/') && <img src={url} alt={allegato.nome_file} style={{ width: '100%', height: 140, objectFit: 'cover' }} />}
     {url && allegato.tipo === 'audio' && <audio controls src={url} style={{ width: '100%' }} />}
-    <button type="button" onClick={() => void apri()}>Apri {allegato.nome_file}</button>
+    <button data-guida="qu-apri-allegato" type="button" onClick={() => void apri()}>Apri {allegato.nome_file}</button>
     {errore && <p role="alert">{errore}</p>}
   </div>
 }

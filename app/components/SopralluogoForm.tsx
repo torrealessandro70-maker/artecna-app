@@ -66,22 +66,22 @@ export default function SopralluogoForm({
   buttonSecondary,
 }: Props) {
   return (
-    <div style={{ display: 'grid', gap: 10, marginBottom: 20 }}>
-      <input
+    <div data-guida-scope="so-form" style={{ display: 'grid', gap: 10, marginBottom: 20 }}>
+      <input data-guida="so-cliente"
         placeholder="Cliente"
         aria-label="Cliente" value={clienteSopralluogo}
         onChange={(e) => setClienteSopralluogo(e.target.value)}
       />
 
      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-  <input
+  <input data-guida="so-telefono"
     placeholder="Telefono"
     aria-label="Telefono" value={telefonoSopralluogo}
     onChange={(e) => setTelefonoSopralluogo(e.target.value)}
     style={{ ...inputStyle, flex: 1 }}
   />
 
-  <a
+  <a data-guida="so-chiama"
     href={telefonoSopralluogo ? `tel:${telefonoSopralluogo}` : '#'}
     onClick={(e) => {
       if (!telefonoSopralluogo) {
@@ -100,7 +100,7 @@ export default function SopralluogoForm({
     <IconaApp nome="Phone" /> Chiama
   </a>
 
-  <a
+  <a data-guida="so-whatsapp"
     href={
       telefonoSopralluogo
         ? `https://wa.me/${telefonoSopralluogo.replace(/\D/g, '')}`
@@ -127,14 +127,14 @@ export default function SopralluogoForm({
 </div>
 
      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-  <input
+  <input data-guida="so-indirizzo"
     placeholder="Indirizzo"
     aria-label="Indirizzo" value={indirizzoSopralluogo}
     onChange={(e) => setIndirizzoSopralluogo(e.target.value)}
     style={{ ...inputStyle, flex: 1 }}
   />
 
-  <a
+  <a data-guida="so-mappa"
     href={
       indirizzoSopralluogo
         ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(
@@ -182,7 +182,7 @@ export default function SopralluogoForm({
   </div>
 )}
       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-        <input
+        <input data-guida="so-geolocalizzazione"
           placeholder="Geolocalizzazione"
           aria-label="Geolocalizzazione" value={geolocalizzazioneSopralluogo}
           onChange={(e) =>
@@ -191,7 +191,7 @@ export default function SopralluogoForm({
           style={{ flex: 1 }}
         />
 
-        <button
+        <button data-guida="so-posizione"
           type="button"
           onClick={rilevaGeolocalizzazioneSopralluogo}
           style={buttonSecondary}
@@ -200,7 +200,7 @@ export default function SopralluogoForm({
         </button>
       </div>
 
-      <input
+      <input data-guida="so-data"
         type="date"
         aria-label="Data sopralluogo" value={dataSopralluogo}
         onChange={(e) => setDataSopralluogo(e.target.value)}
@@ -209,7 +209,7 @@ export default function SopralluogoForm({
       <div>
         <label>Ora appuntamento</label>
 
-        <input
+        <input data-guida="so-ora"
           type="time"
           aria-label="Ora appuntamento" value={oraSopralluogo}
           onChange={(e) => setOraSopralluogo(e.target.value)}
@@ -220,7 +220,7 @@ export default function SopralluogoForm({
       <div>
         <label>Promemoria</label>
 
-        <input
+        <input data-guida="so-promemoria"
           type="text"
           placeholder="Es: chiamare cliente prima"
           aria-label="Promemoria" value={promemoriaSopralluogo}
@@ -231,7 +231,7 @@ export default function SopralluogoForm({
         />
       </div>
 
-      <input
+      <input data-guida="so-tipo"
         placeholder="Tipo lavoro"
         aria-label="Tipo lavoro" value={tipoLavoroSopralluogo}
         onChange={(e) =>
@@ -239,14 +239,14 @@ export default function SopralluogoForm({
         }
       />
 
-      <textarea
+      <textarea data-guida="so-note"
         placeholder="Note sopralluogo"
         aria-label="Note sopralluogo" value={noteSopralluogo}
         onChange={(e) => setNoteSopralluogo(e.target.value)}
         style={{ minHeight: 100 }}
       />
 
-      <button data-visual-action="primary"
+      <button data-guida="so-salva" data-visual-action="primary"
         onClick={salvaSopralluogo}
         style={buttonPrimary}
       >

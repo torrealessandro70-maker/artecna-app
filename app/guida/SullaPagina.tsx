@@ -49,7 +49,7 @@ export default function SullaPagina({ partenza, fine }: Props) {
       if(!nuovo){
         // Durante il passaggio da Agenda ad Attività la scheda può essere in caricamento.
         const area=document.querySelector<HTMLElement>('[data-nav-item][aria-current="page"]')?.dataset.navItem
-        if(area && !['agenda','attivita','rapportini'].includes(area))fine()
+        if(area && !['agenda','attivita','rapportini','sopralluoghi','quaderno','creaPreventivo','registro'].includes(area))fine()
         else if(!attesa)attesa=window.setTimeout(fine,5000)
         return
       }
@@ -68,7 +68,8 @@ export default function SullaPagina({ partenza, fine }: Props) {
       cancelAnimationFrame(frame)
       frame=requestAnimationFrame(aggiorna)
     })
-    osservatore.observe(principale,{subtree:true,childList:true,attributes:true,attributeFilter:['open','hidden']})
+    osservatore.observe(document.body,{subtree:true,childList:true,attributes:true,
+      attributeFilter:['open','hidden','aria-current','data-guida','data-guida-scope','inert']})
     const esci=(e:KeyboardEvent)=>{
       if(e.key==='Escape'){
         e.preventDefault()

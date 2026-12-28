@@ -2,18 +2,19 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, MousePointer2, Pause, Play, RotateCcw } from 'lucide-react'
+import type { Area } from './PulsanteGuida'
+import { esempiG3 } from './esempiG3'
 import './esercitazione.css'
 
-type Area = 'agenda' | 'attivita' | 'rapportini'
 type Props = { area: Area; automatico: boolean; onFine: () => void }
 
-type Passaggio = {
+export type Passaggio = {
   schermata: string
   titolo: string
   testo: string
   comando: string
   dati?: [string, string][]
-  campo?: 'scelta' | 'durata' | 'ora' | 'pausa'
+  campo?: 'scelta' | 'durata' | 'ora' | 'pausa' | 'testo' | 'prezzo'
   risposta?: string
   alternativa?: string
 }
@@ -36,6 +37,7 @@ const salva: Passaggio = {
   testo: '5,5 ore equivalgono a 5 ore e 30 minuti. Verifica la prestazione e prova a salvare il rapportino.',
 }
 const percorsi: Record<Area, Passaggio[]> = {
+  ...esempiG3,
   agenda: [
     { schermata: 'Agenda', titolo: 'Apri la scheda completa', comando: 'Apri in Attività',
       dati: [['Attività', lavoro], ['Cantiere', cantiere], ['Responsabile', 'Luca'], ['Orario', turno]],
@@ -99,10 +101,13 @@ function Esempio({ passo, auto, valore, modifica, avanti }: {
       </select>
     </label> : passo.campo ? <div className="ges-riga">
       <label>{passo.comando}
-        <input data-bersaglio type={passo.campo === 'ora' ? 'time' : 'number'} value={valore} readOnly={auto}
+        <input data-bersaglio type={passo.campo === 'ora' ? 'time' : passo.campo === 'testo' ? 'text' : 'number'}
+          autoComplete="off" maxLength={passo.campo === 'testo' ? 65 : undefined} value={valore} readOnly={auto}
+          {...(passo.campo === 'prezzo' ? {min: 0, step: '0.01', inputMode: 'decimal' as const} : {})}
           {...(passo.campo === 'pausa' ? {min: 0, max: 359, inputMode: 'numeric' as const} : {})}
           onChange={e => modifica(e.target.value)} />
       </label>
+      {passo.campo === 'prezzo' && <output aria-live="polite">Totale <b>{(Number(valore)*24).toLocaleString('it-IT',{style:'currency',currency:'EUR'})}</b></output>}
       {passo.campo === 'pausa' && <output aria-live="polite">Ore <b>{ore}</b></output>}
     </div> : <div className="ges-riga">
       {passo.comando === 'Apri in Attività' && <button type="button" disabled>Modifica</button>}
@@ -112,6 +117,15 @@ function Esempio({ passo, auto, valore, modifica, avanti }: {
       </button>
     </div>}
   </>
+}
+
+const risultati: Record<Area, string> = {
+  agenda: 'Luca ha lavorato 5 ore e 30 minuti, al netto della pausa.',
+  attivita: 'Luca ha in programma 6 ore a Villa Aurora, dalle 08:00 alle 14:00.',
+  rapportini: 'Luca ha lavorato 5 ore e 30 minuti, al netto della pausa.',
+  sopralluoghi: 'La visita di esempio a Villa Aurora è fissata per le 09:30. Nel Quaderno potrai annotare le misure.',
+  quaderno: 'Il rilievo di esempio è pronto. Puoi ora provare «Preventivi» per trasformare i 24 m² in una voce.',
+  preventivi: 'Il preventivo di esempio per i 24 m² del terrazzo ammonta a 600,00 €.',
 }
 
 function Simulazione({ area, automatico, onFine }: Props) {
@@ -136,7 +150,12 @@ function Simulazione({ area, automatico, onFine }: Props) {
     setRisposta('')
   }
   function avanti() {
-    if (!auto && passo.risposta && risposta !== passo.risposta) { setErrore(true); return }
+    if (!auto && passo.risposta) {
+      const uniforme = (s: string) => s.trim().toLowerCase().replace(/m[²2]/g, 'mq').replace(/\s+/g,' ')
+      const valida = passo.campo === 'prezzo' ? Number(risposta) === Number(passo.risposta)
+        : uniforme(risposta) === uniforme(passo.risposta)
+      if (!valida) { setErrore(true); return }
+    }
     vai(indice + 1)
   }
   function riparti(demo: boolean) {
@@ -209,8 +228,7 @@ function Simulazione({ area, automatico, onFine }: Props) {
     <div className="ges-fine" role="status">
       <CheckCircle2 size={30} aria-hidden="true" />
       <strong>{auto ? 'Dimostrazione conclusa' : 'Prova completata'}</strong>
-      <p>{area === 'attivita' ? 'Luca ha in programma 6 ore a Villa Aurora, dalle 08:00 alle 14:00.' :
-        'Luca ha lavorato 5 ore e 30 minuti, al netto della pausa.'} Nessun dato aziendale è stato modificato.</p>
+      <p>{risultati[area]} Nessun dato aziendale è stato modificato.</p>
     </div>
     <div className="ges-nav">
       <button type="button" onClick={() => riparti(true)}><RotateCcw size={16} aria-hidden="true" />Rivedi</button>
@@ -237,7 +255,7 @@ function Simulazione({ area, automatico, onFine }: Props) {
         <MousePointer2 size={27} />
       </span>}
     </div>
-    {errore && <p className="ges-errore" role="alert">Per questa prova scegli {passo.risposta}{passo.campo === 'durata' ? ' h' : passo.campo === 'pausa' ? ' minuti' : ''}.</p>}
+    {errore && <p className="ges-errore" role="alert">Per questa prova usa «{passo.risposta}»{passo.campo === 'durata' ? ' h' : passo.campo === 'pausa' ? ' minuti' : ''}.</p>}
     <div className="ges-nota">Simulazione con dati di esempio. Nessun salvataggio reale.</div>
     <div className="ges-nav">
       <button type="button" disabled={!indice} onClick={() => vai(indice - 1)}><ChevronLeft size={16} aria-hidden="true" />Indietro</button>

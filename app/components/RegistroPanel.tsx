@@ -54,7 +54,7 @@ export default function RegistroPanel(props: any) {
   }
 
  return (
-  <section className="e9-financial">
+  <section className="e9-financial" data-guida-scope={p.registroTab === 'preventivi' ? 'pr-registro' : undefined}>
     {!ingresso && <RegistroHeaderToolbar
         registroTab={p.registroTab}
         azzeraFiltriFornitori={azzeraFiltriFornitori}
@@ -74,8 +74,8 @@ export default function RegistroPanel(props: any) {
 
    {p.registroTab === 'cantieri' && <button type="button" onClick={p.apriElencoCantieri} style={p.buttonSecondary}>Apri Registro cantieri</button>}
      {p.registroTab === 'preventivi' && <>
-       {!ingresso && <button type="button" disabled={manuale !== undefined} onClick={() => setNuovo(v => !v)}><IconaApp nome="Plus" /> Nuovo preventivo</button>}
-       {nuovo && <div aria-label="Modalità nuovo preventivo"><button type="button" onClick={() => { p.setSezioneAttiva('sopralluoghi'); setNuovo(false) }}>Genera con AI</button><button type="button" onClick={() => { setManuale(null); setNuovo(false) }}>Compila manualmente</button></div>}
+       {!ingresso && <button type="button" data-guida="pr-nuovo" disabled={manuale !== undefined} onClick={() => setNuovo(v => !v)}><IconaApp nome="Plus" /> Nuovo preventivo</button>}
+       {nuovo && <div aria-label="Modalità nuovo preventivo"><button type="button" data-guida="pr-da-ai" onClick={() => { p.setSezioneAttiva('sopralluoghi'); setNuovo(false) }}>Genera con AI</button><button type="button" data-guida="pr-manuale" onClick={() => { setManuale(null); setNuovo(false) }}>Compila manualmente</button></div>}
        {manuale !== undefined && <PreventivoManualeFocus titolo={manuale?.json_voci_ai[0]?.quaderno_preventivo_id ? 'Preventivo da Quaderno' : undefined} contesto="Registro · Preventivi" etichettaRitorno={ingresso ? "← Torna al preventivo" : "← Torna al Registro"} onChiudi={() => { if (window.confirm('Chiudere il preventivo? Le modifiche non salvate saranno perse.')) setManuale(undefined) }}><PreventivoManualePanel key={manuale?.id || 'nuovo'} db={supabase} cantieri={p.cantieri} iniziale={manuale || undefined} chiudi={() => setManuale(undefined)} salvato={async documento => {
          if (documento?.id && p.preventivoRegistroEdit === documento.id) {
            setPreventivoRegistroCantiere(documento.cantiere)
@@ -124,8 +124,8 @@ export default function RegistroPanel(props: any) {
       <PreventivoManualeFocus occupata={p.preventivoOccupato} titolo="Revisione AI" contesto={preventivoRevisione?.nome_file || 'Registro · Preventivi'} etichettaRitorno={ingresso ? "← Torna al preventivo" : "← Torna al Registro"} onChiudi={() => p.setMostraRevisionePreventivoAi(false)}>
       {revisione > 0 && <p>Revisione {revisione} nel Registro</p>}
       {bloccato && <p>Revisione bloccata. Puoi generare il file salvato dal Registro.</p>}
-      <fieldset disabled={p.preventivoOccupato || bloccato} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
-      {preventivoRevisione?.natura !== 'integrativo' && preventivoRevisione?.origine_ai && !preventivoRevisione.approvato && p.preventivoRegistroEdit === String(preventivoRevisione.id) && <button data-visual-action="primary" type="button" onClick={() => p.approvaPreventivoAiECreaCantiere(preventivoRevisione, true)} style={{ ...p.buttonPrimary, backgroundColor: 'var(--ao-emphasis)', marginBottom: 16 }}><IconaApp nome="CircleCheck" /> Salva, approva e crea cantiere</button>}
+      <fieldset data-guida-scope="pr-revisione" disabled={p.preventivoOccupato || bloccato} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+      {preventivoRevisione?.natura !== 'integrativo' && preventivoRevisione?.origine_ai && !preventivoRevisione.approvato && p.preventivoRegistroEdit === String(preventivoRevisione.id) && <button data-guida="pr-approva-salva" data-visual-action="primary" type="button" onClick={() => p.approvaPreventivoAiECreaCantiere(preventivoRevisione, true)} style={{ ...p.buttonPrimary, backgroundColor: 'var(--ao-emphasis)', marginBottom: 16 }}><IconaApp nome="CircleCheck" /> Salva, approva e crea cantiere</button>}
       <RevisionePreventivoAiPanel confermaInCorso={p.preventivoOccupato || bloccato} key={preventivoRevisione?.id}
     prezziRiferimento={p.prezziRiferimento}
     memoriaRiferimento={p.memoriaRiferimento}

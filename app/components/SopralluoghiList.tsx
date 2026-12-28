@@ -133,7 +133,7 @@ const [sopralluoghiInLavorazione, setSopralluoghiInLavorazione] = useState<strin
     const selezionato = campoOrdinamento === campo
     return (
       <th key={titolo} scope="col" style={excelTh} aria-sort={selezionato ? (direzioneOrdinamento === 'asc' ? 'ascending' : 'descending') : 'none'}>
-        <button type="button" onClick={() => cambiaOrdinamento(campo)} style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer' }}>
+        <button data-guida={campo === 'data' ? 'so-ordina-data' : 'so-ordina-cliente'} type="button" onClick={() => cambiaOrdinamento(campo)} style={{ background: 'none', border: 0, padding: 0, font: 'inherit', color: 'inherit', cursor: 'pointer' }}>
           {titolo}{selezionato ? (direzioneOrdinamento === 'asc' ? <IconaApp nome="ArrowUp" /> : <IconaApp nome="ArrowDown" />) : ''}
         </button>
       </th>
@@ -270,17 +270,17 @@ const toggleInLavorazione = (id: string) => {
       <div className="sopralluoghi-filtri" style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'end', marginBottom: 12 }}>
         <label style={{ display: 'grid', gap: 4 }}>
           Da
-          <input type="date" value={dataDaSopralluogo} onChange={(event) => setDataDaSopralluogo(event.target.value)} />
+          <input data-guida="so-da" type="date" value={dataDaSopralluogo} onChange={(event) => setDataDaSopralluogo(event.target.value)} />
         </label>
         <label style={{ display: 'grid', gap: 4 }}>
           A
-          <input type="date" value={dataASopralluogo} onChange={(event) => setDataASopralluogo(event.target.value)} />
+          <input data-guida="so-a" type="date" value={dataASopralluogo} onChange={(event) => setDataASopralluogo(event.target.value)} />
         </label>
         <label style={{ display: 'grid', gap: 4, flex: '1 1 240px' }}>
           Cerca sopralluogo
-          <input type="search" value={ricercaSopralluogo} onChange={(event) => setRicercaSopralluogo(event.target.value)} />
+          <input data-guida="so-cerca" type="search" value={ricercaSopralluogo} onChange={(event) => setRicercaSopralluogo(event.target.value)} />
         </label>
-        <button type="button" style={{ ...buttonSecondary, width: 'auto' }} onClick={() => {
+        <button data-guida="so-reset" type="button" style={{ ...buttonSecondary, width: 'auto' }} onClick={() => {
           setRicercaSopralluogo('')
           setDataDaSopralluogo('')
           setDataASopralluogo('')
@@ -303,7 +303,7 @@ const toggleInLavorazione = (id: string) => {
 
         <div aria-label="Navigazione sopralluoghi" style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}>
         {azioneNuovo}
-        <button
+        <button data-guida="so-archivio"
   type="button"
   onClick={() =>
     setMostraElencoSopralluoghi(!mostraElencoSopralluoghi)
@@ -342,7 +342,7 @@ const toggleInLavorazione = (id: string) => {
 </div>
 
     <div role="region" aria-label="Tabella archivio sopralluoghi" tabIndex={0} style={{ overflowX: 'auto', containerType: 'inline-size', containerName: 'sopralluoghi-lista', minWidth: 0 }}><table className="sopralluoghi-tabella sopralluoghi-attivi-tabella" style={{ ...excelTable, tableLayout: 'fixed' }}><colgroup><col style={{ width: '9%' }} /><col style={{ width: '16%' }} /><col style={{ width: '18%' }} /><col style={{ width: '29%' }} /><col style={{ width: '12%' }} /><col style={{ width: '16%' }} /></colgroup><thead><tr>{['Data', 'Cliente', 'Indirizzo', 'Intervento / Note', 'Stato', 'Azioni'].map(intestazioneOrdinabile)}</tr></thead><tbody>{attiviFiltrati.map((s) => (
-    <tr key={s.id}
+    <tr data-guida="so-continua" key={s.id}
 role="button"
 tabIndex={0}
 onClick={() => {
@@ -368,7 +368,7 @@ onKeyDown={(event) => {
         <td style={{ ...excelTd, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{evidenziaTesto([s.tipo_lavoro, s.note].filter(Boolean).join('\n') || '-')}</td>
         <td style={excelTd}><span className="sopralluoghi-attivi-stato">{s.stato === 'da_preventivare' ? 'Da preventivare' : s.stato === 'preventivo_creato' ? 'Preventivo creato' : s.stato === 'convertito_in_cantiere' ? 'Convertito in cantiere' : s.stato || '-'}</span></td>
 <td style={excelTd}>
-<div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button data-visual-action="primary"
+<div data-guida="so-continua" style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}><button data-visual-action="primary"
     type="button"
     onClick={(event) => {
       event.stopPropagation()
@@ -385,11 +385,11 @@ onKeyDown={(event) => {
   >
     <IconaApp nome="Pencil" /> Continua sopralluogo
   </button>
-<button type="button" onClick={(event) => {
+<button data-guida="so-archivia" type="button" onClick={(event) => {
     event.stopPropagation()
     if (confirm('Chiudere e archiviare questo sopralluogo? Questa organizzazione è locale al browser.')) toggleInLavorazione(String(s.id))
   }} style={{ ...buttonSecondary, minHeight: 44 }}>Chiudi e archivia</button>
-<button
+<button data-guida="so-fascicolo"
       type="button"
       onClick={(event) => {
         event.stopPropagation()
@@ -405,7 +405,7 @@ onKeyDown={(event) => {
     >
       <IconaApp nome="FolderOpen" /> Fascicolo
     </button>
-<button
+<button data-guida="so-pdf"
       type="button"
       onClick={(event) => {
         event.stopPropagation()
@@ -419,7 +419,7 @@ onKeyDown={(event) => {
     >
       <IconaApp nome="FileText" /> PDF
     </button>
-<button
+<button data-guida="so-preventivo"
       type="button"
       onClick={(event) => {
         event.stopPropagation()
@@ -465,7 +465,7 @@ onKeyDown={(event) => {
 >
   {s.id && (
     <>
-<button
+<button data-guida="so-in-lavorazione"
   type="button"
   onClick={() => toggleInLavorazione(String(s.id))}
   style={{
@@ -494,7 +494,7 @@ onKeyDown={(event) => {
   )}
 
 
-                  <button data-visual-action="primary"
+                  <button data-guida="so-apri" data-visual-action="primary"
                     type="button"
                     onClick={async () => {
                       setUltimoSopralluogo(s)
@@ -529,7 +529,7 @@ onKeyDown={(event) => {
                     <IconaApp nome="Search" /> Apri sopralluogo
                   </button>
 
-                  <button
+                  <button data-guida="so-elimina"
                     type="button"
                     onClick={() => eliminaSopralluogo(s.id)}
                     style={{

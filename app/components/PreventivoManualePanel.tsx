@@ -170,7 +170,7 @@ export default function PreventivoManualePanel({ db, cantieri, iniziale, cantier
     } catch (e) { setIncerto(true); setErrore(e instanceof Error ? e.message : 'Salvataggio non confermato') }
     finally { inCorso.current = false; setBusy(false) }
   }
-  return <section className="qw-surface" aria-label={progettoId ? 'Revisione da Quaderno' : 'Nuovo preventivo manuale'}>
+  return <section data-guida-scope="pr-manuale" className="qw-surface" aria-label={progettoId ? 'Revisione da Quaderno' : 'Nuovo preventivo manuale'}>
     {!daStrumenti && <h3>{progettoId ? 'Preventivo da Quaderno' : iniziale ? 'Modifica preventivo manuale' : 'Nuovo preventivo manuale'}</h3>}
     {apriQuaderno && progettoId && <QuadernoPreventivoPanel progettoId={progettoId} onChiudi={() => setApriQuaderno(false)}
       onSviluppa={aggiornata => {
@@ -182,10 +182,10 @@ export default function PreventivoManualePanel({ db, cantieri, iniziale, cantier
       }} />}
     <fieldset disabled={busy || incerto || apriQuaderno} style={assistito ? { border: 'none', padding: 0, margin: 0 } : undefined}>
       {progettoId && <div style={{ display: 'grid', justifyItems: 'start', gap: 8, marginBottom: 16, overflowWrap: 'anywhere' }}>
-        <button type="button" onClick={() => setApriQuaderno(true)}><IconaApp nome="NotebookPen" /> Apri Quaderno</button>
+        <button data-guida="pr-apri-quaderno" type="button" onClick={() => setApriQuaderno(true)}><IconaApp nome="NotebookPen" /> Apri Quaderno</button>
         {fonte ? <>
-          <details><summary>Appunti · {fonte.titolo}</summary><p style={{ whiteSpace: 'pre-wrap' }}>{fonte.testo || 'Nessun appunto scritto.'}</p></details>
-          {fonte.testo.trim() && <button type="button" data-visual-action="primary" onClick={genera}>
+          <details><summary data-guida="pr-appunti">Appunti · {fonte.titolo}</summary><p style={{ whiteSpace: 'pre-wrap' }}>{fonte.testo || 'Nessun appunto scritto.'}</p></details>
+          {fonte.testo.trim() && <button data-guida="pr-genera" type="button" data-visual-action="primary" onClick={genera}>
             <IconaApp nome="Sparkles" /> {voci.length || originali.length ? 'Suggerisci altre voci dal Quaderno' : 'Genera preventivo con AI'}
           </button>}
           {busy && <p role="status">Operazione in corso…</p>}
@@ -194,15 +194,15 @@ export default function PreventivoManualePanel({ db, cantieri, iniziale, cantier
             : 'Per usare l’AI, apri il Quaderno e scrivi lavori e misure. Puoi anche inserire le voci manualmente.'}</p>
         </> : <p>Per nuovi suggerimenti apri il Quaderno e scegli «Salva e vai al preventivo». Le tue voci restano in bozza.</p>}
       </div>}
-      <label>Cliente <input value={cliente} onChange={e => setCliente(e.target.value)} /></label>
-      <label>Cantiere <select value={cantiere} onChange={e => { if (variante && !window.confirm("Cambiare Cantiere e chiudere la revisione Integrativo non salvata?")) return; setCantiere(e.target.value); setVariante(''); setVarianti([]); const c = cantieri.find(c => c.id === e.target.value); if (c?.cliente) setCliente(c.cliente) }}><option value="">Non ancora assegnato</option>{cantieri.filter(c => c.id).map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>
-      <label>Titolo <input value={titolo} onChange={e => setTitolo(e.target.value)} /></label>
-      <label>Data <input type="date" value={data} onChange={e => setData(e.target.value)} /></label>
-      {!assistito && <label>Tipo <select disabled={!!iniziale || voci.length > 0} value={tipo} onChange={e => setTipo(e.target.value as 'contrattuale' | 'integrativo')}><option value="contrattuale">Contrattuale</option><option value="integrativo">Integrativo</option></select></label>}
+      <label>Cliente <input data-guida="pr-cliente" value={cliente} onChange={e => setCliente(e.target.value)} /></label>
+      <label>Cantiere <select data-guida="pr-cantiere" value={cantiere} onChange={e => { if (variante && !window.confirm("Cambiare Cantiere e chiudere la revisione Integrativo non salvata?")) return; setCantiere(e.target.value); setVariante(''); setVarianti([]); const c = cantieri.find(c => c.id === e.target.value); if (c?.cliente) setCliente(c.cliente) }}><option value="">Non ancora assegnato</option>{cantieri.filter(c => c.id).map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>
+      <label>Titolo <input data-guida="pr-titolo" value={titolo} onChange={e => setTitolo(e.target.value)} /></label>
+      <label>Data <input data-guida="pr-data" type="date" value={data} onChange={e => setData(e.target.value)} /></label>
+      {!assistito && <label>Tipo <select data-guida="pr-tipo" disabled={!!iniziale || voci.length > 0} value={tipo} onChange={e => setTipo(e.target.value as 'contrattuale' | 'integrativo')}><option value="contrattuale">Contrattuale</option><option value="integrativo">Integrativo</option></select></label>}
       {tipo === 'integrativo' && <div><p>Seleziona la Variante bozza: contratto, genealogia e residui vengono riletti dal percorso Step 5. Cliente, titolo e data sono confermati nella revisione Integrativo.</p>
-        <label>Variante <select value={variante} onChange={e => { if (!variante || window.confirm("Cambiare Variante e scartare la revisione non salvata?")) setVariante(e.target.value) }}><option value="">Seleziona una Variante bozza</option>{varianti.map(v => <option key={v.id} value={v.id}>{v.titolo}</option>)}</select></label>
+        <label>Variante <select data-guida="pr-scelta-variante" value={variante} onChange={e => { if (!variante || window.confirm("Cambiare Variante e scartare la revisione non salvata?")) setVariante(e.target.value) }}><option value="">Seleziona una Variante bozza</option>{varianti.map(v => <option key={v.id} value={v.id}>{v.titolo}</option>)}</select></label>
         {variante && <VariantePreventivoIntegrativoPanel key={variante} supabase={db} soloManuale metadatiManuali={{ cliente, titolo, data }} varianteId={variante} onSalvato={() => { void salvato() }} />}
-        <button type="button" onClick={() => { if (window.confirm('Chiudere il preventivo?')) chiudi() }}>Chiudi</button>
+        <button data-guida="pr-chiudi" type="button" onClick={() => { if (window.confirm('Chiudere il preventivo?')) chiudi() }}>Chiudi</button>
       </div>}
       {progettoId && <div ref={revisione} style={{ scrollMarginTop: 16 }} />}
       {avvisi.map(a => <p role="status" key={a}>{a}</p>)}
@@ -221,6 +221,6 @@ export default function PreventivoManualePanel({ db, cantieri, iniziale, cantier
       {assistito && errore && voci.length > 0 && <p>{errore}</p>}
     </fieldset>
     {assistito && pronto && <StampaBozzaPreventivo nome={cliente} titolo={titolo} data={data} voci={voci} />}
-    {!pronto && !daStrumenti && <button type="button" onClick={chiudi}>Chiudi</button>}
+    {!pronto && !daStrumenti && <button data-guida="pr-chiudi" type="button" onClick={chiudi}>Chiudi</button>}
   </section>
 }

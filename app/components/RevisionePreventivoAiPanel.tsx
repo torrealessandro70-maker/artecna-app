@@ -3,6 +3,7 @@
 
 import { totaleVociExcel, centesimiVariante } from '../engines/preventivo/excel-layout'
 import { origineComputo } from '../engines/document-parser/controllo-computo'
+import PulsanteGuida from '../guida/PulsanteGuida'
 import { IconaApp } from '../design/IconaApp'
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import RiferimentiLocaliPrezzo from './RiferimentiLocaliPrezzo'
@@ -402,7 +403,7 @@ useEffect(() => {
               {confronto && riga && <p style={{ marginBlock: 4 }}>
                 {presente ? 'Voce' : 'Possibile doppione della voce'} {confronto.numero} · {riga.descrizione} · {riga.quantita} {riga.unita_misura} · {riga.prezzo_unitario ? formatMoney(riga.prezzo_unitario) : 'Da prezzare'}
               </p>}{' '}
-              <button type="button" disabled={presente || confermaInCorso} onClick={() => aggiungiSuggerimento(v)}>
+              <button data-guida="pr-suggerimento" type="button" disabled={presente || confermaInCorso} onClick={() => aggiungiSuggerimento(v)}>
                 {presente ? 'Già in bozza' : confronto ? 'Confronta con la voce ' + confronto.numero : 'Aggiungi alla bozza'}
               </button>
             </div>
@@ -437,7 +438,7 @@ useEffect(() => {
 
       {modificaBozza && descrizioneSalvata && <label htmlFor="testo-integrativo">Descrizione dell’intervento nel Registro · Controlla che le misure corrispondano alle righe.</label>}
       {assistenzaManuale && <label htmlFor="descrizione-preventivo">Descrizione dell’intervento</label>}
-      <textarea id={assistenzaManuale ? 'descrizione-preventivo' : modificaBozza ? 'testo-integrativo' : undefined} hidden={modificaBozza && !descrizioneSalvata}
+      <textarea data-guida="pr-intervento" id={assistenzaManuale ? 'descrizione-preventivo' : modificaBozza ? 'testo-integrativo' : undefined} hidden={modificaBozza && !descrizioneSalvata}
         value={descrizionePreventivoAi}
         onChange={(e) => setDescrizionePreventivoAi(e.target.value)}
         style={{
@@ -458,7 +459,7 @@ useEffect(() => {
           flexWrap: 'wrap',
         }}
       >
-        <button
+        <button data-guida="pr-annulla"
           type="button"
           onClick={annullaModifica}
           title="Annulla ultima modifica — Ctrl+Z"
@@ -470,7 +471,7 @@ useEffect(() => {
           Annulla
         </button>
 
-        <button
+        <button data-guida="pr-ripristina"
           type="button"
           onClick={ripristinaModifica}
           title="Ripristina modifica — Ctrl+Y"
@@ -564,7 +565,7 @@ return (
     {voce.contestoTecnicoDocumento?.quantitaConfermata && ' · Quantità verificata in analisi'}
   </p>}
   {manuale && <label htmlFor={`descrizione-lavorazione-${index}`}>Descrizione lavorazione</label>}
-  <textarea
+  <textarea data-guida="pr-descrizione"
     id={manuale ? `descrizione-lavorazione-${index}` : undefined}
     value={voce.descrizione || ''}
     onChange={(e) => {
@@ -592,7 +593,7 @@ aggiornaVociConCronologia(nuove)
 </td>
 
                 <td style={excelTd}>
-                  <input
+                  <input data-guida="pr-um"
                     value={voce.unita_misura || ''}
                     disabled={!!integrativo && voce.operazione !== 'nuova'}
                     onChange={(e) => {
@@ -614,7 +615,7 @@ aggiornaVociConCronologia(nuove)
                   title="Tocca per aprire la calcolatrice"
                 >
                   <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <input
+                    <input data-guida="pr-quantita"
                       type="number"
                       value={voce.quantita || 0}
                       onClick={(event) => event.stopPropagation()}
@@ -629,7 +630,7 @@ aggiornaVociConCronologia(nuove)
                       aria-label={`Quantità voce ${index + 1}`}
                       style={{ width: 80, minHeight: 44 }}
                     />
-                    <button
+                    <button data-guida="pr-calcola"
                       type="button"
                       onClick={(event) => {
                         event.stopPropagation()
@@ -652,7 +653,7 @@ aggiornaVociConCronologia(nuove)
                 </td>
 
                 <td style={excelTd}>
-                  <input
+                  <input data-guida="pr-prezzo"
                     type="number"
                     value={voce.prezzo_unitario || 0}
                     aria-label={`Prezzo unitario voce ${index + 1}`}
@@ -670,7 +671,7 @@ aggiornaVociConCronologia(nuove)
                   />
                 </td>
 
-                <td style={excelTd}>{Number.isFinite(totale) ? formatMoney(totale) : 'Massimo 6 decimali'}</td>
+                <td data-guida="pr-totale-voce" style={excelTd}>{Number.isFinite(totale) ? formatMoney(totale) : 'Massimo 6 decimali'}</td>
                 {bozzaDocumento && <td style={{ ...excelTd, minWidth: 220, verticalAlign: 'top' }}>
                   <strong style={{ color: statoPrezzoDocumento(voce) === 'prezzo_affidabile' ? 'var(--ao-positive)' : ['prezzo_non_determinabile', 'stima_ai_sospesa', 'stima_ai_scartata', 'astensione_ai', 'batch_identity_invalid'].includes(statoPrezzoDocumento(voce)) ? 'var(--ao-negative)' : statoPrezzoDocumento(voce) === 'stima_ai_da_controllare' ? 'var(--ao-warning)' : 'var(--ao-warning)' }}>
                     {{ prezzo_documento: 'Prezzo del documento', prezzo_affidabile: 'Prezzo verificato', da_confrontare: 'Prezzo da scegliere', proposta_locale: 'Proposta locale — controllare', stima_ai_supportata: 'Stima AI supportata — proposta', stima_ai_da_controllare: 'Stima AI — controllare', astensione_ai: 'Astensione AI', batch_identity_invalid: 'Identità batch non valida', stima_ai_sospesa: 'Stima ARTECNA — sospesa da verificare', stima_ai_scartata: 'Stima ARTECNA — scartata', prezzo_non_determinabile: 'Prezzo non determinabile', modificato_utente: 'Modificato dall’utente' }[statoPrezzoDocumento(voce)]}
@@ -721,7 +722,7 @@ aggiornaVociConCronologia(nuove)
                       alignItems: 'center',
                     }}
                   >
-                    <button
+                    <button data-guida="pr-su"
                       type="button"
                       onClick={() => spostaVoce(index, -1)}
                       disabled={index === 0}
@@ -740,7 +741,7 @@ aggiornaVociConCronologia(nuove)
                       <IconaApp nome="ArrowUp" />
                     </button>
 
-                    <button
+                    <button data-guida="pr-giu"
                       type="button"
                       onClick={() => spostaVoce(index, 1)}
                       disabled={index === vociPreventivoAi.length - 1}
@@ -762,7 +763,7 @@ aggiornaVociConCronologia(nuove)
                       <IconaApp nome="ArrowDown" />
                     </button>
 
-                    <button
+                    <button data-guida="pr-migliora"
                       type="button"
                       disabled={manuale && !integrativo && !assistenzaManuale}
                       onClick={() => {
@@ -785,7 +786,7 @@ aggiornaVociConCronologia(nuove)
                       Migliora testo
                     </button>
 
-                    <button
+                    <button data-guida="pr-rimuovi"
                       type="button"
                      onClick={() =>
   aggiornaVociConCronologia(
@@ -816,7 +817,7 @@ aggiornaVociConCronologia(nuove)
     <IconaApp nome="TriangleAlert" /> {avviso.replace(/^(?:⚠️?)\s*/, '')}
   </div>}
   <details className="analisi-prezzo-voce" style={{ marginTop: 8 }}>
-    <summary style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', listStyle: 'none', padding: '6px 10px', border: '1px solid var(--ao-border)', borderRadius: 6, background: 'var(--ao-soft)', color: 'var(--ao-text)', fontSize: 14, fontWeight: 600 }}>
+    <summary data-guida="pr-analisi" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, cursor: 'pointer', listStyle: 'none', padding: '6px 10px', border: '1px solid var(--ao-border)', borderRadius: 6, background: 'var(--ao-soft)', color: 'var(--ao-text)', fontSize: 14, fontWeight: 600 }}>
       <span><IconaApp nome="Search" /> Analisi prezzo</span>
       <span className="analisi-prezzo-chevron" aria-hidden="true">›</span>
     </summary>
@@ -870,12 +871,12 @@ aggiornaVociConCronologia(nuove)
                     onInterno={r => aggiornaVociConCronologia(vociCorrentiRef.current.map((v,i)=>i===index?{...v,...r,priceResolutionInvalidated:false}:v))}
                     onUsa={r => aggiornaVociConCronologia(vociCorrentiRef.current.map((v,i)=>i===index?applicaPrezzoWeb(v,r):v))} />}
                   {voce.webPriceApplied && voce.fonte_prezzo !== 'Prezzo manuale' && !voce.priceResolutionInvalidated && <div><p>Origine: Web — Prezzo da verificare. Nessuna maggiorazione automatica.</p>
-                    {!integrativo && !manuale && <label><input type="checkbox" checked={voce.webMemoryConfirmed === true} onChange={e=>{
+                    {!integrativo && !manuale && <label><input data-guida="pr-conferma-web" type="checkbox" checked={voce.webMemoryConfirmed === true} onChange={e=>{
                       if(e.target.checked && !window.confirm('Confermare questo prezzo Web come riferimento da salvare nella memoria ARTECNA?'))return
                       aggiornaVociConCronologia(vociCorrentiRef.current.map((v,i)=>i===index?{...v,webMemoryConfirmed:e.target.checked}:v))
                     }} /> Conferma esplicita per salvare il prezzo Web in memoria ARTECNA</label>}</div>}
                   {media && voce.priceResolution?.status !== 'documento' && (!integrativo || voce.operazione === 'nuova') && (
-  <button type="button"
+  <button data-guida="pr-media" type="button"
     onClick={() => {
       const nuove = vociPreventivoAi.map((voce, i) =>
         i === index
@@ -1001,7 +1002,7 @@ aggiornaVociConCronologia(nuove)
       </table>
       </div>
 
-      <div className="qw-total" role="status" aria-label="Sub totale canonico del preventivo"
+      <div data-guida="pr-totale" className="qw-total" role="status" aria-label="Sub totale canonico del preventivo"
         style={{
           marginTop: 12,
           padding: 12,
@@ -1021,7 +1022,7 @@ aggiornaVociConCronologia(nuove)
 
       {(manuale || integrativo) && <RicercaPrezziPreventivo prezzi={prezziRiferimento} memoria={memoriaRiferimento} storico={storicoRiferimento} aggiungi={voce => aggiornaVociConCronologia([...vociPreventivoAi, voce])} />}
       <div style={{ marginTop: 15, display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-        <button
+        <button data-guida={manuale ? 'pr-libera' : 'pr-aggiungi'}
           onClick={() =>
            aggiornaVociConCronologia([
   ...vociPreventivoAi,
@@ -1040,7 +1041,7 @@ aggiornaVociConCronologia(nuove)
           {manuale ? <><IconaApp nome="Plus" /> Voce libera</> : <><IconaApp nome="Plus" /> Aggiungi voce</>}
         </button>
 
-        <button
+        <button data-guida="pr-originale"
           onClick={() => {
            aggiornaVociConCronologia(
   JSON.parse(JSON.stringify(vociPreventivoAiOriginali))
@@ -1057,7 +1058,7 @@ aggiornaVociConCronologia(nuove)
           Ripristina originale
         </button>
 
-       <button data-visual-action="primary"
+       <button data-guida="pr-salva" data-visual-action="primary"
   disabled={confermaInCorso}
   onClick={async () => {
     await salvaRevisionePreventivoAi()
@@ -1070,7 +1071,7 @@ aggiornaVociConCronologia(nuove)
   {modificaBozza ? 'Salva modifiche alla bozza' : integrativo ? 'Conferma Preventivo Integrativo e lavorazioni nella bozza' : 'Salva revisione'}
 </button>
 
-{!integrativo && <button data-visual-action="primary"
+{!integrativo && <button data-guida="pr-excel" data-visual-action="primary"
   disabled={confermaInCorso}
   onClick={async () => {
     const primaEsportazione = await generaExcelDefinitivoPreventivoAi()
@@ -1104,7 +1105,7 @@ aggiornaVociConCronologia(nuove)
 >
   Salva e genera Excel definitivo
 </button>}
-        <button
+        <button data-guida="pr-chiudi-revisione"
           onClick={() => setMostraRevisionePreventivoAi(false)}
           style={buttonSecondary}
         >
@@ -1126,7 +1127,7 @@ aggiornaVociConCronologia(nuove)
             background: 'rgba(15,23,42,0.45)',
           }}
         >
-          <div
+          <div data-guida-scope="pr-calcolo"
             role="dialog"
             aria-modal="true"
             aria-labelledby="titolo-calcolatrice-quantita"
@@ -1139,9 +1140,10 @@ aggiornaVociConCronologia(nuove)
               boxShadow: '0 20px 60px rgba(15,23,42,0.3)',
             }}
           >
-            <h4 id="titolo-calcolatrice-quantita" style={{ margin: 0, fontSize: 22 }}>
-              Calcola quantità
-            </h4>
+            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, alignItems: 'center', justifyContent: 'space-between' }}>
+              <h4 id="titolo-calcolatrice-quantita" style={{ margin: 0, fontSize: 22 }}>Calcola quantità</h4>
+              <PulsanteGuida area="preventivi" contesto="pr-calcolo" />
+            </div>
             <div style={{ marginTop: 8, color: 'var(--ao-muted)' }}>
               Valore attuale:{' '}
               <strong>{vociPreventivoAi[calcolatrice.indice]?.quantita ?? 0}</strong>
@@ -1149,7 +1151,7 @@ aggiornaVociConCronologia(nuove)
 
             <label style={{ display: 'block', marginTop: 16, fontWeight: 700 }}>
               Formula
-              <input
+              <input data-guida="pr-formula"
                 ref={formulaRef}
                 value={calcolatrice.formula}
                 inputMode="text"
@@ -1209,14 +1211,14 @@ aggiornaVociConCronologia(nuove)
                 marginTop: 18,
               }}
             >
-              <button
+              <button data-guida="pr-annulla-calcolo"
                 type="button"
                 onClick={() => setCalcolatrice(null)}
                 style={{ ...buttonSecondary, minHeight: 50, padding: '11px 18px' }}
               >
                 Annulla
               </button>
-              <button data-visual-action="primary"
+              <button data-guida="pr-applica" data-visual-action="primary"
                 type="button"
                 onClick={applicaCalcolo}
                 disabled={esitoCalcolo?.valore === undefined}

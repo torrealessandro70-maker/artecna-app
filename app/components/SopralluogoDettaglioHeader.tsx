@@ -68,7 +68,7 @@ export default function SopralluogoDettaglioHeader({
 
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {!integrato && (
-            <button
+            <button data-guida="so-chiudi"
               type="button"
               onClick={() => setSopralluogoAperto(null)}
               style={buttonSecondary}
@@ -77,7 +77,7 @@ export default function SopralluogoDettaglioHeader({
             </button>
           )}
 
-          <button data-visual-action="primary"
+          <button data-guida="so-modifica" data-visual-action="primary"
             type="button"
             onClick={() => {
               setSopralluogoModificaId(sopralluogoAperto.id || null)

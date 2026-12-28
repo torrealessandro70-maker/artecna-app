@@ -74,22 +74,22 @@ onDocumentAction,
         >
           <h3 style={{ marginTop: 0 }}>Risultato analisi</h3>
           {warningsAnalisiDocumento.length > 0 && (
-            <div role="status" aria-live="polite">
+            <div data-guida="so-avvisi" role="status" aria-live="polite">
               <strong>Avvisi di lettura</strong>
               <ul>{warningsAnalisiDocumento.map((warning, index) => <li key={index}>{warning}</li>)}</ul>
             </div>
           )}
 
-          <p>
+          <p data-guida="so-importo">
             <strong>Importo rilevato:</strong>{' '}
             {importoRilevatoDocumento || 'Non rilevato'}
           </p>
 
-          <p>
+          <p data-guida="so-voci">
             <strong>Voci analizzate:</strong> {(vociAnalizzate || []).length}
           </p>
 
-          <p>
+          <p data-guida="so-totale">
             <strong>Totale voci:</strong>{' '}
             {totaleVociAnalizzate.toLocaleString('it-IT', {
               style: 'currency',
@@ -101,7 +101,7 @@ onDocumentAction,
           <ControlloComputo voci={vociAnalizzate} conferma={bloccato ? undefined : onConfermaVoce} />
           {testoEstrattoDocumento && (
             <details style={{ marginTop: 12 }}>
-              <summary style={{ cursor: 'pointer' }}>
+              <summary data-guida="so-testo-estratto" style={{ cursor: 'pointer' }}>
                 Vedi testo estratto
               </summary>
 
