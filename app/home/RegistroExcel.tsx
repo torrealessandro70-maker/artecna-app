@@ -75,37 +75,37 @@ export default function RegistroExcel({client,autore,snapshot,periodo,quadratura
   try { if (sessione?.archivio.fonti.length) dati=calcola(sessione) }
   catch(e){ problema=e instanceof Error?e.message:'Riconciliazione da verificare.' }
   return <section className={styles.excel} aria-label="Riepilogo gestionale privato">
-    <h3>Fatture e acconti · {sessione?.nome || 'Bluenext'}</h3>
+    <h3 data-guida="ho-prospetto">Fatture e acconti · {sessione?.nome || 'Bluenext'}</h3>
     {dati && <>
       <dl className={styles.cards}>
-        <div><dt>Incassato gestionale</dt><dd>{euro(dati.totale)}</dd></div>
-        <div><dt>Su fatture</dt><dd>{euro(dati.incassato)}</dd></div>
-        <div><dt>Contanti aggiuntivi</dt><dd>{euro(dati.contante)}</dd></div>
-        <div><dt>Bonifici aggiuntivi</dt><dd>{euro(dati.bonifici)}</dd></div>
-        <div><dt>Emesso con provvisorie</dt><dd>{euro(dati.lordo)}</dd></div>
+        <div data-guida="ho-gestionale"><dt>Incassato gestionale</dt><dd>{euro(dati.totale)}</dd></div>
+        <div data-guida="ho-su-fatture"><dt>Su fatture</dt><dd>{euro(dati.incassato)}</dd></div>
+        <div data-guida="ho-contanti"><dt>Contanti aggiuntivi</dt><dd>{euro(dati.contante)}</dd></div>
+        <div data-guida="ho-bonifici"><dt>Bonifici aggiuntivi</dt><dd>{euro(dati.bonifici)}</dd></div>
+        <div data-guida="ho-emesso"><dt>Emesso con provvisorie</dt><dd>{euro(dati.lordo)}</dd></div>
       </dl>
       {dati.parziali.length>0 && <p role="status">Il periodo copre solo parte di un intervallo da verificare. Seleziona il mese o l’anno completo per il totale.</p>}
       {dati.extra.some(e=>!e.data) && <p>Inclusi acconti con giorno da verificare solo quando il periodo comprende l’intero intervallo indicato.</p>}
       <p>Per data fattura e data degli acconti separati. Include lo storico dichiarato, anche senza data di pagamento. Le verifiche fiscali restano distinte.</p>
-      <details><summary>{dati.righe.length} fatture Excel · {dati.nuove.length} provvisorie · {dati.extra.length} acconti aggiuntivi</summary>
+      <details><summary data-guida="ho-righe">{dati.righe.length} fatture Excel · {dati.nuove.length} provvisorie · {dati.extra.length} acconti aggiuntivi</summary>
         {dati.extra.map(e=><div key={e.id} className={styles.row}>{e.data ?? ('Data da verificare · '+e.dal+' / '+e.al)} · {e.metodo ?? 'contanti'} · {e.nome} · {e.descrizione}<strong>{euro(e.importo)}</strong></div>)}
         {dati.righe.map(d=><div key={d.idSdi} className={styles.row}>N. {d.numero} · {d.data} · {d.cliente} · {d.id?'Presente':'Provvisoria, manca XML'} · {d.esito} {d.storico?'· Saldata secondo il titolare':''}<strong>{euro(d.importo)}</strong></div>)}
       </details>
     </>}
     <p>Carica l’Excel delle fatture emesse della tua impresa. La bozza privata si aggiorna automaticamente. I nuovi documenti restano provvisori fino all’importazione XML. Il report da solo non registra pagamenti.</p>
-    <label>Aggiorna da Excel o carica lo storico
+    <label data-guida="ho-excel">Aggiorna da Excel o carica lo storico
       <input type="file" accept=".xlsx,.xls,.json" disabled={!sessione||attesa||!!bozza} onChange={e=>{
         const file=e.target.files?.[0];e.target.value='';if(file) void importa(file)
       }}/>
     </label>
     {bozza && <div>
       <p>Storico dichiarato · {bozza.s.docs.size} documenti complessivi. Solo le fatture del primo report saranno considerate saldate nel prospetto privato.</p>
-      <details><summary>Controlla le fatture dichiarate saldate</summary>
+      <details><summary data-guida="ho-verifica">Controlla le fatture dichiarate saldate</summary>
         {[...bozza.s.docs.values()].filter(d=>d.storico).map(d=><p key={d.idSdi}>{d.data} · N. {d.numero} · {d.cliente} · {euro(d.importo)}</p>)}
       </details>
       {bozza.a.extra.map(e=><p key={e.id}>{e.nome} · {e.data ?? ('Data da verificare · '+e.dal+' / '+e.al)} · {e.metodo ?? 'contanti'} · {euro(e.importo)} aggiuntivi</p>)}
-      <button type="button" disabled={attesa} onClick={()=>void importa()}>Applica storico dichiarato</button>
-      <button type="button" disabled={attesa} onClick={()=>setBozza(undefined)}>Annulla</button>
+      <button data-guida="ho-storico" type="button" disabled={attesa} onClick={()=>void importa()}>Applica storico dichiarato</button>
+      <button data-guida="ho-annulla" type="button" disabled={attesa} onClick={()=>setBozza(undefined)}>Annulla</button>
     </div>}
     {(problema||errore) && <p role="alert">{problema||errore}</p>}
     <p role="status">{attesa?'Controllo documenti…':stato}</p>

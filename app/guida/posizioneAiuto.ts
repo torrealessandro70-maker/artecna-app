@@ -1,0 +1,42 @@
+type Rettangolo = { left: number; top: number; width: number; height: number }
+export type Punto = { x: number; y: number }
+type Lato = 'sopra' | 'sotto' | 'sinistra' | 'destra'
+
+const limita = (v: number, min: number, max: number) => Math.max(min, Math.min(v, max))
+
+// Il margine lascia spazio alla freccia e al bordo di evidenziazione.
+export function posizioneAiuto(
+  r: Rettangolo, finestra: Pick<Rettangolo, 'width' | 'height'>,
+  schermo: {width: number; height: number}, barra: Rettangolo, punto?: Punto,
+) {
+  const { width: w, height: h } = finestra
+  const dx = schermo.width - w - 10
+  const dy = schermo.height - h - 10
+  const x = limita(punto?.x ?? r.left + r.width / 2, r.left, r.left + r.width)
+  const y = limita(punto?.y ?? r.top + r.height / 2, r.top, r.top + r.height)
+  const incrocia = (a: number, b: number, n: Rettangolo) =>
+    a < n.left + n.width && a + w > n.left && b < n.top + n.height && b + h > n.top
+  function proposta(lato: Lato, left: number, top: number) {
+    const verticale = lato === 'sopra' || lato === 'sotto'
+    return { lato, left, top, freccia: verticale ? limita(x-left,20,w-20) : limita(y-top,20,h-20) }
+  }
+  const sinistra = limita(x - w/2, 10, dx)
+  const alto = limita(y - h/2, 10, dy)
+  const opzioni = [
+    proposta('sotto', sinistra, r.top + r.height + 16),
+    proposta('sopra', sinistra, r.top - h - 16),
+    proposta('destra', r.left + r.width + 16, alto),
+    proposta('sinistra', r.left - w - 16, alto),
+  ].filter(p => p.left >= 10 && p.top >= 10 && p.left <= dx && p.top <= dy)
+  const libera = opzioni.find(p => !incrocia(p.left, p.top, barra))
+  if (libera) return libera
+  // Su una scheda molto grande avvicina la spiegazione al punto indicato.
+  const alternative = [
+    proposta('sotto', sinistra, y + 20),
+    proposta('sopra', sinistra, y - h - 20),
+    proposta('destra', x + 20, alto),
+    proposta('sinistra', x - w - 20, alto),
+  ].filter(p => p.left >= 10 && p.top >= 10 && p.left <= dx && p.top <= dy)
+  return alternative.find(p => !incrocia(p.left, p.top, barra)) ?? opzioni[0] ?? alternative[0]
+    ?? proposta('sotto', sinistra, y < schermo.height/2 ? dy : 10)
+}

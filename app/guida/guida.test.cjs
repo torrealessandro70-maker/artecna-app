@@ -12,13 +12,13 @@ function modulo(nome,importati={}){
   }}).outputText,{exports,require:key=>importati[key]})
   return exports
 }
-const moduli=['agenda','rapportini','sopralluoghi','quaderno','preventivi','cantieri','varianti','sal']
+const moduli=['agenda','rapportini','sopralluoghi','quaderno','preventivi','cantieri','varianti','sal','home']
 const {aiuti,passi,areaAmbito,sezioni,percorsoMenu}=modulo('percorsi',
   Object.fromEntries(moduli.map(nome=>['./'+nome,modulo(nome)])))
-const cartelle=['components','components/agenda','components/quaderno','schedule','field-workspace','quotes','cantieri']
+const cartelle=['components','components/agenda','components/quaderno','schedule','field-workspace','quotes','cantieri','home']
 const ui=leggi('page.tsx')+' '+cartelle.flatMap(d=>fs.readdirSync('app/'+d).filter(f=>f.endsWith('.tsx')).map(f=>leggi(d+'/'+f))).join(' ')
 const riferimenti=[...ui.matchAll(/(?:data-guida=|guida:)(?:"([a-z0-9-]+)"|'([a-z0-9-]+)'|\{([^}]+)\})/g)]
-  .flatMap(m=>m[1]??m[2]??Array.from(m[3].matchAll(/'((?:ag|at|ra|so|qu|pr|ca|va|sa)-[a-z0-9-]+)'/g),key=>key[1]))
+  .flatMap(m=>m[1]??m[2]??Array.from(m[3].matchAll(/'((?:ag|at|ra|so|qu|pr|ca|va|sa|ho)-[a-z0-9-]+)'/g),key=>key[1]))
 
 test('Ogni comando della guida ha una spiegazione e ogni testo ha un comando',()=>{
   assert.deepEqual([...new Set(riferimenti)].sort(),Object.keys(aiuti).sort())
@@ -97,5 +97,30 @@ test('La guida non invia richieste, non simula clic reali e non legge dati del g
     const codice=leggi('guida/'+f)
     assert.doesNotMatch(codice,/\b(fetch|supabase|localStorage|sessionStorage|indexedDB|XMLHttpRequest|FormData)\b|\.(click|requestSubmit|submit)\s*\(/,f)
     assert.doesNotMatch(codice,/from ['"]\.\.\//,f)
+  }
+})
+test('Spiegami copre tutte le voci del menu e la Home senza ricavare il testo dai dati',()=>{
+  const {aiutiMenu}=modulo('menu')
+  const voci=[...leggi('page.tsx').matchAll(/data-nav-item="([^"]+)"/g)].map(m=>'menu-'+m[1])
+  voci.push('menu-creaPos','menu-creaPimus')
+  assert.deepEqual([...new Set(voci)].sort(),Object.keys(aiutiMenu).sort())
+  for(const [titolo,corpo] of Object.values(aiutiMenu))assert.ok(titolo && corpo.length>15)
+  for(const k of ['ho-anno','ho-aggiorna','ho-personalizza','ho-box-economia'])assert.ok(aiuti[k])
+  assert.doesNotMatch(leggi('guida/Spiegami.tsx'),/\.(innerText|textContent|innerHTML|outerHTML)\b/)
+})
+test('Il fumetto si posiziona vicino al comando, anche sui bordi e con la barra spostata',()=>{
+  const {posizioneAiuto}=modulo('posizioneAiuto')
+  for(const [width,height] of [[320,640],[390,824],[768,460],[1366,768]]){
+    const w=Math.min(340,width-20),h=150
+    for(const x of [1,width/2,width-1])for(const y of [2,height/2,height-2]){
+      const r={left:Math.max(0,Math.min(x-22,width-44)),top:Math.max(0,Math.min(y-22,height-44)),width:44,height:44}
+      for(const alto of [true,false]){
+        const barra={left:Math.max(10,width-440),top:alto?10:height-100,width:Math.min(width-20,430),height:90}
+        const p=posizioneAiuto(r,{width:w,height:h},{width,height},barra,{x,y})
+        assert.ok(p.left>=10 && p.top>=10 && p.left+w<=width-10 && p.top+h<=height-10)
+        assert.ok(x<p.left || x>p.left+w || y<p.top || y>p.top+h)
+        assert.ok(p.freccia>=20)
+      }
+    }
   }
 })

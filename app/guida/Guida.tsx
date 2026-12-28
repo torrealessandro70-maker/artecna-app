@@ -6,7 +6,7 @@ import Esercitazione from './Esercitazione'
 import Spiegami from './Spiegami'
 import SullaPagina from './SullaPagina'
 import type { Area, Richiesta } from './PulsanteGuida'
-import { aiuti, ambitoAttivo, areaAmbito, percorsoMenu, prefissi, sezioni } from './percorsi'
+import { aiuti, ambitoAttivo, areaAmbito, percorsoMenu, prefissi, presente, sezioni } from './percorsi'
 import './guida.css'
 
 type Modalita = 'menu' | 'spiega' | 'scegli' | 'prova' | 'mostra' | 'pagina'
@@ -38,8 +38,15 @@ function Pannello({area,contesto,origine,chiudi}:Props){
   const dialogo=useRef<HTMLDialogElement>(null)
   const [ambito]=useState(()=>origine.closest<HTMLElement>('[data-guida-scope]') ?? ambitoAttivo())
   const corrente=areaAmbito(ambito)||area
+  const [inizio]=useState(()=>{
+    if(corrente)return null
+    const home=document.querySelector<HTMLElement>('[data-guida-contesto="home"]')
+    if(home && presente(home))return home
+    return document.querySelector<HTMLElement>('.ao-navigation:not([inert])')
+  })
+  const [esplora,impostaEsplora]=useState(!!inizio)
   const [sezione,cambia]=useState<Area>(corrente??'agenda')
-  const qui=corrente===sezione && ambito?.isConnected ? ambito : null
+  const qui=esplora ? inizio : corrente===sezione && ambito?.isConnected ? ambito : null
   const ispezione=modo==='spiega'&&!!qui
   const esempio=modo==='mostra'||modo==='prova'
   const torna=()=>apri('menu')
@@ -77,20 +84,31 @@ function Pannello({area,contesto,origine,chiudi}:Props){
         <button type="button" aria-label="Chiudi guida" onClick={chiudi}><X size={20}/></button>
       </div>
       {modo==='menu' && <>
+        {esplora && <div className="g-scelte">
+          <Opzione icona={<ScanSearch/>} nome="Spiegami" apri={()=>apri('spiega')}
+            testo={inizio?.dataset.guidaContesto==='home'
+              ? 'Passa il mouse su un punto della Home o del menu. Sul telefono, toccalo per leggere la spiegazione.'
+              : 'Passa il mouse su una voce del menu laterale per leggere la spiegazione.'}/>
+        </div>}
+        {esplora && <h3>Guide per sezione</h3>}
+        {inizio && !esplora && <button type="button" className="g-ritorno" onClick={()=>impostaEsplora(true)}>
+          <ArrowLeft size={16}/> Torna alla guida della pagina</button>}
         <div className="g-aree" role="group" aria-label="Sezione della guida">
-          {(Object.keys(sezioni) as Area[]).map(k=><button type="button" key={k} aria-pressed={sezione===k}
-            onClick={()=>cambia(k)}>{sezioni[k][0]}</button>)}
+          {(Object.keys(sezioni) as Area[]).map(k=><button type="button" key={k} aria-pressed={!esplora && sezione===k}
+            onClick={()=>{impostaEsplora(false);cambia(k)}}>{sezioni[k][0]}</button>)}
         </div>
+        {esplora ? <p className="g-nota">Scegli una sezione per consultare i comandi, esercitarti con «Guidami» o seguire una dimostrazione con «Mostrami».</p> : <>
         <h3>{sezioni[sezione][1]}</h3>
         <div className="g-scelte">
           <Opzione icona={<ScanSearch/>} nome="Spiegami" apri={()=>apri('spiega')}
-            testo={qui?'Indica un comando con il mouse o toccalo senza attivarlo.':'Scopri a cosa servono i comandi della sezione.'}/>
+            testo={qui?'Passa il mouse su un comando o toccalo. La spiegazione si apre accanto al comando senza attivarlo.':'Consulta l’elenco dei comandi della sezione.'}/>
           <Opzione icona={<Route/>} nome="Guidami" apri={()=>apri(qui?'scegli':'prova')}
             testo={qui?'Segui i passaggi sulla pagina o esercitati con un esempio.':'Esercitati passo per passo con dati di esempio.'}/>
           <Opzione icona={<CirclePlay/>} nome="Mostrami" apri={()=>apri('mostra')}
             testo="Segui il cursore in una dimostrazione automatica."/>
         </div>
         {!qui&&<p className="g-nota">Per il supporto sui comandi reali apri «{percorsoMenu(sezione)}» e premi «? Guida».</p>}
+        </>}
       </>}
       {modo==='scegli' && <div className="g-scelte">
         <Opzione icona={<Route/>} nome="Con dati di esempio" testo="Prova i passaggi in sicurezza. Nessun dato aziendale viene modificato." apri={()=>apri('prova')}/>

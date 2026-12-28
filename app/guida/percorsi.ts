@@ -1,3 +1,4 @@
+import { aiutiHome } from './home'
 import { aiutiAgenda } from './agenda'
 import { aiutiRapportini } from './rapportini'
 import { aiutiSopralluoghi, passiSopralluoghi } from './sopralluoghi'
@@ -8,7 +9,7 @@ import { aiutiVarianti, passiVarianti } from './varianti'
 import { aiutiSal, passiSal } from './sal'
 import type { Area } from './PulsanteGuida'
 
-export const aiuti = { ...aiutiAgenda, ...aiutiRapportini, ...aiutiSopralluoghi, ...aiutiQuaderno, ...aiutiPreventivi,
+export const aiuti = { ...aiutiHome, ...aiutiAgenda, ...aiutiRapportini, ...aiutiSopralluoghi, ...aiutiQuaderno, ...aiutiPreventivi,
   ...aiutiCantieri, ...aiutiVarianti, ...aiutiSal }
 export const sezioni: Record<Area, [string, string]> = {
   agenda: ['Agenda', 'Dall’Agenda al rapportino'],
