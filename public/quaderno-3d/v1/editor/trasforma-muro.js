@@ -84,6 +84,7 @@ function creaTratti(entry,params){
   for(const tratto of tratti){
     const {a,b}=tratto.t?tratto:wallAxisPoints(tratto.a,tratto.b,params.t,params.side)
     const w=makeWall(a,b,tratto.h??(h||params.h),tratto.t||params.t)
+    if(source.phase)w.phase=source.phase
     if('cutA'in tratto){w.cutA=tratto.cutA;w.cutB=tratto.cutB}
     if(!walls.length)w.id=source.id
     if(tratto.z??z)w.z=tratto.z??z

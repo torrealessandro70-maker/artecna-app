@@ -59,6 +59,7 @@ const styles='<styleSheet xmlns="'+ns+'">'+
 
 export function excel(rows){
   const end=rows.length-1
+  const descriptionWidth=rows.reduce((width,r)=>Math.max(width,Math.min(110,r[1].length+4)),64)
   const lines=rows.map((row,i)=>{
     const line=i+1
     return '<row r="'+line+'" ht="'+(!i||i===end?25:20)+'" customHeight="1">'+row.map((v,k)=>{
@@ -75,7 +76,7 @@ export function excel(rows){
     }).join('')+'</row>'
   }).join('')
   const sheet='<worksheet xmlns="'+ns+'"><dimension ref="A1:F'+rows.length+'"/><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+
-    [15,64,11,15,21,22].map((w,k)=>'<col min="'+(k+1)+'" max="'+(k+1)+'" width="'+w+'" customWidth="1"/>').join('')+
+    [15,descriptionWidth,11,15,21,22].map((w,k)=>'<col min="'+(k+1)+'" max="'+(k+1)+'" width="'+w+'" customWidth="1"/>').join('')+
     '</cols><sheetData>'+lines+'</sheetData><pageSetup orientation="landscape" paperSize="9" fitToWidth="1"/></worksheet>'
   const refs=list=>'<Relationships xmlns="'+root+'package/2006/relationships">'+list.map(([type,target],k)=>'<Relationship Id="rId'+(k+1)+'" Type="'+rel+'/'+type+'" Target="'+target+'"/>').join('')+'</Relationships>'
   const types='<Types xmlns="'+root+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>'+

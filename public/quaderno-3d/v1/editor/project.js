@@ -42,7 +42,7 @@ function validDisplay(i){
 }
 function base(i){
  const item={...i}
- for(const k of ['material','z','label','display','hidden'])delete item[k]
+ for(const k of ['material','z','label','display','hidden','phase'])delete item[k]
  // Il formato geometrico classico deve continuare a controllare ogni altro
  // campo dei vani. Lo stile, già verificato a parte, non cambia le misure.
  if(item.kind==='wall'&&list(item.openings,30)&&item.openings.some(o=>obj(o)&&'display'in o)){
@@ -71,6 +71,7 @@ function checkItems(s,ids){
    if(('label'in i&&!text(i.label,70))||('material'in i&&(typeof i.material!=='string'||!Object.hasOwn(finishes,i.material))))return 'Finitura non valida.'
    if('z'in i&&(!['floor','solid','wall'].includes(i.kind)||!number(i.z,-100,100)))return 'Quota di base fuori intervallo.'
    if('hidden' in i&&typeof i.hidden!=='boolean')return 'Visibilità non valida.'
+   if('phase'in i&&i.phase!=='demo'&&i.phase!=='new')return 'Fase di lavoro non valida.'
    if('display'in i&&!validDisplay(i))return 'Stile dell’elemento non valido.'
    if(i.kind==='wall'&&list(i.openings,30)&&i.openings.some(o=>obj(o)&&'display'in o&&!validDisplay(o)))
      return 'Trasparenza del vano non valida.'
@@ -110,7 +111,8 @@ export function check(s){
  const ids=new Set(),issue=checkItems(s,ids)
  if(issue||!('meta'in s))return issue
  const m=s.meta
- if(!plain(m,['groups','tags','marks','scenes','parts','prices','storeys','activeStorey']))return 'Dati di progetto non supportati.'
+ if(!plain(m,['groups','tags','marks','scenes','parts','prices','storeys','activeStorey','demoUnit']))return 'Dati di progetto non supportati.'
+ if('demoUnit'in m&&!['m2','m3'].includes(m.demoUnit))return 'Unità di demolizione non valida.'
  const primary=new Set(s.items.map(i=>i.id)),used=new Set()
  const invalid='Verifica gruppi, tag e componenti del disegno.'
  if(!list(m.groups,320)||!list(m.tags,80)||!list(m.marks,512)||!list(m.scenes,60)||!list(m.parts,60))return invalid
@@ -297,6 +299,13 @@ export function replacePart(s,part){
    const current=s.items.filter(i=>g.ids.includes(i.id)),pos=center(current)
    const next=transform(fresh(part.items),{angle:g.angle,scale:g.scale,origin:{x:0,y:0}})
    const c=center(next);transform(next,{x:pos.x-c.x,y:pos.y-c.y})
+   // La fase appartiene alla singola istanza, anche aggiornando la geometria.
+   const uniform=current.every(i=>i.phase===current[0].phase)
+   next.forEach((item,k)=>{
+     const phase=current[uniform?0:k]?.phase
+     if(phase)item.phase=phase
+     else delete item.phase
+   })
    // Le istanze collegate possono trovarsi anche su piani diversi da quello attivo.
    for(const t of [...m.tags,...(m.storeys||[])])if(t.ids.some(k=>g.ids.includes(k)))t.ids.push(...next.map(i=>i.id))
    s.items=s.items.filter(i=>!g.ids.includes(i.id)).concat(next);g.ids=next.map(i=>i.id)

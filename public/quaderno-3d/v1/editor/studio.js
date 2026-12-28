@@ -1,5 +1,7 @@
 import {unit,setUnit,parseLength,formatLength,lengthText} from '../units.js'
 import {q,qa,esc,save,toast,modal,dirty} from '../ui.js'
+import {viste,fasi,inVista,vistaFasi,coloriFasi,assegnaFase,nuoviElementi,puntoTratto,disegnaTratto} from './fasi.js'
+import {demolisciTratto} from './tratto-demolizione.js'
 import {id,dist,along,projectWall,makeWall,makeRoom,fromRoom,openingCenter} from './geometry.js'
 import {finestre,vasistas,anteFinestra} from './finestre.js'
 import {targetAt,wallTarget} from './agganci.js'
@@ -31,7 +33,7 @@ import {guideReading,guideTravel,adjustedMarks} from './guide-edit.js'
 import {pullingPlane,parallelPlanes,solidSnap} from './solid-snap.js'
 import {leggiStanze} from '../import-stanza.js'
 import {boolean,offset,follow,asMesh,push,convexParts,extrudePlane} from './kernel.js'
-import {finishes,copy,meta,cleanup,check,classic,visible,center,transform,fresh,group,symbol,replacePart,surface,path,rectify,circle,arc,number} from './project.js'
+import {finishes,copy,meta,cleanup,check,classic,visible as allVisible,center,transform,fresh,group,symbol,replacePart,surface,path,rectify,circle,arc,number} from './project.js'
 
 const point=p=>({x:p.x,y:p.y})
 const vertex=p=>({...point(p),z:p.z??0})
@@ -95,6 +97,7 @@ function updateRoom(s,r){
    if(old.kind==='floor')i.h=old.h
    if(old.material&&old.color===i.color)i.material=old.material
    if(old.label)i.label=old.label
+   if(old.phase)i.phase=old.phase
    if(old.display)i.display={...old.display}
    if(i.kind==='wall'){
      // La stanza classica rigenera i vani e misura dal filo interno del muro.
@@ -142,7 +145,11 @@ export function studio({initial,preview,choose,validRoom}){
  const styleBox=q('#cadStyle'),scope=q('#styleScope'),opacityInput=q('#styleTransparency')
  let stylePreview=null,transparencyPanel=false
  const levels=q('#transparencyLevels')
- let levelPanel=null
+ let levelPanel=null,phasePanel=null,phaseView='compare',phaseMode='existing',partial=null
+ function visible(s,includeHidden=false,building=false){
+   const state=allVisible(s,includeHidden,building)
+   return includeHidden?state:vistaFasi(state,phaseView)
+ }
  const levelIDs=()=>[...new Set(keys.map(key=>owner(scene,key)?.id).filter(Boolean))]
  function levelButtons(){
    for(const b of qa('[data-act=levels],[data-act=levelPDF]',root)){
@@ -158,7 +165,7 @@ export function studio({initial,preview,choose,validRoom}){
  const groupOf=key=>scene.meta?.groups.find(g=>g.ids.includes(key))
  const editableLine=i=>i.kind==='path'&&(groupOf(i.id)?.id??null)===edit
  const selectedItems=(s=scene)=>keys.map(k=>s.items.find(i=>i.id===k)).filter(Boolean)
- const drawScene=()=>visible(stylePreview||ghost||scene)
+ const drawScene=()=>coloriFasi(visible(stylePreview||ghost||scene),phaseView)
  const drawingName=()=>{
    if(!scene.meta?.storeys)return scene.name
    const level=activeStorey(scene)
@@ -197,7 +204,7 @@ export function studio({initial,preview,choose,validRoom}){
    const state=drawScene(),preview=parallel&&ghost?[ghost.items.at(-1).id]:batch&&ghost?batch.ids:openingSelection.length?openingSelection:keys
    const selected=preview.at(-1),selection=new Set(preview)
    const target=ghost&&drag?.snap
-   pick=render(ctx,state,cam,{...opts,selected,hover:target?.id??marker?.id??hover,selection,face:tool==='pull'||typeof face!=='string'?face:null,hoverFace})
+   pick=render(ctx,state,cam,{...opts,compare:phaseView==='compare',selected,hover:target?.id??marker?.id??hover,selection,face:tool==='pull'||typeof face!=='string'?face:null,hoverFace})
    const sel=find(state,selected)
    const visibleH=sel?.kind==='wall'?wallHeight(sel,state,cam,opts):sel?.h
    const pointed=tool==='pull'&&hoverFace&&find(scene,hover)
@@ -216,6 +223,7 @@ export function studio({initial,preview,choose,validRoom}){
    const selectedMark=ghost&&guideOp?guideOp.preview:selectedGuide?.id??selectedSurface?.id
    const rotating=tool==='rotate'&&keys.length&&selectedItems().length>0
    overlays(ctx,cam,{draft,cursor,tool,ruler,lock,selection,selected:preview.length===1?selected:null,dims:!preview.length,scene:state,reading:rotating&&!drag?.issue?'':value,guide,visibleH,dragging:!!drag&&!!ghost,sides:defaults.sides,axes,faceRect,pathPreview,wallPreview,selectedMark,guideMode,guideOp,showAxis:!rotating})
+   if(partial&&active()?.id===partial.id)disegnaTratto(ctx,cam,active(),partial)
    if(rotating){
      const d=drag?.k==='rotate'?drag:null
      const degrees=input.value.trim()?dec(input.value):0
@@ -239,6 +247,7 @@ export function studio({initial,preview,choose,validRoom}){
  function draw(){if(!frame)frame=requestAnimationFrame(paint)}
  function reframe(){lastSize='';draw()}
  function cancel(){
+   partial=null
    pendingSurface=selectedSurface=pointedSurface=surfacePointer=null
    openingSelection=[]
    selectedGuide=null;guideOp=null;lastTape=null
@@ -313,6 +322,13 @@ export function studio({initial,preview,choose,validRoom}){
    }
    q('.cadStatus .cadInput',root).hidden=tool==='surface'||!!selectedSurface
    q('#cadLabel').textContent=guideOp?withUnit(guideOp.step?'Passo':'Distanza'):axis?withUnit(axis.label):measureType()
+   if(partial){
+     q('#cadTip').textContent=(partial.step===1?'Primo':'Secondo')+' punto sul muro o distanza da A con Invio.'
+     controls.innerHTML=''
+     q('#cadLabel').textContent=withUnit('Da A')
+     input.placeholder='0 – '+formatLength(partial.length)
+     return
+   }
    input.placeholder=axis?formatLength(axis.size):({room:dimensions(4,3),rect:dimensions(4,3),scale:'1,25',rotate:'45',
      move:open(i)?formatLength(.2):dimensions(1,.5,0),pull:'es. '+formatLength(.25)})[tool]||'es. '+formatLength(3.5)
  }
@@ -336,6 +352,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(selectedSurface&&!state.meta?.marks.includes(selectedSurface))selectedSurface=null
    if(pendingSurface&&pendingSurface.level!==activeStorey(scene).id)pendingSurface=null
    keys=keys.filter(k=>find(state,k))
+   if(partial&&(keys.length!==1||current()!==partial.id||!v.plan))partial=null
    if(edit&&!scene.meta?.groups.some(g=>g.id===edit))edit=null
    if(scene===saved&&draft.length<2)dirty.delete('cad');else dirty.add('cad')
    q('#cadName').textContent=scene.name
@@ -352,7 +369,7 @@ export function studio({initial,preview,choose,validRoom}){
    actEl('cut').disabled=v.plan
    qa('#studio [data-tool]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tool===tool)))
    qa('[data-tab]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.tab===tab)))
-   canvas.style.cursor=guideOp?'move':tool==='select'?'default':['orbit','pan'].includes(tool)?'grab':tool==='move'?'move':tool==='pull'&&body(active())?'ns-resize':'crosshair'
+   canvas.style.cursor=partial?'crosshair':guideOp?'move':tool==='select'?'default':['orbit','pan'].includes(tool)?'grab':tool==='move'?'move':tool==='pull'&&body(active())?'ns-resize':'crosshair'
    q('#cadInfo').hidden=tab!=='info'
    const more=q('#cadMore');more.hidden=tab==='info'
    const editGroup=scene.meta?.groups.find(g=>g.id===edit)
@@ -373,6 +390,7 @@ export function studio({initial,preview,choose,validRoom}){
    }
    const selected=selectedItems()
    if(keys.length)q('#cadProps').insertAdjacentHTML('beforeend','<div class="cadOptions">'+
+     (selected.length?action('phases','Hammer','Fasi di lavoro',selected.length===1?'Fase · '+fasi[selected[0].phase||'existing']:'Fasi'):'')+
      (selected.some(trasformabile)?toWallButton:'')+
      (selected.length>1&&selected.length===keys.length&&selected.every(editableLine)?action('makeFace','Square','Crea faccia dalle linee selezionate','Crea faccia'):'')+
      (keys.some(key=>canTransparency(find(scene,key)))?action('transparency','Transparency','Trasparenza','Trasparenza'):'')+
@@ -390,9 +408,12 @@ export function studio({initial,preview,choose,validRoom}){
    q('.cadRows').scrollTop=offset
    const level=scene.meta?.storeys&&activeStorey(scene)
    const floorButton=level?action('levels','Layers','Livelli · Piano attivo',esc(level.name)+' · '+lengthText(level.z)):''
-   q('#cadScenes').innerHTML=floorButton+(scene.meta?.scenes||[]).map((s,i)=>'<button data-org="scene" data-key="'+s.id+'" title="'+esc(s.name)+'">'+(i+1)+'</button>').join('')
+   const phaseLabel=[phaseView==='compare'?'':viste[phaseView],phaseMode==='new'?'Disegna nuovo':''].filter(Boolean).join(' · ')
+   const indicator=phaseLabel?action('phases','Hammer','Fasi di lavoro',phaseLabel):''
+   q('#cadScenes').innerHTML=indicator+floorButton+(scene.meta?.scenes||[]).map((s,i)=>'<button data-org="scene" data-key="'+s.id+'" title="'+esc(s.name)+'">'+(i+1)+'</button>').join('')
    if(levelPanel?.open)levelPanel.refresh(scene,levelIDs(),sceneKey)
    levelButtons()
+   refreshPhases()
    tips();draw()
  }
  function styleButtons(){
@@ -581,11 +602,15 @@ export function studio({initial,preview,choose,validRoom}){
    }catch(error){reading=error.message;if(apply)toast(reading)}
    finally{draw()}
  }
- function commit(next,key=keys){
+ function commit(next,key=keys,preserve=false){
+   if(!preserve)next=nuoviElementi(scene,next,phaseMode)
    next=syncStoreys(next)
    const issue=check(next)
    if(issue){toast(issue);draw();return false}
    if(!sameScene(scene,next)){
+     const old=new Set(scene.items.map(i=>i.id))
+     if(next.items.some(i=>!old.has(i.id)&&!inVista(i,phaseView)))phaseView='compare'
+     partial=null
      history.push(scene);if(history.length>60)history.shift()
      scene=next;future=[]
    }
@@ -602,6 +627,7 @@ export function studio({initial,preview,choose,validRoom}){
  function replace(next,{modified=false,plan=false}={}){
    const msg=check(next);if(msg){toast(msg);return false}
    cancel();history=[];future=[];keys=[];remainingWalls=[];face=null;edit=null;demo=false;axes=null;tab='info'
+   phaseMode='existing';phaseView='compare'
    sceneKey={};scene=next;saved=modified?null:scene;v.plan=plan;v.az=.59;v.el=.55;opts.cut=true;opts.section=null;opts.multi=false
    tool=plan?'room':'select';setMenu('Disegna');reframe();sync()
  }
@@ -828,6 +854,7 @@ export function studio({initial,preview,choose,validRoom}){
    Object.assign(i,next)
  }
  function precise(){
+   if(partial)return acceptPoint(parseLength(input.value))
    const values=splitValues(input.value)
    const measurements=values.map(t=>scalarInput()?dec(t):parseLength(t))
    if(values.length>3||measurements.some(n=>!Number.isFinite(n)))return toast(scalarInput()?'Usa un numero senza unità.':'Scrivi la misura, per esempio 25cm, 250mm o 0,25m.')
@@ -912,7 +939,7 @@ export function studio({initial,preview,choose,validRoom}){
      if(openingSelection.includes(request.targetId))ids=openingSelection
    }
    return pannelloMuri({scene,keys:ids,request,defaults,side:wallSide,field,val,askForm,apply:({next,selection,report})=>{
-     if(!commit(next,selection))return false
+     if(!commit(next,selection,true))return false
      remainingWalls=report?.remaining||[]
      if(ids.length>1)opts.cut=false
      done()
@@ -1258,6 +1285,7 @@ export function studio({initial,preview,choose,validRoom}){
  canvas.onpointerdown=protect(e=>{
    if(!cam||fingers.size>=2)return
    if(!styleBox.hidden)closeStyles()
+   if(e.button===2&&partial)return cancelPartial()
    if(e.button===2&&pendingSurface){chooseTool('surface');return}
    if(e.button===2&&(draft.length||placing())){if(tracing()||placing())escape();else{cancel();sync()}return}
    canvas.setPointerCapture(e.pointerId)
@@ -1270,6 +1298,11 @@ export function studio({initial,preview,choose,validRoom}){
      marker=null;gesture=gestureInfo();ghost=null;drag=null;reading='';cursor=null;tips();draw();return
    }
    if(e.button===0){
+     if(partial){
+       drag={k:'phaseCut',p}
+       hoverCut(p,e)
+       return
+     }
      if(scene.meta?.marks.length&&!pendingSurface&&['surface','select','move','erase'].includes(tool)&&!opts.multi&&!e.altKey){
        const mark=trovaMisura(visible(scene),cam,p)
        if(mark){drag={k:'surfaceText',p,mark,mode:tool};return}
@@ -1400,6 +1433,7 @@ export function studio({initial,preview,choose,validRoom}){
      zoom(g.length/gesture.length,gesture)
      v.dx+=g.x-gesture.x;v.dy+=g.y-gesture.y;gesture=g;return
    }
+   if(partial&&(!drag||drag.k==='phaseCut'))return hoverCut(p,e)
    if(!drag){
      if(tool==='surface'){
        if(pendingSurface)surfacePointer=p
@@ -1479,6 +1513,10 @@ export function studio({initial,preview,choose,validRoom}){
      if(d.k==='surfaceText')pendingSurface=null
      cursor=null;sync();return
    }
+   if(d.k==='phaseCut'){
+     if(partial)acceptPoint(puntoTratto(active(),cam,p,opts.snap&&!e.altKey))
+     return
+   }
    if(d.k==='surface')return placeSurface(p)
    if(d.k==='surfaceText'){
      if(d.mode==='erase'){if(!d.moved)deleteSurface(d.mark);return}
@@ -1552,7 +1590,7 @@ export function studio({initial,preview,choose,validRoom}){
    const before=scene
    try{
      const {calibrate}=await import('./calibra-pdf.js')
-     if(before!==scene||q('dialog[open]:not(#cadLevels)'))return
+     if(before!==scene||q('dialog[open]:not(#cadLevels):not(#cadPhases)'))return
      const example=demo&&scene===saved
      calibrate(file,scene.underlay,example,underlay=>{
        if(scene!==before)fail('Il disegno è cambiato. Riapri Pianta PDF.')
@@ -1594,7 +1632,7 @@ export function studio({initial,preview,choose,validRoom}){
    const context=exportCanvas.getContext('2d')
    context.scale(s,s);context.fillStyle='#fff';context.fillRect(0,0,cam.w,cam.h+40)
    context.save();context.beginPath();context.rect(0,0,cam.w,cam.h);context.clip()
-   render(context,visible(scene),cam,{...opts,grid:false})
+   render(context,coloriFasi(visible(scene),phaseView),cam,{...opts,compare:phaseView==='compare',grid:false})
    overlays(context,cam,{draft:[],ruler,selected:null,scene:visible(scene),dims:true,showAxis:false})
    context.restore()
    context.fillStyle='#122f50';context.font='600 15px Inter, Arial'
@@ -1602,6 +1640,7 @@ export function studio({initial,preview,choose,validRoom}){
    exportCanvas.toBlob(blob=>{if(blob)save(blob,'ARTECNA-modello.png')})
  }
  function undo(redo=false){
+   if(partial)return cancelPartial()
    if(placing()||pendingSurface){done();return}
    if(!redo&&tool==='wall'&&chain.length&&history.length&&!find(history.at(-1),chain.at(-1).id)){
      future.push(scene);scene=history.pop();draft=[chain.pop().from]
@@ -1771,9 +1810,94 @@ export function studio({initial,preview,choose,validRoom}){
    for(const t of m.tags)t.ids.push(...keys.flatMap((k,j)=>t.ids.includes(k)?[ids[j]]:[]))
    if(commit(s,ids))chooseTool('move')
  }
+ function refreshPhases(){
+   const label='Fasi · '+viste[phaseView]+' · Disegna come '+fasi[phaseMode]
+   for(const b of qa('[data-act=phases]',root)){
+     b.setAttribute('aria-expanded',String(!!phasePanel?.open))
+     b.setAttribute('aria-controls','cadPhases')
+     b.dataset.phaseMode=phaseMode
+     b.title=label
+   }
+   if(phasePanel?.open)phasePanel.refresh({
+     scene:allVisible(scene),ids:selectedItems().map(i=>i.id),view:phaseView,mode:phaseMode,partial
+   })
+ }
+ function cancelPartial(){
+   if(!partial)return
+   partial=null;drag=null;input.value='';sync()
+ }
+ function hoverCut(p,e){
+   partial.at=puntoTratto(active(),cam,p,opts.snap&&!e.altKey)
+   phasePanel?.refresh({partial})
+   draw()
+ }
+ function acceptPoint(at){
+   if(!number(at,0,partial.length+1e-8))return toast('Scegli un punto sul muro o scrivi una distanza tra 0 e '+lengthText(partial.length)+'.')
+   if(partial.step===1){
+     partial={...partial,from:at,step:2,at:null}
+     input.value='';sync()
+     return
+   }
+   try{
+     const {next,selected}=demolisciTratto(scene,partial.id,partial.from,at)
+     const span=Math.abs(at-partial.from)
+     phaseView='compare'
+     if(commit(next,selected,true))toast('Da demolire · '+lengthText(span)+' di muro. Ctrl+Z per annullare.')
+   }catch(e){toast(e.message)}
+ }
+ async function openPhases(){
+   if(phasePanel?.open){phasePanel.close();return}
+   if(levelPanel?.open)levelPanel.close()
+   const {apriFasi}=await import('./pannello-fasi.js')
+   if(root.hidden||q('dialog[open]'))return
+   function ready(){
+     if(!draft.length&&!drag&&!placing()&&!corner&&!pendingSurface)return true
+     refreshPhases()
+     toast('Termina il comando in corso prima di cambiare fase.')
+     return false
+   }
+   phasePanel=apriFasi({
+     setView(view){
+       if(!ready())return
+       cancel();phaseView=view;face=null;tool='select'
+       if(view==='new')phaseMode='new'
+       if(view==='before')phaseMode='existing'
+       sync()
+     },
+     setMode(mode){
+       if(!ready())return
+       phaseMode=mode
+       if(!inVista({phase:mode==='new'?mode:undefined},phaseView))phaseView='compare'
+       sync()
+     },
+     assign(phase){
+       if(!ready())return
+       const items=selectedItems()
+       if(!items.length)return toast('Seleziona un elemento. Per porte e finestre scegli il muro.')
+       const ids=items.map(i=>i.id)
+       const next=assegnaFase(scene,ids,phase)
+       if(!inVista({phase:phase==='existing'?undefined:phase},phaseView))phaseView='compare'
+       commit(next,ids,true)
+     },
+     startPartial(){
+       if(!ready())return
+       const w=active()
+       if(keys.length!==1||w?.kind!=='wall'||w.phase)return toast('Seleziona un solo muro esistente.')
+       cancel();face=null;opts.multi=false;tool='select'
+       if(!v.plan){v.plan=true;reframe()}
+       partial={id:w.id,step:1,length:dist(w.a,w.b),from:null,at:null}
+       sync()
+     },
+     cancelPartial,bill:()=>launch('bill'),
+     closed(panel){if(panel===phasePanel){phasePanel=null;cancelPartial();refreshPhases()}}
+   })
+   refreshPhases()
+ }
  async function launch(k){
    try{
+     if(k==='phases')return await openPhases()
      if(k==='levels'||k==='levelPDF'){
+       if(phasePanel?.open)phasePanel.close()
        if(levelPanel?.open){
          if(k==='levelPDF')q('#levelsPDF',levelPanel).click()
          else levelPanel.close()
@@ -1835,14 +1959,18 @@ export function studio({initial,preview,choose,validRoom}){
        const state=visible(scene)
        if(!state.items.length&&!draft.length&&!(state.underlay&&!state.underlay.hidden)&&!state.meta?.marks?.length)
          fail('Inserisci prima un elemento visibile nel progetto.')
-       return apriStampa({...state,name:drawingName()},{canvas,plan:v.plan,scaled:k==='printScale'})
+       const suffix=scene.items.some(i=>i.phase)?' · '+viste[phaseView]:''
+       return apriStampa({...coloriFasi(state,phaseView),name:drawingName()+suffix},{canvas,plan:v.plan,scaled:k==='printScale'})
      }
      const state=visible(scene,k==='bill')
      if(!state.items.length)fail('Inserisci prima un elemento visibile nel progetto.')
      if(k==='bill'){
        const {apriComputo}=await import('./computo.js')
-       return apriComputo(visible(scene,true),{prices:scene.meta?.prices||{},onPrices:p=>{
-         const s=copy(scene);meta(s).prices={...p};return commit(s)
+       return apriComputo(visible(scene,true),{prices:scene.meta?.prices||{},onPrices:(p,demoUnit)=>{
+         const s=copy(scene);meta(s).prices={...p}
+         if(demoUnit==='m2')s.meta.demoUnit=demoUnit
+         else delete s.meta.demoUnit
+         return commit(s)
        }})
      }
      const {apriVisore}=await import('./visore.js')
@@ -1851,7 +1979,11 @@ export function studio({initial,preview,choose,validRoom}){
  }
  function act(k){
    // Stampare il riquadro non deve concludere una linea o un comando di posa.
-   if(['levels','levelPDF','png','print'].includes(k))return launch(k)
+   if(partial&&!['phases','apply','fit','snap','xray'].includes(k)){
+     cancelPartial()
+     if(['cancelOp','undo','redo','done'].includes(k))return
+   }
+   if(['phases','levels','levelPDF','png','print'].includes(k))return launch(k)
    if(k==='xray'){
      // La preferenza riguarda la vista, anche durante il disegno o la posa.
      opts.xray=!opts.xray
@@ -1969,7 +2101,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='new')return modal('Nuovo disegno','<p>Inizia su una pianta vuota.'+(scene!==saved?' Le modifiche non salvate al disegno attuale andranno perse.':'')+'</p><label>Nome<input id="cadNewName" maxlength="90" value="Nuovo progetto"></label>','Crea disegno',()=>replace({name:q('#cadNewName').value.trim()||'Nuovo progetto',items:[]},{plan:true}))
    if(k==='save'){
      if(draft.length>1)return toast('Chiudi la forma o interrompi il tracciamento prima di salvare.')
-     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.openings?.some(o=>o.display||o.swing||o.hinge||o.glazing||o.windowType)||i.hidden||'z'in i||'cutA'in i)
+     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.phase||i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.openings?.some(o=>o.display||o.swing||o.hinge||o.glazing||o.windowType)||i.hidden||'z'in i||'cutA'in i)
      const file=new Blob([JSON.stringify({formato:extended?'ARTECNA-MODELLO-3':'ARTECNA-MODELLO-2',scene})],{type:'application/json'})
      if(file.size>16e6)fail('Modello oltre 16 MB. Riduci la complessità delle copie prima di esportare.')
      save(file,'ARTECNA-modello-3D.json')
@@ -2040,7 +2172,7 @@ export function studio({initial,preview,choose,validRoom}){
      transform(items,{angle:-g.angle,scale:1/g.scale})
      const part=symbol(items,g.name)
      part.id=g.component;replacePart(s,part)
-     if(commit(s,[])){edit=null;done()}
+     if(commit(s,[],true)){edit=null;done()}
      return
    }
    if(k==='applyMat')return paintKeys(requireItems().map(i=>i.id))
@@ -2143,6 +2275,7 @@ export function studio({initial,preview,choose,validRoom}){
  input.onfocus=()=>input.select()
  input.addEventListener('input',()=>{if(tool==='rotate')draw()})
  function escape(){
+   if(partial){cancelPartial();return true}
    if(!styleBox.hidden){closeStyles();return true}
    if(drag?.box){drag=null;reading='';draw();return true}
    if(tracing()){finish();return true}
@@ -2153,8 +2286,10 @@ export function studio({initial,preview,choose,validRoom}){
    return false
  }
  document.addEventListener('keydown',protect(e=>{
-   if(root.hidden||q('dialog[open]:not(#cadLevels)')||e.isComposing||e.target.id==='cadUnit')return
+   if(root.hidden||q('dialog[open]:not(#cadLevels):not(#cadPhases)')||e.isComposing||e.target.id==='cadUnit')return
    const key=e.key.toLowerCase()
+   if(partial&&key==='escape'){e.preventDefault();cancelPartial();return}
+   if(partial&&['delete','backspace'].includes(key)&&e.target!==input){e.preventDefault();return}
    if(!styleBox.hidden&&key==='escape'){e.preventDefault();closeStyles();return}
    if(e.target.matches('input,select,textarea')){
      if(key==='enter'){

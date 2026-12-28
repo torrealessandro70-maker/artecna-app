@@ -1,6 +1,6 @@
 // La posizione scelta dura solo per questa scheda. Una rotazione temporanea
 // riduce la finestra sullo schermo senza cambiare la misura preferita.
-let preferita
+const preferite=new Map()
 const limita=(n,min,max)=>Math.min(max,Math.max(min,n))
 
 export function rettangoloLivelli(box,width,height,resize=false){
@@ -21,11 +21,13 @@ export function rettangoloLivelli(box,width,height,resize=false){
  return {x,y,w:Math.min(w,width-bordo-x),h:Math.min(h,height-bordo-y)}
 }
 
-export function finestraLivelli(dialog){
+export function finestraLivelli(dialog,maniglia='#levelsResize',iniziale){
+ let preferita=preferite.get(maniglia)
  const doc=dialog.ownerDocument,screen=doc.documentElement
  const controller=new AbortController(),options={signal:controller.signal}
  let box,drag
  function mostra(request,resize=false){
+   if(!request&&iniziale)request=iniziale(screen.clientWidth,screen.clientHeight)
    box=rettangoloLivelli(request,screen.clientWidth,screen.clientHeight,resize)
    const {x,y,w,h}=box
    Object.assign(dialog.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px'})
@@ -34,6 +36,7 @@ export function finestraLivelli(dialog){
    const {x,y,w,h}=start
    mostra(resize?{x,y,w:w+dx,h:h+dy}:{x:x+dx,y:y+dy,w,h},resize)
    preferita=box
+   preferite.set(maniglia,box)
  }
  function collega(handle,resize){
    handle.addEventListener('pointerdown',e=>{
@@ -57,7 +60,7 @@ export function finestraLivelli(dialog){
    },options)
  }
  collega(dialog.querySelector('header'),false)
- collega(dialog.querySelector('#levelsResize'),true)
+ collega(dialog.querySelector(maniglia),true)
  doc.defaultView.addEventListener('resize',()=>{drag=null;mostra(preferita)},options)
  dialog.addEventListener('close',()=>controller.abort(),{once:true})
  mostra(preferita)

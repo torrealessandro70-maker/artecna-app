@@ -78,11 +78,19 @@ dialog.q3dialog[open]{display:flex;flex-direction:column}
 .q3catalog footer{justify-content:flex-end}
 .q3catalog footer:has(.q3free:not([hidden])) .q3cancel{margin-right:auto}
 .q3body{min-height:0;flex:1;overflow:auto;overscroll-behavior:contain;padding:18px 20px}
-.q3metrics{display:flex;gap:14px;overflow-x:auto;border-bottom:1px solid var(--qline);padding-bottom:14px;white-space:nowrap;margin-bottom:12px}
-.q3metrics:empty{display:none}
-.q3metrics div{display:grid;gap:4px;padding-right:14px;flex:1}
-.q3metrics div+div{border-left:1px solid #d9e3ed;padding-left:18px}
-.q3metrics b{font-size:18px;letter-spacing:-.5px}
+.q3phase{display:flex;gap:10px 24px;flex-wrap:wrap}
+.q3phase label{display:flex;gap:10px;align-items:center}
+.q3phase select{width:auto;margin:0;padding-block:7px}
+.q3scope{font-size:14px;color:#425b74;margin:8px 0 12px}
+.q3breakdown{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,395px),1fr));gap:12px;margin-bottom:12px}
+.q3breakdown:empty{display:none}
+.q3breakdown section{background:#f3f7fb;border-radius:10px;padding:12px 14px;min-width:0}
+.q3breakdown h3{display:flex;align-items:center;gap:8px;font-size:15px;margin-bottom:8px}
+.q3breakdown h3::before{content:'';width:10px;height:10px;border-radius:2px;background:#d74934}
+.q3breakdown h3[data-phase=demo]::before{background:#ebbd27}
+.q3metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,128px),1fr));gap:10px}
+.q3metrics div{display:grid;gap:1px}
+.q3metrics b{font-size:17px;letter-spacing:-.4px;overflow-wrap:anywhere;line-height:1.3}
 .q3metrics small,.q3total small{color:#546c85;font-size:13px;font-weight:500}
 .q3options label{display:flex;align-items:center;gap:8px;cursor:pointer;margin:8px 0}
 .q3options input{margin:0;width:18px;height:18px}
@@ -175,7 +183,9 @@ dialog.q3dialog[open]{display:flex;flex-direction:column}
   .q3body tbody td input{font-size:16px;width:98px}
   .q3compute footer{gap:7px}
   .q3compute footer button{font-size:12px;padding:7px}
-  .q3metrics div+div{padding-left:12px}
+  .q3phase label{justify-content:space-between;width:100%;font-size:13px}
+  .q3phase select{max-width:65%;font-size:14px;text-overflow:ellipsis}
+  .q3breakdown section{padding:10px}
   .q3metrics{gap:8px}
   .q3total{flex-direction:row;align-items:center;justify-content:space-between;width:100%}
   .q3total strong{font-size:16px}

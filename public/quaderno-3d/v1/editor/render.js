@@ -564,18 +564,19 @@ function shade(ctx,c,polys,opts) {
   ctx.restore()
 }
 
-function displayStyles(scene,xray){
+function displayStyles(scene,xray,compare){
   const styles=new Map()
   // La vista globale non scrive `display` sugli elementi del modello.
   // Calcolarla a ogni disegno include anche anteprime e nuovi elementi.
   if(xray){
-    function show(item){
-      styles.set(item.id,{mode:'xray',alpha:.24,shadow:0,color:'#8ed6f5',rear:[],plain:true})
+    function show(item,phaseColor){
+      styles.set(item.id,{mode:'xray',alpha:phaseColor ? .48 : .24,shadow:0,color:phaseColor||'#8ed6f5',rear:[],plain:true})
     }
     for(const item of scene.items){
       if(!['solid','face','mesh','wall','floor'].includes(item.kind))continue
-      show(item)
-      for(const opening of item.openings||[])show(opening)
+      const phaseColor=compare&&item.phase?item.color:null
+      show(item,phaseColor)
+      for(const opening of item.openings||[])show(opening,phaseColor)
     }
     return styles
   }
@@ -676,12 +677,12 @@ export function render(ctx,scene,camera,opts={}) {
   ctx.lineCap=ctx.lineJoin='round'
   grid(ctx,c,opts.grid!==false)
   paintBase(ctx,c,scene.underlay)
-  const styles=displayStyles(scene,opts.xray)
+  const styles=displayStyles(scene,opts.xray,opts.compare)
   const {faces,floors,shadows,symbols}=build(c,scene,opts,styles)
   function interior(ctx,face,vs,sel,over,mode,alpha,seams=alpha===1) {
     const {detail,shade}=face
     path(ctx,vs)
-    let fill=mode==='hidden'?'#ffffff':opts.xray?'#8ed6f5':face.fill
+    let fill=mode==='hidden'?'#ffffff':opts.xray?styles.get(face.id)?.color||'#8ed6f5':face.fill
     if(shade&&mode!=='hidden') {
       const {low,high,color,light}=shade
       fill=ctx.createLinearGradient(low.x,low.y,high.x,high.y)

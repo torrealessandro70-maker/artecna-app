@@ -1,0 +1,86 @@
+#cadPhases{
+ position:fixed;inset:auto;z-index:11;margin:0;max-width:none;max-height:none;overflow:hidden;
+ border:1px solid #bdcfe1;border-radius:14px;box-shadow:0 12px 35px #0f244735,0 2px 6px #15335c14;
+ container:fasi / inline-size;--demo-text:#835000;--demo-fill:#fff3cc;--new-text:#ae3025;--new-fill:#ffebe7
+}
+#cadPhases[open]{display:flex;flex-direction:column}
+#studio[hidden] ~ #cadPhases{display:none}
+#cadPhases header,#cadPhases footer{flex-shrink:0;padding:6px 13px}
+#cadPhases header,#phaseResize{touch-action:none;user-select:none;outline-offset:-3px}
+#cadPhases header{cursor:grab;background:#f3f8fd}
+#cadPhases header:active{cursor:grabbing}
+#cadPhases header:focus-visible,#phaseResize:focus-visible{outline:2px solid #3376c5;border-radius:9px}
+#cadPhases header i{height:12px;width:32px;background:radial-gradient(#91a9bf 1.2px,transparent 1.4px) 0 0/6px 6px}
+#cadPhases h2{display:flex;align-items:center;gap:9px;font-size:19px}
+#cadPhases h2 svg{color:#1765a9}
+#phaseClose{width:38px;min-height:38px}
+#phaseResize{position:absolute;bottom:0;right:0;width:31px;height:31px;cursor:nwse-resize}
+#phaseResize:after{content:'';position:absolute;right:5px;bottom:5px;width:17px;height:17px;background:linear-gradient(135deg,transparent 42%,#507795 42% 50%,transparent 50% 63%,#507795 63% 71%,transparent 71%)}
+#phaseResize:hover,#phaseResize:focus-visible{background:#e2f1ff;border-top-left-radius:9px}
+#cadPhases footer{padding-right:36px}
+#phaseBill{width:100%;background:#1059ac;color:white}
+#phaseBill:hover{background:#0b488d}
+#phaseJump,#phaseBill span:last-child{display:none}
+#phaseJump{background:#e8f3ff;color:#1158a8}
+#phaseJump.phaseBack svg{transform:rotate(180deg)}
+
+#phasePanel,#phasePicking{overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+#phasePanel{flex:1;min-height:0}
+#phasePanel section,#phasePicking,#cadPhases .phaseChoices{padding:9px 13px}
+#phasePanel section{border-top:1px solid var(--line)}
+#cadPhases h3{font-size:14px;line-height:1.35;overflow-wrap:anywhere}
+#cadPhases p{font-size:13px;line-height:1.4;color:#495d73}
+#cadPhases .phaseChoices,#cadPhases .phaseActions{display:grid;gap:7px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#cadPhases label{font-size:13px}
+#cadPhases select{min-height:39px;margin-top:3px;padding:7px 25px 7px 8px;font-size:14px;background-position:right 6px center}
+#cadPhases .phaseActions{grid-template-columns:repeat(3,minmax(0,1fr));margin:7px 0}
+#cadPhases [data-phase-assign]{
+ min-height:46px;gap:6px;padding:5px;border:1px solid #c6d6e5;color:#2c4965;
+ background:#edf3fa;font-size:13px;line-height:1.2;text-wrap:balance
+}
+#cadPhases.isComparing [data-phase-assign]::before{
+ content:'';flex:none;width:11px;height:11px;border-radius:50%;background:#738aa3;box-shadow:inset 0 0 0 1px #0001
+}
+#cadPhases.isComparing [data-phase-assign=demo]::before{background:#ffbf13}
+#cadPhases.isComparing [data-phase-assign=new]::before{background:#eb3835}
+#cadPhases [data-phase-assign=demo],#phaseMetrics th[data-phase=demo]{color:var(--demo-text);background:var(--demo-fill);border-color:#e4bf57}
+#cadPhases [data-phase-assign=new],#phaseMetrics th[data-phase=new]{color:var(--new-text);background:var(--new-fill);border-color:#efb3a9}
+#cadPhases [data-phase-assign]:hover:enabled{border-color:currentColor}
+#cadPhases [data-phase-assign][aria-pressed=true]{border-color:currentColor;box-shadow:inset 0 0 0 1px currentColor}
+#cadPhases button:disabled{opacity:.75}
+#phasePartial,#phaseCancel{border:1px solid #bfcede;padding:5px 10px}
+#phasePartial{width:100%;margin-bottom:6px;font-size:13px}
+#phasePartial:enabled{border-color:#e4bf57;color:var(--demo-text)}
+#phasePartial:enabled:hover{background:var(--demo-fill)}
+#cadPhases.isPicking{height:auto!important;max-height:min(230px,100dvh - 12px)}
+#phasePicking p{margin:5px 0}
+#phasePicking div{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#phaseReading{font-size:13px;color:var(--demo-text);font-variant-numeric:tabular-nums}
+
+#phaseMetrics{margin:7px 0;overflow:auto;scrollbar-width:thin}
+#phaseMetrics table{width:100%;font-size:13px;line-height:1.35;font-variant-numeric:tabular-nums;border-spacing:0;text-align:right}
+#phaseMetrics th,#phaseMetrics td{padding:5px 4px;border-bottom:1px solid #e4eaf1}
+#phaseMetrics th{font-weight:550}
+#phaseMetrics thead th{background:#eef3f8;font-weight:650}
+#phaseMetrics th:first-child{text-align:left;position:sticky;left:0}
+#phaseMetrics tbody th{background:white}
+#phaseMetrics small{font-weight:450;white-space:nowrap;color:#526078;font-size:12px}
+#phaseMetrics tr[data-phase-stat=net] td,#phaseMetrics tr[data-phase-stat=volume] td{font-weight:650}
+@media(max-width:1024px){
+ #cadPhases header,#cadPhases footer{padding-block:3px}
+ #cadPhases footer{gap:6px;padding-left:9px}
+ #phaseJump,#phaseBill{display:inline-flex;flex:1;gap:4px;font-size:13px}
+ #phaseBill span:first-of-type{display:none}
+ #phaseBill span:last-child{display:inline}
+}
+@container fasi (max-width:365px){
+ #phasePanel section,#phasePicking,#cadPhases .phaseChoices{padding:6px 8px}
+ #cadPhases .phaseChoices{grid-template-columns:auto minmax(0,1fr);align-items:center;gap:5px}
+ #cadPhases .phaseChoices label{display:grid;grid-template-columns:subgrid;grid-column:span 2;align-items:center}
+ #cadPhases select{margin:0}
+ #cadPhases .phaseActions{gap:4px;margin:5px 0}
+ #cadPhases [data-phase-assign]{font-size:12px;gap:4px;padding:5px 1px}
+ #cadPhases.isComparing [data-phase-assign]::before{width:8px;height:8px}
+ #phaseMetrics table{font-size:12px}
+ #phaseMetrics th,#phaseMetrics td{padding:5px 2px}
+}

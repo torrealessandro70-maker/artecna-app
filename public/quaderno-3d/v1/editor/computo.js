@@ -1,5 +1,6 @@
 import {area,dist} from './geometry.js'
 import {lineLength} from './project.js'
+import {vistaFasi} from './fasi.js'
 import {meshStats,planeArea} from './kernel.js'
 import {catalogo} from './catalogo.js'
 import {excel} from './computo-xlsx.js'
@@ -12,15 +13,31 @@ const columns=['Codice','Descrizione','U.M.','Quantità','Prezzo unitario','Impo
 const materials=new Set(['rovere','noce','pietra','marmo','cemento','mattone','intonaco','metallo','vetro','tegole','erba'])
 const descrizione = i=>materials.has(i.material)?' · '+i.material:''
 
-export function compute(scene,prices={},{byMaterial=false}={}){
+const views={work:'Interventi',before:'Stato di fatto',demo:'Demolizioni',new:'Nuove costruzioni',after:'Progetto'}
+const scopes={
+  work:'Solo demolizioni e nuove costruzioni, con quantità e prezzi separati.',
+  before:'Elementi conservati e da demolire. Si applicano i prezzi del computo originale, condivisi con Progetto.',
+  demo:'Solo gli elementi da demolire o rimuovere.',
+  new:'Solo i nuovi elementi.',
+  after:'Elementi conservati e nuovi. Si applicano i prezzi del computo originale, condivisi con Stato di fatto.'
+}
+const assigned=scene=>scene.items.some(i=>i.phase==='demo'||i.phase==='new')
+
+// Le voci a corpo dei gruppi e le voci per materiale sono alternative.
+// La fase si filtra prima della misura, anche per i gruppi di libreria.
+function measure(scene,{byMaterial=false,demoUnit='m3',phase}={}){
+  const demo=phase==='demo',prefix=demo||phase==='new'?phase+'_':''
   const registry=new Map()
   const stats={walls:0,length:0,gross:0,openings:0,doors:0,windows:0,net:0,volume:0,floors:0,paths:0,faces:0,solids:0,objects:0}
   const indices=new Map(scene.items.map(i=>[i.id,i])),counted=new Set()
   function add(code,title,unit,value,item){
     if(value<=0||!Number.isFinite(value))return
     const suffix=descrizione(item||{})
-    const id=code+(suffix?'_'+item.material:'')
-    if(!registry.has(id))registry.set(id,{id,description:title+suffix,unit,quantity:0})
+    const id=prefix+code.replaceAll('-','_')+(suffix?'_'+item.material:'')
+    if(!registry.has(id)){
+      const description=(phase?views[phase]+' · ':'')+title+suffix
+      registry.set(id,{id,description,unit,quantity:0,...(phase?{phase}:{})})
+    }
     registry.get(id).quantity+=value
   }
   for(const g of scene.meta?.groups||[]){
@@ -29,7 +46,7 @@ export function compute(scene,prices={},{byMaterial=false}={}){
     if(!asset||g.ids.some(id=>indices.get(id)?.label!==asset.name||counted.has(id)))continue
     stats.objects++
     if(!byMaterial){
-      add('oggetto_'+asset.key,asset.name+' · fornitura a pezzo','cad',1)
+      add('oggetto_'+asset.key,demo?'Rimozione · '+asset.name:asset.name+' · fornitura a pezzo','cad',1)
       for(const id of g.ids)counted.add(id)
     }
   }
@@ -41,19 +58,26 @@ export function compute(scene,prices={},{byMaterial=false}={}){
       const net=Math.max(0,length*i.h-openings)
       stats.walls++;stats.length+=length
       stats.gross+=length*i.h;stats.net+=net;stats.volume+=net*i.t;stats.openings+=openings
-      add('pareti','Finitura netta delle pareti, entrambe le facce','m²',net*2,i)
-      add('muratura','Volume di muratura al netto dei vani','m³',net*i.t,i)
-      add('battiscopa','Battiscopa su entrambi i lati, escluse le porte','m',Math.max(0,length-i.openings.reduce((n,o)=>n+(o.kind==='door'?o.w:0),0))*2)
+      if(demo){
+        // Il tratto da demolire si misura una sola volta, al netto dei vani.
+        if(demoUnit==='m2')add('muratura_m2','Muratura netta su un lato','m²',net,i)
+        else add('muratura','Muratura al netto dei vani','m³',net*i.t,i)
+      }else{
+        add('pareti','Finitura netta delle pareti, entrambe le facce','m²',net*2,i)
+        add('muratura','Volume di muratura al netto dei vani','m³',net*i.t,i)
+        add('battiscopa','Battiscopa su entrambi i lati, escluse le porte','m',Math.max(0,length-i.openings.reduce((n,o)=>n+(o.kind==='door'?o.w:0),0))*2)
+      }
       for(const o of i.openings){
         const door=o.kind==='door'
         stats[door?'doors':'windows']++
         const w=Math.round(o.w*1000),h=Math.round(o.h*1000)
-        add((door?'porta':'finestra')+'_'+w+'_'+h,(door?'Porta':'Finestra')+' da '+w+' × '+h+' mm','cad',1)
+        const label=demo?(door?'Rimozione porta':'Rimozione finestra'):(door?'Porta':'Finestra')
+        add((door?'porta':'finestra')+'_'+w+'_'+h,label+' da '+w+' × '+h+' mm','cad',1)
       }
     }else if(i.kind==='floor'){
       const a=area(i.points)
       stats.floors+=a
-      add('pavimento','Pavimentazione in pianta','m²',a,i)
+      add('pavimento',demo?'Rimozione pavimentazione':'Pavimentazione in pianta','m²',a,i)
     }else if(i.kind==='path'){
       const l=lineLength(i.points)
       stats.paths+=l
@@ -67,12 +91,16 @@ export function compute(scene,prices={},{byMaterial=false}={}){
       }
       stats.solids+=metrics.volume
       add('volume','Volume dei solidi','m³',metrics.volume,i)
-      add('rivestimento','Superficie dei solidi, tutte le facce','m²',metrics.area,i)
+      if(!demo||!metrics.volume)add('rivestimento','Superficie dei solidi, tutte le facce','m²',metrics.area,i)
     }
   }
+  return {rows:[...registry.values()],stats}
+}
+
+function priceRows(measures,prices){
   const rows=[]
   let total=0,quoted=0
-  for(const r of registry.values()){
+  for(const r of measures.rows){
     const quantity=round(r.quantity)
     if(!quantity)continue
     const price=Object.hasOwn(prices,r.id)&&valid(prices[r.id])?Math.round(prices[r.id]*100)/100:null
@@ -82,7 +110,28 @@ export function compute(scene,prices={},{byMaterial=false}={}){
     if(cents!==null){quoted++;total+=cents}
     rows.push({...r,quantity,price,amount:cents===null?null:cents/100})
   }
-  return {rows,stats,total:total/100,quoted}
+  return {...measures,rows,total:total/100,quoted}
+}
+
+// Lo stato iniziale comprende i tratti che saranno demoliti, quello finale
+// comprende i tratti nuovi. Soltanto i lavori entrano negli interventi.
+export function computePhases(scene,prices={},{byMaterial=false,phaseView='work',demoUnit=scene.meta?.demoUnit}={}){
+  if(!Object.hasOwn(views,phaseView))throw Error('Scegli una fase del computo.')
+  const phaseData=phase=>{
+    const data=measure(vistaFasi(scene,phase),{byMaterial,demoUnit,phase})
+    return priceRows({...data,phaseView:phase},prices)
+  }
+  if(phaseView!=='work')return phaseData(phaseView)
+  const demo=phaseData('demo'),added=phaseData('new')
+  const stats={}
+  for(const key of Object.keys(demo.stats))stats[key]=demo.stats[key]+added.stats[key]
+  return {phaseView,phases:{demo,new:added},stats,rows:[...demo.rows,...added.rows],
+    quoted:demo.quoted+added.quoted,total:(Math.round(demo.total*100)+Math.round(added.total*100))/100}
+}
+
+export function compute(scene,prices={},options={}){
+  if(options.phaseView||assigned(scene))return computePhases(scene,prices,options)
+  return priceRows(measure(scene,options),prices)
 }
 
 const titleFor=data=>data.quoted===data.rows.length&&data.quoted?'Totale preventivo, IVA esclusa':'Parziale delle voci prezzate, IVA esclusa'
@@ -98,9 +147,10 @@ export function csvComputo(data){
   }).join(';')).join('\r\n')
 }
 
-function download(data,type,ext){
+function download(data,type,ext,phaseView){
   const a=document.createElement('a')
-  a.href=URL.createObjectURL(new Blob([data],{type}));a.download='ARTECNA-computo-3D.'+ext
+  const suffix=phaseView?'-'+views[phaseView].toLowerCase().replaceAll(' ','-'):''
+  a.href=URL.createObjectURL(new Blob([data],{type}));a.download='ARTECNA-computo-3D'+suffix+'.'+ext
   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),20000)
 }
 function printReport(scene,data,notes){
@@ -108,7 +158,7 @@ function printReport(scene,data,notes){
   out.className='q3print'
   const heading=document.createElement('h1'),title=document.createElement('h2')
   title.textContent='ARTECNA Lavori edili · '+(data.quoted?'Preventivo':'Computo metrico')
-  heading.textContent=scene.name;out.append(title,heading)
+  heading.textContent=scene.name+(data.phaseView?' · '+views[data.phaseView]:'');out.append(title,heading)
   const table=document.createElement('table')
   const header=table.createTHead(),body=table.createTBody()
   for(const [i,row] of tabellaComputo(data).entries()){
@@ -122,14 +172,32 @@ function printReport(scene,data,notes){
   try{window.print()}finally{out.remove();document.body.classList.remove('q3printing')}
 }
 
-export function apriComputo(scene,{prices={},onPrices=()=>{}}={}){
+function summary(stats,phase){
+  const metrics=[
+    ['Muri in asse',stats.length,'m'],['Lordo per lato',stats.gross,'m²'],['Vani detratti',stats.openings,'m²'],
+    ['Netto per lato',stats.net,'m²'],['Muratura',stats.volume,'m³'],['Pavimenti',stats.floors,'m²'],
+    ['Porte',stats.doors,'cad'],['Finestre',stats.windows,'cad'],['Facce piane',stats.faces,'m²'],
+    ['Solidi',stats.solids,'m³'],['Percorsi',stats.paths,'m'],['Oggetti',stats.objects,'cad']
+  ]
+  const values=metrics.filter(([,v])=>v).map(([label,v,u])=>'<div><small>'+label+'</small><b>'+fmt(round(v))+' '+u+'</b></div>').join('')
+  if(!values)return ''
+  return '<section>'+(phase?'<h3 data-phase="'+phase+'">'+views[phase]+'</h3>':'')+'<div class="q3metrics">'+values+'</div></section>'
+}
+
+export function apriComputo(scene,{prices={},onPrices=()=>{},phaseView}={}){
   let byMaterial=false,data,stored={...prices}
+  const hasPhases=assigned(scene)
+  let view=phaseView??(hasPhases?'work':'before')
+  let storedUnit=scene.meta?.demoUnit||'m3',demoUnit=storedUnit
   const current={...prices}
   const d=document.createElement('dialog')
   d.className='q3dialog q3compute'
   d.setAttribute('aria-labelledby','q3ctitle')
   d.innerHTML='<header><div><h2 id="q3ctitle">Computo e preventivo</h2><p></p></div><button class="q3close" aria-label="Chiudi">×</button></header>'+
-   '<div class="q3body"><div class="q3metrics"></div><div class="q3options"><label><input type="checkbox"> Scomponi gli oggetti di libreria per materiale</label></div>'+
+   '<div class="q3body"><div class="q3phase"><label>Computo<select id="q3PhaseView">'+
+   Object.entries(views).map(([id,label])=>'<option value="'+id+'">'+label+'</option>').join('')+'</select></label>'+
+   '<label id="q3UnitLabel">Demolizione muri<select id="q3DemoUnit"><option value="m3">Volume netto (m³)</option><option value="m2">Superficie netta (m²)</option></select></label></div>'+
+   '<p class="q3scope"></p><div class="q3breakdown"></div><div class="q3options"><label><input type="checkbox"> Scomponi gli oggetti di libreria per materiale</label></div>'+
    '<p class="q3hint">Inserisci il prezzo solo sulle lavorazioni da offrire. Le caselle vuote sono escluse dal totale.</p>'+
    '<div class="q3table"><table><thead><tr>'+columns.map(c=>'<th>'+c+'</th>').join('')+'</tr></thead><tbody></tbody></table></div>'+
    '<p class="q3empty" hidden>Nessun elemento misurabile. Disegna un muro, una stanza o un solido.</p>'+
@@ -137,24 +205,36 @@ export function apriComputo(scene,{prices={},onPrices=()=>{}}={}){
    '<footer><div class="q3total" aria-live="polite"></div><div class="q3export"><button class="plain" data-out="csv">CSV</button><button class="plain" data-out="xlsx">Excel</button><button class="plain" data-out="print">Stampa / PDF</button><button class="primary" data-out="save">Applica prezzi</button></div><span class="q3warn" role="alert"></span></footer>'
   const el=k=>d.querySelector(k),all=k=>d.querySelectorAll(k)
   el('header p').textContent=scene.name+' · '+(scene.meta?.storeys?'Piani accesi · ':'')+'Categorie nascoste escluse'
-  const note='Sviluppo dei muri in asse. La finitura riguarda le due facce e detrae i vani. Il volume di muratura usa lo spessore di ciascun muro. Gli oggetti di libreria raggruppati sono conteggiati a pezzo oppure per materiale. Le somme geometriche includono le superfici a contatto e le eventuali sovrapposizioni. Verifica le quantità e applica un prezzo solo alle voci da includere.'
+  const note='I muri si misurano in asse. Per il netto su un lato si sottraggono i vani dal lordo. Il volume netto usa lo spessore di ciascun muro. Porte e finestre seguono la fase del muro e si contano a pezzo. In demolizione si sceglie una sola unità per i muri, m³ oppure m² su un lato, senza aggiungere finiture o battiscopa. Nelle altre viste la finitura comprende entrambe le facce al netto dei vani. Gli oggetti di libreria raggruppati si contano a pezzo oppure per materiale. Le somme geometriche includono le superfici a contatto e le eventuali sovrapposizioni.'
   el('details p').textContent=note
+  el('#q3PhaseView').value=view
+  el('#q3DemoUnit').value=demoUnit
+  const changed=()=>storedUnit!==demoUnit||JSON.stringify(stored)!==JSON.stringify(current)
   function pricesChanged(){
     const invalid=el('input[aria-invalid=true]')
     const overflow=Object.keys(current).length>512
     el('.q3warn').textContent=invalid?'Inserisci un prezzo da 0 a 9.999.999,99 € con al massimo due decimali.':overflow?'Troppe tariffe. Svuota le caselle dei prezzi che non usi.':''
-    el('.q3options input').disabled=!!invalid||overflow
-    for(const b of all('[data-out]'))b.disabled=!!invalid||overflow||!data.rows.length
+    for(const control of all('.q3options input,.q3phase select'))control.disabled=!!invalid||overflow
+    for(const b of all('[data-out]'))b.disabled=!!invalid||overflow||(!data.rows.length&&!(b.dataset.out==='save'&&changed()))
+    el('[data-out=save]').textContent=storedUnit!==demoUnit?'Applica modifiche':'Applica prezzi'
     el('.q3total').innerHTML=invalid?'<strong>Correggi i prezzi</strong>':
+      !data.rows.length?'<strong>Nessuna voce</strong>':
       '<small>Voci prezzate '+data.quoted+' su '+data.rows.length+' · IVA esclusa</small><strong>'+(data.quoted?(data.quoted===data.rows.length?'Totale ':'Parziale ')+euro(data.total):'Da prezzare')+'</strong>'
   }
   function refresh(){
-    data=compute(scene,current,{byMaterial})
-    const s=data.stats
-    const metrics=[['Pavimenti',s.floors,'m²'],['Muri in asse',s.length,'m'],['Vani detratti',s.openings,'m²'],['Netto per lato',s.net,'m²'],['Muratura',s.volume,'m³'],['Facce piane',s.faces,'m²'],['Solidi',s.solids,'m³'],['Percorsi',s.paths,'m'],['Oggetti',s.objects,'cad']]
-    el('.q3metrics').innerHTML=metrics.filter(([,v])=>v).map(([label,v,u])=>'<div><small>'+label+'</small><b>'+fmt(round(v))+' '+u+'</b></div>').join('')
-    el('.q3options').hidden=!s.objects
+    // Un disegno senza fasi si apre ancora con le voci del computo originale.
+    const legacy=!hasPhases&&view==='before'&&phaseView===undefined
+    data=compute(scene,current,{byMaterial,phaseView:legacy?undefined:view,demoUnit})
+    el('#q3UnitLabel').hidden=!(data.phases?.demo.stats.walls||view==='demo'&&data.stats.walls)
+    el('.q3scope').textContent=legacy?'Tutti gli elementi visibili sono nello stato di fatto.':scopes[view]
+    el('.q3breakdown').innerHTML=data.phases?
+      summary(data.phases.demo.stats,'demo')+summary(data.phases.new.stats,'new'):summary(data.stats)
+    el('.q3options').hidden=!data.stats.objects
     el('.q3table').hidden=!data.rows.length
+    el('.q3hint').hidden=!data.rows.length
+    el('.q3empty').textContent=['work','demo','new'].includes(view)?
+      'Nessuna quantità in questa vista. Seleziona gli elementi nel disegno e assegna la fase dei lavori.':
+      'Nessun elemento misurabile. Disegna un muro, una stanza o un solido.'
     el('.q3empty').hidden=!!data.rows.length
     el('tbody').replaceChildren()
     for(const [k,r] of data.rows.entries()){
@@ -176,7 +256,8 @@ export function apriComputo(scene,{prices={},onPrices=()=>{}}={}){
         input.setAttribute('aria-invalid',String(!ok))
         if(ok&&value)current[r.id]=Number(value)
         else delete current[r.id]
-        data=compute(scene,current,{byMaterial})
+        // Per una variazione del prezzo bastano le quantità già calcolate.
+        data=priceRows(data,current)
         amount.textContent=data.rows[k].amount===null?'—':euro(data.rows[k].amount)
         pricesChanged()
       }
@@ -188,15 +269,15 @@ export function apriComputo(scene,{prices={},onPrices=()=>{}}={}){
   }
   function apply(){
     if(el('input[aria-invalid=true]')||Object.keys(current).length>512)return false
-    if(JSON.stringify(stored)!==JSON.stringify(current)){
-      if(onPrices({...current})===false)return false
-      stored={...current}
+    if(changed()){
+      if(onPrices({...current},demoUnit)===false)return false
+      stored={...current};storedUnit=demoUnit
     }
     return true
   }
   function askExit(){
-    if(el('input[aria-invalid=true]')||JSON.stringify(stored)!==JSON.stringify(current)){
-      if(!window.confirm('Chiudere senza applicare le modifiche ai prezzi?'))return
+    if(el('input[aria-invalid=true]')||changed()){
+      if(!window.confirm('Chiudere senza applicare le modifiche ai prezzi o alle unità di misura?'))return
     }
     d.close()
   }
@@ -204,13 +285,15 @@ export function apriComputo(scene,{prices={},onPrices=()=>{}}={}){
   d.oncancel=e=>{e.preventDefault();askExit()}
   d.onclose=()=>d.remove()
   el('.q3options input').onchange=e=>{byMaterial=e.target.checked;refresh()}
+  el('#q3PhaseView').onchange=e=>{view=e.target.value;refresh()}
+  el('#q3DemoUnit').onchange=e=>{demoUnit=e.target.value;refresh()}
   for(const b of all('[data-out]'))b.onclick=()=>{
     try{
       const k=b.dataset.out
       if(k==='save'){if(apply())d.close();return}
-      if(k==='print')printReport(scene,data,note)
-      if(k==='csv')download(csvComputo(data),'text/csv;charset=utf-8','csv')
-      if(k==='xlsx')download(excel(tabellaComputo(data)),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','xlsx')
+      if(k==='print')printReport(scene,data,el('.q3scope').textContent+' '+note)
+      if(k==='csv')download(csvComputo(data),'text/csv;charset=utf-8','csv',data.phaseView)
+      if(k==='xlsx')download(excel(tabellaComputo(data)),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','xlsx',data.phaseView)
     }catch{el('.q3warn').textContent='Operazione non riuscita. Controlla il modello e riprova.'}
   }
   refresh()
