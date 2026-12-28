@@ -29,7 +29,7 @@ export function collisionNotes(task:Task,others:Task[],workers:WorkerOption[]){
 
 export function CollisionWarning({notes}:{notes?:string[]}){
   if(!notes?.length)return null
-  return <aside className="a4-warning" aria-live="polite">
+  return <aside data-guida="at-conflitto" className="a4-warning" aria-live="polite">
     <strong>Orari sovrapposti</strong>
     <ul>{notes.map((text,i)=><li key={i}>{text}</li>)}</ul>
   </aside>
@@ -50,7 +50,7 @@ export default function CrewFields({workers,worker,crew,onChange,single=false}:P
   return <fieldset className="a4-crew">
     <legend>{single?'Indisponibilità':'Squadra'}</legend>
     <label className="a4-lead">{single?'Operaio':'Responsabile'}
-      <select value={worker} required={single||extras.length>0} onChange={e=>lead(e.target.value)}
+      <select data-guida="at-responsabile" value={worker} required={single||extras.length>0} onChange={e=>lead(e.target.value)}
         aria-describedby={!single&&extras.length?helpId:undefined}>
         <option value="" disabled={single||extras.length>0}>{single?'Scegli un operaio':'Da assegnare'}</option>
         {worker&&!active.has(worker)&&<option value={worker}>{workerLabel(worker,workers)}</option>}
@@ -64,11 +64,11 @@ export default function CrewFields({workers,worker,crew,onChange,single=false}:P
         <b>Altri operai</b>
         <span>{extras.length+(worker?1:0)} in squadra</span>
       </div>
-      {options.length>8&&<input type="search" aria-label="Cerca collaboratore" value={query} onChange={e=>search(e.target.value)} placeholder="Cerca per nome"/>}
+      {options.length>8&&<input type="search" data-guida="at-cerca-collaboratore" aria-label="Cerca collaboratore" value={query} onChange={e=>search(e.target.value)} placeholder="Cerca per nome"/>}
       <div className="a4-crew-list">
         {filtered.map(id=>{
           const selected=extras.includes(id)
-          return <label key={id} className="a4-check" data-selected={selected}>
+          return <label key={id} data-guida="at-collaboratore" className="a4-check" data-selected={selected}>
             <input type="checkbox" checked={selected} onChange={()=>
               onChange(worker,selected?extras.filter(o=>o!==id):[...extras,id])}/>
             <span>{workerLabel(id,workers)}</span>

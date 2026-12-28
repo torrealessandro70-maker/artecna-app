@@ -78,6 +78,7 @@ export default function AgendaAttivitaCard({
   const voceGoogle = (
     <a
       key="google"
+      data-guida="ag-calendario-esterno"
       href={urlGoogleCalendar(attivita)}
       target="_blank"
       rel="noopener noreferrer"
@@ -90,7 +91,7 @@ export default function AgendaAttivitaCard({
 
   const voceApple = (
     <button
-      key="apple"
+      key="apple" data-guida="ag-ics"
       type="button"
       onClick={() => {
         esportaAttivitaIcs(attivita)
@@ -132,12 +133,12 @@ export default function AgendaAttivitaCard({
           >
             {attivita.titolo}
           </h3>
-          <div style={{ marginTop: 5, color: 'var(--ao-muted)', fontWeight: 700 }}>
+          <div data-guida="ag-orario" style={{ marginTop: 5, color: 'var(--ao-muted)', fontWeight: 700 }}>
             {italianDate(attivita.data)} · {intervalloOrario}
             {attivita.responsabile&&' · '+(!assenza&&attivita.collaboratori?.length?'Responsabile ':'')+attivita.responsabile}
             {!!attivita.piano?.priorita&&' · '+priorities[attivita.piano.priorita]}
           </div>
-          {!!attivita.collaboratori?.length&&<div className="a4-names">
+          {!!attivita.collaboratori?.length&&<div data-guida="ag-lavoro" className="a4-names">
             <b>Altri operai</b> {attivita.collaboratori.join(' · ')}
           </div>}
         </div>
@@ -172,6 +173,7 @@ export default function AgendaAttivitaCard({
         </span>
         {attivita.collegamento && (
           <span
+            data-guida="ag-link"
             style={{
               padding: '5px 9px',
               borderRadius: 999,
@@ -231,7 +233,7 @@ export default function AgendaAttivitaCard({
               >
                 <input
                   type="checkbox"
-                  checked={voce.completata}
+                  data-guida="ag-anteprima" checked={voce.completata}
                   readOnly
                   tabIndex={-1}
                   aria-label={`${voce.testo}: ${
@@ -270,20 +272,22 @@ export default function AgendaAttivitaCard({
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
         {assenza ?
           (onApriAttivita
-            ? <button type="button" onClick={()=>onApriAttivita(attivita.id)} style={buttonSecondary}>Modifica in Attività</button>
+            ? <button type="button" data-guida="ag-assenza" onClick={()=>onApriAttivita(attivita.id)} style={buttonSecondary}>Modifica in Attività</button>
             : <small>Per modificare l’indisponibilità apri Attività.</small>)
           : <>
         <button
           type="button"
+          data-guida="ag-modifica"
           onClick={() => onModifica(attivita)}
           style={{ ...buttonSecondary, minHeight: 44, padding: '9px 14px', fontWeight: 800 }}
         >
           Modifica
         </button>
-        {onApriAttivita&&<button type="button" onClick={()=>onApriAttivita(attivita.id)} style={buttonSecondary}>Apri in Attività</button>}
+        {onApriAttivita&&<button type="button" data-guida="ag-apri" onClick={()=>onApriAttivita(attivita.id)} style={buttonSecondary}>Apri in Attività</button>}
         <div ref={menuCalendarioRef} style={{ position: 'relative' }}>
           <button
             type="button"
+            data-guida="ag-calendario"
             aria-haspopup="menu"
             aria-expanded={menuCalendarioAperto}
             onClick={() => {
@@ -318,6 +322,7 @@ export default function AgendaAttivitaCard({
             >
               {dispositivoApple ? [voceApple, voceGoogle] : [voceGoogle, voceApple]}
               <a
+                data-guida="ag-calendario-esterno"
                 href={urlOutlookCalendar(attivita)}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -327,7 +332,7 @@ export default function AgendaAttivitaCard({
                 Outlook Calendar
               </a>
               <button
-                type="button"
+                type="button" data-guida="ag-ics"
                 onClick={() => {
                   esportaAttivitaIcs(attivita)
                   setMenuCalendarioAperto(false)
@@ -341,6 +346,7 @@ export default function AgendaAttivitaCard({
         </div>
         <button
           type="button"
+          data-guida="ag-completa"
           onClick={() => onCambiaStato(attivita.id)}
           style={{ ...buttonSecondary, minHeight: 44, padding: '9px 12px' }}
         >
@@ -348,6 +354,7 @@ export default function AgendaAttivitaCard({
         </button>
         <button
           type="button"
+          data-guida="ag-elimina"
           onClick={() => onElimina(attivita.id)}
           style={{
             ...buttonSecondary,

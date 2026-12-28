@@ -45,7 +45,7 @@ export default function RapportinoPrestazioniEditorV1({ bozza, operai, onChange,
   return <section aria-label="Editor Rapportino V1" style={{ display: 'grid', gap: 14, padding: 16,
     border: '1px solid var(--ao-border)', borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)' }}>
     <h2 style={{ fontSize: 20, margin: 0 }}>Prestazioni</h2>
-    <button type="button" disabled={disabled} style={button} onClick={() => {
+    <button type="button" data-guida="ra-aggiungi" disabled={disabled} style={button} onClick={() => {
       if (!disabled) onChange(aggiungiPrestazioneBozza(bozza, crypto.randomUUID()))
     }}><IconaApp nome="Plus" /> Aggiungi prestazione</button>
     <RapportinoSquadraV1 key={`${bozza.cantiere_id}/${bozza.data}/${bozza.rapportino_id}/${bozza.revisione_attesa}`}
@@ -64,7 +64,7 @@ export default function RapportinoPrestazioniEditorV1({ bozza, operai, onChange,
       return <fieldset key={p.chiave_client} disabled={disabled} style={{ minWidth: 0, display: 'grid', gap: 12,
         padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
         <legend>Prestazione {index + 1}</legend>
-        <label>Operaio<select style={input} value={p.operaio_id}
+        <label>Operaio<select data-guida="ra-operaio" style={input} value={p.operaio_id}
           onChange={e => modifica(p.chiave_client, { operaio_id: e.target.value })}>
           <option value="">Seleziona operaio</option>
           {operai.map(o => <option key={o.id} value={o.id}>{o.nome}</option>)}
@@ -74,22 +74,22 @@ export default function RapportinoPrestazioniEditorV1({ bozza, operai, onChange,
         </select></label>
         {p.prestazione_id && <small>Cambiando operaio la prestazione sarà sostituita con una nuova riga.</small>}
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 10 }}>
-          <label>Ora da<input type="time" style={input} value={p.ora_inizio}
+          <label>Ora da<input data-guida="ra-inizio" type="time" style={input} value={p.ora_inizio}
             onChange={e => modifica(p.chiave_client, { ora_inizio: e.target.value })} /></label>
-          <label>Ora a<input type="time" style={input} value={p.ora_fine}
+          <label>Ora a<input data-guida="ra-fine" type="time" style={input} value={p.ora_fine}
             onChange={e => modifica(p.chiave_client, { ora_fine: e.target.value })} /></label>
         </div>
-        <label>Pausa (minuti)<input type="number" min={0} step={1} style={input}
+        <label>Pausa (minuti)<input data-guida="ra-pausa" type="number" min={0} step={1} style={input}
           value={Number.isNaN(p.pausa_minuti) ? '' : p.pausa_minuti}
           onChange={e => modifica(p.chiave_client, { pausa_minuti: e.target.value === '' ? NaN : Number(e.target.value) })} /></label>
         <fieldset style={{ border: 0, padding: 0, margin: 0 }}><legend>Modalità</legend>
-          <label style={{ marginRight: 16 }}><input type="radio" name={'modalita-' + p.chiave_client}
+          <label data-guida="ra-ordinario" style={{ marginRight: 16 }}><input type="radio" name={'modalita-' + p.chiave_client}
             checked={!p.lavoro_in_economia} onChange={() => modifica(p.chiave_client, { lavoro_in_economia: false })} /> Ordinario</label>
-          <label><input type="radio" name={'modalita-' + p.chiave_client} checked={p.lavoro_in_economia}
+          <label data-guida="ra-economia"><input type="radio" name={'modalita-' + p.chiave_client} checked={p.lavoro_in_economia}
             onChange={() => modifica(p.chiave_client, { lavoro_in_economia: true })} /> Economia</label>
         </fieldset>
         {p.lavoro_in_economia && <div>
-          <label>Variante collegata (opzionale)<select aria-label={'Variante prestazione ' + (index + 1)} style={input} value={p.variante_id || ''}
+          <label>Variante collegata (opzionale)<select data-guida="ra-variante" aria-label={'Variante prestazione ' + (index + 1)} style={input} value={p.variante_id || ''}
             disabled={disabled || varianti.stato !== 'pronte' || varianti.cantiere_id !== bozza.cantiere_id}
             onChange={e => {
               const scelta = varianti.varianti.find(v => v.id === e.target.value && (v.selezionabile || v.id === originale?.variante_id))
@@ -108,22 +108,22 @@ export default function RapportinoPrestazioniEditorV1({ bozza, operai, onChange,
           {originale?.lavoro_in_economia && originale.variante_id === null && <p>Economia senza variante collegata.</p>}
           {varianti.stato === 'errore' && <div role="alert">
             <p>Impossibile caricare le varianti. Riprova.</p>
-            <button type="button" style={button} disabled={disabled} onClick={() => { if (!disabled) onRiprovaVarianti() }}>Riprova caricamento varianti</button>
+            <button type="button" data-guida="ra-riprova-varianti" style={button} disabled={disabled} onClick={() => { if (!disabled) onRiprovaVarianti() }}>Riprova caricamento varianti</button>
           </div>}
         </div>}
-        <output aria-label={'Ore prestazione ' + (index + 1)}>Ore: {oreAnteprimaPrestazione(p).toLocaleString('it-IT', { maximumFractionDigits: 2 })}</output>
+        <output data-guida="ra-ore" aria-label={'Ore prestazione ' + (index + 1)}>Ore: {oreAnteprimaPrestazione(p).toLocaleString('it-IT', { maximumFractionDigits: 2 })}</output>
         <small>Anteprima delle ore; il server sarà autorevole al salvataggio.</small>
         {errori.length > 0 && <ul aria-label={'Errori prestazione ' + (index + 1)} style={{ color: 'var(--ao-negative)', margin: 0 }}>
           {errori.map(errore => <li key={errore}>{errore}</li>)}
         </ul>}
-        <button type="button" style={button} onClick={() => {
+        <button type="button" data-guida="ra-rimuovi" style={button} onClick={() => {
           if (!disabled) onChange(rimuoviPrestazioneBozza(bozza, p.chiave_client))
         }}>Rimuovi</button>
       </fieldset>
       })}
       {gruppo.operaio_id && <>
-        <output aria-label={'Riepilogo ore di ' + nome} aria-live="polite">{riepilogoOreOperaio(gruppo.prestazioni)}</output>
-        <button type="button" style={button} aria-label={'Aggiungi prestazione per ' + nome}
+        <output data-guida="ra-ore-operaio" aria-label={'Riepilogo ore di ' + nome} aria-live="polite">{riepilogoOreOperaio(gruppo.prestazioni)}</output>
+        <button type="button" data-guida="ra-aggiungi-turno" style={button} aria-label={'Aggiungi prestazione per ' + nome}
           disabled={disabled || !operai.some(o => o.id === gruppo.operaio_id)} onClick={() => {
             if (!disabled && operai.some(o => o.id === gruppo.operaio_id))
               onChange(aggiungiPrestazioneOperaioBozza(bozza, gruppo.operaio_id, crypto.randomUUID()))
@@ -132,24 +132,24 @@ export default function RapportinoPrestazioniEditorV1({ bozza, operai, onChange,
       </section>
     })}
     {prestazioniAttiveBozza(bozza).length === 0 && <p>{bozza.rapportino_id ? 'Nessuna prestazione attiva.' : 'Aggiungi almeno una prestazione per compilare la bozza.'}</p>}
-    <label>Lavori eseguiti / Note<textarea disabled={disabled} rows={4} style={input} value={bozza.documento.note}
+    <label>Lavori eseguiti / Note<textarea disabled={disabled} rows={4} data-guida="ra-note" style={input} value={bozza.documento.note}
       onChange={e => documento('note', e.target.value)} /></label>
     <DettaturaNoteV1 testo={bozza.documento.note} onTesto={testo => documento('note', testo)} disabled={disabled}
       contesto={`${bozza.cantiere_id}/${bozza.data}/${bozza.rapportino_id}/${bozza.revisione_attesa}`} />
     {bozza.materialiStrutturati ? <RapportinoMaterialiEditorV1 key={`${bozza.cantiere_id}/${bozza.data}/${bozza.revisione_attesa}`}
       bozza={bozza} onChange={onChange} disabled={disabled} /> : <>
-    <label>Materiali<textarea disabled={disabled} rows={2} style={input} value={bozza.documento.materiali}
+    <label>Materiali<textarea data-guida="ra-materiali" disabled={disabled} rows={2} style={input} value={bozza.documento.materiali}
       onChange={e => documento('materiali', e.target.value)} /></label>
-    <label>Quantità materiali<input disabled={disabled} style={input} value={bozza.documento.quantita_materiali}
+    <label>Quantità materiali<input data-guida="ra-quantita" disabled={disabled} style={input} value={bozza.documento.quantita_materiali}
       onChange={e => documento('quantita_materiali', e.target.value)} /></label>
     </>}
     {salvataggioInCorso && <p role="status">Salvataggio in corso...</p>}
     {retryDisponibile && <div>
       <p>Il retry invia lo stesso contenuto. Modificando la bozza inizierai un nuovo intento di salvataggio.</p>
-      <button type="button" style={button} disabled={disabled} onClick={() => { if (!disabled) onRetry?.() }}>Riprova stesso salvataggio</button>
+      <button type="button" data-guida="ra-riprova-salva" style={button} disabled={disabled} onClick={() => { if (!disabled) onRetry?.() }}>Riprova stesso salvataggio</button>
     </div>}
-    <button type="button" disabled={disabled || !salvabile || retryDisponibile || sovrapposte.size > 0} style={button}
+    <button type="button" data-guida="ra-salva" disabled={disabled || !salvabile || retryDisponibile || sovrapposte.size > 0} style={button}
       onClick={() => { if (!disabled && salvabile && !retryDisponibile && !sovrapposte.size) onSalva?.() }}>Salva rapportino</button>
-    <button type="button" disabled={disabled} style={button} onClick={onClose}>Chiudi</button>
+    <button type="button" data-guida="ra-chiudi" disabled={disabled} style={button} onClick={onClose}>Chiudi</button>
   </section>
 }

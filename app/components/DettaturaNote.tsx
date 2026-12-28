@@ -137,7 +137,7 @@ export default function DettaturaNote({ disabled, onText, onActiveChange }: Prop
 
   return (
     <div className="act-row" style={{ flexWrap: 'wrap' }}>
-      <button type="button" onClick={toggle} aria-describedby={description}
+      <button type="button" data-guida="at-detta" onClick={toggle} aria-describedby={description}
         aria-pressed={active} disabled={!available || phase === 'stopping' || (!active && disabled)}>
         {active ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" />}
         {active ? 'Ferma dettatura' : 'Detta note'}

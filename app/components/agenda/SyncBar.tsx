@@ -29,8 +29,8 @@ export default function SyncBar({sync:s, workers=[]}:SyncProps){
   const verified=!s.blocked&&(s.message.startsWith('Conflitto tra dispositivi')||s.message.startsWith('Dati letti dal server'))
   return <div className="a4-sync">
     <div className="a4-sync-row">
-      <span role="status">{s.message}</span>
-      <button type="button" disabled={s.busy} onClick={()=>void s.refresh()}>Aggiorna</button>
+      <span data-guida="ag-sync" role="status">{s.message}</span>
+      <button type="button" disabled={s.busy} data-guida="ag-aggiorna" onClick={()=>void s.refresh()}>Aggiorna</button>
     </div>
     {s.legacy&&<p role="alert">Ci sono dati della precedente Agenda da verificare su questo dispositivo. Sono conservati separatamente e non sono stati caricati.</p>}
     {s.issue&&<p role="alert">{s.issue}</p>}
@@ -57,7 +57,7 @@ export default function SyncBar({sync:s, workers=[]}:SyncProps){
               {server&&<div><small>Sul server</small><span>{server[k]}</span></div>}
             </div>)}
           </div>
-          <button type="button" className="a4-keep" disabled={s.busy} onClick={()=>s.resolve(c)}>
+          <button type="button" data-guida="ag-archivia" className="a4-keep" disabled={s.busy} onClick={()=>s.resolve(c)}>
             {server?'Conserva versione server e archivia copia locale':'Archivia copia locale senza ripristinare la scheda'}
           </button>
           {server&&<small>La versione del server rimane in Agenda. La copia archiviata resta solo su questo dispositivo.</small>}

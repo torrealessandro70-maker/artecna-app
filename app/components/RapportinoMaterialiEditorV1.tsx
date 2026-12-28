@@ -23,27 +23,27 @@ function Riga({ riga, numero, disabled, modifica, rimuovi }: {
   try { totale = totaleRigaMateriale(riga.quantita, riga.costo_unitario) } catch { totale = undefined }
   return <fieldset disabled={disabled} style={{ minWidth: 0, display: 'grid', gap: 12, padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
     <legend>Materiale {numero}</legend>
-    <label>Descrizione<input style={input} value={riga.descrizione} maxLength={2000}
+    <label>Descrizione<input data-guida="ra-descrizione" style={input} value={riga.descrizione} maxLength={2000}
       onChange={e => modifica({ descrizione: e.target.value })} /></label>
-    <label>Quantità<input style={input} inputMode="decimal" value={riga.quantita}
+    <label>Quantità<input data-guida="ra-quantita" style={input} inputMode="decimal" value={riga.quantita}
       onChange={e => modifica({ quantita: e.target.value })} /></label>
-    <label>U.M.<select style={input} value={altra || (!unita.includes(riga.unita_misura) && riga.unita_misura !== '') ? 'altra' : riga.unita_misura}
+    <label>U.M.<select data-guida="ra-unita" style={input} value={altra || (!unita.includes(riga.unita_misura) && riga.unita_misura !== '') ? 'altra' : riga.unita_misura}
       onChange={e => { const custom = e.target.value === 'altra'; setAltra(custom); modifica({ unita_misura: custom ? '' : e.target.value }) }}>
       <option value="">Seleziona unità</option>
       {unita.map(u => <option key={u} value={u}>{u === 'ml' ? 'ml — metri lineari' : u}</option>)}
       <option value="altra">Altra unità</option>
     </select></label>
-    {(altra || (riga.unita_misura !== '' && !unita.includes(riga.unita_misura))) && <label>Altra unità<input style={input} maxLength={50}
+    {(altra || (riga.unita_misura !== '' && !unita.includes(riga.unita_misura))) && <label>Altra unità<input data-guida="ra-unita-altra" style={input} maxLength={50}
       value={riga.unita_misura} onChange={e => modifica({ unita_misura: e.target.value })} /></label>}
-    <label>Costo unitario (facoltativo)<input style={input} inputMode="decimal" value={riga.costo_unitario ?? ''}
+    <label>Costo unitario (facoltativo)<input data-guida="ra-costo" style={input} inputMode="decimal" value={riga.costo_unitario ?? ''}
       onChange={e => modifica({ costo_unitario: e.target.value === '' ? null : e.target.value })} /></label>
-    <output aria-label={'Totale materiale ' + numero}>{totale === null ? 'Da valorizzare' : totale === undefined ?
+    <output data-guida="ra-totale-materiale" aria-label={'Totale materiale ' + numero}>{totale === null ? 'Da valorizzare' : totale === undefined ?
       'Verifica quantità e costo per il totale.' : 'Totale: € ' + euro(totale)}</output>
-    <label>Nota materiale (facoltativa)<textarea style={input} rows={2} maxLength={20000} value={riga.note}
+    <label>Nota materiale (facoltativa)<textarea data-guida="ra-nota-materiale" style={input} rows={2} maxLength={20000} value={riga.note}
       onChange={e => modifica({ note: e.target.value })} /></label>
     {errori.length > 0 && <ul aria-label={'Errori materiale ' + numero} style={{ color: 'var(--ao-negative)', margin: 0 }}>
       {errori.map(e => <li key={e}>{e}</li>)}</ul>}
-    <button type="button" style={button} onClick={rimuovi}>Rimuovi materiale</button>
+    <button type="button" data-guida="ra-rimuovi-materiale" style={button} onClick={rimuovi}>Rimuovi materiale</button>
   </fieldset>
 }
 
@@ -67,11 +67,11 @@ export default function RapportinoMaterialiEditorV1({ bozza, onChange, disabled 
     </div>}
     {s.versione_materiali === 0 ? <div>
       <p>I dati precedenti resteranno conservati.</p>
-      <button type="button" style={button} disabled={disabled} onClick={() => {
+      <button type="button" data-guida="ra-usa-materiali" style={button} disabled={disabled} onClick={() => {
         if (!disabled) onChange(adottaMaterialiStrutturati(bozza))
       }}>Usa nuova gestione materiali</button>
     </div> : <>
-      <button type="button" style={button} disabled={disabled} onClick={() => {
+      <button type="button" data-guida="ra-materiale" style={button} disabled={disabled} onClick={() => {
         if (!disabled) onChange(aggiungiMaterialeBozza(bozza, () => crypto.randomUUID()))
       }}><IconaApp nome="Plus" /> Aggiungi materiale</button>
       {s.righe.length === 0 && <p>Nessun materiale inserito.</p>}

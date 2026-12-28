@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, type ReactNode, type KeyboardEvent 
 import { Menu, PanelLeftClose, PanelLeftOpen, X, Bell } from 'lucide-react';
 import { useNavigationPreferences } from './useNavigationPreferences';
 import BrandLogo from '../branding/BrandLogo';
+import { GuidaBarra } from '../guida/PulsanteGuida';
 import InstallaApp from '../components/avvio/InstallaApp';
 import './navigation.css';
 
@@ -46,7 +47,10 @@ export default function ApplicationNavigation({title,activeLabel,mobile,mobileOp
     <header className="ao-app-header" ref={header}>
       <button type="button" className="ao-shell-toggle" ref={toggle} aria-controls="menu-laterale-principale" aria-expanded={mobile?mobileOpen:expanded} aria-label={mobile?'Apri menu':expanded?'Riduci menu alle icone':'Espandi menu'} onClick={()=>mobile?onMobileOpen(!mobileOpen):onExpandedChange(!expanded)}>{mobile?<Menu size={21}/>:expanded?<PanelLeftClose size={20}/>:<PanelLeftOpen size={20}/>}</button>
       <div className="ao-breadcrumb"><span>{title}</span><strong>{activeLabel}</strong></div>
-      <div style={{marginInlineStart:'auto', flexShrink:0}}><InstallaApp compact /></div>
+      <div style={{marginInlineStart:'auto', flexShrink:0, display:'flex', alignItems:'center', gap:6}}>
+        <InstallaApp compact />
+        <GuidaBarra titolo={activeLabel} />
+      </div>
     </header>
     {mobile&&mobileOpen&&<button type="button" tabIndex={-1} className="ao-nav-backdrop" onClick={()=>onMobileOpen(false)} aria-label="Chiudi menu laterale"/>}
     <aside id="menu-laterale-principale" className="ao-navigation" aria-label="Menu principale" role={mobile&&mobileOpen?'dialog':undefined} aria-modal={mobile&&mobileOpen?true:undefined} ref={nav} data-expanded={expanded} data-mobile-open={mobileOpen} inert={mobile&&!mobileOpen} onKeyDown={keydown}

@@ -24,6 +24,7 @@ function shell(width, mobileOpen = false, expanded = true) {
       if (id === 'react') return { useRef: current => ({ current }), useEffect: fn => effects.push(fn), useLayoutEffect: fn => fn() }
       if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'fragment' }
       if (id === './useNavigationPreferences') return { useNavigationPreferences: () => ({ ready: false }) }
+      if (id === '../components/avvio/InstallaApp' || id === '../guida/PulsanteGuida') return {}
       if (id === 'lucide-react' || id === './navigation.css' || id === '../branding/BrandLogo') return {}
       throw Error('Dipendenza non prevista: ' + id)
     },

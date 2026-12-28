@@ -1,7 +1,7 @@
 'use client'
 
 import type { PropostaAttivita } from '../engines/rapportini/daAttivita'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import RapportinoStatoOperativo, { rapportinoConModificheLocali } from './RapportinoStatoOperativo'
 import FotoRapportinoDesktopV1 from './FotoRapportinoDesktopV1'
 import { validaDataAllegato, validaUUIDAllegato } from '../engines/rapportini/contrattoAllegati'
@@ -14,6 +14,7 @@ import type { StatoContestoRapportino } from '../engines/rapportini/useCoordinat
 
 const trasporto = creaTrasportoDesktopRapportinoV1(supabase)
 type Props = {
+  guida?: ReactNode
   daAttivita?: PropostaAttivita
   nomeCantiere?: string
   onCambiaContesto?: () => void
@@ -24,7 +25,7 @@ type Props = {
 
 /** JWT adapter only. No worker identity, portal authentication or photo queue. */
 export default function RapportinoDesktopEditorV1({ cantiereId, data, rapportinoId, operai,
-  onClose, onSaved, onLegacy, daAttivita, nomeCantiere, onCambiaContesto }: Props) {
+  onClose, onSaved, onLegacy, guida, daAttivita, nomeCantiere, onCambiaContesto }: Props) {
   const richiestaStato = useRef(0), controlloInCorso = useRef(false), salvataggioInCorso = useRef(false)
   const [statoRapportino, setStatoRapportino] = useState<StatoContestoRapportino | null>(null)
   const [statoInCorso, setStatoInCorso] = useState(true)
@@ -76,18 +77,21 @@ export default function RapportinoDesktopEditorV1({ cantiereId, data, rapportino
     if (daCompilare && !confirm('Cambiare cantiere o data? Perderai le modifiche apportate qui al rapportino. I dati dell’attività resteranno disponibili.'))return
     onCambiaContesto?.()
   }
-  return <section className={daAttivita?'staff-owner a42-rapporto':'staff-owner'} aria-label="Editor Rapportino Desktop" role="dialog" aria-modal="true"
+  return <section data-guida-scope="ra-editor" className={daAttivita?'staff-owner a42-rapporto':'staff-owner'} aria-label="Editor Rapportino Desktop" role="dialog" aria-modal="true"
     style={{ position: 'fixed', inset: 20, zIndex: 2000, overflow: 'auto', background: 'var(--ao-surface)', padding: 24, border: '2px solid var(--ao-action)', borderRadius: 'var(--ao-radius)' }}>
-    <h2>Rapportino — {daAttivita?data.split('-').reverse().join('/'):data}</h2>
-    {daAttivita&&<div className="a42-riepilogo">
+    <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
+      <h2>Rapportino — {daAttivita?data.split('-').reverse().join('/'):data}</h2>
+      {guida}
+    </div>
+    {daAttivita&&<div className="a42-riepilogo" data-guida="ra-attivita">
       <strong>{nomeCantiere} · {daAttivita.titolo||'Attività'}</strong>
       {daCompilare&&<p>Bozza da Attività · {daAttivita.inizio}–{daAttivita.fine}. Controlla gli operai, la pausa e le ore effettive prima di salvare.</p>}
       {giaPresente&&<p role="status">Esiste già un rapportino per questo cantiere e giorno. I dati dell’attività non sono stati aggiunti. L’originale è invariato.</p>}
-      {attesaScelta&&<button type="button" onClick={()=>setEsistenteAperto(true)}>Apri esistente</button>}
+      {attesaScelta&&<button type="button" data-guida="ra-esistente" onClick={()=>setEsistenteAperto(true)}>Apri esistente</button>}
       {onCambiaContesto && !esistenteAperto && (!statoRapportino?.presente || attesaScelta) ? <button type="button"
-        disabled={occupato||fotoBusy||statoOperativoBusy} onClick={cambiaContesto}>Cambia cantiere o data</button> : null}
+        data-guida="ra-cambia" disabled={occupato||fotoBusy||statoOperativoBusy} onClick={cambiaContesto}>Cambia cantiere o data</button> : null}
     </div>}
-    <button type="button" disabled={salvataggioAttivo || fotoBusy || statoOperativoBusy} onClick={chiudi}>{daAttivita?'Torna all’attività':'Chiudi'}</button>
+    <button type="button" data-guida="ra-chiudi" disabled={salvataggioAttivo || fotoBusy || statoOperativoBusy} onClick={chiudi}>{daAttivita?'Torna all’attività':'Chiudi'}</button>
     {fotoBusy && <p role="status">Operazione foto in corso: attendi il completamento prima di chiudere.</p>}
     {statoInCorso && <p role="status">Lettura autorevole del Rapportino…</p>}
     {errore && <p role="alert">{errore}</p>}
@@ -97,7 +101,7 @@ export default function RapportinoDesktopEditorV1({ cantiereId, data, rapportino
       key={lettura.rapportino_id} id={lettura.rapportino_id} cantiereId={cantiereId}
       revisioneDocumento={null} disabilitato={occupato} onBusy={setStatoOperativoBusy} />}
     {lettura?.versione_prestazioni === 0 && <p>Rapportino storico: resta nel formato originale.
-      <button type="button" disabled={statoOperativoBusy} onClick={() => onLegacy(lettura.rapportino_id)}>Apri form legacy</button></p>}
+      <button type="button" data-guida="ra-storico" disabled={statoOperativoBusy} onClick={() => onLegacy(lettura.rapportino_id)}>Apri form legacy</button></p>}
     {lettura && lettura.versione_prestazioni !== 0 && <RapportinoStrutturatoEditorV1
       key={`${cantiereId}/${data}/${rapportinoId ?? ''}/${ricarica}`}
       canale="desktop" cantiereId={cantiereId} data={data} rapportinoId={rapportinoId}
@@ -115,12 +119,12 @@ export default function RapportinoDesktopEditorV1({ cantiereId, data, rapportino
           onBusy={setStatoOperativoBusy} />}
         {mostraForm && editor}
         {!mostraForm && coordinatore.salvatoV1 && <button type="button" disabled={occupato || statoOperativoBusy || coordinatore.riletturaV1Fallita}
-          onClick={coordinatore.apriModificaV1}>Apri / Modifica rapportino</button>}
+          data-guida="ra-modifica" onClick={coordinatore.apriModificaV1}>Apri / Modifica rapportino</button>}
         {(coordinatore.conflittoV1 || coordinatore.riletturaV1Fallita) && <button type="button" disabled={occupato || statoOperativoBusy}
-          onClick={() => { if (confirm('Rileggere lo stato server e sostituire la bozza corrente?')) rileggi() }}>Rileggi stato server</button>}
+          data-guida="ra-rileggi" onClick={() => { if (confirm('Rileggere lo stato server e sostituire la bozza corrente?')) rileggi() }}>Rileggi stato server</button>}
       </>}
     </RapportinoStrutturatoEditorV1>}
-    {!lettura && !occupato && <button type="button" onClick={rileggi}>Ripeti lettura</button>}
+    {!lettura && !occupato && <button type="button" data-guida="ra-riprova" onClick={rileggi}>Ripeti lettura</button>}
     {lettura && lettura.versione_prestazioni !== 0 && <FotoRapportinoDesktopV1
       contesto={{ cantiere_id: validaUUIDAllegato(cantiereId), data: validaDataAllegato(data),
         rapportino_id: statoRapportino?.rapportinoId ? validaUUIDAllegato(statoRapportino.rapportinoId) : null }}

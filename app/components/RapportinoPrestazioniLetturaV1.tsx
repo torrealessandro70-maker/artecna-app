@@ -73,7 +73,7 @@ export default function RapportinoPrestazioniLetturaV1({ rapportino }: { rapport
   }
   if (rapportino.versione_prestazioni !== 1) return null
   return <section aria-label="Dettaglio prestazioni in sola lettura">
-    <button type="button" disabled={caricamento || !rapportino.id || !rapportino.cantiere_id}
+    <button type="button" data-guida="ra-dettaglio" disabled={caricamento || !rapportino.id || !rapportino.cantiere_id}
       onClick={() => { if (dettaglio) setDettaglio(null); else void carica() }}>
       {caricamento ? 'Caricamento prestazioni…' : dettaglio ? 'Nascondi prestazioni' : 'Mostra prestazioni'}
     </button>

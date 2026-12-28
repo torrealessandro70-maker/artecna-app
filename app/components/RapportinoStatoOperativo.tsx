@@ -99,7 +99,7 @@ export default function RapportinoStatoOperativo({ id, cantiereId, revisioneDocu
     {errore && <p role="alert">{errore}</p>}
     {modificheLocali && <p>Salva le modifiche prima di cambiare lo stato operativo.</p>}
     {documentoAggiornato && <p>La revisione del documento è cambiata. Rileggi il documento prima di cambiare stato.</p>}
-    {stato && <button type="button" disabled={bloccato} onClick={() => void cambia()}>
+    {stato && <button type="button" data-guida="ra-stato" disabled={bloccato} onClick={() => void cambia()}>
       {stato.stato === 'chiuso' ? 'Riapri rapportino' : 'Chiudi rapportino'}
     </button>}
   </section>

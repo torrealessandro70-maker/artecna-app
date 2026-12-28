@@ -1,5 +1,6 @@
 'use client'
 
+import PulsanteGuida from '../../guida/PulsanteGuida'
 import { IconaApp } from '../../design/IconaApp'
 import { useState, type CSSProperties, type FormEvent } from 'react'
 import {
@@ -161,7 +162,7 @@ export default function PopupNuovaAttivita({
         background: 'rgba(15,23,42,0.5)',
       }}
     >
-      <form
+      <form data-guida-scope="ag-form"
         onSubmit={salva}
         onClick={(event) => event.stopPropagation()}
         style={{
@@ -174,14 +175,16 @@ export default function PopupNuovaAttivita({
           boxShadow: '0 24px 70px rgba(15,23,42,0.3)',
         }}
       >
-        <h2 style={{ margin: '0 0 18px' }}>
-          {attivitaInModifica ? 'Modifica attività' : 'Nuova attività'}
-        </h2>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 18 }}>
+          <h2 style={{ margin: 0 }}>{attivitaInModifica ? 'Modifica attività' : 'Nuova attività'}</h2>
+          <PulsanteGuida area="agenda" contesto="ag-form" />
+        </div>
 
         <div style={{ display: 'grid', gap: 14 }}>
           <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
             Titolo
             <input
+              data-guida="ag-titolo"
               value={titolo}
               onChange={(event) => setTitolo(event.target.value)}
               autoFocus
@@ -213,6 +216,7 @@ export default function PopupNuovaAttivita({
               </strong>
               <button
                 type="button"
+                data-guida="ag-voce"
                 onClick={() =>
                   setChecklist((correnti) => [
                     ...correnti,
@@ -243,6 +247,7 @@ export default function PopupNuovaAttivita({
                   >
                     <input
                       type="checkbox"
+                      data-guida="ag-spunta"
                       checked={voce.completata}
                       onChange={(event) =>
                         setChecklist((correnti) =>
@@ -257,6 +262,7 @@ export default function PopupNuovaAttivita({
                       style={{ width: 26, height: 26, flex: '0 0 26px' }}
                     />
                     <input
+                      data-guida="ag-testo"
                       value={voce.testo}
                       onChange={(event) =>
                         setChecklist((correnti) =>
@@ -278,6 +284,7 @@ export default function PopupNuovaAttivita({
                           correnti.filter((item) => item.id !== voce.id)
                         )
                       }
+                      data-guida="ag-togli"
                       aria-label={`Elimina voce ${indice + 1}`}
                       style={{
                         width: 46,
@@ -317,6 +324,7 @@ export default function PopupNuovaAttivita({
                 <span>Tutte le voci sono completate.</span>
                 <button data-visual-action="primary"
                   type="button"
+                  data-guida="ag-chiudi-lista"
                   onClick={() => setLivello(3)}
                   style={{
                     ...buttonPrimary,
@@ -334,6 +342,7 @@ export default function PopupNuovaAttivita({
           <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
             Note
             <textarea
+              data-guida="ag-note"
               value={descrizione}
               onChange={(event) => setDescrizione(event.target.value)}
               style={{ ...stileCampo, minHeight: 90, resize: 'vertical' }}
@@ -351,6 +360,7 @@ export default function PopupNuovaAttivita({
               Data
               <input
                 type="date"
+                data-guida="ag-data"
                 value={data}
                 onChange={(event) => setData(event.target.value)}
                 required
@@ -361,6 +371,7 @@ export default function PopupNuovaAttivita({
               Ora inizio
               <input
                 type="time"
+                data-guida="ag-inizio"
                 value={ora}
                 onChange={(event) => {
                   const nuovaOra = event.target.value
@@ -378,6 +389,7 @@ export default function PopupNuovaAttivita({
               Ora fine
               <input
                 type="time"
+                data-guida="ag-fine"
                 value={oraFine}
                 onChange={(event) => {
                   setOraFine(event.target.value)
@@ -407,6 +419,7 @@ export default function PopupNuovaAttivita({
             <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
               Tipo attività
               <select
+                data-guida="ag-tipo"
                 value={tipo}
                 onChange={(event) => setTipo(event.target.value as TipoAttivita)}
                 style={stileCampo}
@@ -422,12 +435,13 @@ export default function PopupNuovaAttivita({
               {attivitaInModifica?.oraFine==='24:00'&&oraFine==='23:59'&&<small>Fine a mezzanotte conservata</small>}
               Stato
               <select
+                data-guida="ag-stato"
                 value={livello} style={stileCampo} onChange={e=>setLivello(+e.target.value)}>
                  {statuses.map((x,i)=><option key={i} value={i}>{x}</option>)}
                </select>
               </label>
               <label>Priorità
-               <select style={stileCampo} value={priorita} onChange={e=>setPriorita(+e.target.value)}>
+               <select style={stileCampo} data-guida="ag-priorita" value={priorita} onChange={e=>setPriorita(+e.target.value)}>
                 {priorities.map((x,i)=><option key={i} value={i}>{x}</option>)}
                </select>
               </label>
@@ -457,6 +471,7 @@ export default function PopupNuovaAttivita({
               <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
                 Collega a
                 <select
+                  data-guida="ag-collega"
                   value={tipoCollegamento}
                   onChange={(event) => {
                     setTipoCollegamento(event.target.value as TipoCollegamento | '')
@@ -476,6 +491,7 @@ export default function PopupNuovaAttivita({
                 <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
                   Fascicolo
                   <select
+                    data-guida="ag-fascicolo"
                     value={valoreCollegamento}
                     onChange={(event) => setValoreCollegamento(event.target.value)}
                     style={stileCampo}
@@ -504,12 +520,14 @@ export default function PopupNuovaAttivita({
         >
           <button
             type="button"
+            data-guida="ag-annulla"
             onClick={onChiudi}
             style={{ ...buttonSecondary, minHeight: 50, padding: '11px 18px' }}
           >
             Annulla
           </button>
           <button data-visual-action="primary"
+            data-guida="ag-salva"
             type="submit" disabled={busy}
             style={{ ...buttonPrimary, minHeight: 50, padding: '11px 20px' }}
           >

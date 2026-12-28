@@ -146,7 +146,7 @@ export default function AgendaContainer({ user,operai,onApriAttivita,
   }
 
   return (
-    <section className="ao-agenda" style={{ ...cardStyle, maxWidth: 1050, margin: '0 auto' }}>
+    <section className="ao-agenda" data-guida-scope="agenda" style={{ ...cardStyle, maxWidth: 1050, margin: '0 auto' }}>
       <div
         style={{
           display: 'flex',
@@ -164,7 +164,7 @@ export default function AgendaContainer({ user,operai,onApriAttivita,
           </p>
           <SyncBar sync={sync} workers={operai}/>
         </div>
-        <button data-visual-action="primary"
+        <button data-guida="ag-nuova" data-visual-action="primary"
           type="button" disabled={!caricato||sync.busy||sync.blocked||sync.conflicts.length>0}
           onClick={() => {
             setAttivitaInModifica(null)

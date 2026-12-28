@@ -94,10 +94,10 @@ export default function RapportiniTable({
                 <td style={cella}>{fotoCollegate.length}</td>
                 <td style={cella}>
                   <div style={{ display: 'flex', gap: 6 }}>
-                    <button type="button" style={azione} onClick={() => onModifica(r)}>Modifica</button>
-                    <button type="button" style={azione} onClick={() => apriFotoRapportino(fotoCollegate, setFotoRapportinoAperte)}>Apri foto</button>
-                    <button type="button" style={{ ...azione, color: 'var(--ao-negative)', borderColor: 'var(--ao-negative)', background: 'var(--ao-negative-bg)' }} onClick={() => eliminaRapportino(r.id)}>Elimina</button>
-                    <button type="button" style={{ ...azione, color: 'var(--ao-action)' }} onClick={() => generaPdfRapportinoFotografico(r)}>PDF foto</button>
+                    <button type="button" data-guida="ra-modifica" style={azione} onClick={() => onModifica(r)}>Modifica</button>
+                    <button type="button" data-guida="ra-foto" style={azione} onClick={() => apriFotoRapportino(fotoCollegate, setFotoRapportinoAperte)}>Apri foto</button>
+                    <button type="button" data-guida="ra-elimina" style={{ ...azione, color: 'var(--ao-negative)', borderColor: 'var(--ao-negative)', background: 'var(--ao-negative-bg)' }} onClick={() => eliminaRapportino(r.id)}>Elimina</button>
+                    <button type="button" data-guida="ra-pdf" style={{ ...azione, color: 'var(--ao-action)' }} onClick={() => generaPdfRapportinoFotografico(r)}>PDF foto</button>
                   </div>
                 </td>
               </tr>

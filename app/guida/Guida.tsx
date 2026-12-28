@@ -1,0 +1,96 @@
+'use client'
+
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { ArrowLeft, ChevronRight, CirclePlay, MousePointerClick, Route, ScanSearch, X } from 'lucide-react'
+import Esercitazione from './Esercitazione'
+import Spiegami from './Spiegami'
+import SullaPagina from './SullaPagina'
+import type { Area, Richiesta } from './PulsanteGuida'
+import { aiuti, ambitoAttivo, sezioni } from './percorsi'
+import './guida.css'
+
+type Modalita = 'menu' | 'spiega' | 'scegli' | 'prova' | 'mostra' | 'pagina'
+type Props = Richiesta & { chiudi: () => void }
+const etichette: Record<Area,string> = {agenda:'ag-',attivita:'at-',rapportini:'ra-'}
+
+function Elenco({area}:{area:Area}) {
+  const elenco=Object.entries(aiuti).filter(([k])=>k.startsWith(etichette[area]))
+    .sort((a,b)=>a[1][0].localeCompare(b[1][0],'it'))
+  const [scelta,cambia]=useState(elenco[0][0])
+  return <div className="g-elenco">
+    <label>Comandi di {sezioni[area][0]}
+      <select value={scelta} onChange={e=>cambia(e.target.value)}>
+        {elenco.map(([k,[titolo]])=><option key={k} value={k}>{titolo}</option>)}
+      </select>
+    </label>
+    <p role="status">{aiuti[scelta][1]}</p>
+    <small>Per indicare un elemento sullo schermo apri {sezioni[area][0]} dal menu principale e scegli di nuovo «Spiegami».</small>
+  </div>
+}
+
+function Opzione({icona,nome,testo,apri}:{icona:ReactNode;nome:string;testo:string;apri:()=>void}) {
+  return <button type="button" className="g-opzione" onClick={apri}>
+    <span>{icona}</span><span><b>{nome}</b><small>{testo}</small></span><ChevronRight size={18} aria-hidden="true"/>
+  </button>
+}
+
+function Pannello({area,contesto,origine,chiudi}:Props){
+  const [sezione,cambia]=useState<Area>(area??'agenda')
+  const [modo,apri]=useState<Modalita>('menu')
+  const dialogo=useRef<HTMLDialogElement>(null)
+  const [ambito]=useState(()=>origine.closest<HTMLElement>('[data-guida-scope]') ?? ambitoAttivo())
+  const qui=area===sezione && ambito?.isConnected ? ambito : null
+  const ispezione=modo==='spiega'&&!!qui
+  const esempio=modo==='mostra'||modo==='prova'
+  const torna=()=>apri('menu')
+  useLayoutEffect(()=>{
+    if(modo==='pagina')return
+    const d=dialogo.current!
+    if(!d.open)d.showModal()
+    d.scrollTop=0
+    const azione=d.querySelector<HTMLElement>('.g-testa button, .g-aiuto button')
+    azione?.focus({preventScroll:true})
+    return ()=>{if(d.open)d.close()}
+  },[modo])
+  if(modo==='pagina' && ambito)return <SullaPagina partenza={ambito} fine={chiudi} />
+  const titolo=esempio?sezioni[sezione][1]:modo==='scegli'?'Come vuoi procedere?':
+    modo==='spiega'?'Spiegami':contesto?'Guida della scheda':'Guida ARTECNA'
+  return <dialog ref={dialogo} className="g-dialogo" data-ispezione={ispezione}
+    aria-label={ispezione?'Spiegami':titolo} onCancel={e=>{e.preventDefault();e.stopPropagation();chiudi()}}
+    onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
+    {ispezione && qui ? <Spiegami ambito={qui} fine={chiudi}/> : <>
+      <div className="g-testa">
+        {modo!=='menu' && <button type="button" aria-label="Torna alla guida" onClick={torna}><ArrowLeft size={19}/></button>}
+        <h2>{titolo}</h2>
+        <button type="button" aria-label="Chiudi guida" onClick={chiudi}><X size={20}/></button>
+      </div>
+      {modo==='menu' && <>
+        <div className="g-aree" role="group" aria-label="Sezione della guida">
+          {(Object.keys(sezioni) as Area[]).map(k=><button type="button" key={k} aria-pressed={sezione===k}
+            onClick={()=>cambia(k)}>{sezioni[k][0]}</button>)}
+        </div>
+        <h3>{sezioni[sezione][1]}</h3>
+        <div className="g-scelte">
+          <Opzione icona={<ScanSearch/>} nome="Spiegami" apri={()=>apri('spiega')}
+            testo={qui?'Indica un comando con il mouse o toccalo senza attivarlo.':'Scopri a cosa servono i comandi della sezione.'}/>
+          <Opzione icona={<Route/>} nome="Guidami" apri={()=>apri(qui?'scegli':'prova')}
+            testo={qui?'Segui i passaggi sulla pagina o esercitati con un esempio.':'Esercitati passo per passo con dati di esempio.'}/>
+          <Opzione icona={<CirclePlay/>} nome="Mostrami" apri={()=>apri('mostra')}
+            testo="Segui il cursore in una dimostrazione automatica."/>
+        </div>
+        {!qui&&<p className="g-nota">Per il supporto sui comandi reali apri la sezione {sezioni[sezione][0]} e premi «? Guida».</p>}
+      </>}
+      {modo==='scegli' && <div className="g-scelte">
+        <Opzione icona={<Route/>} nome="Con dati di esempio" testo="Prova i passaggi in sicurezza. Nessun dato aziendale viene modificato." apri={()=>apri('prova')}/>
+        {qui && <Opzione icona={<MousePointerClick/>} nome="Sulla pagina reale"
+          testo="La guida evidenzia i comandi. Li usi tu e i salvataggi sono reali." apri={()=>apri('pagina')}/>}
+      </div>}
+      {modo==='spiega'&&!qui&&<Elenco area={sezione}/>}
+      {esempio&&<Esercitazione area={sezione} automatico={modo==='mostra'} onFine={torna}/>}
+    </>}
+  </dialog>
+}
+
+export default function Guida(props:Props){
+  return <Pannello key={props.contesto??props.area??'menu'} {...props} />
+}

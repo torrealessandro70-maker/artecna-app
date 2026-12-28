@@ -161,14 +161,14 @@ export default function RapportiniPanel({
     : undefined
 
   return (
-    <section className="staff-owner" style={cardStyle}>
+    <section className="staff-owner" style={cardStyle} data-guida-scope="rapportini">
       <h2><IconaApp nome="ClipboardList" /> Diario di Cantiere</h2>
       <p style={{ color: 'var(--ao-muted)' }}>
         Riepilogo operativo dei rapportini salvati per cantiere.
       </p>
       <LinkRapportiniMobile client={supabase} buttonPrimary={buttonPrimary} buttonSecondary={buttonSecondary} inputStyle={inputStyle} />
 
-      <button data-visual-action="primary"
+      <button data-visual-action="primary" data-guida="ra-nuovo"
         type="button"
         onClick={() => onNuovoStrutturato ? onNuovoStrutturato() : setMostraInserimento(true)}
         style={buttonPrimary}
@@ -215,7 +215,7 @@ export default function RapportiniPanel({
         />
       )}
 
-      <div
+      <div data-guida="ra-riepilogo"
         style={{
           display: 'grid',
           gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))',
@@ -276,7 +276,7 @@ export default function RapportiniPanel({
         <label style={{ display: 'grid', gap: 4 }}>
           Cerca rapportino
           <input
-            type="search"
+            type="search" data-guida="ra-cerca"
             value={ricercaStorico}
             onChange={(e) => setRicercaStorico(e.target.value)}
             style={{ ...inputStyle, width: '100%', boxSizing: 'border-box' }}
@@ -285,20 +285,20 @@ export default function RapportiniPanel({
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 10 }}>
           <label style={{ display: 'grid', gap: 4 }}>
             Cantiere
-            <select value={cantiereStorico} onChange={(e) => setCantiereStorico(e.target.value)} style={inputStyle}>
+            <select data-guida="ra-filtro-cantiere" value={cantiereStorico} onChange={(e) => setCantiereStorico(e.target.value)} style={inputStyle}>
               <option value="">Tutti i cantieri</option>
               {cantieriStorico.map((nome) => <option key={nome} value={nome}>{nome}</option>)}
             </select>
           </label>
           <label style={{ display: 'grid', gap: 4 }}>
             Da
-            <input type="date" value={dataDaStorico} onChange={(e) => setDataDaStorico(e.target.value)} style={inputStyle} />
+            <input type="date" data-guida="ra-filtro-da" value={dataDaStorico} onChange={(e) => setDataDaStorico(e.target.value)} style={inputStyle} />
           </label>
           <label style={{ display: 'grid', gap: 4 }}>
             A
-            <input type="date" value={dataAStorico} onChange={(e) => setDataAStorico(e.target.value)} style={inputStyle} />
+            <input type="date" data-guida="ra-filtro-a" value={dataAStorico} onChange={(e) => setDataAStorico(e.target.value)} style={inputStyle} />
           </label>
-          <button type="button" style={buttonSecondary} onClick={() => {
+          <button type="button" data-guida="ra-reset" style={buttonSecondary} onClick={() => {
             setRicercaStorico('')
             setCantiereStorico('')
             setDataDaStorico('')
@@ -314,7 +314,7 @@ export default function RapportiniPanel({
 
       {destinazioneNotifica && <p role="status">
         Rapportini del cantiere · {destinazioneNotifica.giorno_lavoro}{' '}
-        <button type="button" onClick={onRimuoviDestinazione}>Rimuovi filtro notifica</button>
+        <button type="button" data-guida="ra-notifica" onClick={onRimuoviDestinazione}>Rimuovi filtro notifica</button>
       </p>}
       {rapportiniVisualizzati.length === 0 ? (
         <p>Nessun rapportino trovato</p>
