@@ -28,14 +28,17 @@ function rettangolo(n: HTMLElement) {
 }
 
 function scorri(ambito: HTMLElement, dx: number, dy: number, x: number, y: number) {
-  // Il vetro blocca i clic ma deve lasciare scorrere le schede del fascicolo.
-  if (Math.abs(dx) > Math.abs(dy)) {
-    for (const barra of ambito.querySelectorAll('nav')) {
-      const r = barra.getBoundingClientRect()
-      if (x >= r.left && x < r.right && y >= r.top && y < r.bottom && barra.scrollWidth > barra.clientWidth) {
-        barra.scrollBy(dx, 0)
-        return
-      }
+  // Mantieni scorrevoli le schede e le tabelle sotto il vetro inerte.
+  for (const zona of ambito.querySelectorAll<HTMLElement>('nav, [data-guida-scroll]')) {
+    const r = rettangolo(zona)
+    if (x < r.left || x >= r.left+r.width || y < r.top || y >= r.top+r.height) continue
+    if (Math.abs(dx) > Math.abs(dy) && zona.scrollWidth > zona.clientWidth) {
+      zona.scrollBy(dx, 0)
+      return
+    }
+    if (zona.hasAttribute('data-guida-scroll') && (dy < 0 ? zona.scrollTop > 0 : dy > 0 && zona.scrollTop+zona.clientHeight < zona.scrollHeight-1)) {
+      zona.scrollBy(0, dy)
+      return
     }
   }
   for (let p: HTMLElement | null = ambito; p; p = p.parentElement) {

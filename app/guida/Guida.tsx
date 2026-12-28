@@ -50,8 +50,20 @@ function Pannello({area,contesto,origine,chiudi}:Props){
     d.scrollTop=0
     const azione=d.querySelector<HTMLElement>('.g-testa button, .g-aiuto button')
     azione?.focus({preventScroll:true})
-    return ()=>{if(d.open)d.close()}
-  },[modo])
+    // Il primo Esc chiude la guida, lasciando intatte le finestre sottostanti.
+    const esci=(e:KeyboardEvent)=>{
+      if(e.key==='Escape'&&!e.isComposing){
+        e.stopPropagation()
+        e.preventDefault()
+        chiudi()
+      }
+    }
+    window.addEventListener('keydown',esci,true)
+    return ()=>{
+      window.removeEventListener('keydown',esci,true)
+      if(d.open)d.close()
+    }
+  },[modo,chiudi])
   if(modo==='pagina' && ambito)return <SullaPagina partenza={ambito} fine={chiudi} />
   const titolo=esempio?sezioni[sezione][1]:modo==='scegli'?'Come vuoi procedere?':
     modo==='spiega'?'Spiegami':contesto?'Guida della scheda':'Guida ARTECNA'

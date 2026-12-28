@@ -102,7 +102,8 @@ type PreventivoQualityVoice = {
   }
 }
 
-function GruppoFascicolo({ titolo, icona: Icona, avvisi = 0, children }: {
+function GruppoFascicolo({ 'data-guida': guida, titolo, icona: Icona, avvisi = 0, children }: {
+  'data-guida': string
   titolo: string
   icona: LucideIcon
   avvisi?: number
@@ -119,7 +120,7 @@ function GruppoFascicolo({ titolo, icona: Icona, avvisi = 0, children }: {
         gruppo.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' })
       }
     }}>
-      <summary>
+      <summary data-guida={guida}>
         <Icona size={20} aria-hidden="true" />
         <span>{titolo}</span>
         {avvisi > 0 && <span className="fascicolo-avvisi">{avvisi} {avvisi === 1 ? 'avviso' : 'avvisi'}</span>}
@@ -148,7 +149,7 @@ export function IntestazioneSezioneFascicolo({ titolo, cantiere, torna, icona }:
       display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '12px 20px',
       borderBottom: '1px solid var(--ao-border)', paddingBottom: 14, marginBottom: titolo ? 0 : 16, minWidth: 0,
     }}>
-      <button type="button" onClick={torna} style={{
+      <button type="button" data-guida="ca-ritorno-fascicolo" onClick={torna} style={{
         display: 'inline-flex', gap: 8, alignItems: 'center', minHeight: 44,
         padding: '9px 14px', color: 'var(--ao-text)', background: 'var(--ao-surface)',
         border: '1px solid var(--ao-border)', borderRadius: 10, cursor: 'pointer', fontWeight: 600,
@@ -267,55 +268,56 @@ export default function FascicoloCantiereContainer({
     numero: string
     descrizione: string
     tab: FascicoloCantiereTab
+    guida: string
   }> = [
     {
       icon: 'Camera',
       titolo: 'Foto',
       numero: formatDashboardValue(numeroFoto),
       descrizione: 'Memoria fotografica del cantiere.',
-      tab: 'foto',
+      tab: 'foto', guida:'ca-foto',
     },
     {
       icon: 'Files',
       titolo: 'Documenti',
       numero: formatDashboardValue(numeroDocumenti),
       descrizione: 'File, preventivi e allegati collegati.',
-      tab: 'documenti',
+      tab: 'documenti', guida:'ca-fascicolo-documenti',
     },
     {
       icon: 'ClipboardList',
       titolo: 'Rapportini',
       numero: formatDashboardValue(numeroRapportini),
       descrizione: 'Giornate e lavorazioni registrate.',
-      tab: 'rapportini',
+      tab: 'rapportini', guida:'ca-rapportini',
     },
     {
       icon: 'ChartColumn',
       titolo: 'SAL',
       numero: formatDashboardValue(numeroSal),
       descrizione: 'Stato avanzamento lavori.',
-      tab: 'sal',
+      tab: 'sal', guida:'ca-sal',
     },
     {
       icon: 'ChartNoAxesCombined',
       titolo: 'Economia',
       numero: riepilogoEconomia || '-',
       descrizione: 'Sintesi economica del cantiere.',
-      tab: 'economia',
+      tab: 'economia', guida:'ca-fascicolo-economia',
     },
     {
       icon: 'Users',
       titolo: 'Operai',
       numero: formatDashboardValue(numeroOperai),
       descrizione: 'Presenze e persone associate.',
-      tab: 'operai',
+      tab: 'operai', guida:'ca-operai',
     },
     {
       icon: 'ListTodo',
       titolo: 'Attività',
       numero: formatDashboardValue(numeroAttivita),
       descrizione: 'Azioni e promemoria operativi.',
-      tab: 'attivita',
+      tab: 'attivita', guida:'ca-attivita',
     },
   ]
   const timelineEvents = buildTimelineEvents({
@@ -429,7 +431,7 @@ const assistantObservations = buildAssistantObservations(context)
               color: 'var(--ao-muted)',
             }}
           >
-            <button type="button" data-sezione="ai" data-visual-action="secondary"
+            <button type="button" data-guida="ca-ai" data-sezione="ai" data-visual-action="secondary"
               onClick={evento => cambiaTab('ai', evento.currentTarget)}
               style={{ minHeight: 44, padding: '8px 14px', cursor: 'pointer', font: 'inherit', fontWeight: 700, width: '100%' }}>
               Analisi e revisione AI
@@ -486,7 +488,7 @@ const assistantObservations = buildAssistantObservations(context)
             <button
               key={card.titolo}
               type="button"
-              data-sezione={card.tab}
+              data-guida={card.guida} data-sezione={card.tab}
               ref={card.tab === 'attivita' ? pulsanteAttivita : undefined}
               onClick={evento => cambiaTab(card.tab, evento.currentTarget)}
               style={{
@@ -578,7 +580,7 @@ const assistantObservations = buildAssistantObservations(context)
       </section>
 
       <div key={cantiere?.id ?? nomeCantiere} className="fascicolo-gruppi">
-        <GruppoFascicolo titolo="Timeline del Cantiere" icona={History}>
+        <GruppoFascicolo data-guida="ca-cronologia" titolo="Timeline del Cantiere" icona={History}>
         <div
           style={{
             display: 'grid',
@@ -591,7 +593,7 @@ const assistantObservations = buildAssistantObservations(context)
           <TimelineGroup titolo="Recenti" eventi={eventiRecenti} />
         </div>
         </GruppoFascicolo>
-        <GruppoFascicolo titolo="Situazione del cantiere" icona={ClipboardList} avvisi={context.alerts.length}>
+        <GruppoFascicolo data-guida="ca-situazione" titolo="Situazione del cantiere" icona={ClipboardList} avvisi={context.alerts.length}>
         <div
           style={{
             display: 'grid',
@@ -1103,10 +1105,10 @@ const assistantObservations = buildAssistantObservations(context)
           </section>
         )}
         </GruppoFascicolo>
-        <GruppoFascicolo titolo="Riepilogo economico del cantiere" icona={ChartColumn}>
+        <GruppoFascicolo data-guida="ca-sintesi" titolo="Riepilogo economico del cantiere" icona={ChartColumn}>
           {panoramica}
         </GruppoFascicolo>
-        <GruppoFascicolo titolo="Azioni operative" icona={Wrench}>
+        <GruppoFascicolo data-guida="ca-operazioni" titolo="Azioni operative" icona={Wrench}>
           {azioniOperative}
         </GruppoFascicolo>
       </div>

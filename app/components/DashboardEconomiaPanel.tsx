@@ -37,7 +37,7 @@ export default function DashboardEconomiaPanel({
           <strong>Data inizio lavori</strong>
           <input
             type="date"
-            value={cantiereCorrente?.data_inizio_lavori || ''}
+            data-guida="ca-inizio-diretto" value={cantiereCorrente?.data_inizio_lavori || ''}
             onChange={async (e) => {
               const nuovaData = e.target.value || null
 
@@ -62,7 +62,7 @@ export default function DashboardEconomiaPanel({
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <input
               type="date"
-              value={cantiereCorrente?.data_fine_lavori || ''}
+              data-guida="ca-fine-diretto" value={cantiereCorrente?.data_fine_lavori || ''}
               onChange={async (e) => {
                 const nuovaData = e.target.value || null
 
@@ -82,7 +82,7 @@ export default function DashboardEconomiaPanel({
 
             <input
               type="checkbox"
-              title="Considera lavori conclusi"
+              data-guida="ca-concluso-diretto" title="Considera lavori conclusi"
               checked={Boolean(cantiereCorrente?.lavori_conclusi)}
               onChange={async (e) => {
                 const concluso = e.target.checked

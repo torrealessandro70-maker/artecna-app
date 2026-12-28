@@ -47,7 +47,7 @@ export default function AttrezzatureCantierePanel({ cantiere, panelProps: p, fat
         ].map((filtro) => (
           <label key={filtro.id} style={{ display: 'grid', gap: 6, flex: '1 1 220px', minWidth: 0 }}>
             {filtro.titolo}
-            <input type="text" list={elencoId + filtro.id} value={filtro.valore}
+            <input type="text" list={elencoId + filtro.id} data-guida={filtro.id === 'fornitore' ? 'ca-fornitore' : 'ca-attrezzatura'} value={filtro.valore}
               onChange={(e) => filtro.imposta(e.target.value)} placeholder="Digita o seleziona..." autoComplete="off"
               style={{ ...p.inputStyle, width: '100%', minWidth: 0, boxSizing: 'border-box' }} />
             <datalist id={elencoId + filtro.id}>
@@ -56,7 +56,7 @@ export default function AttrezzatureCantierePanel({ cantiere, panelProps: p, fat
             </datalist>
           </label>
         ))}
-        <button type="button" onClick={() => { setAttrezzatura(''); setFornitore('') }} style={p.buttonSecondary}>Reset</button>
+        <button type="button" data-guida="ca-azzera-filtri" onClick={() => { setAttrezzatura(''); setFornitore('') }} style={p.buttonSecondary}>Reset</button>
       </div>
       <AttrezzatureCaricatePanel {...p} contestuale
         form={p.form ? { ...p.form, setDescrizione: cambiaDescrizione } : undefined}

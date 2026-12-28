@@ -116,26 +116,26 @@ export default function AccontoCompilazioneVista({ id, cantiereId, cantiere, ute
       .acconto-compilazione-form button { min-height: 44px; }
     `}</style>
     {errore && <p role="status">{errore}</p>}
-    {caricato && <form onSubmit={salva}><fieldset className="acconto-compilazione-form" disabled={occupato}>
-      <label>Descrizione <input value={campi.descrizione} maxLength={500} onChange={e => cambia('descrizione', e.target.value)} /></label>
-      <label>Importo inserito <select value={modo} disabled={!!record && documentato} onChange={e => setModo(e.target.value as 'netto' | 'lordo')}>
+    {caricato && <form data-guida-scope="sa-acconto" onSubmit={salva}><fieldset className="acconto-compilazione-form" disabled={occupato}>
+      <label>Descrizione <input data-guida="sa-acconto-descrizione" value={campi.descrizione} maxLength={500} onChange={e => cambia('descrizione', e.target.value)} /></label>
+      <label>Importo inserito <select data-guida="sa-acconto-modo" value={modo} disabled={!!record && documentato} onChange={e => setModo(e.target.value as 'netto' | 'lordo')}>
         <option value="netto">Imponibile</option><option value="lordo">Lordo con aliquota esplicita</option>
       </select></label>
-      {modo === 'netto' ? <label>Imponibile <input required={!record} inputMode="decimal" placeholder="Da verificare" value={campi.importo} disabled={!!record && documentato} onChange={e => cambia('importo', e.target.value)} /></label> : <>
-        <label>Importo lordo <input required inputMode="decimal" value={lordo} onChange={e => { setLordo(e.target.value); setConferma(false) }} /></label>
-        <label>Aliquota IVA <select required value={aliquota} onChange={e => { setAliquota(e.target.value); setConferma(false) }}>
+      {modo === 'netto' ? <label>Imponibile <input data-guida="sa-acconto-netto" required={!record} inputMode="decimal" placeholder="Da verificare" value={campi.importo} disabled={!!record && documentato} onChange={e => cambia('importo', e.target.value)} /></label> : <>
+        <label>Importo lordo <input data-guida="sa-acconto-lordo" required inputMode="decimal" value={lordo} onChange={e => { setLordo(e.target.value); setConferma(false) }} /></label>
+        <label>Aliquota IVA <select data-guida="sa-acconto-iva" required value={aliquota} onChange={e => { setAliquota(e.target.value); setConferma(false) }}>
           <option value="">Da verificare</option>{[0,4,5,10,22].map(n => <option value={String(n)} key={n}>{n}%</option>)}
         </select></label>
         <p>Calcolo proposto: imponibile {calcolo?.imponibile.toFixed(2) ?? 'Da verificare'} · IVA {calcolo?.iva.toFixed(2) ?? 'Da verificare'}. Non conferma un incasso.</p>
       </>}
       {modo === 'netto' && <p>Lordo e IVA: Da verificare. Le proposte salvate sono disponibili nelle fasi successive.</p>}
-      <label>Data <input type="date" value={campi.data_incasso} disabled={!!record && documentato} onChange={e => cambia('data_incasso', e.target.value)} /></label>
-      <label>Metodo <input value={campi.metodo} maxLength={100} disabled={!!record && documentato} onChange={e => cambia('metodo', e.target.value)} /></label>
+      <label>Data <input data-guida="sa-acconto-data" type="date" value={campi.data_incasso} disabled={!!record && documentato} onChange={e => cambia('data_incasso', e.target.value)} /></label>
+      <label>Metodo <input data-guida="sa-acconto-metodo" value={campi.metodo} maxLength={100} disabled={!!record && documentato} onChange={e => cambia('metodo', e.target.value)} /></label>
       {annotazioneGestionale && <p>Puoi annotare nelle note una scelta gestionale, ad esempio «Fattura non prevista», con la motivazione. La nota non conferma un incasso, non regolarizza la posizione fiscale e non disattiva avvisi o scadenze.</p>}
-      <label>{annotazioneGestionale ? 'Note / scelta gestionale' : 'Note'} <textarea value={campi.nota} maxLength={4000} onChange={e => cambia('nota', e.target.value)} /></label>
-      {record && documentato ? <p>Importo, data e metodo protetti. Usa le rettifiche fiscali e finanziarie esistenti.</p> : record && <label><input type="checkbox" checked={conferma} onChange={e => setConferma(e.target.checked)} /> Confermo la nuova verifica dei dati economici modificati.</label>}
-      <button type="submit">{occupato ? 'Salvataggio…' : record ? 'Salva modifiche' : 'Registra acconto'}</button>
-      <button type="button" onClick={chiudi}>Annulla</button>
+      <label>{annotazioneGestionale ? 'Note / scelta gestionale' : 'Note'} <textarea data-guida="sa-acconto-note" value={campi.nota} maxLength={4000} onChange={e => cambia('nota', e.target.value)} /></label>
+      {record && documentato ? <p>Importo, data e metodo protetti. Usa le rettifiche fiscali e finanziarie esistenti.</p> : record && <label data-guida="sa-acconto-conferma"><input type="checkbox" checked={conferma} onChange={e => setConferma(e.target.checked)} /> Confermo la nuova verifica dei dati economici modificati.</label>}
+      <button data-guida="sa-acconto-salva" type="submit">{occupato ? 'Salvataggio…' : record ? 'Salva modifiche' : 'Registra acconto'}</button>
+      <button data-guida="sa-acconto-annulla" type="button" onClick={chiudi}>Annulla</button>
     </fieldset></form>}
     {record && <div key={record.compilazione_unica?.richiesta ?? record.id}>
       <RiconciliazioneAzione client={supabase} accontoId={record.id} etichetta="Associa fattura" onConfermato={async () => { await onPersistito() }} />

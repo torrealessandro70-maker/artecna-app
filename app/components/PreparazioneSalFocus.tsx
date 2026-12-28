@@ -14,10 +14,10 @@ export default function PreparazioneSalFocus({ contestuale, contesto, occupata, 
   const aperturaRef = useRef<HTMLButtonElement>(null)
   if (!contestuale) return children
   return <>
-    <button type="button" ref={aperturaRef} style={buttonStyle} onClick={() => setAperta(true)}>Preparazione SAL</button>
+    <button data-guida="sa-prepara" type="button" ref={aperturaRef} style={buttonStyle} onClick={() => setAperta(true)}>Preparazione SAL</button>
     {aperta && <VistaOperativa icona="ChartColumn" titolo="Preparazione SAL" contesto={contesto} occupata={occupata}
       onChiudi={() => setAperta(false)} ritornoFocusRef={aperturaRef}>
-      <div className="sal-preparazione-focus" style={{ width: '100%', minWidth: 0 }}>
+      <div data-guida-scope="sa-preparazione" className="sal-preparazione-focus" style={{ width: '100%', minWidth: 0 }}>
         {children}
         <style>{`
           .sal-preparazione-focus input, .sal-preparazione-focus select, .sal-preparazione-focus textarea { box-sizing: border-box; max-width: 100%; min-width: 0; }

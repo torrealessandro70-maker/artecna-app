@@ -85,7 +85,7 @@ export default function PreventiviEconomiaPanel({
       </p>}
 
       <button
-        onClick={() => setMostraPreventiviCantiere(!mostraPreventiviCantiere)}
+        data-guida="ca-preventivi" onClick={() => setMostraPreventiviCantiere(!mostraPreventiviCantiere)}
         style={{ ...buttonSecondary, marginLeft: 10 }}
       >
         {mostraPreventiviCantiere ? 'Nascondi elenco' : 'Mostra preventivi'}
@@ -127,7 +127,7 @@ export default function PreventiviEconomiaPanel({
                     <div style={{ marginTop: 8 }}>
                       {contratto.preventivoId === p.id
                         ? <strong role="status" style={{ display: 'inline-block', padding: '6px 10px', background: '#e0f2fe', color: '#075985', borderRadius: 6 }}>Preventivo contrattuale</strong>
-                        : <button type="button" disabled={contrattoOccupato} onClick={() => scegliContratto(p)}
+                        : <button type="button" disabled={contrattoOccupato} data-guida="ca-contrattuale" onClick={() => scegliContratto(p)}
                             style={{ ...buttonSecondary, minHeight: 44 }}>Imposta come contrattuale</button>}
                     </div>
                   )}
@@ -168,7 +168,7 @@ export default function PreventiviEconomiaPanel({
 
                     <input
                       disabled={!!p.accordo_contrattuale}
-                      value={String(p.importo_corretto ?? '')}
+                      data-guida="ca-correggi-preventivo" value={String(p.importo_corretto ?? '')}
                       onChange={(e) => {
                         const valore = e.target.value
 
@@ -193,7 +193,7 @@ export default function PreventiviEconomiaPanel({
 
                   <button
                     disabled={!!p.accordo_contrattuale}
-                    onClick={async () => {
+                    data-guida="ca-salva-correzione" onClick={async () => {
                       if (!p.id) return alert('ID preventivo mancante')
 
                       const valoreCorretto = p.importo_corretto
@@ -236,7 +236,7 @@ export default function PreventiviEconomiaPanel({
                     {haAnteprima ? (
                       <button
                         type="button"
-                        onClick={() =>
+                        data-guida="ca-anteprima-preventivo" onClick={() =>
                           setAnteprimeAperte((correnti) => ({
                             ...correnti,
                             [chiaveAnteprima]: !anteprimaAperta,
@@ -365,7 +365,7 @@ export default function PreventiviEconomiaPanel({
                   )}
 
                   <div style={{ marginTop: 10 }}>
-                    <button disabled={approvazioneInCorso(p)}
+                    <button data-guida="ca-elimina-preventivo" disabled={approvazioneInCorso(p)}
                       onClick={async () => {
                         if (!p.id) return
 

@@ -33,13 +33,13 @@ export default function AccontiSalPanel({
       padding: 12, marginBottom: 16, border: '1px solid var(--ao-border)', borderRadius: 10,
       background: 'var(--ao-soft)', color: 'var(--ao-text)', overflowWrap: 'anywhere',
     } : { padding: 12, border: '1px solid #ddd', borderRadius: 8 }}>
-      <span>
+      <span data-guida="sa-acconti-registrati">
         <strong>Acconti registrati:</strong>{' '}
         {accontiCaricati(statoAcconti) && totaleAccontiCantiere !== null
           ? formatMoney(totaleAccontiCantiere)
           : <span role={statoAcconti === 'errore' ? 'alert' : 'status'}>{messaggioAcconti(statoAcconti)}</span>}
       </span>
-      <button
+      <button data-guida="sa-gestisci-acconti"
         ref={comandoFascicolo}
         type="button"
         aria-expanded={mostraAcconti && accontiCaricati(statoAcconti)}
@@ -55,7 +55,7 @@ export default function AccontiSalPanel({
       </button>
 
       {!authDisponibile && <p role="status">Lettura disponibile dopo la verifica della sessione.</p>}
-      {residuoDaIncassare !== null && accontiCaricati(statoAcconti) && <div style={{ marginTop: comandoFascicolo ? 0 : 10 }}>
+      {residuoDaIncassare !== null && accontiCaricati(statoAcconti) && <div data-guida="sa-residuo-acconti" style={{ marginTop: comandoFascicolo ? 0 : 10 }}>
         <strong>Residuo su acconti registrati:</strong>{' '}
         <span
           style={{

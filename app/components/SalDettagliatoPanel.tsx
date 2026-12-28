@@ -1,3 +1,4 @@
+import PulsanteGuida from '../guida/PulsanteGuida'
 import { IconaApp } from '../design/IconaApp'
 import { leggiOriginiExport, riconciliaOriginiEconomia, type IdentitaEconomia } from '../utils/originiEconomiaExport'
 import { preparaAggiornamentiContrattuali, documentoAggiornamentiContrattuali, excelAggiornamentiContrattuali, nomeFileAggiornamenti } from '../utils/exportAggiornamentiContrattuali'
@@ -140,9 +141,9 @@ export function AggiornamentiContrattualiSal({ lavori, righe, verificabile, form
       <><div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
         <span>{lavori.length} righe{totali && <> — {conSegno(totali.delta)}</>}</span>
         <div role="group" aria-label="Comandi aggiornamenti contrattuali" style={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 8, marginLeft: 'auto', minWidth: 0, maxWidth: '100%' }}>
-          <button type="button" style={stileComando} onClick={stampa}>Stampa dettaglio</button>
-          <button type="button" style={stileComando} disabled={esportazione} onClick={() => void esporta()}>{esportazione ? 'Esportazione…' : 'Esporta Excel'}</button>
-          <button type="button" aria-expanded={dettaglioAperto} onClick={() => setDettaglioAperto(aperto => !aperto)} style={stileComando}>
+          <button data-guida="sa-stampa-dettaglio" type="button" style={stileComando} onClick={stampa}>Stampa dettaglio</button>
+          <button data-guida="sa-excel" type="button" style={stileComando} disabled={esportazione} onClick={() => void esporta()}>{esportazione ? 'Esportazione…' : 'Esporta Excel'}</button>
+          <button data-guida="sa-dettaglio" type="button" aria-expanded={dettaglioAperto} onClick={() => setDettaglioAperto(aperto => !aperto)} style={stileComando}>
             {dettaglioAperto ? 'Nascondi dettaglio' : 'Mostra dettaglio'}
           </button>
         </div>
@@ -166,7 +167,7 @@ export function AggiornamentiContrattualiSal({ lavori, righe, verificabile, form
           <td style={{ ...cella, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{conSegno(Number(l.delta_contratto))}</td>
         </tr>
       })}</tbody></table></div>}
-      {totali && <dl aria-label="Totali aggiornamenti contrattuali" style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px 20px', padding: 16, background: 'var(--ao-soft)', border: '1px solid var(--ao-divider)' }}>
+      {totali && <dl data-guida="sa-delta" aria-label="Totali aggiornamenti contrattuali" style={{ display: 'grid', gridTemplateColumns: '1fr auto', gap: '8px 20px', padding: 16, background: 'var(--ao-soft)', border: '1px solid var(--ao-divider)' }}>
         <dt>Totale incrementi</dt><dd style={{ margin: 0, textAlign: 'right' }}>{conSegno(totali.incrementi)}</dd>
         <dt>Totale riduzioni</dt><dd style={{ margin: 0, textAlign: 'right' }}>{conSegno(-totali.riduzioni)}</dd>
         <dt><strong>Delta aggiornamenti</strong></dt><dd style={{ margin: 0, textAlign: 'right' }}><strong>{conSegno(totali.delta)}</strong></dd>
@@ -483,7 +484,7 @@ export default function SalDettagliatoPanel({
 
 
 
-<div style={cardStyle}>
+<div data-guida-scope="sal" style={cardStyle}>
   <h2><IconaApp nome="ChartColumn" /> SAL dettagliato</h2>
 
   <p style={{ color: 'var(--ao-muted)', marginTop: 0 }}>
@@ -1057,7 +1058,7 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
         const anteprimaObsoleta = anteprimaSal && (anteprimaSal.dati.cantiere !== salCantiere || anteprimaSal.righe !== salLavorazioni || anteprimaSal.acconti !== accontiCantiere || anteprimaSal.rettifiche !== rettificheSal || !letturaRettificheValida)
         return (
           <>
-            <button type="button" style={buttonSecondary}
+            <button data-guida="sa-stampa" type="button" style={buttonSecondary}
               disabled={operazioniInCorso > 0 || lavorazioniCantiere.length === 0 || !letturaRettificheValida || gruppiSal.nonVerificabili.length > 0}
               onClick={() => {
                 if (operazioniSal.current > 0 || !letturaRettificheValida || !rettificheSal || gruppiSal.nonVerificabili.length > 0) return
@@ -1103,26 +1104,27 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
                 }
               }}>Stampa SAL</button>
             {anteprimaSal && <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 20 }}>
-              <section role="dialog" aria-modal="true" aria-labelledby="anteprima-sal-titolo" style={{ background: 'var(--ao-surface)', color: 'var(--ao-text)', padding: 24, borderRadius: 'var(--ao-radius)', maxWidth: 620, width: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
+              <section data-guida-scope="sa-anteprima" role="dialog" aria-modal="true" aria-labelledby="anteprima-sal-titolo" style={{ background: 'var(--ao-surface)', color: 'var(--ao-text)', padding: 24, borderRadius: 'var(--ao-radius)', maxWidth: 620, width: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
                 <h2 id="anteprima-sal-titolo">Anteprima SAL</h2>
+                <PulsanteGuida area="sal" contesto="sa-anteprima" />
                 <p>{anteprimaSal.dati.cantiere} — stato cumulativo attuale</p>
                 <p>Percentuali valide solo per questa stampa. Nessun dato viene salvato.</p>
-                <label>A detrarre d’acconto % <input type="number" min="0" max="100" step="any" value={detrazioneAcconto} onChange={e => setDetrazioneAcconto(e.target.value)} /></label>
-                <label style={{ display: 'block', marginTop: 12 }}>IVA % <input type="number" min="0" max="100" step="any" value={ivaStampa} onChange={e => setIvaStampa(e.target.value)} /></label>
+                <label>A detrarre d’acconto % <input data-guida="sa-detrae" type="number" min="0" max="100" step="any" value={detrazioneAcconto} onChange={e => setDetrazioneAcconto(e.target.value)} /></label>
+                <label style={{ display: 'block', marginTop: 12 }}>IVA % <input data-guida="sa-iva" type="number" min="0" max="100" step="any" value={ivaStampa} onChange={e => setIvaStampa(e.target.value)} /></label>
                 <dl>
                   <dt>Contratto originario</dt><dd>{formatMoney(anteprimaSal.dati.preventivoContrattuale.importo)}</dd>
                   <dt>Incrementi approvati</dt><dd>{riepilogoBase ? formatMoney(riepilogoBase.incrementi) : 'Non verificabile'}</dd>
                   <dt>Riduzioni approvate</dt><dd>{riepilogoBase ? formatMoney(riepilogoBase.riduzioni) : 'Non verificabile'}</dd>
-                  <dt>Contratto aggiornato</dt><dd>{riepilogoBase ? formatMoney(riepilogoBase.contrattoAggiornato) : 'Non verificabile'}</dd>
-                  <dt>Totale righe SAL</dt><dd>{riepilogoBase ? formatMoney(riepilogoBase.totaleRighe) : 'Non verificabile'}</dd>
+                  <dt>Contratto aggiornato</dt><dd data-guida="sa-contratto">{riepilogoBase ? formatMoney(riepilogoBase.contrattoAggiornato) : 'Non verificabile'}</dd>
+                  <dt>Totale righe SAL</dt><dd data-guida="sa-storico">{riepilogoBase ? formatMoney(riepilogoBase.totaleRighe) : 'Non verificabile'}</dd>
                   <dt>Totale maturato</dt><dd>{riepilogoBase ? formatMoney(riepilogoBase.totaleMaturato) : 'Non verificabile'}</dd>
-                  <dt>Residuo contrattuale aggiornato</dt><dd>{riepilogoBase ? formatMoney(riepilogoBase.residuo) : 'Non verificabile'}</dd>
+                  <dt>Residuo contrattuale aggiornato</dt><dd data-guida="sa-residuo">{riepilogoBase ? formatMoney(riepilogoBase.residuo) : 'Non verificabile'}</dd>
                   <dt>Acconti registrati</dt><dd>{formatMoney(anteprimaSal.dati.accontiRicevuti)}</dd>
                   {riepilogoStampa && <>
                     <dt>A detrarre d’acconto {riepilogoStampa.detrazionePercentuale}%</dt><dd>{formatMoney(riepilogoStampa.detrazioneAcconto)}</dd>
-                    <dt>Imponibile</dt><dd>{formatMoney(riepilogoStampa.imponibile)}</dd>
+                    <dt>Imponibile</dt><dd data-guida="sa-imponibile">{formatMoney(riepilogoStampa.imponibile)}</dd>
                     <dt>IVA {riepilogoStampa.ivaPercentuale}%</dt><dd>{formatMoney(riepilogoStampa.iva)}</dd>
-                    <dt>TOTALE DA RICHIEDERE</dt><dd><strong>{formatMoney(riepilogoStampa.daRichiedere)}</strong></dd>
+                    <dt>TOTALE DA RICHIEDERE</dt><dd data-guida="sa-richiesta"><strong>{formatMoney(riepilogoStampa.daRichiedere)}</strong></dd>
                   </>}
                 </dl>
                 {(erroreStampa || anteprimaObsoleta) && <p role="alert">{anteprimaObsoleta ? 'Dati SAL aggiornati: chiudi e riapri l’anteprima.' : erroreStampa}</p>}
@@ -1136,8 +1138,8 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
                     finestra.document.open(); finestra.document.write(documento); finestra.document.close()
                     finestra.focus(); finestra.print(); setAnteprimaSal(null)
                   } catch (error) { alert(error instanceof Error ? error.message : 'Stampa SAL non disponibile.') }
-                }}>Stampa</button>
-                <button type="button" style={buttonSecondary} onClick={() => setAnteprimaSal(null)}>Annulla</button>
+                }} data-guida="sa-stampa-ora">Stampa</button>
+                <button data-guida="sa-annulla" type="button" style={buttonSecondary} onClick={() => setAnteprimaSal(null)}>Annulla</button>
               </section>
             </div>}
            <SalSummaryCards
@@ -1158,21 +1160,21 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
        try { totali = totaliContrattualiSal(base, rettificheSal!.incrementi, rettificheSal!.riduzioni, totaleMaturatoSal) } catch { /* Nessun valore presunto. */ }
      }
      return <>
-       <p>Contratto originario: {base === null ? 'Non verificabile' : formatMoney(base)}</p>
-       <p>Incrementi approvati: {letturaRettificheValida ? formatMoney(rettificheSal!.incrementi) : valoreRettificheAssente}</p>
-       <p>Riduzioni approvate: {letturaRettificheValida ? formatMoney(rettificheSal!.riduzioni) : valoreRettificheAssente}</p>
-       <p>Contratto aggiornato: {totali ? formatMoney(totali.aggiornato) : valoreRettificheAssente}</p>
-       <p>Totale storico righe SAL: {formatMoney(totalePrevistoSal)}</p>
-       <p>Maturato SAL: {formatMoney(totaleMaturatoSal)}</p>
-       <p>Residuo contrattuale aggiornato: {totali ? formatMoney(totali.residuo) : valoreRettificheAssente}</p>
+       <p data-guida="sa-originario">Contratto originario: {base === null ? 'Non verificabile' : formatMoney(base)}</p>
+       <p data-guida="sa-incrementi">Incrementi approvati: {letturaRettificheValida ? formatMoney(rettificheSal!.incrementi) : valoreRettificheAssente}</p>
+       <p data-guida="sa-riduzioni">Riduzioni approvate: {letturaRettificheValida ? formatMoney(rettificheSal!.riduzioni) : valoreRettificheAssente}</p>
+       <p data-guida="sa-contratto">Contratto aggiornato: {totali ? formatMoney(totali.aggiornato) : valoreRettificheAssente}</p>
+       <p data-guida="sa-storico">Totale storico righe SAL: {formatMoney(totalePrevistoSal)}</p>
+       <p data-guida="sa-maturato-sal">Maturato SAL: {formatMoney(totaleMaturatoSal)}</p>
+       <p data-guida="sa-residuo">Residuo contrattuale aggiornato: {totali ? formatMoney(totali.residuo) : valoreRettificheAssente}</p>
      </>
    })()}
    {!letturaRettificheValida && <p role="status">{erroreRettifiche || 'Verifica rettifiche in corso: avanzamento non disponibile.'}</p>}
-   <button type="button" style={buttonSecondary} onClick={() => setRiletturaRettifiche(v => v + 1)}>Rileggi rettifiche</button>
+   <button data-guida="sa-rileggi" type="button" style={buttonSecondary} onClick={() => setRiletturaRettifiche(v => v + 1)}>Rileggi rettifiche</button>
  </section>
- <section aria-label="SAL operativo"><h3>SAL operativo</h3>{renderTabellaSal(righeOperative)}</section>
+ <section aria-label="SAL operativo"><h3 data-guida="sa-operativo">SAL operativo</h3>{renderTabellaSal(righeOperative)}</section>
  <details aria-label="Aggiornamenti contrattuali SAL">
-   <summary>Aggiornamenti contrattuali</summary>
+   <summary data-guida="sa-aggiornamenti">Aggiornamenti contrattuali</summary>
    {rettificheInVerifica
      ? <p role="status">Verifica degli aggiornamenti in corso…</p>
      : (
@@ -1190,8 +1192,8 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
  </details>
  {!rettificheInVerifica && gruppiSal.nonVerificabili.length > 0 && <aside role="alert"><p>Dati contrattuali non verificabili: nessun avanzamento disponibile.</p><ul>{gruppiSal.nonVerificabili.map(r => <li key={r.id}>
    {r.descrizione} — maturato conservato: {r.importo_maturato != null && String(r.importo_maturato).trim() !== '' && Number.isFinite(Number(r.importo_maturato)) ? formatMoney(Number(r.importo_maturato)) : 'Non verificabile'}
-   <label>Completata<input type="checkbox" checked={!!r.completata} disabled readOnly /></label>
-   <label>% eseguita<input value={r.percentuale ?? ''} disabled readOnly /></label>
+   <label>Completata<input data-guida="sa-blocco" type="checkbox" checked={!!r.completata} disabled readOnly /></label>
+   <label>% eseguita<input data-guida="sa-blocco" value={r.percentuale ?? ''} disabled readOnly /></label>
  </li>)}</ul></aside>}
           </>
         )

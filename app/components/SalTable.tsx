@@ -1,5 +1,6 @@
 'use client'
 
+import PulsanteGuida from '../guida/PulsanteGuida'
 import { IconaApp } from '../design/IconaApp'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 
@@ -121,6 +122,7 @@ export default function SalTable({
       value: bozze[chiave]?.valore ?? riga[campo] ?? '',
       'aria-label': `${campo === 'descrizione' ? 'Descrizione' : campo === 'importo_previsto' ? 'Importo' : 'Percentuale'} SAL ${riga.id}`,
       'aria-invalid': !!bozze[chiave]?.errore,
+      'data-guida-sal-bozza': bozze[chiave]?.modificata || undefined,
       onChange: (e: { target: { value: string } }) => {
         const precedente = bozzeCorrenti.current[chiave]
         const base = precedente?.base ?? server
@@ -232,7 +234,7 @@ export default function SalTable({
   }
 
   return (
-    <section
+    <section data-guida-scope={espansa ? 'sa-tabella' : undefined}
       aria-label="SAL dettagliato"
       style={espansa ? {
         position: 'fixed', inset: 8, zIndex: 10000,
@@ -247,7 +249,8 @@ export default function SalTable({
           <strong>SAL dettagliato</strong>
           {espansa && <div>{nomeCantiere}</div>}
         </div>
-        <button
+        {espansa && <PulsanteGuida area="sal" contesto="sa-tabella" />}
+        <button data-guida={espansa ? 'sa-riduci' : 'sa-espandi'}
           type="button"
           aria-expanded={espansa}
           onClick={() => setEspansa((value) => !value)}
@@ -258,6 +261,7 @@ export default function SalTable({
       </header>
     <div
       ref={scrollArea}
+      data-guida-scroll="sal"
       aria-label="Scorrimento SAL dettagliato"
       onWheel={() => { pendingScroll.current = null }}
       onTouchMove={() => { pendingScroll.current = null }}
@@ -269,7 +273,7 @@ export default function SalTable({
         padding: 12,
         boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
         width: '100%',
-        minWidth: 360,
+        minWidth: 'min(360px, 100%)',
         maxWidth: '100%',
         height: 520,
         minHeight: 260,
@@ -321,7 +325,7 @@ export default function SalTable({
             return (
               <tr key={s.id || i}>
                 <td style={excelTd}>
-                  <input
+                  <input data-guida="sa-completata"
                     type="checkbox"
                     checked={!!s.completata}
                     disabled={temporanea || blocco || !!rettifica?.rettificata}
@@ -333,10 +337,10 @@ export default function SalTable({
                 </td>
 
                 <td style={excelTd}>
-                  {origineVariante && <small style={{ display: 'block', marginBottom: 6 }}>
+                  {origineVariante && <small data-guida="sa-origine" style={{ display: 'block', marginBottom: 6 }}>
                     Origine: Variante “{origineVariante.titolo}” — {origineVariante.data && Number.isFinite(Date.parse(origineVariante.data)) ? new Date(origineVariante.data).toLocaleDateString('it-IT') : 'Data non disponibile'}
                   </small>}
-                  <textarea
+                  <textarea data-guida="sa-descrizione"
                     disabled={temporanea && !solaBozza}
                     {...propsEditor(s, 'descrizione')}
                     style={{
@@ -355,18 +359,18 @@ export default function SalTable({
                 </td>
 
                 <td style={excelTd}>
-                  {s.accordo_riga && <p>Originale {formatMoney(Number(s.accordo_riga.importo_previsto))} · Ribasso {s.accordo_riga.ribasso_percentuale}% · Contrattuale {formatMoney(Number(s.importo_previsto))} · Conguaglio {formatMoney(Number(s.accordo_riga.conguaglio))}</p>}
+                  {s.accordo_riga && <p data-guida="sa-accordo">Originale {formatMoney(Number(s.accordo_riga.importo_previsto))} · Ribasso {s.accordo_riga.ribasso_percentuale}% · Contrattuale {formatMoney(Number(s.importo_previsto))} · Conguaglio {formatMoney(Number(s.accordo_riga.conguaglio))}</p>}
                   {s.accordo_riga && <p>Quantità {s.accordo_riga.quantita} {s.accordo_riga.unita_misura} · Unitario originale {Number(s.accordo_riga.prezzo_unitario).toLocaleString('it-IT', { maximumFractionDigits: 6 })} € · Unitario contrattuale {Number(s.accordo_riga.prezzo_unitario_contrattuale).toLocaleString('it-IT', { maximumFractionDigits: 12 })} €</p>}
-                  {rettificaVisibile && !rettificaVisibile.verificabile ? <p role={rettificheInVerifica ? "status" : "alert"}>{rettificheInVerifica ? "Verifica rettifiche in corso…" : "Rettifiche non verificabili"}</p> : rettificaVisibile?.rettificata ? <div>
+                  {rettificaVisibile && !rettificaVisibile.verificabile ? <p role={rettificheInVerifica ? "status" : "alert"}>{rettificheInVerifica ? "Verifica rettifiche in corso…" : "Rettifiche non verificabili"}</p> : rettificaVisibile?.rettificata ? <div data-guida="sa-rettifica">
                     <div>Importo originario: {formatMoney(Number(s.importo_previsto))}</div>
                     <div>Rettifiche approvate: {formatMoney(-rettificaVisibile.riduzione!)}</div>
                     <div>Importo contrattuale aggiornato: {formatMoney(rettificaVisibile.importoAggiornato!)}</div>
                     {!rettificaVisibile.anomalia && <div>Residuo contrattuale aggiornato: {formatMoney(rettificaVisibile.importoAggiornato! - Number(s.importo_maturato))}</div>}
-                    <a href="#sal-aggiornamenti-contrattuali">Vedi aggiornamenti contrattuali</a>
+                    <a data-guida="sa-vedi" href="#sal-aggiornamenti-contrattuali">Vedi aggiornamenti contrattuali</a>
                     {rettificaVisibile.anomalia && <p role="alert">Importo aggiornato inferiore al maturato o negativo: avanzamento bloccato.</p>}
                     {rettificaVisibile.esaurito && <p>Residuo contrattuale esaurito</p>}
                   </div> :
-                  <input
+                  <input data-guida="sa-importo"
                     disabled={temporanea && !solaBozza}
                     {...propsEditor(s, 'importo_previsto')}
                     readOnly={!!s.accordo_riga}
@@ -381,7 +385,7 @@ export default function SalTable({
                 </td>
 
                 <td style={excelTd}>
-                  <input
+                  <input data-guida="sa-percentuale"
                     disabled={(temporanea || blocco) && !solaBozza}
                     {...propsEditor(s, 'percentuale')}
                     style={{
@@ -394,7 +398,7 @@ export default function SalTable({
                   {feedbackCampo('percentuale')}
                 </td>
 
-                <td
+                <td data-guida="sa-maturato"
                   style={{
                     ...excelTd,
                     fontWeight: 700,
@@ -404,18 +408,18 @@ export default function SalTable({
                   {formatMoney(Number(s.importo_maturato || 0))}
                 </td>
 
-                <td style={excelTd}>
+                <td data-guida="sa-data" style={excelTd}>
                   {s.data_aggiornamento || '-'}
                 </td>
 
-                <td style={espansa ? { ...excelTd, minWidth: 220, whiteSpace: 'normal', overflowWrap: 'anywhere' } : excelTd}>
+                <td data-guida="sa-note" style={espansa ? { ...excelTd, minWidth: 220, whiteSpace: 'normal', overflowWrap: 'anywhere' } : excelTd}>
                   {rigaSospetta
                     ? <><IconaApp nome="TriangleAlert" /> Probabile errore OCR/importazione</>
                     : s.note || '-'}
                 </td>
 
                 <td style={excelTd}>
-                  <button
+                  <button data-guida="sa-elimina"
                     disabled={temporanea}
                     onClick={() => onElimina(s.id)}
                     style={{

@@ -81,14 +81,14 @@ export default function AccontiTable({
               <td style={excelTd}>
                 {a.id && <ContrattoFiscalePanel key={`${a.id}:${(a as AccontoPersistito).compilazione_unica?.richiesta ?? ''}`} id={a.id} acconto dataIncasso={a.data_incasso} descrizione={a.descrizione} proposta={propostaAcconto(a as AccontoPersistito)} />}
                 {a.id && a.cantiere_id && <IncassiLordiPanel key={`${a.id}:${(a as AccontoPersistito).compilazione_unica?.richiesta ?? ''}`} id={a.id} contesto="acconto" netto={a.importo} accontoPersistito={a as AccontoPersistito} />}
-                <button aria-label="Modifica acconto" title="Modifica acconto" data-visual-action="secondary" data-ao-compact=""
+                <button data-guida="sa-modifica-acconto" aria-label="Modifica acconto" title="Modifica acconto" data-visual-action="secondary" data-ao-compact=""
                   onClick={() => onModifica(a)}
                   style={buttonSecondary}
                 >
                   <IconaApp nome="Pencil" />
                 </button>
 
-                <button aria-label="Elimina acconto" title="Elimina acconto" data-visual-action="destructive" data-ao-compact=""
+                <button data-guida="sa-elimina-acconto" aria-label="Elimina acconto" title="Elimina acconto" data-visual-action="destructive" data-ao-compact=""
                   onClick={() => onElimina(a)}
                   style={{
                     ...buttonSecondary,

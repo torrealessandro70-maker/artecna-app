@@ -63,8 +63,8 @@ export default function PrezziRapportiniEconomia({ raccolta, righe, onRileggi, o
   return <section aria-label="Prezzi fatturabili Rapportini">
     <h5>Prezzi fatturabili delle ore da Rapportino</h5>
     <p>Conferma la tariffa cliente. Le ore, il Rapportino e il costo interno restano immutati.</p>
-    <label>Tariffa €/h per tutte le righe <input aria-label="Tariffa per tutte" inputMode="decimal" value={tariffaTutte} disabled={invio || bloccata} onChange={e => setTariffaTutte(e.target.value)} /></label>{' '}
-    <button type="button" disabled={invio || bloccata || !prezzoClienteManodopera(tariffaTutte) || !sorgenti.some(r => r.prezzo === null)} onClick={() => {
+    <label>Tariffa €/h per tutte le righe <input data-guida="va-tariffa" aria-label="Tariffa per tutte" inputMode="decimal" value={tariffaTutte} disabled={invio || bloccata} onChange={e => setTariffaTutte(e.target.value)} /></label>{' '}
+    <button data-guida="va-applica-tariffa" type="button" disabled={invio || bloccata || !prezzoClienteManodopera(tariffaTutte) || !sorgenti.some(r => r.prezzo === null)} onClick={() => {
       setPrezzi(p => ({ ...p, ...Object.fromEntries(sorgenti.filter(r => r.prezzo === null).map(r => [r.id, tariffaTutte])) })); setConferma(false)
     }}>Applica a tutte</button>
     <p>Applica solo alle righe ancora senza prezzo; nessun salvataggio automatico.</p>
@@ -76,26 +76,26 @@ export default function PrezziRapportiniEconomia({ raccolta, righe, onRileggi, o
       {identita.qualifica && <div style={{ fontSize: 13, color: 'var(--ao-muted)' }}>{identita.qualifica}</div>}
       <p style={{ margin: '6px 0' }}>{r.descrizione}</p>
       <label style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>{r.quantita.toLocaleString('it-IT')} ore · Prezzo €/h
-        <input style={{ minHeight: 44, width: 140, maxWidth: '100%', boxSizing: 'border-box', fontSize: 16 }} aria-label={'Prezzo fatturabile ' + r.id} inputMode="decimal" disabled={invio || bloccata} value={testoPrezzo(r)}
+        <input data-guida="va-prezzo-orario" style={{ minHeight: 44, width: 140, maxWidth: '100%', boxSizing: 'border-box', fontSize: 16 }} aria-label={'Prezzo fatturabile ' + r.id} inputMode="decimal" disabled={invio || bloccata} value={testoPrezzo(r)}
           onChange={e => modifica(r.id, e.target.value)} onFocus={() => { void suggerisci(r.id) }} />
       </label>
       <p>{r.quantita.toLocaleString('it-IT')} h × {prezzoClienteManodopera(testoPrezzo(r)) ? Number(testoPrezzo(r).replace(',', '.')).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 6 }) + ' €/h' : '—'} = {totali[i] === null ? 'Da valorizzare' : euro(totali[i]!)}</p>
-      {stessoOperaio && <button type="button" style={{ minHeight: 44, maxWidth: '100%', whiteSpace: 'normal', textAlign: 'left' }}
+      {stessoOperaio && <button data-guida="va-tariffa-operaio" type="button" style={{ minHeight: 44, maxWidth: '100%', whiteSpace: 'normal', textAlign: 'left' }}
         disabled={invio || bloccata || !prezzoClienteManodopera(testoPrezzo(r)) || !sorgenti.some(v => idOperaioPrezzi(v) === stessoOperaio && v.prezzo === null)}
         onClick={() => { setPrezzi(p => prezziPerOperaio(sorgenti, r.id, testoPrezzo(r), p)); setConferma(false) }}>
         Applica a tutte le ore di questo operaio
       </button>}
       {campoSuggerimenti === r.id && <div aria-label={'Suggerimenti ' + r.id}><strong>Suggerimenti</strong>
         {caricaTariffe ? <p role="status">Caricamento tariffe…</p> : erroreTariffe ? <p role="status">{erroreTariffe}</p> : !tariffe.length ? <p>Nessuna tariffa confermata.</p> : <ul>{tariffe.map((t, index) => <li key={t.prezzo}>
-          <button type="button" disabled={invio || bloccata} onClick={() => modifica(r.id, t.prezzo.replace('.', ','))}>{Number(t.prezzo).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 6 })} €/h</button>{' '}
+          <button data-guida="va-tariffa-storica" type="button" disabled={invio || bloccata} onClick={() => modifica(r.id, t.prezzo.replace('.', ','))}>{Number(t.prezzo).toLocaleString('it-IT', { minimumFractionDigits: 2, maximumFractionDigits: 6 })} €/h</button>{' '}
           {index === 0 ? 'Ultimo utilizzato' : `Usato ${t.numeroUtilizzi} ${t.numeroUtilizzi === 1 ? 'volta' : 'volte'}`}
         </li>)}</ul>}
       </div>}
     </article>})}
-    <p aria-live="polite">Totale da contabilizzare: <strong>{incompleto ? 'Totale incompleto' : euro(sommaCentesimi / 100)}</strong>{incompleto && Number.isSafeInteger(sommaCentesimi) ? ` · Subtotale righe valorizzate: ${euro(sommaCentesimi / 100)}` : ''}</p>
+    <p data-guida="va-totale" aria-live="polite">Totale da contabilizzare: <strong>{incompleto ? 'Totale incompleto' : euro(sommaCentesimi / 100)}</strong>{incompleto && Number.isSafeInteger(sommaCentesimi) ? ` · Subtotale righe valorizzate: ${euro(sommaCentesimi / 100)}` : ''}</p>
     {messaggio && <p role="status">{messaggio}</p>}
-    {bloccata ? <button type="button" disabled={invio} onClick={() => void onRileggi()}>Rileggi raccolta</button>
-      : conferma ? <><p>Confermi le tariffe di {modifiche.length} righe? I salvataggi sono sequenziali; in caso di errore quelli già riusciti restano confermati.</p><button type="button" disabled={invio} onClick={() => { void salva() }}>Conferma valorizzazione</button><button type="button" disabled={invio} onClick={() => setConferma(false)}>Annulla</button></>
-      : <button type="button" disabled={!validi || invio} onClick={() => setConferma(true)}>Verifica prezzi</button>}
+    {bloccata ? <button data-guida="va-rileggi-raccolta" type="button" disabled={invio} onClick={() => void onRileggi()}>Rileggi raccolta</button>
+      : conferma ? <><p>Confermi le tariffe di {modifiche.length} righe? I salvataggi sono sequenziali; in caso di errore quelli già riusciti restano confermati.</p><button data-guida="va-conferma-tariffe" type="button" disabled={invio} onClick={() => { void salva() }}>Conferma valorizzazione</button><button data-guida="va-annulla-tariffe" type="button" disabled={invio} onClick={() => setConferma(false)}>Annulla</button></>
+      : <button data-guida="va-verifica-tariffe" type="button" disabled={!validi || invio} onClick={() => setConferma(true)}>Verifica prezzi</button>}
   </section>
 }

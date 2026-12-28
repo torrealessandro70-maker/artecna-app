@@ -42,7 +42,7 @@ export default function RapportiniCantierePanel({
     <section aria-label="Rapportini del cantiere" style={{ border: '1px solid var(--ao-divider)', borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)', overflow: 'hidden' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 18 }}>
         <h4 style={{ margin: 0, fontSize: 18, color: 'var(--ao-text)' }}>Rapportini del cantiere</h4>
-        <button data-visual-action="primary" type="button" style={{ ...formProps.buttonPrimary, minHeight: 44 }} onClick={() => {
+        <button data-guida="ca-nuovo-rapportino" data-visual-action="primary" type="button" style={{ ...formProps.buttonPrimary, minHeight: 44 }} onClick={() => {
           if (formProps.onNuovoStrutturato) { formProps.onNuovoStrutturato(cantiere.id); return }
           resetFormRapportino()
           formProps.setCantiereRapporto(cantiere.nome)

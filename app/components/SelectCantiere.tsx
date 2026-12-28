@@ -44,7 +44,7 @@ export default function SelectCantiere({
         }}
       >
         <input
-          placeholder="Cerca cantiere..."
+          data-guida="ca-cerca" placeholder="Cerca cantiere..."
           value={ricerca}
           onChange={(e) => setRicerca(e.target.value)}
           style={inputStyle}
@@ -52,7 +52,7 @@ export default function SelectCantiere({
 
         <button
           type="button"
-          onClick={() => setMostraConclusi(!mostraConclusi)}
+          data-guida="ca-conclusi" onClick={() => setMostraConclusi(!mostraConclusi)}
           style={buttonSecondary}
         >
           {mostraConclusi
@@ -62,7 +62,7 @@ export default function SelectCantiere({
       </div>
 
       <select
-        value={value || ''}
+        data-guida="ca-seleziona" value={value || ''}
         onChange={(e) => {
           const id = e.currentTarget.selectedOptions[0]?.dataset.cantiereId ?? ''
           onChange(e.target.value)

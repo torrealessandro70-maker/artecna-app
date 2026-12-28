@@ -12,3 +12,4 @@ button.ao-guida-apri[aria-haspopup]:focus-visible {outline:3px solid var(--ao-fo
   button.ao-guida-apri[aria-haspopup]{width:44px;min-height:44px;padding:0}
   button.ao-guida-apri[aria-haspopup] span{display:none}
 }
+.ao-guida-bozza{pointer-events:none;top:max(12px,env(safe-area-inset-top));bottom:auto;max-width:530px;margin-inline:auto;line-height:1.45;padding:14px;border:2px solid var(--ao-action);border-radius:var(--ao-radius)}

@@ -41,7 +41,7 @@ export default function MaterialiCantierePanel({ cantiere, panelProps: p, fattur
         ].map((filtro) => (
           <label key={filtro.id} style={{ display: 'grid', gap: 6, flex: '1 1 220px', minWidth: 0 }}>
             {filtro.titolo}
-            <input type="text" list={elencoId + filtro.id} value={filtro.valore}
+            <input type="text" list={elencoId + filtro.id} data-guida={filtro.id === 'fornitore' ? 'ca-fornitore' : 'ca-materiale'} value={filtro.valore}
               onChange={(e) => filtro.imposta(e.target.value)} placeholder="Digita o seleziona..." autoComplete="off"
               style={{ ...p.inputStyle, width: '100%', minWidth: 0, boxSizing: 'border-box' }} />
             <datalist id={elencoId + filtro.id}>
@@ -50,10 +50,10 @@ export default function MaterialiCantierePanel({ cantiere, panelProps: p, fattur
             </datalist>
           </label>
         ))}
-        <button type="button" onClick={() => { setMateriale(''); setFornitore('') }} style={p.buttonSecondary}>Reset</button>
+        <button type="button" data-guida="ca-azzera-filtri" onClick={() => { setMateriale(''); setFornitore('') }} style={p.buttonSecondary}>Reset</button>
       </div>
       <label className="ao-inventory-sort">Ordina registrazioni
-        <select value={p.ordineMaterialiCampo} onChange={(event) => p.ordinaMateriali(event.target.value)}>
+        <select data-guida="ca-ordine-materiali" value={p.ordineMaterialiCampo} onChange={(event) => p.ordinaMateriali(event.target.value)}>
           <option value="data_documento">Data</option><option value="descrizione">Descrizione</option><option value="fornitore">Fornitore</option><option value="quantita">Quantità</option><option value="prezzo_unitario">Prezzo unitario</option><option value="totale">Totale</option><option value="nome_file">File</option>
         </select><span>{p.ordineMaterialiDirezione === 'asc' ? 'Crescente' : 'Decrescente'}</span>
       </label>

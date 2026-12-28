@@ -108,35 +108,35 @@ export default function AccordoContrattualePanel({ cantiereId, onSalvato }: {
     }
     setAperto(e.currentTarget.open)
   }}>
-    <summary>Recupera documento storico / Accordo economico e ribasso contrattuale</summary>
+    <summary data-guida="ca-accordo">Recupera documento storico / Accordo economico e ribasso contrattuale</summary>
     {attesa && <p role="status">Verifica in corso…</p>}
     {errore && <p role="alert">{errore}</p>}{esito && <p role="status">{esito}</p>}
-    {pendente && <button type="button" disabled={attesa} onClick={() => void esegui('recupera')}>Recupera conferma contratto</button>}
+    {pendente && <button type="button" disabled={attesa} data-guida="ca-contratto-recupera" onClick={() => void esegui('recupera')}>Recupera conferma contratto</button>}
     <fieldset disabled={attesa || !!pendente || !!anteprima}>
-      <label>Documento da verificare <select value={documentoId} onChange={e => { setDocumentoId(e.target.value); setEsito(''); setErrore('') }}>
+      <label>Documento da verificare <select data-guida="ca-accordo-documento" value={documentoId} onChange={e => { setDocumentoId(e.target.value); setEsito(''); setErrore('') }}>
         <option value="">Seleziona il PDF esistente</option>
         {documenti.map(d => <option key={d.id} value={d.id}>{d.nome_file || d.id} — {d.cantiere_id ? 'collegato per UUID' : 'storico da verificare'}</option>)}
       </select></label>
       {documento && <>
         <p>Documento UUID {documento.id}. Provenienza registrata {documento.provenienza_testuale}. Proprietario storico non registrato.</p>
-        {documento.file_url && /^https:\/\//.test(documento.file_url) && <a href={documento.file_url} target="_blank" rel="noreferrer">Apri PDF originale per verifica</a>}
+        {documento.file_url && /^https:\/\//.test(documento.file_url) && <a data-guida="ca-accordo-pdf" href={documento.file_url} target="_blank" rel="noreferrer">Apri PDF originale per verifica</a>}
         {!documento.file_url && <p>Verifica il PDF attraverso l’anteprima del documento archiviato prima della conferma.</p>}
         <p>La corrispondenza testuale individua un candidato. Conferma identità, provenienza e contenuto del PDF.</p>
         {documento.lavorazioni.length ? <p>{documento.lavorazioni.length} lavorazioni esistenti da riutilizzare integralmente.</p> : <>
           <p>Inserisci le lavorazioni originali verificate nel documento, comprese le opzioni effettivamente concordate.</p>
           {bozze.map((r, i) => <fieldset key={i}><legend>Lavorazione {i + 1}</legend>
             {(['descrizione', 'quantita', 'unita_misura', 'prezzo'] as const).map(k => <label key={k}>{({ descrizione: 'Descrizione originale', quantita: 'Quantità', unita_misura: 'UM', prezzo: 'Prezzo unitario originale' })[k]}
-              <input value={r[k]} onChange={e => setBozze(prima => prima.map((v, j) => j === i ? { ...v, [k]: e.target.value } : v))} /></label>)}
+              <input data-guida="ca-accordo-originale" value={r[k]} onChange={e => setBozze(prima => prima.map((v, j) => j === i ? { ...v, [k]: e.target.value } : v))} /></label>)}
           </fieldset>)}
-          <button type="button" onClick={() => setBozze(v => [...v, vuota()])}>Aggiungi lavorazione originale</button>
+          <button type="button" data-guida="ca-accordo-aggiungi" onClick={() => setBozze(v => [...v, vuota()])}>Aggiungi lavorazione originale</button>
         </>}
       </>}
-      <label>Importo concordato IVA esclusa <input value={importo} onChange={e => setImporto(e.target.value)} inputMode="decimal" /></label>
-      <label>Modalità <select value={modalita} onChange={e => setModalita(e.target.value)}><option value="a_corpo">A corpo</option><option value="a_misura">A misura</option></select></label>
-      <label>Motivo dell’accordo <input value={motivo} maxLength={500} onChange={e => setMotivo(e.target.value)} /></label>
-      <label>Riferimento dell’accordo <input value={riferimento} maxLength={500} onChange={e => setRiferimento(e.target.value)} /></label>
-      <label>Note documentali, refusi e opzioni concordate <textarea value={nota} maxLength={2000} onChange={e => setNota(e.target.value)} /></label>
-      <button type="button" disabled={!documento} onClick={() => void esegui('anteprima')}>Verifica lavorazioni e calcola ribasso</button>
+      <label>Importo concordato IVA esclusa <input data-guida="ca-accordo-importo" value={importo} onChange={e => setImporto(e.target.value)} inputMode="decimal" /></label>
+      <label>Modalità <select data-guida="ca-accordo-modalita" value={modalita} onChange={e => setModalita(e.target.value)}><option value="a_corpo">A corpo</option><option value="a_misura">A misura</option></select></label>
+      <label>Motivo dell’accordo <input data-guida="ca-accordo-motivo" value={motivo} maxLength={500} onChange={e => setMotivo(e.target.value)} /></label>
+      <label>Riferimento dell’accordo <input data-guida="ca-accordo-riferimento" value={riferimento} maxLength={500} onChange={e => setRiferimento(e.target.value)} /></label>
+      <label>Note documentali, refusi e opzioni concordate <textarea data-guida="ca-accordo-nota" value={nota} maxLength={2000} onChange={e => setNota(e.target.value)} /></label>
+      <button type="button" disabled={!documento} data-guida="ca-contratto-anteprima" onClick={() => void esegui('anteprima')}>Verifica lavorazioni e calcola ribasso</button>
     </fieldset>
     {valori && <>
       <p>Importo archiviato del documento {valori.importo_documento == null ? 'Non disponibile' : euro(valori.importo_documento)}. Somma verificata delle voci originali {euro(valori.totale_originale)}.</p>
@@ -146,10 +146,10 @@ export default function AccordoContrattualePanel({ cantiereId, onSalvato }: {
       <p>{valori.nota_documentale}</p>
     </>}
     {anteprima && <fieldset disabled={attesa || !!pendente}>
-      <label>Ho verificato il PDF, la provenienza, tutte le voci e l’accordo. Digita CONFERMA CONTRATTO <input value={conferma} onChange={e => setConferma(e.target.value)} /></label>
-      <button type="button" disabled={conferma !== 'CONFERMA CONTRATTO'} onClick={() => void esegui('conferma')}>Conferma contratto</button>
-      <button type="button" onClick={() => { setAnteprima(null); setParametri(null); setConferma('') }}>Rivedi anteprima</button>
+      <label>Ho verificato il PDF, la provenienza, tutte le voci e l’accordo. Digita CONFERMA CONTRATTO <input data-guida="ca-accordo-conferma" value={conferma} onChange={e => setConferma(e.target.value)} /></label>
+      <button type="button" disabled={conferma !== 'CONFERMA CONTRATTO'} data-guida="ca-contratto-conferma" onClick={() => void esegui('conferma')}>Conferma contratto</button>
+      <button type="button" data-guida="ca-accordo-rivedi" onClick={() => { setAnteprima(null); setParametri(null); setConferma('') }}>Rivedi anteprima</button>
     </fieldset>}
-    {documento?.accordo && !anteprima && <button type="button" disabled={attesa || !!pendente} onClick={() => void esegui('importa')}>Importa lavorazioni concordate nel SAL</button>}
+    {documento?.accordo && !anteprima && <button type="button" disabled={attesa || !!pendente} data-guida="ca-contratto-importa" onClick={() => void esegui('importa')}>Importa lavorazioni concordate nel SAL</button>}
   </details>
 }

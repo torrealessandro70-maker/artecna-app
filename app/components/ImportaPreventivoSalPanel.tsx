@@ -97,7 +97,7 @@ export default function ImportaPreventivoSalPanel({ cantiere, supabase, caricaSa
   return <section aria-label="Importa lavorazioni dal preventivo" style={{ width: '100%', minWidth: 0, padding: 12, border: '1px solid var(--ao-border)', borderRadius: 10, boxSizing: 'border-box' }}>
     <h3>Importa lavorazioni dal preventivo</h3>
     <label>Preventivo
-      <select value={preventivoId} disabled={disabilitato} style={{ width: '100%', minHeight: 44 }} onChange={(e) => {
+      <select data-guida="sa-preventivo" value={preventivoId} disabled={disabilitato} style={{ width: '100%', minHeight: 44 }} onChange={(e) => {
         setPreventivoId(e.target.value); setRighe([]); setSelezione(new Set()); setGiaPresenti(new Set()); setMessaggio(''); setErrore('')
         setCaricamento(Boolean(e.target.value))
       }}>
@@ -112,8 +112,8 @@ export default function ImportaPreventivoSalPanel({ cantiere, supabase, caricaSa
     {preventivoId && !caricamento && !errore && !righe.length && <p>Nessuna lavorazione strutturata disponibile per questo preventivo.</p>}
     {!!righe.length && <>
       <h4>Lavorazioni disponibili</h4>
-      <div style={{ maxHeight: 420, overflowY: 'auto', display: 'grid', gap: 10 }}>
-        {righe.map((r, index) => { const presente = giaPresenti.has(String(r.id)); return <label key={r.id} style={{ display: 'grid', gridTemplateColumns: '20px minmax(0, 1fr)', alignItems: 'start', gap: 10, padding: 8, minWidth: 0, minHeight: 44, boxSizing: 'border-box', lineHeight: 1.4 }}>
+      <div data-guida-scroll="sal" style={{ maxHeight: 420, overflowY: 'auto', display: 'grid', gap: 10 }}>
+        {righe.map((r, index) => { const presente = giaPresenti.has(String(r.id)); return <label data-guida={presente ? 'sa-gia' : 'sa-selezione'} key={r.id} style={{ display: 'grid', gridTemplateColumns: '20px minmax(0, 1fr)', alignItems: 'start', gap: 10, padding: 8, minWidth: 0, minHeight: 44, boxSizing: 'border-box', lineHeight: 1.4 }}>
           <input type="checkbox" style={{ width: 20, height: 20, minWidth: 20, minHeight: 20, maxWidth: 20, maxHeight: 20, margin: '2px 0 0', padding: 0, alignSelf: 'start' }} disabled={disabilitato || presente} checked={!presente && selezione.has(String(r.id))} onChange={(e) => {
             const checked = e.target.checked
             setSelezione((previous) => { const next = new Set(previous); if (checked) next.add(String(r.id)); else next.delete(String(r.id)); return next })
@@ -122,12 +122,12 @@ export default function ImportaPreventivoSalPanel({ cantiere, supabase, caricaSa
         </label> })}
       </div>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
-        <button type="button" style={buttonStyle} disabled={disabilitato} onClick={() => setSelezione(new Set(righe.filter((r) => !giaPresenti.has(String(r.id))).map((r) => String(r.id))))}>Seleziona tutte</button>
-        <button type="button" style={buttonStyle} disabled={disabilitato} onClick={() => setSelezione(new Set())}>Deseleziona tutte</button>
+        <button data-guida="sa-tutte" type="button" style={buttonStyle} disabled={disabilitato} onClick={() => setSelezione(new Set(righe.filter((r) => !giaPresenti.has(String(r.id))).map((r) => String(r.id))))}>Seleziona tutte</button>
+        <button data-guida="sa-nessuna" type="button" style={buttonStyle} disabled={disabilitato} onClick={() => setSelezione(new Set())}>Deseleziona tutte</button>
       </div>
     </>}
-    <p>Totale selezionato: {formatMoney(totale)}</p>
-    <button type="button" style={{ ...buttonStyle, minHeight: 44 }} disabled={disabilitato || !selezione.size} onClick={importa}>{importazione ? 'Importazione…' : 'Importa nel SAL'}</button>
+    <p data-guida="sa-totale">Totale selezionato: {formatMoney(totale)}</p>
+    <button data-guida="sa-importa" type="button" style={{ ...buttonStyle, minHeight: 44 }} disabled={disabilitato || !selezione.size} onClick={importa}>{importazione ? 'Importazione…' : 'Importa nel SAL'}</button>
     <ImportaVariantiApprovatePanel key={cantiere.id} cantiere={cantiere} supabase={supabase}
       caricaSalLavorazioni={caricaSalLavorazioni} formatMoney={formatMoney} buttonStyle={buttonStyle} />
   </section>
@@ -269,8 +269,8 @@ function ImportaVariantiApprovatePanel({ cantiere, supabase, caricaSalLavorazion
   }
 
   return <section aria-label="Importa nuove lavorazioni operative nel SAL" style={{ marginTop: 24, paddingTop: 16, borderTop: '1px solid var(--ao-border)' }}>
-    <h3>Importa lavorazioni da varianti approvate</h3>
-    <button type="button" style={buttonStyle} disabled={caricamento || inCorso !== null} onClick={() => setRefresh(v => v + 1)}>Ricarica varianti</button>
+    <h3 data-guida="sa-varianti">Importa lavorazioni da varianti approvate</h3>
+    <button data-guida="sa-ricarica-varianti" type="button" style={buttonStyle} disabled={caricamento || inCorso !== null} onClick={() => setRefresh(v => v + 1)}>Ricarica varianti</button>
     {caricamento && <p role="status">Caricamento varianti approvate...</p>}
     {erroreLettura && <p role="alert">{erroreLettura}</p>}
     {erroreImportazione && <p role="alert">{erroreImportazione}</p>}
@@ -279,15 +279,15 @@ function ImportaVariantiApprovatePanel({ cantiere, supabase, caricaSalLavorazion
     <div style={{ display: 'grid', gap: 12, marginTop: 12 }}>
       {varianti.map(variante => <article key={variante.id} style={{ padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 8 }}>
         <h4 style={{ marginTop: 0 }}>Variante n. {variante.numero} — {variante.titolo || 'Senza titolo'}</h4>
-        <p>Delta approvato: {formatMoney(Number(variante.importo_delta_approvato))}</p>
+        <p data-guida="sa-delta-variante">Delta approvato: {formatMoney(Number(variante.importo_delta_approvato))}</p>
         {variante.importabili.length > 0 ? <>
-          <button type="button" style={{ ...buttonStyle, minHeight: 44 }} aria-expanded={!!aperte[variante.id]}
+          <button data-guida="sa-mostra-varianti" type="button" style={{ ...buttonStyle, minHeight: 44 }} aria-expanded={!!aperte[variante.id]}
             onClick={() => setAperte(prima => ({ ...prima, [variante.id]: !prima[variante.id] }))}>
             {aperte[variante.id] ? 'Nascondi lavorazioni' : 'Mostra lavorazioni'}
           </button>
           {aperte[variante.id] && <ul>{variante.importabili.map(l => <li key={l.id}>{l.descrizione}</li>)}</ul>}
         </> : <p>Rettifiche contrattuali: nessuna nuova lavorazione da importare</p>}
-        <button type="button" style={{ ...buttonStyle, minHeight: 44 }} disabled={caricamento || inCorso !== null || variante.importabili.length === 0}
+        <button data-guida="sa-importa-variante" type="button" style={{ ...buttonStyle, minHeight: 44 }} disabled={caricamento || inCorso !== null || variante.importabili.length === 0}
           onClick={() => void importaVariante(variante)}>{inCorso === variante.id ? 'Importazione…' : 'Importa nel SAL'}</button>
       </article>)}
     </div>

@@ -114,7 +114,7 @@ export default function AccontiEconomiaPanel({
     if (caricati || await caricaAcconti()) setMostraAcconti(true)
   }
   return (
-    <section aria-label="Acconti del cantiere">
+    <section data-guida-contesto={fascicolo?.origine === 'Economia' ? undefined : 'sal'} aria-label="Acconti del cantiere">
       <AccontiSalPanel
         totaleAccontiCantiere={totaleAccontiCantiere}
         residuoDaIncassare={residuoDaIncassare}
@@ -134,8 +134,8 @@ export default function AccontiEconomiaPanel({
           ritornoFocusRef={fascicolo?.comando}
           onChiudi={() => setMostraAcconti(false)}>
         {aggiornamento ? <p role="status">Aggiornamento acconti…</p> :
-        <div className="acconti-gestione-focus" style={{ width: '100%', minWidth: 0, containerType: 'inline-size', containerName: 'acconti-gestione' }}>
-          <p><strong>Acconti registrati:</strong> {totaleAccontiCantiere === null ? 'Non disponibile' : formatMoney(totaleAccontiCantiere)}</p>
+        <div data-guida-scope="sa-acconti" className="acconti-gestione-focus" style={{ width: '100%', minWidth: 0, containerType: 'inline-size', containerName: 'acconti-gestione' }}>
+          <p data-guida="sa-acconti-registrati"><strong>Acconti registrati:</strong> {totaleAccontiCantiere === null ? 'Non disponibile' : formatMoney(totaleAccontiCantiere)}</p>
           <div className="acconti-form-focus">
           <AccontoForm
             descrizione={descrizioneAcconto}

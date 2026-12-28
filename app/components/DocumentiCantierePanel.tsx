@@ -144,13 +144,13 @@ else
   return (
     <section aria-label="Documenti del cantiere" style={{ padding: 20, border: '1px solid var(--ao-divider)', borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)', minWidth: 0 }}>
       <h3 style={{ margin: '0 0 16px', fontSize: 22 }}>Documenti del cantiere</h3>
-      {!analisiAperta && <button type="button" ref={aperturaAnalisiRef} onClick={() => setAnalisiAperta(true)} style={{ minHeight: 44, marginBottom: 12 }}>Analizza documento</button>}
+      {!analisiAperta && <button type="button" ref={aperturaAnalisiRef} data-guida="ca-apri-analisi" onClick={() => setAnalisiAperta(true)} style={{ minHeight: 44, marginBottom: 12 }}>Analizza documento</button>}
       <div style={{ display: 'grid', gap: 20, minWidth: 0 }}>
-        <AnalisiDocumentoFocus inlineChiusa aperta={analisiAperta} onChiudi={() => setAnalisiAperta(false)}
+        <AnalisiDocumentoFocus guidaCantiere inlineChiusa aperta={analisiAperta} onChiudi={() => setAnalisiAperta(false)}
           occupata={azioneInCorso !== null || p.analisi.progressoAnalisiDocumento?.stato === 'in_corso'}
           contesto={cantiere.nome} ritornoFocusRef={aperturaAnalisiRef}
           progresso={p.analisi.progressoAnalisiDocumento && <ProgressoOperazione progresso={p.analisi.progressoAnalisiDocumento} />}>
-        {analisiAvviata && !analisiAperta && <button type="button" onClick={() => setAnalisiAperta(true)}>Apri analisi documento</button>}
+        {analisiAvviata && !analisiAperta && <button type="button" data-guida="ca-apri-analisi" onClick={() => setAnalisiAperta(true)}>Apri analisi documento</button>}
         <div onDragOver={(e) => { e.preventDefault(); if (!occupato.current) setDragAttivo(true) }}
           onDragLeave={() => setDragAttivo(false)}
           onDrop={(e) => {
@@ -163,7 +163,7 @@ else
           <label htmlFor={inputId} style={{ display: 'block', fontSize: 18, fontWeight: 700, marginBottom: 12 }}>
             {fileSelezionato ? 'Cambia file' : 'Carica documento'}
           </label>
-          <input id={inputId} type="file" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp"
+          <input data-guida="ca-carica-documento" id={inputId} type="file" accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp"
             disabled={azioneInCorso !== null} style={{ maxWidth: '100%', minHeight: 44 }}
             onChange={(e) => { selezionaFile(e.target.files?.[0]); e.target.value = '' }} />
           <p style={{ color: 'var(--ao-muted)' }}>Seleziona o trascina un file, poi scegli cosa farne.</p>
@@ -171,12 +171,12 @@ else
             <p style={{ overflowWrap: 'anywhere' }}><strong>File selezionato:</strong> {fileSelezionato.name}</p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 240px), 1fr))', gap: 12 }}>
               {!analisiAvviata && <div>
-                <button type="button" disabled={azioneInCorso !== null} onClick={() => esegui('preventivo')}
+                <button type="button" disabled={azioneInCorso !== null} data-guida="ca-archivia" onClick={() => esegui('preventivo')}
                   style={{ minHeight: 44, padding: '10px 16px', borderRadius: 8, border: '1px solid var(--ao-border)', background: 'var(--ao-surface)', cursor: 'pointer' }}>Archivia come preventivo</button>
                 <p style={{ color: 'var(--ao-muted)', fontSize: 14 }}>Registra il documento tra i preventivi del cantiere e lo rende disponibile al flusso economico/SAL.</p>
               </div>}
               {analisiAperta && <div>
-                <button type="button" disabled={azioneInCorso !== null || analisiAvviata} onClick={() => esegui('analisi')}
+                <button type="button" disabled={azioneInCorso !== null || analisiAvviata} data-guida="ca-analizza" onClick={() => esegui('analisi')}
                   style={{ minHeight: 44, padding: '10px 16px', borderRadius: 8, border: '1px solid var(--ao-border)', background: 'var(--ao-surface)', cursor: 'pointer' }}>Analizza documento</button>
                 <p style={{ color: 'var(--ao-muted)', fontSize: 14 }}>Legge il documento ed estrae testo, importi e voci senza registrarlo automaticamente come preventivo.</p>
               </div>}
@@ -212,7 +212,7 @@ else
     <input
       type="text"
       inputMode="decimal"
-      value={p.analisi.importoRilevatoDocumento}
+      data-guida="ca-correggi" value={p.analisi.importoRilevatoDocumento}
       disabled={azioneInCorso !== null}
       onChange={(e) => p.correggiTotaleAnalisi(e.target.value)}
       style={p.analisi.inputStyle}
@@ -256,7 +256,7 @@ else
           azioneInCorso !== null ||
           verificaRichiesta || p.analisi.vociAnalizzate.length === 0
         }
-        onClick={() => esegui('struttura')}
+        data-guida="ca-collega-voci" onClick={() => esegui('struttura')}
         style={{ minHeight: 44, padding: '10px 16px' }}
       >
         Collega lavorazioni al preventivo esistente
@@ -266,7 +266,7 @@ else
     <button
       type="button"
       disabled={azioneInCorso !== null || verificaRichiesta || !p.analisi.vociAnalizzate.length}
-      onClick={() => esegui('preventivo')}
+      data-guida="ca-archivia" onClick={() => esegui('preventivo')}
       style={{ minHeight: 44, padding: '10px 16px' }}
     >
       Archivia come preventivo

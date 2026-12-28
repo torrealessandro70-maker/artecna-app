@@ -23,7 +23,7 @@ export default function SalSummaryCards({
   formatMoney,
 }: Props) {
   return (
-    <div
+    <div data-guida="sa-riepilogo"
       style={{
         display: 'grid',
         gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
@@ -77,7 +77,7 @@ export default function SalSummaryCards({
         }}
       />
 
-      <div
+      <div data-guida="sa-globale"
         style={{
           padding: 14,
           borderRadius: 'var(--ao-radius)',

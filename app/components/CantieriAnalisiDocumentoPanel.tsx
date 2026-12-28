@@ -15,11 +15,11 @@ export default function CantieriAnalisiDocumentoPanel(props: any) {
   const setAperta = p.setAnalisiAperta ?? setApertaLocale
 
   return (
-    <div style={p.integrato ? undefined : p.cardStyle}>
+    <div data-guida-scope={p.integrato ? undefined : 'ca-analisi'} style={p.integrato ? undefined : p.cardStyle}>
       <h2><IconaApp nome="FileSearch" /> {p.integrato ? 'Analizza documento tecnico' : 'Analisi documento cantiere'}</h2>
 
-      <button data-visual-action="primary" type="button" ref={aperturaRef} style={p.buttonPrimary} onClick={() => setAperta(true)}>Analizza documento</button>
-      <AnalisiDocumentoFocus aperta={aperta} onChiudi={() => setAperta(false)}
+      <button data-visual-action="primary" type="button" ref={aperturaRef} style={p.buttonPrimary} data-guida="ca-apri-analisi" onClick={() => setAperta(true)}>Analizza documento</button>
+      <AnalisiDocumentoFocus guidaCantiere aperta={aperta} onChiudi={() => setAperta(false)}
         contesto={p.cantiereAnalisiDocumento} ritornoFocusRef={aperturaRef}
         occupata={p.progressoAnalisiDocumento?.stato === 'in_corso'}>
       {!p.integrato && (

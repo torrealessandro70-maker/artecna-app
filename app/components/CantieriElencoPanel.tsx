@@ -109,15 +109,15 @@ export default function CantieriElencoPanel({
       }`}</style>
 
       {conferma && <p role="status" style={{ padding: 12, borderLeft: '4px solid #168361' }}>{conferma}</p>}
-      <button data-visual-action="primary" type="button" ref={aperturaRef} onClick={() => { setConferma(''); setMostraNuovo(true) }} style={buttonPrimary}><IconaApp nome="Plus" /> Nuovo cantiere</button>
-      <input aria-label="Cerca cantiere" placeholder="Cerca cantiere..." value={ricercaCantiere || ''}
+      <button data-visual-action="primary" type="button" data-guida="ca-nuovo" ref={aperturaRef} onClick={() => { setConferma(''); setMostraNuovo(true) }} style={buttonPrimary}><IconaApp nome="Plus" /> Nuovo cantiere</button>
+      <input data-guida="ca-cerca" aria-label="Cerca cantiere" placeholder="Cerca cantiere..." value={ricercaCantiere || ''}
         onChange={(e) => setRicercaCantiere(e.target.value)}
         style={{ display: 'block', padding: 8, margin: '12px 0', width: 220, maxWidth: '100%', boxSizing: 'border-box' }} />
       {mostraNuovo && <VistaOperativa icona="Building2" titolo="Nuovo cantiere" etichettaRitorno="← Torna ai cantieri"
         occupata={invio} onChiudi={() => setMostraNuovo(false)} ritornoFocusRef={aperturaRef}>
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 15 }}>
+      <div data-guida-scope="ca-nuovo" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 15 }}>
         <input
-          placeholder="Nome cantiere"
+          data-guida="ca-nome" placeholder="Nome cantiere"
           value={nomeCantiere}
           disabled={invio}
           onChange={(e) => setNomeCantiere(e.target.value)}
@@ -125,14 +125,14 @@ export default function CantieriElencoPanel({
         />
 
         <input
-          placeholder="Preventivo €"
+          data-guida="ca-preventivo" placeholder="Preventivo €"
           disabled={invio}
           value={preventivoCantiereInput || ''}
           onChange={(e) => setPreventivoCantiereInput(e.target.value)}
           style={{ padding: 8, width: 140, maxWidth: '100%', boxSizing: 'border-box' }}
         />
 
-        <button data-visual-action="primary" type="button" onClick={crea} disabled={invio || !nomeCantiere.trim()} style={buttonPrimary}>
+        <button data-visual-action="primary" type="button" data-guida="ca-aggiungi" onClick={crea} disabled={invio || !nomeCantiere.trim()} style={buttonPrimary}>
           {invio ? 'Creazione in corso…' : 'Aggiungi'}
         </button>
       </div>
@@ -143,7 +143,7 @@ export default function CantieriElencoPanel({
 
       <div style={{ marginBottom: 12 }}>
         <button
-          onClick={() =>
+          data-guida="ca-conclusi" onClick={() =>
             setMostraCantieriConclusi(!mostraCantieriConclusi)
           }
          style={buttonSecondary}
@@ -180,11 +180,11 @@ export default function CantieriElencoPanel({
           >
             <thead>
               <tr>
-                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'nome' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('nome')}>Nome <IconaApp nome="ArrowUpDown" /></button></th>
-                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'preventivo' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('preventivo')}>Preventivo <IconaApp nome="ArrowUpDown" /></button></th>
-                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'inizio' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('inizio')}>Inizio <IconaApp nome="ArrowUpDown" /></button></th>
-                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'fine' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('fine')}>Fine <IconaApp nome="ArrowUpDown" /></button></th>
-                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'concluso' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" onClick={() => cambiaOrdinamentoCantieri('concluso')}>Concluso <IconaApp nome="ArrowUpDown" /></button></th>
+                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'nome' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" data-guida="ca-ordina-colonna" onClick={() => cambiaOrdinamentoCantieri('nome')}>Nome <IconaApp nome="ArrowUpDown" /></button></th>
+                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'preventivo' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" data-guida="ca-ordina-colonna" onClick={() => cambiaOrdinamentoCantieri('preventivo')}>Preventivo <IconaApp nome="ArrowUpDown" /></button></th>
+                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'inizio' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" data-guida="ca-ordina-colonna" onClick={() => cambiaOrdinamentoCantieri('inizio')}>Inizio <IconaApp nome="ArrowUpDown" /></button></th>
+                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'fine' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" data-guida="ca-ordina-colonna" onClick={() => cambiaOrdinamentoCantieri('fine')}>Fine <IconaApp nome="ArrowUpDown" /></button></th>
+                <th style={excelTh} aria-sort={ordinaCantieriCampo === 'concluso' ? (ordinaCantieriDirezione === 'asc' ? 'ascending' : 'descending') : 'none'}><button type="button" data-guida="ca-ordina-colonna" onClick={() => cambiaOrdinamentoCantieri('concluso')}>Concluso <IconaApp nome="ArrowUpDown" /></button></th>
                 <th style={excelTh}>Azioni</th>
               </tr>
             </thead>
@@ -300,7 +300,7 @@ export default function CantieriElencoPanel({
                       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                         {renderModificaCantiere?.(c)}
                        <button
-         aria-label={'Apri scheda ' + String(c.nome || '')}
+         data-guida="ca-apri" aria-label={'Apri scheda ' + String(c.nome || '')}
          onClick={() => {
              setCantiereIdScheda(String(c.id || ''))
              setCantiereScheda(String(c.nome || ''))
@@ -312,7 +312,7 @@ export default function CantieriElencoPanel({
 		       </button>
 
                         <button data-visual-action="destructive" data-ao-compact=""
-                          aria-label={'Elimina cantiere ' + String(c.nome || '')}
+                          data-guida="ca-elimina" aria-label={'Elimina cantiere ' + String(c.nome || '')}
                           onClick={() => eliminaCantiere(
                             String(c.nome || ''),
                             String(c.id || '')

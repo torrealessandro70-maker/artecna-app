@@ -32,7 +32,7 @@ export default function UploadPreventivoBox({
         type="file"
         disabled={!cantiereScheda}
         accept=".pdf,.xlsx,.xls,.jpg,.jpeg,.png,.webp"
-        onChange={handleUploadPreventivo}
+        data-guida="ca-carica-preventivo" onChange={handleUploadPreventivo}
         style={{
           maxWidth: 320,
           margin: '0 auto',

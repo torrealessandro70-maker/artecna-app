@@ -87,7 +87,7 @@ export default function UsaRaccoltaEconomiaInVariante({ raccolta, righe, variant
     {!id && blocchi.length > 0 && <div role="alert">
       <p>Proposta non disponibile. Numero di registrazioni bloccanti: {blocchi.length}. Nessuna riga verrà esclusa automaticamente.</p>
       <ul>{blocchi.map(r => <li key={r.id} style={{ overflowWrap: 'anywhere', marginBottom: 8 }}>
-        <a href={`#economia-${raccolta.id}-${r.id}`}>Riga {r.ordine} — {r.descrizione || 'Descrizione mancante'}</a>
+        <a data-guida="va-blocco" href={`#economia-${raccolta.id}-${r.id}`}>Riga {r.ordine} — {r.descrizione || 'Descrizione mancante'}</a>
         <ul>{r.motivi.map(m => <li key={m}>{m}</li>)}</ul>
       </li>)}</ul>
     </div>}
@@ -97,10 +97,10 @@ export default function UsaRaccoltaEconomiaInVariante({ raccolta, righe, variant
       {' '}{esito.numero_variante === null ? 'Variante' : `Variante n. ${esito.numero_variante}`} · {esito.stato_variante} · {esito.numero_lavorazioni} lavorazioni · {esito.totale.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}</p>}
     {errore && <div role="alert"><p>{errore}</p>{!esito && <p>Creazione non confermata. Nessuna Variante è stata aperta come risultato di questa richiesta. Rileggi il collegamento prima di riprovare.</p>}</div>}
     {operativo && id && <p>{collegamento?.titolo || 'Proposta collegata'} · Stato: {collegamento?.stato || esito?.stato_variante || 'da rileggere'}</p>}
-    {id ? <button type="button" disabled={invio || bloccato} onClick={() => onApri(id)}>{operativo ? 'Apri proposta' : 'Apri variante'}</button> : <>
+    {id ? <button data-guida="va-apri-proposta" type="button" disabled={invio || bloccato} onClick={() => onApri(id)}>{operativo ? 'Apri proposta' : 'Apri variante'}</button> : <>
       {verifica && <p role="status">Verifica collegamento Variante...</p>}
-      {erroreLettura && <div role="alert">{erroreLettura}<button type="button" onClick={() => setRilettura(v => v + 1)}>Riprova collegamento</button></div>}
-      {!verifica && !erroreLettura && raccoltaPonteValida(raccolta) && <button type="button" disabled={invio || bloccato || datiNonPronti || blocchi.length > 0} onClick={() => void usa()}>{invio ? 'Creazione Variante...' : operativo ? `Crea proposta${totale == null ? '' : ' da ' + totale.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}` : 'Usa in Variante'}</button>}
+      {erroreLettura && <div role="alert">{erroreLettura}<button data-guida="va-riprova-collegamento" type="button" onClick={() => setRilettura(v => v + 1)}>Riprova collegamento</button></div>}
+      {!verifica && !erroreLettura && raccoltaPonteValida(raccolta) && <button data-guida="va-usa-raccolta" type="button" disabled={invio || bloccato || datiNonPronti || blocchi.length > 0} onClick={() => void usa()}>{invio ? 'Creazione Variante...' : operativo ? `Crea proposta${totale == null ? '' : ' da ' + totale.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}` : 'Usa in Variante'}</button>}
     </>}
   </section>
 }

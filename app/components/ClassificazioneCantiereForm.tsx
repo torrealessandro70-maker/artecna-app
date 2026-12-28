@@ -48,7 +48,7 @@ export default function ClassificazioneCantiereForm({ id, corrente, salva }: {
     <fieldset disabled={inCorso} style={{ padding: 12, margin: '12px 0', display: 'grid', gap: 8 }}>
       <legend>Classificazione cantiere</legend>
       <label htmlFor={campo}>Destinazione</label>
-      <select id={campo} value={destinazione ?? ''} onChange={event => {
+      <select data-guida="ca-destinazione" id={campo} value={destinazione ?? ''} onChange={event => {
         const valore = event.currentTarget.value
         setDestinazione(valore === 'cantiere_lavori' || valore === 'archivio_acquisti_personali' ? valore : null)
         setConferma(false)
@@ -59,7 +59,7 @@ export default function ClassificazioneCantiereForm({ id, corrente, salva }: {
       </select>
       {destinazione === 'cantiere_lavori' ? <>
         <label htmlFor={campo + '-stato'}>Stato lavori</label>
-        <select id={campo + '-stato'} value={stato} onChange={event => setStato(event.currentTarget.value as StatoLavori)}>
+        <select data-guida="ca-stato-lavori" id={campo + '-stato'} value={stato} onChange={event => setStato(event.currentTarget.value as StatoLavori)}>
           <option value="da_precisare">Da precisare</option>
           <option value="in_programma">In programma</option>
           <option value="in_corso">In corso</option>
@@ -67,10 +67,10 @@ export default function ClassificazioneCantiereForm({ id, corrente, salva }: {
         </select>
       </> : <p>Stato lavori: {destinazione === 'archivio_acquisti_personali' ? 'Non applicabile' : etichetteStato[statoLavori(corrente)]}</p>}
       {cambiaDestinazione && <label>
-        <input type="checkbox" checked={conferma} onChange={event => setConferma(event.currentTarget.checked)} />
+        <input type="checkbox" data-guida="ca-conferma-destinazione" checked={conferma} onChange={event => setConferma(event.currentTarget.checked)} />
         {' '}Confermo il cambio di destinazione nei riepiloghi.
       </label>}
-      <button type="button" disabled={!consentiSalvataggio || inCorso} onClick={salvaScelta}>
+      <button type="button" data-guida="ca-salva-classificazione" disabled={!consentiSalvataggio || inCorso} onClick={salvaScelta}>
         {inCorso ? 'Salvataggio…' : 'Salva classificazione'}
       </button>
       {errore && <p role="alert">{errore}</p>}

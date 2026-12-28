@@ -115,18 +115,18 @@ export default function VarianteFontiMemoryPanel({ supabase, cantiereId, variant
   const apriQuaderno = (id: string) => { setArchivio(false); setAperto(id) }
   return <section aria-label="Fonti del preventivo integrativo">
     <h3>Fonti del preventivo integrativo</h3>
-    {unica && <p><button type="button" data-visual-action="primary" disabled={bloccato || !unica.disponibile}
+    {unica && <p><button data-guida="va-quaderno" type="button" data-visual-action="primary" disabled={bloccato || !unica.disponibile}
       onClick={() => apriQuaderno(unica.id)}><IconaApp nome="NotebookPen" /> Apri Quaderno</button>{' '}
       {unica.titolo || 'Senza titolo'}</p>}
     <h4>Contesto contrattuale</h4>
     <p>Preventivo contrattuale: {variante.preventivo_contrattuale_id || 'Non disponibile'}</p>
-    <button type="button" disabled={bloccato || fonti === null} aria-expanded={archivio} onClick={() => setArchivio(v => !v)}>+ Collega Quaderno</button>{' '}
-    <button type="button" disabled={bloccato} onClick={() => void carica()}>Aggiorna fonti</button>{' '}
+    <button data-guida="va-collega-quaderno" type="button" disabled={bloccato || fonti === null} aria-expanded={archivio} onClick={() => setArchivio(v => !v)}>+ Collega Quaderno</button>{' '}
+    <button data-guida="va-aggiorna-fonti" type="button" disabled={bloccato} onClick={() => void carica()}>Aggiorna fonti</button>{' '}
     <AppuntiVarianteBozza supabase={supabase} variante={variante} disabilitato={bloccato} onSalvati={onAppuntiSalvati} />
     {errore && <p role="alert">{errore}</p>}
     {fonti === null && !errore && <p role="status">Caricamento fonti…</p>}
     {archivio && <div aria-label="Selezione dall’Archivio Quaderno">
-      <button type="button" disabled={busy} onClick={() => setArchivio(false)}>Chiudi archivio</button>
+      <button data-guida="va-chiudi-archivio" type="button" disabled={busy} onClick={() => setArchivio(false)}>Chiudi archivio</button>
       <QuadernoProgettiPanel supabase={supabase} attivo buttonPrimary={{}} buttonSecondary={{}}
         selezione={{ collegati: (fonti ?? []).map(f => f.id), disabled: busy || fonti === null, onCreazione: setBusy,
           onSeleziona: p => void modifica(p.id, 'collega', p.updated_at) }} />
@@ -135,9 +135,9 @@ export default function VarianteFontiMemoryPanel({ supabase, cantiereId, variant
       <strong>{f.titolo || 'Senza titolo'}</strong> — Ultima modifica: {f.updated_at}
       <p>{!f.disponibile ? 'Quaderno temporaneamente non disponibile' : f.aggiornato ? 'Aggiornato' : 'Quaderno modificato dopo il collegamento'}</p>
       <p>Versione collegata: {f.source_version}</p>
-      {!unica && <button type="button" disabled={bloccato || !f.disponibile} onClick={() => apriQuaderno(f.id)}><IconaApp nome="NotebookPen" /> Apri Quaderno</button>}{' '}
-      <button type="button" disabled={bloccato} onClick={() => void modifica(f.id, 'scollega')}>Scollega</button>{' '}
-      {!f.aggiornato && <button type="button" disabled={bloccato || !f.disponibile}
+      {!unica && <button data-guida="va-quaderno" type="button" disabled={bloccato || !f.disponibile} onClick={() => apriQuaderno(f.id)}><IconaApp nome="NotebookPen" /> Apri Quaderno</button>}{' '}
+      <button data-guida="va-scollega-quaderno" type="button" disabled={bloccato} onClick={() => void modifica(f.id, 'scollega')}>Scollega</button>{' '}
+      {!f.aggiornato && <button data-guida="va-aggiorna-riferimento" type="button" disabled={bloccato || !f.disponibile}
         onClick={() => void modifica(f.id, 'aggiorna', f.updated_at)}>Aggiorna riferimento</button>}
     </li>)}</ul>
     {aperto && <div aria-label="Quaderno collegato">
@@ -145,7 +145,7 @@ export default function VarianteFontiMemoryPanel({ supabase, cantiereId, variant
         preventivo={{ tipo: 'variante', titolo: fonti?.find(f => f.id === aperto)?.titolo, onSviluppaPreventivo: onSviluppaPreventivo ? tornaAlPreventivo : undefined }}
         onChiudi={() => { if (!scrittura.current) { setAperto(null); void carica() } }} />
     </div>}
-    {preview && <section aria-label="Anteprima fonti AI">
+    {preview && <section data-guida="va-anteprima-fonti" aria-label="Anteprima fonti AI">
       <h4>Fonti narrative — anteprima Memory</h4>
       <p>Fonti narrative — questa anteprima non esegue richieste AI.</p>
       <p>Si usa il contenuto salvato attuale dei Quaderni. Il riferimento conservato non consente di ricostruire versioni storiche.</p>

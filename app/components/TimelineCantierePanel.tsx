@@ -77,7 +77,7 @@ export default function TimelineCantierePanel({ cantiere, panelProps: p }: { can
       <h3 style={{ margin: '0 0 8px', fontSize: 22 }}>Timeline cantiere</h3>
       <p style={{ color: 'var(--ao-muted)', overflowWrap: 'anywhere' }}>{cantiere.nome} · Attività registrate, dalla più recente. Orari in UTC quando disponibili.</p>
       <nav aria-label="Filtri timeline" style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 12, marginBottom: 20 }}>
-        {[{ id: 'tutti' as const, label: 'Tutti' }, ...categorie].map(c => <button key={c.id} type="button" aria-pressed={filtro === c.id} onClick={() => setFiltro(c.id)}
+        {[{ id: 'tutti' as const, label: 'Tutti' }, ...categorie].map(c => <button data-guida="ca-eventi" key={c.id} type="button" aria-pressed={filtro === c.id} onClick={() => setFiltro(c.id)}
           style={{ minHeight: 44, padding: '10px 16px', whiteSpace: 'nowrap', border: '1px solid #cbd5e1', borderRadius: 8, cursor: 'pointer', background: filtro === c.id ? '#0f172a' : '#fff', color: filtro === c.id ? '#fff' : '#334155' }}>{c.label}</button>)}
       </nav>
       {visibili.length === 0 && <p style={{ color: 'var(--ao-muted)' }}>{eventi.length === 0 ? 'Nessuna attività registrata per questo cantiere.' : 'Nessuna attività per il filtro selezionato.'}</p>}

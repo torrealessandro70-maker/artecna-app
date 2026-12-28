@@ -9,7 +9,7 @@ export function SchedaRaccoltaSorgente({ valore, onApri }: { valore: Collegament
     <p>Stato raccolta corrente: {valore.statoCorrente || 'Non disponibile'}<br />Revisione sorgente: {valore.revisioneSorgente}<br />Revisione acquisita (congelata): {valore.revisioneCongelata}<br />Revisione corrente: {valore.revisioneCorrente ?? 'Non disponibile'}{valore.data && <><br />Data acquisita: {valore.data}</>}</p>
     {valore.integrazioniSuccessive && <p role="note">La raccolta Economia contiene integrazioni successive alla revisione acquisita in questa Variante.</p>}
     {!valore.correnteDisponibile && <p role="status">Raccolta corrente non disponibile. Il collegamento acquisito resta invariato.</p>}
-    <button type="button" disabled={!valore.correnteDisponibile} onClick={onApri}>Apri raccolta Economia</button>
+    <button data-guida="va-consulta-raccolta" type="button" disabled={!valore.correnteDisponibile} onClick={onApri}>Apri raccolta Economia</button>
   </section>
 }
 export default function RaccoltaSorgenteVariante({ client, sorgenti, varianteId, cantiereId }: {
@@ -37,7 +37,7 @@ export default function RaccoltaSorgenteVariante({ client, sorgenti, varianteId,
       <h5>{dettaglio.nome} — raccolta corrente, sola lettura</h5><p>ID raccolta: {dettaglio.raccoltaId}. Revisione corrente: {dettaglio.revisioneCorrente}.</p>
       <p>Questa consultazione non aggiorna lo snapshot acquisito nella Variante.</p>
       <div style={{ overflowX: 'auto' }}><table><thead><tr>{['Descrizione','Quantità','U.M.','Prezzo unitario'].map(t => <th scope="col" key={t}>{t}</th>)}</tr></thead><tbody>{dettaglio.righeCorrenti.map(r => <tr key={r.id}>{[r.descrizione,r.quantita,r.um,r.prezzo].map((v,i) => <td key={i} style={{ padding: 8, whiteSpace: 'pre-wrap' }}>{v}</td>)}</tr>)}</tbody></table></div>
-      <button type="button" onClick={() => setAperta(null)}>Chiudi raccolta Economia</button>
+      <button data-guida="va-chiudi-raccolta" type="button" onClick={() => setAperta(null)}>Chiudi raccolta Economia</button>
     </section>}
   </>
 }

@@ -59,22 +59,22 @@ export default function PrestazioniRapportiniEconomia({ cantiereId, aggiornament
     } finally { invio.current = false; setBusy(false); onInvio(false) }
   }
   return <section aria-label="Prestazioni Economia dai Rapportini" style={{ marginTop: 12, padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 10, minWidth: 0 }}>
-    <button type="button" onClick={() => setAperta(true)}>Lavori in economia dai Rapportini</button>
+    <button data-guida="va-prestazioni" type="button" onClick={() => setAperta(true)}>Lavori in economia dai Rapportini</button>
     <VistaOperativa icona="ClipboardList" titolo="Lavori in economia dai Rapportini" etichettaRitorno="← Torna a Economia" visibile={aperta} onChiudi={() => setAperta(false)} occupata={busy}>
-    <div className="prestazioni-economia-focus" style={{ minWidth: 0, width: '100%', overflowWrap: 'anywhere', containerType: 'inline-size', containerName: 'prestazioni-economia' }}>
+    <div data-guida-scope="va-prestazioni" className="prestazioni-economia-focus" style={{ minWidth: 0, width: '100%', overflowWrap: 'anywhere', containerType: 'inline-size', containerName: 'prestazioni-economia' }}>
     <p style={{ margin: '0 0 8px', fontSize: 11, color: 'var(--ao-muted)', letterSpacing: '.04em' }}>ECONOMIA DAI RAPPORTINI MOBILE</p>
     <p style={{ margin: '0 0 12px', fontSize: 14 }}>Acquisisci le ore nella raccolta in bozza. Il costo interno non diventa il prezzo fatturabile.</p>
     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-      <button type="button" disabled={busy || loading} onClick={() => { setConferma(false); setLettura(v => v + 1) }}>Rileggi prestazioni</button>
-      <button type="button" disabled={selezioneBloccata || !eleggibili.length} onClick={() => {
+      <button data-guida="va-rileggi-prestazioni" type="button" disabled={busy || loading} onClick={() => { setConferma(false); setLettura(v => v + 1) }}>Rileggi prestazioni</button>
+      <button data-guida="va-seleziona-tutto" type="button" disabled={selezioneBloccata || !eleggibili.length} onClick={() => {
         if (selezioneBloccata) return
         setSelezione(s => tutteSelezionate ? [] : [...new Set([...s, ...eleggibili])]); setConferma(false)
       }}>{tutteSelezionate ? 'Deseleziona tutto' : 'Seleziona tutto'}</button>
-      <button type="button" disabled={busy || daRileggere || !raccolta || !prestazioni.length} onClick={() => setConferma(true)}>Acquisisci selezionate</button>
+      <button data-guida="va-acquisisci" type="button" disabled={busy || daRileggere || !raccolta || !prestazioni.length} onClick={() => setConferma(true)}>Acquisisci selezionate</button>
     </div>
     {elenco && <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, marginTop: 8 }}>
       <span>Da acquisire: {eleggibili.length} · Già acquisite: {giaAcquisite}</span>
-      <button type="button" aria-pressed={mostraAcquisite} onClick={() => setMostraAcquisite(v => !v)}>{mostraAcquisite ? 'Nascondi già acquisite' : 'Mostra già acquisite'}</button>
+      <button data-guida="va-acquisite" type="button" aria-pressed={mostraAcquisite} onClick={() => setMostraAcquisite(v => !v)}>{mostraAcquisite ? 'Nascondi già acquisite' : 'Mostra già acquisite'}</button>
     </div>}
     {loading && <p role="status">Caricamento prestazioni...</p>}
     {busy && <p role="status">Acquisizione in corso...</p>}
@@ -82,14 +82,14 @@ export default function PrestazioniRapportiniEconomia({ cantiereId, aggiornament
     {messaggio && <p role="status">{messaggio}</p>}
     {elenco && <>
       {!elenco.raccolte_in_bozza.length ? <p role="status" style={{ margin: '8px 0', fontSize: 14 }}>Nessuna raccolta in bozza</p> :
-        <label>Raccolta di destinazione<select value={destinazione} disabled={busy || daRileggere} onChange={e => { setDestinazione(e.target.value); setConferma(false) }}>
+        <label>Raccolta di destinazione<select data-guida="va-destinazione" value={destinazione} disabled={busy || daRileggere} onChange={e => { setDestinazione(e.target.value); setConferma(false) }}>
           <option value="">Scegli esplicitamente una raccolta</option>
           {elenco.raccolte_in_bozza.map(r => <option key={r.raccolta_id} value={r.raccolta_id}>N. {r.numero} — {r.titolo} · revisione {r.revisione}</option>)}
         </select></label>}
       {!elenco.prestazioni.length ? <p style={{ margin: '8px 0', fontSize: 14 }}>Nessuna prestazione Economia V1 disponibile.</p> : !visibili.length ? <p role="status">Tutte le prestazioni disponibili risultano già acquisite.</p> : <div style={{ overflowX: 'auto' }}><table style={{ width: '100%', tableLayout: 'auto', borderCollapse: 'collapse' }}>
         <thead><tr>{['Selezione', 'Data', 'Operaio', 'Lavorazione', 'Ore', 'Variante', 'Stato'].map(v => <th key={v} scope="col">{v}</th>)}</tr></thead>
         <tbody>{visibili.map(p => <tr key={p.prestazione_id}>
-          <td data-label="Selezione"><input type="checkbox" aria-label={`Seleziona prestazione ${p.prestazione_id}`} checked={selezione.includes(p.prestazione_id)}
+          <td data-label="Selezione"><input data-guida="va-prestazione" type="checkbox" aria-label={`Seleziona prestazione ${p.prestazione_id}`} checked={selezione.includes(p.prestazione_id)}
             disabled={!p.candidabile || p.stato === 'gia_acquisita' || selezioneBloccata} onChange={e => {
               const checked = e.target.checked; setSelezione(s => checked ? [...s.filter(id => id !== p.prestazione_id), p.prestazione_id] : s.filter(id => id !== p.prestazione_id)); setConferma(false)
             }} /></td>
@@ -100,8 +100,8 @@ export default function PrestazioniRapportiniEconomia({ cantiereId, aggiornament
       </table></div>}
       {conferma && raccolta && <div role="group" aria-label="Conferma acquisizione">
         <p>Confermi {prestazioni.length} prestazioni nella raccolta «{raccolta.titolo}»? Il prezzo fatturabile resterà non valorizzato.</p>
-        <button type="button" disabled={busy} onClick={() => void acquisisci()}>Conferma acquisizione</button>
-        <button type="button" disabled={busy} onClick={() => setConferma(false)}>Annulla</button>
+        <button data-guida="va-conferma-acquisizione" type="button" disabled={busy} onClick={() => void acquisisci()}>Conferma acquisizione</button>
+        <button data-guida="va-annulla-acquisizione" type="button" disabled={busy} onClick={() => setConferma(false)}>Annulla</button>
       </div>}
     </>}
     </div>

@@ -12,13 +12,13 @@ function modulo(nome,importati={}){
   }}).outputText,{exports,require:key=>importati[key]})
   return exports
 }
-const moduli=['agenda','rapportini','sopralluoghi','quaderno','preventivi']
+const moduli=['agenda','rapportini','sopralluoghi','quaderno','preventivi','cantieri','varianti','sal']
 const {aiuti,passi,areaAmbito,sezioni,percorsoMenu}=modulo('percorsi',
   Object.fromEntries(moduli.map(nome=>['./'+nome,modulo(nome)])))
-const cartelle=['components','components/agenda','components/quaderno','schedule','field-workspace','quotes']
-const ui=cartelle.flatMap(d=>fs.readdirSync('app/'+d).filter(f=>f.endsWith('.tsx')).map(f=>leggi(d+'/'+f))).join(' ')
+const cartelle=['components','components/agenda','components/quaderno','schedule','field-workspace','quotes','cantieri']
+const ui=leggi('page.tsx')+' '+cartelle.flatMap(d=>fs.readdirSync('app/'+d).filter(f=>f.endsWith('.tsx')).map(f=>leggi(d+'/'+f))).join(' ')
 const riferimenti=[...ui.matchAll(/(?:data-guida=|guida:)(?:"([a-z0-9-]+)"|'([a-z0-9-]+)'|\{([^}]+)\})/g)]
-  .flatMap(m=>m[1]??m[2]??Array.from(m[3].matchAll(/'((?:ag|at|ra|so|qu|pr)-[a-z0-9-]+)'/g),key=>key[1]))
+  .flatMap(m=>m[1]??m[2]??Array.from(m[3].matchAll(/'((?:ag|at|ra|so|qu|pr|ca|va|sa)-[a-z0-9-]+)'/g),key=>key[1]))
 
 test('Ogni comando della guida ha una spiegazione e ogni testo ha un comando',()=>{
   assert.deepEqual([...new Set(riferimenti)].sort(),Object.keys(aiuti).sort())
@@ -36,9 +36,9 @@ test('I percorsi coprono le tre sezioni e le quattro finestre',()=>{
   assert.ok(passi['at-form'].includes('at-rapportino'))
   assert.ok(passi['ra-editor'].includes('ra-pausa'))
 })
-test('G3 identifica ogni scheda, anche nel passaggio tra Quaderno, sopralluogo e preventivo',()=>{
+test('La guida identifica tutte le schede e i passaggi tra moduli',()=>{
   const chiavi=[...ui.matchAll(/data-guida-scope=(?:"([a-z0-9-]+)"|\{([^}]+)\})/g)]
-    .map(m=>m[1]??m[2].match(/'((?:so|qu|pr)-[a-z0-9-]+)'/)[1])
+    .flatMap(m=>m[1]??Array.from(m[2].matchAll(/'([a-z0-9-]+)'/g),key=>key[1]))
   assert.deepEqual([...new Set(chiavi)].sort(),Object.keys(passi).sort())
   for(const scope of chiavi){
     assert.ok(areaAmbito({dataset:{guidaScope:scope}}) in sezioni,scope)
@@ -63,6 +63,33 @@ test('Gli esempi G3 coprono inserimento, verifica e salvataggio simulato',()=>{
   }
   assert.equal(esempiG3.preventivi.find(p=>p.campo==='prezzo').risposta,'25')
   assert.ok(esempiG3.preventivi.at(-1).dati.some(([,v])=>v.includes('600,00')))
+})
+test('G4 distingue cantieri, varianti e SAL anche dentro una finestra della scheda',()=>{
+  for(const [scope,area] of Object.entries({'ca-scheda':'cantieri','ca-fascicolo':'cantieri','va-nuova':'varianti','va-revisione':'varianti','sa-tabella':'sal','sa-preparazione':'sal'})){
+    assert.equal(areaAmbito({dataset:{guidaScope:scope}}),area)
+    assert.ok(passi[scope]?.length,scope)
+  }
+  assert.equal(percorsoMenu('cantieri'),'Cantieri → Elenco')
+  assert.ok(percorsoMenu('varianti').endsWith('→ Varianti'))
+  assert.ok(percorsoMenu('sal').endsWith('→ SAL'))
+  assert.ok(aiuti['va-conferma'] && aiuti['pr-salva'])
+  assert.notEqual(aiuti['va-conferma'][1],aiuti['pr-salva'][1])
+})
+test('Gli esempi G4 separano la variante in bozza e calcolano il maturato sulla sola voce importata',()=>{
+  const {esempiG4,maturatoEsempio,previsto,avanzamento}=modulo('esempiG4')
+  assert.equal(esempiG4.cantieri.at(-1).comando,'Apri scheda')
+  assert.equal(esempiG4.varianti.at(-1).comando,'Salva bozza')
+  assert.equal(esempiG4.sal.at(-1).risposta,String(avanzamento))
+  assert.equal(previsto,600)
+  for(const [p,importo] of [[-1,'—'],[0,'0,00 €'],[12.5,'75,00 €'],[50,'300,00 €'],[100,'600,00 €'],[101,'—']])
+    assert.equal(maturatoEsempio(p).replace(/\s/g,' '),importo)
+  for(const percorso of Object.values(esempiG4)){
+    assert.ok(percorso.length>=4)
+    for(const p of percorso){
+      assert.ok(p.schermata && p.titolo && p.comando && p.testo)
+      if(p.campo)assert.ok(p.risposta)
+    }
+  }
 })
 test('La guida non invia richieste, non simula clic reali e non legge dati del gestionale',()=>{
   for(const f of fs.readdirSync('app/guida').filter(f=>/\.tsx?$/.test(f))){

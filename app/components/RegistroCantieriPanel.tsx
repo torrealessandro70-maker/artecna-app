@@ -119,7 +119,7 @@ export default function RegistroCantieriPanel({
                       .registro-cantieri-tabella td:nth-child(5)::before { content: 'Concluso'; }
                     }`}</style>)
   const righeRegistro = cantieriFiltrati.map((c, i) => {
-              const azioneModifica = (                      <button aria-label="Modifica cantiere" title="Modifica cantiere" data-visual-action="secondary" data-ao-compact=""
+              const azioneModifica = (                      <button data-guida="ca-modifica" aria-label="Modifica cantiere" title="Modifica cantiere" data-visual-action="secondary" data-ao-compact=""
                         onClick={() => { preparaModificaRegistroCantiere(c); setMostraModifica(true) }}
                         style={buttonSecondary}
                       >
@@ -135,7 +135,7 @@ export default function RegistroCantieriPanel({
                 <td style={excelTd}>
                   {mostraModifica && cantiereRegistroEdit === c.id ? (
                     <input
-                      value={cantiereRegistroNome}
+                      data-guida="ca-nome" value={cantiereRegistroNome}
                       onChange={(e) =>
                         setCantiereRegistroNome(e.target.value)
                       }
@@ -149,7 +149,7 @@ export default function RegistroCantieriPanel({
                 <td style={excelTd}>
                   {mostraModifica && cantiereRegistroEdit === c.id ? (
                     <input
-                      value={cantiereRegistroPreventivo}
+                      data-guida="ca-preventivo" value={cantiereRegistroPreventivo}
                       onChange={(e) =>
                         setCantiereRegistroPreventivo(e.target.value)
                       }
@@ -164,7 +164,7 @@ export default function RegistroCantieriPanel({
                   {mostraModifica && cantiereRegistroEdit === c.id ? (
                     <input
                       type="date"
-                      value={cantiereRegistroInizio}
+                      data-guida="ca-inizio" value={cantiereRegistroInizio}
                       onChange={(e) =>
                         setCantiereRegistroInizio(e.target.value)
                       }
@@ -179,7 +179,7 @@ export default function RegistroCantieriPanel({
                   {mostraModifica && cantiereRegistroEdit === c.id ? (
                     <input
                       type="date"
-                      value={cantiereRegistroFine}
+                      data-guida="ca-fine" value={cantiereRegistroFine}
                       onChange={(e) =>
                         setCantiereRegistroFine(e.target.value)
                       }
@@ -194,7 +194,7 @@ export default function RegistroCantieriPanel({
                   {mostraModifica && cantiereRegistroEdit === c.id ? (
                     <input
                       type="checkbox"
-                      checked={cantiereRegistroConcluso}
+                      data-guida="ca-concluso" checked={cantiereRegistroConcluso}
                       onChange={(e) =>
                         setCantiereRegistroConcluso(e.target.checked)
                       }
@@ -209,14 +209,14 @@ export default function RegistroCantieriPanel({
                 <td style={excelTd}>
                   {mostraModifica && cantiereRegistroEdit === c.id ? (
                     <div style={{ display: 'flex', gap: 6 }}>
-                      <button aria-label="Salva modifiche" title="Salva modifiche" data-visual-action="primary" data-ao-compact=""
+                      <button data-guida="ca-salva" aria-label="Salva modifiche" title="Salva modifiche" data-visual-action="primary" data-ao-compact=""
                         onClick={() => salvaModificaRegistroCantiere(c.id)}
                         style={buttonPrimary}
                       >
                         <IconaApp nome="Save" />
                       </button>
 
-                      <button aria-label="Annulla modifiche" title="Annulla modifiche" data-visual-action="secondary" data-ao-compact=""
+                      <button data-guida="ca-annulla" aria-label="Annulla modifiche" title="Annulla modifiche" data-visual-action="secondary" data-ao-compact=""
                         onClick={annullaModificaRegistroCantiere}
                         style={buttonSecondary}
                       >
@@ -227,7 +227,7 @@ export default function RegistroCantieriPanel({
                     <div style={{ display: 'flex', gap: 6 }}>
                       {azioneModifica}
 
-                      <button aria-label="Elimina cantiere" title="Elimina cantiere" data-visual-action="destructive" data-ao-compact=""
+                      <button data-guida="ca-elimina" aria-label="Elimina cantiere" title="Elimina cantiere" data-visual-action="destructive" data-ao-compact=""
                         onClick={() => eliminaCantiere(
                           String(c.nome || ''),
                           String(c.id || '')
@@ -247,7 +247,7 @@ export default function RegistroCantieriPanel({
               return mostraModifica && cantiereRegistroEdit === c.id ? (
                 <VistaOperativa icona="Building2" key={c.id || i} titolo="Modifica cantiere" contesto={c.nome}
                   etichettaRitorno="← Torna al cantiere" onChiudi={() => setMostraModifica(false)}>
-                  <div className="modifica-cantiere-focus" style={{ width: '100%', minWidth: 0, containerType: 'inline-size', containerName: 'registro-cantieri' }}>
+                  <div data-guida-scope="ca-modifica" className="modifica-cantiere-focus" style={{ width: '100%', minWidth: 0, containerType: 'inline-size', containerName: 'registro-cantieri' }}>
                     <table className="registro-cantieri-tabella" style={{ ...excelTable, width: '100%' }}><thead><tr>
                       {['Nome', 'Preventivo', 'Inizio', 'Fine', 'Concluso', 'Azioni'].map(t => <th key={t} style={excelTh}>{t}</th>)}
                     </tr></thead><tbody>{riga}</tbody></table>

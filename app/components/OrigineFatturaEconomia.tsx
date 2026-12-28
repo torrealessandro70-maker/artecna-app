@@ -23,7 +23,7 @@ export default function OrigineFatturaEconomia({ riga, raccoltaId, cantiereId }:
     } finally { if (attiva.current) setCaricamento(false) }
   }
   return <details onToggle={e => { if (e.currentTarget.open) void verifica() }}>
-    <summary>Origine fattura</summary>
+    <summary data-guida="va-fattura">Origine fattura</summary>
     {caricamento && <p role="status">Verifica provenienza in corso…</p>}
     {errore && <p role="status">{errore}</p>}
     {esito && <div style={{ overflowWrap: 'anywhere' }}>

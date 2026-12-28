@@ -74,5 +74,9 @@
 }
 
 @media(max-width:395px){
+  .g-aree{gap:2px;padding:2px}
+  .g-aree button{padding-inline:1px;font-size:.76rem}
+}
+@media(max-width:309px){
   .g-aree{grid-template-columns:repeat(2,minmax(0,1fr))}
 }

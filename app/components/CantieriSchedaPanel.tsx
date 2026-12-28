@@ -58,6 +58,10 @@ export default function CantieriSchedaPanel(props: any) {
   const pulsantePagina = (pagina: SchedaCantierePagina, titolo: string) => (
     <button
       key={pagina}
+      data-guida={{
+        panoramica: 'ca-panoramica', lavori: 'ca-lavori', documenti: 'ca-documenti',
+        economia: 'ca-economia', varianti: 'ca-varianti', fascicolo: 'ca-fascicolo-scheda', timeline: 'ca-timeline',
+      }[pagina]}
       type="button"
       aria-current={paginaAttiva === pagina ? 'page' : undefined}
       onClick={() => setPaginaAttiva(pagina)}
@@ -70,37 +74,38 @@ export default function CantieriSchedaPanel(props: any) {
   const azioniRapide: Array<{
     icona: NomeIcona
     id: LavoriSezione
+    guida: string
     titolo: string
     sezione: string
     descrizione: string
   }> = [
     {
-      id: 'rapportini', icona: 'ClipboardList', sezione: 'Rapportini',
+      id: 'rapportini', guida:'ca-rapportini', icona: 'ClipboardList', sezione: 'Rapportini',
       titolo: 'Rapportino', descrizione: 'Apri area rapportini',
 
     },
     {
-      id: 'foto', icona: 'Camera', sezione: 'Foto',
+      id: 'foto', guida:'ca-foto', icona: 'Camera', sezione: 'Foto',
       titolo: 'Foto', descrizione: 'Galleria e caricamento',
 
     },
     {
-      id: 'presenze', icona: 'Users', sezione: 'Presenze',
+      id: 'presenze', guida:'ca-presenze', icona: 'Users', sezione: 'Presenze',
       titolo: 'Presenza', descrizione: 'Dettaglio manodopera',
     },
     {
-      id: 'materiali', icona: 'Package', sezione: 'Materiali',
+      id: 'materiali', guida:'ca-materiali', icona: 'Package', sezione: 'Materiali',
       titolo: 'Materiale', descrizione: 'Materiali del cantiere',
     },
     {
-      id: 'attrezzature', icona: 'Wrench', sezione: 'Attrezzature',
+      id: 'attrezzature', guida:'ca-attrezzature', icona: 'Wrench', sezione: 'Attrezzature',
       titolo: 'Attrezzature', descrizione: 'Attrezzature del cantiere',
     },
   ]
 
   return (
     <SiteSheetChrome>
-    <div className="sc-sheet-body" style={{ ...p.cardStyle, minWidth: 0 }}> 
+    <div data-guida-scope="ca-scheda" className="sc-sheet-body" style={{ ...p.cardStyle, minWidth: 0 }}>
       <header
         style={{
           display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start',
@@ -132,13 +137,13 @@ export default function CantieriSchedaPanel(props: any) {
         </div>
 
         <div style={{ minWidth: 0, maxWidth: '100%' }}>
-          <button type="button" onClick={() => p.setSottoSezioneCantieri('elenco')} style={{ ...p.buttonSecondary, minHeight: 44, maxWidth: '100%', whiteSpace: 'normal' }}><IconaApp nome="ArrowLeft" /> Torna ai cantieri</button>
+          <button type="button" data-guida="ca-torna" onClick={() => p.setSottoSezioneCantieri('elenco')} style={{ ...p.buttonSecondary, minHeight: 44, maxWidth: '100%', whiteSpace: 'normal' }}><IconaApp nome="ArrowLeft" /> Torna ai cantieri</button>
           {p.cantiereSelezionatoDaId && (
             <details style={{ marginTop: 12, color: 'var(--ao-muted)', fontSize: 13 }}>
-              <summary style={{ cursor: 'pointer', padding: '8px 0' }}>Altro</summary>
+              <summary data-guida="ca-altro" style={{ cursor: 'pointer', padding: '8px 0' }}>Altro</summary>
               <button
                 type="button"
-                onClick={p.modificaNomeCantiereScheda}
+                data-guida="ca-rinomina" onClick={p.modificaNomeCantiereScheda}
                 style={p.buttonSecondary}
               >
                 Modifica nome
@@ -154,7 +159,7 @@ export default function CantieriSchedaPanel(props: any) {
       }}>
         {pulsantePagina('panoramica', 'Panoramica')}
         {p.cantiereSelezionatoDaId?.id && (
-          <button type="button" onClick={apriQuaderno} disabled={p.quadernoInCaricamento} aria-busy={p.quadernoInCaricamento} style={{ minHeight: 44, fontSize: 14, fontWeight: 600 }}>
+          <button type="button" data-guida="ca-quaderno" onClick={apriQuaderno} disabled={p.quadernoInCaricamento} aria-busy={p.quadernoInCaricamento} style={{ minHeight: 44, fontSize: 14, fontWeight: 600 }}>
             <IconaApp nome="NotebookPen" /> Quaderno
           </button>
         )}
@@ -179,13 +184,13 @@ export default function CantieriSchedaPanel(props: any) {
             Azioni rapide
           </h3>
           <div className="scheda-cantiere-azioni-rapide">
-            <button type="button" onClick={apriQuaderno} disabled={p.quadernoInCaricamento} aria-busy={p.quadernoInCaricamento} className="scheda-cantiere-azione-rapida">
+            <button type="button" data-guida="ca-quaderno" onClick={apriQuaderno} disabled={p.quadernoInCaricamento} aria-busy={p.quadernoInCaricamento} className="scheda-cantiere-azione-rapida">
               <span style={{ display: 'block', fontSize: 16, fontWeight: 600 }}><IconaApp nome="NotebookPen" /> Quaderno</span>
               <span style={{ display: 'block', marginTop: 8, fontSize: 13, color: 'var(--ao-muted)', lineHeight: 1.5 }}>Quaderno e sopralluoghi del cantiere</span>
             </button>
             {azioniRapide.map((azione) => (
               <button
-                key={azione.titolo}
+                data-guida={azione.guida} key={azione.titolo}
                 type="button"
                 onClick={() => apriLavori(azione.id)}
                 className="scheda-cantiere-azione-rapida"
@@ -264,7 +269,7 @@ export default function CantieriSchedaPanel(props: any) {
       )}
       {p.cantiereSelezionatoDaId && paginaAttiva === 'lavori' && (
         <section aria-label="Lavori">
-          <button type="button" onClick={() => setPaginaAttiva('panoramica')} style={{
+          <button type="button" data-guida="ca-panoramica" onClick={() => setPaginaAttiva('panoramica')} style={{
             ...p.buttonSecondary, display: 'inline-flex', alignItems: 'center',
             gap: 8, minHeight: 44, marginBottom: 16,
           }}>
@@ -276,7 +281,7 @@ export default function CantieriSchedaPanel(props: any) {
             borderBottom: '1px solid #e2e8f0', marginBottom: 20,
           }}>
             {azioniRapide.map((azione) => (
-              <button key={azione.id} type="button"
+              <button data-guida={azione.guida} key={azione.id} type="button"
                 aria-pressed={lavoriSezione === azione.id}
                 onClick={() => setLavoriSezione(azione.id)}
                 style={{
@@ -309,18 +314,18 @@ export default function CantieriSchedaPanel(props: any) {
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'flex-end', marginBottom: 16 }}>
                 <label style={{ display: 'grid', gap: 6 }}>
                   Dal
-                  <input type="date" value={p.economiaDataDa} onChange={(e) => p.setEconomiaDataDa(e.target.value)} />
+                  <input type="date" data-guida="ca-dal" value={p.economiaDataDa} onChange={(e) => p.setEconomiaDataDa(e.target.value)} />
                 </label>
                 <label style={{ display: 'grid', gap: 6 }}>
                   Al
-                  <input type="date" value={p.economiaDataA} onChange={(e) => p.setEconomiaDataA(e.target.value)} />
+                  <input type="date" data-guida="ca-al" value={p.economiaDataA} onChange={(e) => p.setEconomiaDataA(e.target.value)} />
                 </label>
                 <label style={{ display: 'grid', gap: 6, flex: '1 1 220px', minWidth: 0 }}>
                   Operaio
                   <input
                     type="text"
                     list={elencoOperaiId}
-                    value={filtroOperaio}
+                    data-guida="ca-operaio" value={filtroOperaio}
                     onChange={(e) => setFiltroOperaio(e.target.value)}
                     placeholder="Digita o seleziona..."
                     autoComplete="off"
@@ -332,7 +337,7 @@ export default function CantieriSchedaPanel(props: any) {
                     .filter((nome) => nome.toLocaleLowerCase('it-IT').includes(ricercaOperaio))
                     .map((nome) => <option key={nome} value={nome} />)}
                 </datalist>
-                <button type="button" onClick={() => {
+                <button type="button" data-guida="ca-reset-presenze" onClick={() => {
                   p.setEconomiaDataDa('')
                   p.setEconomiaDataA('')
                   setFiltroOperaio('')

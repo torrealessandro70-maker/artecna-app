@@ -3,6 +3,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { ChevronLeft, ChevronRight, X, ArrowDownToLine, ArrowUpToLine } from 'lucide-react'
+import { mantieniBozzaSal } from './PulsanteGuida'
 import { aiuti, ambitoAttivo, mostra, tappe } from './percorsi'
 
 type Vista = { ambito: HTMLElement; nodi: HTMLElement[]; indice: number }
@@ -49,7 +50,7 @@ export default function SullaPagina({ partenza, fine }: Props) {
       if(!nuovo){
         // Durante il passaggio da Agenda ad Attività la scheda può essere in caricamento.
         const area=document.querySelector<HTMLElement>('[data-nav-item][aria-current="page"]')?.dataset.navItem
-        if(area && !['agenda','attivita','rapportini','sopralluoghi','quaderno','creaPreventivo','registro'].includes(area))fine()
+        if(area && !['agenda','attivita','rapportini','sopralluoghi','quaderno','creaPreventivo','registro','elenco','scheda','economia','analisi','fascicolo'].includes(area))fine()
         else if(!attesa)attesa=window.setTimeout(fine,5000)
         return
       }
@@ -82,16 +83,17 @@ export default function SullaPagina({ partenza, fine }: Props) {
         fine()
       }
     }
-    document.addEventListener('keydown',esci,true)
+    window.addEventListener('keydown',esci,true)
     return ()=>{
       cancelAnimationFrame(frame)
       clearTimeout(attesa)
       osservatore.disconnect()
-      document.removeEventListener('keydown',esci,true)
+      window.removeEventListener('keydown',esci,true)
     }
   },[fine])
 
   return createPortal(<aside className="g-vivo g-aiuto" popover="manual" ref={pannello}
+      onPointerDown={mantieniBozzaSal} onMouseDown={mantieniBozzaSal}
       aria-label="Guida sulla pagina" data-alto={alto}>
     <div className="g-riga">
       <b>Pagina reale{attivo && ' · '+(indice+1)+' di '+nodi.length}</b>

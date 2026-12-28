@@ -95,7 +95,7 @@ export default function CantieriEconomiaPanel(props: Props) {
   )
 
   return (
-    <div className="fascicolo-cantiere" style={{ ...p.cardStyle, background: 'var(--ao-surface)', padding: 0, overflow: 'hidden', display: analisiAperta ? 'none' : undefined }}>
+    <div data-guida-scope="ca-fascicolo" className="fascicolo-cantiere" style={{ ...p.cardStyle, background: 'var(--ao-surface)', padding: 0, overflow: 'hidden', display: analisiAperta ? 'none' : undefined }}>
       <header
         style={{
           display: inPanoramica ? 'block' : 'none',
@@ -218,7 +218,7 @@ export default function CantieriEconomiaPanel(props: Props) {
                 </div>
 
                 <details style={{ marginTop: 20 }}>
-                  <summary style={{ cursor: 'pointer', color: 'var(--ao-muted)', fontWeight: 800 }}>
+                  <summary data-guida="ca-grafici" style={{ cursor: 'pointer', color: 'var(--ao-muted)', fontWeight: 800 }}>
                     Vedi grafici economici
                   </summary>
                   <div style={{ marginTop: 14 }}>
@@ -254,7 +254,7 @@ export default function CantieriEconomiaPanel(props: Props) {
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
                   <button data-visual-action="primary"
                     type="button"
-                    onClick={async () => {
+                    data-guida="ca-aggiorna" onClick={async () => {
                       await p.caricaEconomia()
                       await p.caricaCantieri()
                     }}
@@ -262,10 +262,10 @@ export default function CantieriEconomiaPanel(props: Props) {
                   >
                     Aggiorna dati
                   </button>
-                  <button type="button" onClick={() => setSchedaAttiva('documenti')} style={p.buttonSecondary}>
+                  <button type="button" data-guida="ca-importa" onClick={() => setSchedaAttiva('documenti')} style={p.buttonSecondary}>
                     Importa preventivo
                   </button>
-                  <button type="button" onClick={p.esportaPdfFotoCantiere} style={p.buttonSecondary}>
+                  <button type="button" data-guida="ca-esporta-foto" onClick={p.esportaPdfFotoCantiere} style={p.buttonSecondary}>
                     Esporta PDF foto
                   </button>
                 </div>
@@ -384,7 +384,7 @@ export default function CantieriEconomiaPanel(props: Props) {
                     <p style={{ color: 'var(--ao-muted)' }}>
                       Estrai testo, importi e voci dai documenti del cantiere.
                     </p>
-                    <button data-visual-action="primary" type="button" onClick={() => { setSchedaAttiva('documenti'); setAnalisiAperta(true) }} style={p.buttonPrimary}>
+                    <button data-visual-action="primary" type="button" data-guida="ca-apri-analisi" onClick={() => { setSchedaAttiva('documenti'); setAnalisiAperta(true) }} style={p.buttonPrimary}>
                       Apri analisi documento
                     </button>
                   </article>
@@ -395,7 +395,7 @@ export default function CantieriEconomiaPanel(props: Props) {
                     </p>
                     <button data-visual-action="primary"
                       type="button"
-                      onClick={() => {
+                      data-guida="ca-revisione" onClick={() => {
                         p.setRegistroTab('preventivi')
                         p.setSezioneAttiva('registro')
                       }}

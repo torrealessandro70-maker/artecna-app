@@ -11625,14 +11625,14 @@ WebkitOverflowScrolling: 'touch',
   />
 )}
 
-{vistaCantieriAttiva === 'scheda' && cantiereSelezionatoDaId?.id && <section>
-  <button type="button" onClick={()=>{
+{vistaCantieriAttiva === 'scheda' && cantiereSelezionatoDaId?.id && <section data-guida-contesto="ca-scheda">
+  <button data-guida="ca-attivita-scheda" type="button" onClick={()=>{
     if(!idUtenteImpostazioni||!cantiereSelezionatoDaId.id)return
     setFiltroAttivita({user:idUtenteImpostazioni,site:cantiereSelezionatoDaId.id})
     if(modalitaMulti)setPagineAperte(prev=>prev.includes('attivita')?prev:[...prev,'attivita'])
     setSezioneAttiva('attivita')
   }}>Attività del cantiere</button>
-  <button type="button" onClick={() => setMostraManualeCantiere(v => !v)}><IconaApp nome="Plus" /> Nuovo preventivo manuale per questo Cantiere</button>
+  <button data-guida="ca-nuovo-preventivo" type="button" onClick={() => setMostraManualeCantiere(v => !v)}><IconaApp nome="Plus" /> Nuovo preventivo manuale per questo Cantiere</button>
   {mostraManualeCantiere && <PreventivoManualeFocus contesto={cantiereSelezionatoDaId.nome} onChiudi={() => setMostraManualeCantiere(false)}><PreventivoManualePanel key={cantiereSelezionatoDaId.id} db={supabase} cantieri={cantieri} cantiereId={cantiereSelezionatoDaId.id} chiudi={() => setMostraManualeCantiere(false)} salvato={caricaEconomia} excel={generaExcelDaPreventivoAi} /></PreventivoManualeFocus>}
 </section>}
 {/* ================= CANTIERI - ELENCO ================= */}
@@ -12036,9 +12036,9 @@ strutturaPreventivoEsistente,
   geolocalizzazioneFoto={geolocalizzazioneFoto}
   salvaFotoCantiere={salvaFotoCantiere}
 />
-<details style={{ ...cardStyle, marginTop: 16, border: '1px solid #e2e8f0', borderRadius: 12 }}>
-  <summary style={{ cursor: 'pointer', color: 'var(--ao-text)', fontWeight: 600 }}>Azioni amministrative</summary>
-  <button type="button" style={{ ...buttonSecondary, color: '#b91c1c', border: '1px solid #fecaca', marginTop: 12 }}
+<details data-guida-contesto="ca-scheda" style={{ ...cardStyle, marginTop: 16, border: '1px solid #e2e8f0', borderRadius: 12 }}>
+  <summary data-guida="ca-amministrazione" style={{ cursor: 'pointer', color: 'var(--ao-text)', fontWeight: 600 }}>Azioni amministrative</summary>
+  <button data-guida="ca-elimina" type="button" style={{ ...buttonSecondary, color: '#b91c1c', border: '1px solid #fecaca', marginTop: 12 }}
     disabled={eliminazioneCantiereInCorso || !cantiereSelezionatoDaId?.id || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cantiereSelezionatoDaId.id)}
     onClick={() => { if (cantiereSelezionatoDaId?.id) eliminaCantiere(cantiereSelezionatoDaId.nome, cantiereSelezionatoDaId.id) }}>
     Elimina definitivamente

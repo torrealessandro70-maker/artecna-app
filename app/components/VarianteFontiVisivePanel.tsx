@@ -94,8 +94,8 @@ export default function VarianteFontiVisivePanel({ supabase, varianteId, narrati
     <p>{foto.length} foto collegate. Le immagini restano separate dal testo narrativo.</p>
     <p>L’Osservatore legge JPEG, PNG e WebP fino a 4 MB per foto: dati inline, Storage pubblico esistente e foto private Rapportino tramite il lettore autorizzato. Una foto non leggibile blocca l’analisi, senza escluderla silenziosamente.</p>
     <p>Versione foto non disponibile: l’impronta del record rileva modifiche ai metadati o ai dati inline. Sostituzioni dei byte allo stesso URL senza aggiornare il record non sono rilevabili automaticamente.</p>
-    <button type="button" disabled={busy} onClick={() => void apriSelettore()}>+ Collega foto</button>{' '}
-    <button type="button" disabled={busy} onClick={() => void carica()}>Aggiorna fonti visive e analisi</button>
+    <button data-guida="va-collega-foto" type="button" disabled={busy} onClick={() => void apriSelettore()}>+ Collega foto</button>{' '}
+    <button data-guida="va-aggiorna-foto" type="button" disabled={busy} onClick={() => void carica()}>Aggiorna fonti visive e analisi</button>
     {errore && <p role="alert">{errore}</p>}
     {!dati && !errore && <p role="status">Caricamento fonti visive…</p>}
     {selettore && <section aria-label="Seleziona dalla Galleria esistente">
@@ -113,8 +113,8 @@ export default function VarianteFontiVisivePanel({ supabase, varianteId, narrati
           setFotoSelezionate={setSelezionateSopralluogo} setFotoFullscreen={setFullscreen} caricaFotoSopralluoghi={() => {}} supabase={supabase} />
       </div>)}
       {disponibili.length === 0 && <p>Nessuna altra foto accessibile nel contesto.</p>}
-      <button type="button" disabled={busy || scelte.length === 0 || scelte.length + foto.length > 8} onClick={() => void modifica(scelte, 'collega')}>Collega selezionate ({scelte.length})</button>{' '}
-      <button type="button" disabled={busy} onClick={() => setSelettore(false)}>Chiudi selezione foto</button>
+      <button data-guida="va-collega-selezionate" type="button" disabled={busy || scelte.length === 0 || scelte.length + foto.length > 8} onClick={() => void modifica(scelte, 'collega')}>Collega selezionate ({scelte.length})</button>{' '}
+      <button data-guida="va-chiudi-foto" type="button" disabled={busy} onClick={() => setSelettore(false)}>Chiudi selezione foto</button>
     </section>}
     <ul>{foto.map((f, i) => <li key={chiaveFoto(f)}>
       <strong>Foto {i + 1} — {f.origine}</strong> — {f.foto.data_foto || f.foto.created_at || 'Data non disponibile'}
@@ -126,19 +126,19 @@ export default function VarianteFontiVisivePanel({ supabase, varianteId, narrati
         : (f.foto.file_url || f.foto.immagine_base64) ? <img src={f.foto.file_url || f.foto.immagine_base64} alt={f.foto.nota || `Foto ${i + 1}`} style={{ width: 120, height: 90, objectFit: 'contain' }} /> : <p>Risorsa foto non disponibile</p>}
       <p>{f.foto.nota || 'Nessuna descrizione'}</p>
       <p style={{ overflowWrap: 'anywhere' }}>{f.disponibile ? 'Collegata' : 'Foto non più accessibile: riferimento da scollegare'} — ID {f.source_id} — versione non disponibile — impronta {f.impronta}</p>
-      <button type="button" disabled={!f.disponibile || (!f.foto.allegato_v1_id && !f.foto.file_url && !f.foto.thumbnail_url && !f.foto.immagine_base64)} onClick={() => setFullscreen(f.foto)}>Apri foto {i + 1}</button>{' '}
-      <button type="button" disabled={busy} onClick={() => void modifica([f], 'scollega')}>Scollega foto {i + 1}</button>
+      <button data-guida="va-apri-foto" type="button" disabled={!f.disponibile || (!f.foto.allegato_v1_id && !f.foto.file_url && !f.foto.thumbnail_url && !f.foto.immagine_base64)} onClick={() => setFullscreen(f.foto)}>Apri foto {i + 1}</button>{' '}
+      <button data-guida="va-scollega-foto" type="button" disabled={busy} onClick={() => void modifica([f], 'scollega')}>Scollega foto {i + 1}</button>
     </li>)}</ul>
     <FotoFullscreenModal fotoFullscreen={fullscreen} setFotoFullscreen={setFullscreen} />
     <section aria-label="Risultato AI Osservatore Variante">
       <h4>AI Osservatore</h4>
       <p>Invia soltanto Memory narrativa e foto collegate al motore esistente. L’analisi è un risultato della Variante, non una nuova fonte narrativa.</p>
-      <button type="button" disabled={busy || !dati || foto.some(f => !f.disponibile)} onClick={() => void analizza()}>{risultato ? 'Rianalizza' : 'Analizza fonti con AI Osservatore'}</button>
+      <button data-guida="va-osservatore" type="button" disabled={busy || !dati || foto.some(f => !f.disponibile)} onClick={() => void analizza()}>{risultato ? 'Rianalizza' : 'Analizza fonti con AI Osservatore'}</button>
       {busy && <p role="status">Operazione in corso…</p>}
       {risultato && <div>
         <p>{risultato.allineata ? 'Analisi allineata alle fonti verificate' : 'Analisi non più allineata alle fonti'}</p>
         <p>Analisi {risultato.id} — {risultato.data} — modello {risultato.modello}</p>
-        <details><summary>Fonti utilizzate da questa analisi</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(risultato.fonti, null, 2)}</pre></details>
+        <details><summary data-guida="va-foto-usate">Fonti utilizzate da questa analisi</summary><pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{JSON.stringify(risultato.fonti, null, 2)}</pre></details>
         <p>{risultato.risultato.sintesi}</p>
         {(['ipotesi', 'verifiche', 'domande'] as const).map(k => <div key={k}><h5>{k}</h5><ul>{risultato.risultato[k].map((t, i) => <li key={i}>{t}</li>)}</ul></div>)}
         <p>{risultato.risultato.avvertenza}</p>

@@ -27,35 +27,35 @@ export default function SalForm({
 }: SalFormProps) {
   return (
     <>
-      <input
+      <input data-guida="sa-nuova"
         placeholder="Descrizione lavorazione"
         value={salDescrizione}
         onChange={(e) => setSalDescrizione(e.target.value)}
         style={{ padding: 8, width: 260 }}
       />
 
-      <input
+      <input data-guida="sa-nuovo-importo"
         placeholder="Importo previsto €"
         value={salImportoPrevisto}
         onChange={(e) => setSalImportoPrevisto(e.target.value)}
         style={{ padding: 8, width: 160 }}
       />
 
-      <input
+      <input data-guida="sa-nuova-percentuale"
         placeholder="% eseguita"
         value={salPercentuale}
         onChange={(e) => setSalPercentuale(e.target.value)}
         style={{ padding: 8, width: 130 }}
       />
 
-      <input
+      <input data-guida="sa-nuove-note"
         placeholder="Note"
         value={salNote}
         onChange={(e) => setSalNote(e.target.value)}
         style={{ padding: 8, width: 220 }}
       />
 
-      <button data-visual-action="primary" onClick={onSalva} style={buttonPrimary}>
+      <button data-guida="sa-nuova-salva" data-visual-action="primary" onClick={onSalva} style={buttonPrimary}>
         Salva lavorazione SAL
       </button>
     </>

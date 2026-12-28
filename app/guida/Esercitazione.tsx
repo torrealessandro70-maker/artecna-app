@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, MousePointer2, Pause, Play, RotateCcw } from 'lucide-react'
 import type { Area } from './PulsanteGuida'
 import { esempiG3 } from './esempiG3'
+import { esempiG4, maturatoEsempio, avanzamento } from './esempiG4'
 import './esercitazione.css'
 
 type Props = { area: Area; automatico: boolean; onFine: () => void }
@@ -14,7 +15,7 @@ export type Passaggio = {
   testo: string
   comando: string
   dati?: [string, string][]
-  campo?: 'scelta' | 'durata' | 'ora' | 'pausa' | 'testo' | 'prezzo'
+  campo?: 'scelta' | 'durata' | 'ora' | 'pausa' | 'testo' | 'prezzo' | 'importo' | 'percentuale'
   risposta?: string
   alternativa?: string
 }
@@ -38,6 +39,7 @@ const salva: Passaggio = {
 }
 const percorsi: Record<Area, Passaggio[]> = {
   ...esempiG3,
+  ...esempiG4,
   agenda: [
     { schermata: 'Agenda', titolo: 'Apri la scheda completa', comando: 'Apri in Attività',
       dati: [['Attività', lavoro], ['Cantiere', cantiere], ['Responsabile', 'Luca'], ['Orario', turno]],
@@ -103,11 +105,13 @@ function Esempio({ passo, auto, valore, modifica, avanti }: {
       <label>{passo.comando}
         <input data-bersaglio type={passo.campo === 'ora' ? 'time' : passo.campo === 'testo' ? 'text' : 'number'}
           autoComplete="off" maxLength={passo.campo === 'testo' ? 65 : undefined} value={valore} readOnly={auto}
-          {...(passo.campo === 'prezzo' ? {min: 0, step: '0.01', inputMode: 'decimal' as const} : {})}
+          {...(passo.campo === 'prezzo' || passo.campo === 'importo' ? {min: 0, step: '0.01', inputMode: 'decimal' as const} : {})}
+          {...(passo.campo === 'percentuale' ? {min: 0, max: 100, step: 'any', inputMode: 'decimal' as const} : {})}
           {...(passo.campo === 'pausa' ? {min: 0, max: 359, inputMode: 'numeric' as const} : {})}
           onChange={e => modifica(e.target.value)} />
       </label>
       {passo.campo === 'prezzo' && <output aria-live="polite">Totale <b>{(Number(valore)*24).toLocaleString('it-IT',{style:'currency',currency:'EUR'})}</b></output>}
+      {passo.campo === 'percentuale' && <output aria-live="polite">SAL maturato <b>{maturatoEsempio(Number(valore))}</b></output>}
       {passo.campo === 'pausa' && <output aria-live="polite">Ore <b>{ore}</b></output>}
     </div> : <div className="ges-riga">
       {passo.comando === 'Apri in Attività' && <button type="button" disabled>Modifica</button>}
@@ -125,6 +129,9 @@ const risultati: Record<Area, string> = {
   rapportini: 'Luca ha lavorato 5 ore e 30 minuti, al netto della pausa.',
   sopralluoghi: 'La visita di esempio a Villa Aurora è fissata per le 09:30. Nel Quaderno potrai annotare le misure.',
   quaderno: 'Il rilievo di esempio è pronto. Puoi ora provare «Preventivi» per trasformare i 24 m² in una voce.',
+  cantieri: 'La scheda di Villa Aurora è pronta nella simulazione. Dalla scheda puoi aprire «Varianti».',
+  varianti: 'La variante Battiscopa è in bozza. Il contratto e il SAL restano invariati.',
+  sal: 'SAL maturato di esempio · '+maturatoEsempio(avanzamento)+' per 12 m² di pavimento. Gli incassi si verificano a parte.',
   preventivi: 'Il preventivo di esempio per i 24 m² del terrazzo ammonta a 600,00 €.',
 }
 
@@ -152,7 +159,7 @@ function Simulazione({ area, automatico, onFine }: Props) {
   function avanti() {
     if (!auto && passo.risposta) {
       const uniforme = (s: string) => s.trim().toLowerCase().replace(/m[²2]/g, 'mq').replace(/\s+/g,' ')
-      const valida = passo.campo === 'prezzo' ? Number(risposta) === Number(passo.risposta)
+      const valida = ['prezzo', 'percentuale', 'importo'].includes(passo.campo ?? '') ? Number(risposta) === Number(passo.risposta)
         : uniforme(risposta) === uniforme(passo.risposta)
       if (!valida) { setErrore(true); return }
     }
@@ -262,7 +269,7 @@ function Simulazione({ area, automatico, onFine }: Props) {
       {auto && <button type="button" onClick={() => setFermo(!fermo)}>{fermo
         ? <><Play size={16} aria-hidden="true" />Riprendi</> : <><Pause size={16} aria-hidden="true" />Pausa</>}</button>}
       <button type="button" className="ges-principale" onClick={avanti}>
-        {ultimo ? auto ? 'Fine' : 'Simula salvataggio' : 'Avanti'}<ChevronRight size={16} aria-hidden="true" />
+        {ultimo ? auto || area === 'cantieri' ? 'Fine' : 'Simula salvataggio' : 'Avanti'}<ChevronRight size={16} aria-hidden="true" />
       </button>
     </div>
   </section>

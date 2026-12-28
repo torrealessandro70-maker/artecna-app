@@ -30,19 +30,19 @@ export default function PrezziMaterialiEconomia({ raccolta, righe, bloccato, onI
   return <section aria-label="Prezzi fatturabili materiali">
     {raccolta.stato !== 'bozza' && <p>Raccolta congelata: prezzi non modificabili.</p>}
     {righe.map(r => <div key={r.id} style={{ marginBottom: 10, overflowWrap: 'anywhere' }}>
-      <button type="button" disabled={r.esclusa_proposta === true || bloccato || invio || riletturaRichiesta || raccolta.stato !== 'bozza'} onClick={() => { setAperta(r.id); setPrezzo(''); setMessaggio('') }}>Modifica prezzo fatturabile · riga {r.ordine}</button>
+      <button data-guida="va-modifica-materiale" type="button" disabled={r.esclusa_proposta === true || bloccato || invio || riletturaRichiesta || raccolta.stato !== 'bozza'} onClick={() => { setAperta(r.id); setPrezzo(''); setMessaggio('') }}>Modifica prezzo fatturabile · riga {r.ordine}</button>
       {aperta === r.id && <div>
         <p>Riga {r.ordine} — {r.descrizione} · {r.quantita} {r.um}. Prezzo fatturabile attuale: {euro(r.prezzo)}.</p>
         <p>Prezzo cliente esplicito: costo, quantità e provenienza restano invariati.</p>
         <p>Valore unitario originario acquisito, sola lettura: {euro(r.prezzoOrigine)}. {r.provenienzaFattura || `Origine: ${r.origine}`}</p>
         <p>Il valore originario acquisito può includere normalizzazioni documentali; non viene modificato né usato come suggerimento del prezzo cliente.</p>
-        <label>Nuovo prezzo fatturabile <input aria-label={`Nuovo prezzo fatturabile riga ${r.ordine}`} inputMode="decimal" value={prezzo} disabled={invio || bloccato || riletturaRichiesta} onChange={e => setPrezzo(e.target.value)} /></label>
+        <label>Nuovo prezzo fatturabile <input data-guida="va-prezzo-materiale" aria-label={`Nuovo prezzo fatturabile riga ${r.ordine}`} inputMode="decimal" value={prezzo} disabled={invio || bloccato || riletturaRichiesta} onChange={e => setPrezzo(e.target.value)} /></label>
         <p>Totale risultante: {euro(totaleClienteMateriale(r.quantita, prezzo))}</p>
-        <button type="button" disabled={invio || bloccato || riletturaRichiesta || totaleClienteMateriale(r.quantita, prezzo) === null} onClick={() => void salva(r)}>Salva prezzo cliente</button>{' '}
-        <button type="button" disabled={invio} onClick={() => setAperta(null)}>Annulla</button>
+        <button data-guida="va-salva-materiale" type="button" disabled={invio || bloccato || riletturaRichiesta || totaleClienteMateriale(r.quantita, prezzo) === null} onClick={() => void salva(r)}>Salva prezzo cliente</button>{' '}
+        <button data-guida="va-annulla-materiale" type="button" disabled={invio} onClick={() => setAperta(null)}>Annulla</button>
       </div>}
     </div>)}
     {messaggio && <p role="status">{messaggio}</p>}
-    {riletturaRichiesta && <button type="button" disabled={invio} onClick={() => void onRileggi()}>Rileggi Raccolta prima di continuare</button>}
+    {riletturaRichiesta && <button data-guida="va-rileggi-raccolta" type="button" disabled={invio} onClick={() => void onRileggi()}>Rileggi Raccolta prima di continuare</button>}
   </section>
 }

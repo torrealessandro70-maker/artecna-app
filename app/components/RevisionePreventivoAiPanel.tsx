@@ -543,21 +543,21 @@ return (
     {voce.riferimento_scelto && <> · Riferimento scelto: {voce.riferimento_scelto.codice} — {voce.riferimento_scelto.fonte} — {formatMoney(voce.riferimento_scelto.prezzo_unitario)} / {voce.riferimento_scelto.unita_misura}</>}
     {voce.priceResolutionInvalidated && ' · Modifica manuale: riferimento originale conservato'}</p>}
   {integrativo && !modificaBozza && <fieldset aria-label={`Operazione voce ${index + 1}`}>
-    <label>Tipo operazione<select value={voce.operazione || 'nuova'} onChange={e => {
+    <label>Tipo operazione<select data-guida="va-operazione" value={voce.operazione || 'nuova'} onChange={e => {
       const operazione = e.target.value as OperazioneIntegrativa
       aggiornaVociConCronologia(vociPreventivoAi.map((v, i) => i === index ? { ...v, operazione,
         riferimento_preventivo_lavorazione_id: operazione === 'nuova' ? null : v.riferimento_preventivo_lavorazione_id,
         quantita: ['riduzione','eliminazione'].includes(operazione) ? -Math.abs(v.quantita) : Math.abs(v.quantita) } : v))
     }}><option value="nuova">Nuova</option><option value="aumento">Aumento</option><option value="riduzione">Riduzione</option><option value="eliminazione">Eliminazione del residuo</option></select></label>
-    <label>Voce contrattuale<select disabled={voce.operazione === 'nuova'} value={voce.riferimento_preventivo_lavorazione_id ?? ''} onChange={e => {
+    <label>Voce contrattuale<select data-guida="va-riferimento" disabled={voce.operazione === 'nuova'} value={voce.riferimento_preventivo_lavorazione_id ?? ''} onChange={e => {
       const ref = integrativo.voci.find(r => r.id === e.target.value)
       aggiornaVociConCronologia(vociPreventivoAi.map((v, i) => i === index ? { ...v, riferimento_preventivo_lavorazione_id: ref?.id ?? null,
         ...(ref ? { prezzo_unitario: ref.prezzo_unitario, unita_misura: ref.unita_misura, fonte_prezzo: 'Prezzo contratto',
           ...(v.operazione === 'eliminazione' ? { quantita: -(ref.quantita_riducibile ?? 0) } : {}) } : {}) } : v))
     }}><option value="">Da verificare — nessun riferimento certo</option>{integrativo.voci.map(r => <option key={r.id} value={r.id}>{r.id} — {r.descrizione}</option>)}</select></label>
-    <p>Delta economico: {Number.isFinite(totale) ? formatMoney(totale) : 'Massimo 6 decimali'} · Origine prezzo: {voce.fonte_prezzo || 'Da verificare'} · Confidenza: {confidencePercent.toFixed(0)}%</p>
+    <p data-guida="va-delta">Delta economico: {Number.isFinite(totale) ? formatMoney(totale) : 'Massimo 6 decimali'} · Origine prezzo: {voce.fonte_prezzo || 'Da verificare'} · Confidenza: {confidencePercent.toFixed(0)}%</p>
     {voce.da_verificare && <p role="status">Da verificare</p>}
-    <label><input type="checkbox" checked={voce.revisione_confermata === true} onChange={e => aggiornaVociConCronologia(vociPreventivoAi.map((v, i) => i === index ? { ...v, revisione_confermata: e.target.checked, da_verificare: !e.target.checked } : v))} /> Ho verificato operazione, riferimento, quantità e prezzo</label>
+    <label><input data-guida="va-verificata" type="checkbox" checked={voce.revisione_confermata === true} onChange={e => aggiornaVociConCronologia(vociPreventivoAi.map((v, i) => i === index ? { ...v, revisione_confermata: e.target.checked, da_verificare: !e.target.checked } : v))} /> Ho verificato operazione, riferimento, quantità e prezzo</label>
   </fieldset>}
   {manuale && !modificaBozza && <p>Origine voce: {voce.daQuadernoAi ? 'Quaderno · proposta AI' : voce.riferimento_scelto ? 'da riferimento prezzi' : 'inserita manualmente'}</p>}
   {origineComputo(voce.contestoTecnicoDocumento) && <p style={{ color: 'var(--ao-muted)' }}>
@@ -1058,7 +1058,7 @@ aggiornaVociConCronologia(nuove)
           Ripristina originale
         </button>
 
-       <button data-guida="pr-salva" data-visual-action="primary"
+       <button data-guida={modificaBozza ? 'va-salva-modifiche' : integrativo ? 'va-conferma' : 'pr-salva'} data-visual-action="primary"
   disabled={confermaInCorso}
   onClick={async () => {
     await salvaRevisionePreventivoAi()

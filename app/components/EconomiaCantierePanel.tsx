@@ -155,11 +155,11 @@ export default function EconomiaCantierePanel({ cantiere, panelProps: p }: Props
       <h3 style={{ margin: '0 0 16px', fontSize: 22 }}>Economia</h3>
       <div aria-label="Indicatori Economia" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))', gap: 12, marginBottom: 16 }}>
         <CostiFornitoriVista dati={rettifiche.dati} errore={rettifiche.errore} compatta soloKpi />
-        <article style={{ minWidth: 0, padding: 12, border: '1px solid var(--ao-border)', borderRadius: 8 }}>
+        <article data-guida="ca-incassi" style={{ minWidth: 0, padding: 12, border: '1px solid var(--ao-border)', borderRadius: 8 }}>
           <h4 style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--ao-muted)' }}>Acconti registrati</h4>
           {accontiCumulativi === null ? <span role={p.acconti.statoAcconti === 'errore' ? 'alert' : 'status'}>{messaggioAcconti(p.acconti.statoAcconti)}</span> : <strong style={{ fontSize: 22 }}>{p.riepilogo.formatMoney(accontiCumulativi)}</strong>}
         </article>
-        {scomposizione && <article style={{ minWidth: 0, padding: 12, border: '1px solid var(--ao-border)', borderRadius: 8 }}>
+        {scomposizione && <article data-guida="ca-approvato" style={{ minWidth: 0, padding: 12, border: '1px solid var(--ao-border)', borderRadius: 8 }}>
           <h4 style={{ margin: '0 0 8px', fontSize: 14, color: 'var(--ao-muted)' }}>Lavori in economia approvati</h4>
           <p style={{ margin: '4px 0', fontSize: 14 }}>Manodopera: <strong>{p.riepilogo.formatMoney(scomposizione.manodopera)}</strong></p>
           <p style={{ margin: '4px 0', fontSize: 14 }}>Materiali: <strong>{p.riepilogo.formatMoney(scomposizione.materiali)}</strong></p>
@@ -168,7 +168,9 @@ export default function EconomiaCantierePanel({ cantiere, panelProps: p }: Props
       </div>
       <nav aria-label="Sezioni economia" style={{ display: 'flex', flexWrap: 'wrap', gap: 8, paddingBottom: 12, marginBottom: 16, borderBottom: '1px solid #e2e8f0' }}>
         {([['riepilogo', 'Riepilogo'], ['costi', 'Costi'], ['sal', 'SAL e acconti'], ['rapportini', 'Rapportini']] as const).map(([sezione, label]) => (
-          <button key={sezione} type="button" aria-pressed={economiaSezione === sezione} onClick={() => {
+          <button key={sezione} data-guida={{
+            riepilogo: 'ca-riepilogo', costi: 'ca-costi', sal: 'ca-sal-acconti', rapportini: 'ca-lavori-economia',
+          }[sezione]} type="button" aria-pressed={economiaSezione === sezione} onClick={() => {
             setManodoperaAperta(false)
             setEconomiaSezione(sezione)
             // L'approvazione può aver materializzato nuove righe dopo il caricamento iniziale.
@@ -188,7 +190,15 @@ export default function EconomiaCantierePanel({ cantiere, panelProps: p }: Props
           sal={salMaturato} varianti={deltaVariantiApprovate} formatMoney={p.riepilogo.formatMoney} />
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 150px), 1fr))', gap: 10, marginBottom: 16 }}>
           <h4 style={{ gridColumn: '1 / -1', margin: '0' }}>Contratto</h4>
-          {kpiContrattuali.map(([label, value]) => <article key={label} style={{ padding: 14, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
+          {kpiContrattuali.map(([label, value]) => <article key={label}
+            data-guida={label === 'Contratto base' ? 'ca-base'
+              : label === 'Contratto aggiornato' ? 'ca-aggiornato'
+              : label === 'SAL maturato' ? 'ca-maturato'
+              : label === 'Acconti registrati' ? 'ca-incassi'
+              : label === 'Da richiedere' ? 'ca-richiedere'
+              : label === 'Residuo storico sugli acconti registrati' ? 'ca-residuo'
+              : 'ca-approvato'}
+            style={{ padding: 14, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
             <div style={{ fontSize: 13, color: 'var(--ao-muted)' }}>{label}</div>
             {value === null
               ? ['Acconti registrati', 'Da richiedere'].includes(label)
@@ -202,27 +212,27 @@ export default function EconomiaCantierePanel({ cantiere, panelProps: p }: Props
             {value === null ? <span role="status">Costi fattura non disponibili</span> : <strong style={{ fontSize: 20 }}>{p.riepilogo.formatMoney(value)}</strong>}
           </article>)}
           <h4 style={{ gridColumn: '1 / -1', margin: '0' }}>Redditività</h4>
-          <article style={{ padding: 14, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
+          <article data-guida="ca-utile" style={{ padding: 14, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
             <div style={{ fontSize: 13, color: 'var(--ao-muted)' }}>Utile gestionale</div>
             {utileAggiornato === null
               ? <span role={erroreContratto ? 'alert' : 'status'}>{costiTotali === null ? 'Costi fattura non disponibili' : statoContratto}</span>
               : <strong style={{ fontSize: 20 }}>{p.riepilogo.formatMoney(utileAggiornato)}</strong>}
           </article>
-          <article style={{ padding: 14, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
+          <article data-guida="ca-margine" style={{ padding: 14, border: '1px solid var(--ao-divider)', borderRadius: 10 }}>
             <div style={{ fontSize: 13, color: 'var(--ao-muted)' }}>Margine gestionale</div>
             {margineAggiornato === null
               ? <span role={erroreContratto ? 'alert' : 'status'}>{costiTotali === null ? 'Costi fattura non disponibili' : statoContratto}</span>
               : <strong style={{ fontSize: 20 }}>{margineAggiornato.toLocaleString('it-IT', { minimumFractionDigits: 1, maximumFractionDigits: 1 })}%</strong>}
           </article>
         </div>
-        <details aria-label="Aggiornamenti contrattuali" style={{ marginBottom: 12 }}><summary>Aggiornamenti contrattuali approvati</summary>
+        <details aria-label="Aggiornamenti contrattuali" style={{ marginBottom: 12 }}><summary data-guida="ca-approvazioni">Aggiornamenti contrattuali approvati</summary>
           {scomposizione
             ? <ScomposizioneContrattuale valori={scomposizione} statoOperativi={materialiOperativi} formatMoney={p.riepilogo.formatMoney} />
             : <p role={erroreContratto ? 'alert' : 'status'}>{statoContratto}</p>}
           <p>La scomposizione è già compresa nelle Varianti approvate e non si somma nuovamente al contratto.</p>
         </details>
         {preventivoId && <div>
-          <button type="button" aria-expanded={manodoperaAperta} onClick={() => setManodoperaAperta(aperta => !aperta)}>
+          <button type="button" data-guida="ca-manodopera" aria-expanded={manodoperaAperta} onClick={() => setManodoperaAperta(aperta => !aperta)}>
             {manodoperaAperta ? 'Chiudi Manodopera Economia' : 'Apri Manodopera Economia'}
           </button>
           {manodoperaAperta && <ManodoperaEconomiaDettaglio key={`${cantiere.id}:${preventivoId}:${aggiornamentoKpi}`} client={supabase} cantiereId={cantiere.id} contrattoId={preventivoId} cantiereNome={cantiere.nome} />}
@@ -255,7 +265,7 @@ export default function EconomiaCantierePanel({ cantiere, panelProps: p }: Props
         </div>
         {contrattoAggiornato === null && <p role={erroreContratto ? 'alert' : 'status'}>{statoContratto}</p>}
         <details>
-          <summary>SAL dettagliato</summary>
+          <summary data-guida="ca-sal-dettagliato">SAL dettagliato</summary>
           <SalDettagliatoPanel {...p.sal} scomposizioneEconomiaApprovata={scomposizione ?? null} contestuale cantiereContestuale={cantiere} cantiereScheda={cantiere.nome} />
         </details>
       </section>}

@@ -69,7 +69,7 @@ export default function AppuntiVarianteBozza({ supabase, variante, disabilitato,
   }
 
   return <>
-    <button type="button" ref={azione} disabled={disabilitato || occupato} onClick={() => {
+    <button data-guida="va-appunti" type="button" ref={azione} disabled={disabilitato || occupato} onClick={() => {
       setIniziale(variante.descrizione)
       setTesto(variante.descrizione)
       setErrore('')
@@ -79,20 +79,22 @@ export default function AppuntiVarianteBozza({ supabase, variante, disabilitato,
     {iniziale !== null && <VistaOperativa titolo="Modifica appunti" icona="NotebookPen"
       contesto={variante.titolo || 'Variante in bozza'} etichettaRitorno="Torna alla variante"
       onChiudi={chiudi} occupata={occupato} ritornoFocusRef={azione}>
+      <div data-guida-scope="va-appunti">
       <p>Qui modifichi solo gli appunti della variante. I Quaderni collegati, le lavorazioni e il preventivo restano invariati.</p>
       <label>Appunti per l’AI
-        <textarea value={testo} maxLength={100000} rows={16} disabled={occupato}
+        <textarea data-guida="va-testo" value={testo} maxLength={100000} rows={16} disabled={occupato}
           onChange={e => setTesto(e.target.value)}
           style={{ display: 'block', marginBlock: 10, padding: 12, boxSizing: 'border-box', width: '100%', fontSize: 16, lineHeight: 1.5, resize: 'vertical' }} />
       </label>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        <button type="button" data-visual-action="primary" onClick={() => void salva()}
+        <button data-guida="va-salva-appunti" type="button" data-visual-action="primary" onClick={() => void salva()}
           disabled={occupato || disabilitato || !modificato || !testo.trim() || testo.length > 100000}>
           <IconaApp nome="Save" /> {occupato ? 'Salvataggio…' : 'Salva appunti'}
         </button>
-        <button type="button" disabled={occupato} onClick={chiudi}>Annulla</button>
+        <button data-guida="va-annulla-appunti" type="button" disabled={occupato} onClick={chiudi}>Annulla</button>
       </div>
       {errore && <p role="alert">{errore}</p>}
+    </div>
     </VistaOperativa>}
   </>
 }

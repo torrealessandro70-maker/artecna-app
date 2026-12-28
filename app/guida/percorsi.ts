@@ -3,9 +3,13 @@ import { aiutiRapportini } from './rapportini'
 import { aiutiSopralluoghi, passiSopralluoghi } from './sopralluoghi'
 import { aiutiQuaderno, passiQuaderno } from './quaderno'
 import { aiutiPreventivi, passiPreventivi } from './preventivi'
+import { aiutiCantieri, passiCantieri } from './cantieri'
+import { aiutiVarianti, passiVarianti } from './varianti'
+import { aiutiSal, passiSal } from './sal'
 import type { Area } from './PulsanteGuida'
 
-export const aiuti = { ...aiutiAgenda, ...aiutiRapportini, ...aiutiSopralluoghi, ...aiutiQuaderno, ...aiutiPreventivi }
+export const aiuti = { ...aiutiAgenda, ...aiutiRapportini, ...aiutiSopralluoghi, ...aiutiQuaderno, ...aiutiPreventivi,
+  ...aiutiCantieri, ...aiutiVarianti, ...aiutiSal }
 export const sezioni: Record<Area, [string, string]> = {
   agenda: ['Agenda', 'Dall’Agenda al rapportino'],
   attivita: ['Attività', 'Pianifica il lavoro della squadra'],
@@ -13,11 +17,15 @@ export const sezioni: Record<Area, [string, string]> = {
   sopralluoghi: ['Sopralluoghi', 'Fissa un sopralluogo'],
   quaderno: ['Quaderno', 'Raccogli lavori e misure'],
   preventivi: ['Preventivi', 'Dagli appunti al preventivo'],
+  cantieri: ['Cantieri', 'Crea e ritrova un cantiere'],
+  varianti: ['Varianti', 'Prepara una variante in bozza'],
+  sal: ['SAL', 'Registra l’avanzamento dei lavori'],
 }
 
 export const prefissi: Record<Area, string> = {
   agenda: 'ag-', attivita: 'at-', rapportini: 'ra-',
   sopralluoghi: 'so-', quaderno: 'qu-', preventivi: 'pr-',
+  cantieri: 'ca-', varianti: 'va-', sal: 'sa-',
 }
 
 export function areaAmbito(ambito?: HTMLElement | null) {
@@ -26,6 +34,9 @@ export function areaAmbito(ambito?: HTMLElement | null) {
 }
 
 export function percorsoMenu(area: Area) {
+  if (area === 'cantieri') return 'Cantieri → Elenco'
+  if (area === 'varianti') return 'Cantieri → Scheda cantiere → Varianti'
+  if (area === 'sal') return 'Cantieri → Fascicolo cantiere → SAL'
   if (area === 'preventivi') return 'Strumenti → Crea preventivo'
   if (area === 'quaderno') return 'Strumenti → Quaderno'
   return sezioni[area][0]
@@ -35,10 +46,15 @@ export function percorsoMenu(area: Area) {
 const finestre = [
   'qu-anteprima', 'qu-richiamo', 'qu-disegno', 'so-foto', 'pr-calcolo', 'ra-editor', 'ra-scelta', 'at-form', 'ag-form',
   'so-pdf', 'so-documento', 'qu-archivio', 'qu-editor', 'pr-revisione', 'pr-manuale',
-  'pr-registro', 'pr-sopralluogo', 'pr-variante', 'so-form', 'so-dettaglio',
+  'pr-registro', 'pr-sopralluogo', 'so-form', 'so-dettaglio',
+  'sa-anteprima', 'sa-tabella', 'sa-acconto', 'sa-acconti', 'sa-preparazione', 'sal',
+  'va-revisione', 'va-prepara', 'va-appunti', 'va-nuova', 'va-raccolta-nuova', 'va-raccolta',
+  'va-prestazioni', 'va-raccolte', 'va-dettaglio', 'va-gruppo', 'va-sorgente', 'va-economia', 'varianti',
+  'pr-variante', 'ca-nuovo', 'ca-modifica', 'ca-documento', 'ca-analisi', 'ca-fascicolo', 'ca-scheda',
 ]
 export const passi: Record<string, string[]> = {
   ...passiSopralluoghi, ...passiQuaderno, ...passiPreventivi,
+  ...passiCantieri, ...passiVarianti, ...passiSal,
   agenda: ['ag-apri', 'ag-nuova', 'ag-filtro-cantiere'],
   'ag-form': ['ag-titolo', 'ag-data', 'ag-inizio', 'ag-fine', 'at-responsabile', 'ag-collega', 'ag-fascicolo', 'ag-salva'],
   attivita: ['at-nuova', 'at-cerca', 'at-scheda'],
@@ -66,8 +82,14 @@ export function ambitoAttivo() {
 }
 
 export function comandi(ambito: HTMLElement) {
-  return Array.from(ambito.querySelectorAll<HTMLElement>('[data-guida]')).filter(n =>
-    n.closest('[data-guida-scope]') === ambito && !!aiuti[n.dataset.guida!] && presente(n))
+  // Alcuni comandi della scheda e gli acconti SAL vivono accanto al pannello.
+  const chiave = ambito.dataset.guidaScope
+  const gruppi = [ambito]
+  if (chiave === 'ca-scheda' || chiave === 'sal') {
+    gruppi.push(...document.querySelectorAll<HTMLElement>('[data-guida-contesto="'+chiave+'"]'))
+  }
+  return gruppi.flatMap(gruppo => Array.from(gruppo.querySelectorAll<HTMLElement>('[data-guida]')).filter(n =>
+    n.closest('[data-guida-scope],[data-guida-contesto]') === gruppo && !!aiuti[n.dataset.guida!] && presente(n)))
 }
 
 export function tappe(ambito: HTMLElement) {

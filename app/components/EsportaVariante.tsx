@@ -119,30 +119,30 @@ export default function EsportaVariante({ stampa: info, dataStampa, ...dati }: D
   return (
     <div role="group" aria-label="Esporta questa variante" style={{ marginBlock: 12 }}>
       <details style={{ marginBottom: 8 }}>
-        <summary>Dati per la stampa PDF</summary>
+        <summary data-guida="va-stampa-dati">Dati per la stampa PDF</summary>
         <label>Indirizzo del cantiere
-          <input disabled={inCorso} value={indirizzo ?? info?.indirizzo ?? ''} style={{ display: 'block', width: '100%', maxWidth: 480 }}
+          <input data-guida="va-indirizzo" disabled={inCorso} value={indirizzo ?? info?.indirizzo ?? ''} style={{ display: 'block', width: '100%', maxWidth: 480 }}
             onChange={e => setIndirizzo(e.target.value)} />
         </label>
         {info?.intervento && <>
-          <label><input disabled={inCorso} type="checkbox" checked={includi} onChange={e => setTestoConfermato(e.target.checked ? info.intervento : undefined)} />
+          <label><input data-guida="va-includi" disabled={inCorso} type="checkbox" checked={includi} onChange={e => setTestoConfermato(e.target.checked ? info.intervento : undefined)} />
             {' '}Includi descrizione dell’intervento ed eventuali esclusioni</label>
           <p style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{info.intervento}</p>
         </>}
         <small>Queste scelte valgono per la stampa e la condivisione del PDF. Il Registro resta invariato.</small>
       </details>
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-        <button type="button" disabled={inCorso} onClick={() => void scarica()}>
+        <button data-guida="va-excel" type="button" disabled={inCorso} onClick={() => void scarica()}>
           <IconaApp nome="Save" /> {azione === 'excel' ? 'Preparazione Excel…' : 'Scarica Excel'}
         </button>
-        <button type="button" disabled={inCorso} onClick={stampa}>
+        <button data-guida="va-stampa" type="button" disabled={inCorso} onClick={stampa}>
           <IconaApp nome="Printer" /> Stampa / Salva PDF
         </button>
-        <button type="button" disabled={inCorso} onClick={() => void condividi()}>
+        <button data-guida="va-condividi" type="button" disabled={inCorso} onClick={() => void condividi()}>
           <Share2 className="ao-icona" size="1.1em" strokeWidth={1.8} aria-hidden="true" />
           {azione === 'pdf' ? 'Preparazione PDF…' : 'Condividi'}
         </button>
-        {pronto && <button type="button" disabled={inCorso} onClick={() => void condividi(true)}>
+        {pronto && <button data-guida="va-pdf" type="button" disabled={inCorso} onClick={() => void condividi(true)}>
           <IconaApp nome="Save" /> Scarica PDF
         </button>}
       </div>

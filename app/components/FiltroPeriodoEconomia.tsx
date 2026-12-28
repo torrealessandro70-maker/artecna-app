@@ -40,7 +40,7 @@ export default function FiltroPeriodoEconomia({
 
         <input
           type="date"
-          value={economiaDataDa}
+          data-guida="ca-dal" value={economiaDataDa}
           onChange={(e) => setEconomiaDataDa(e.target.value)}
         />
       </div>
@@ -50,13 +50,13 @@ export default function FiltroPeriodoEconomia({
 
         <input
           type="date"
-          value={economiaDataA}
+          data-guida="ca-al" value={economiaDataA}
           onChange={(e) => setEconomiaDataA(e.target.value)}
         />
       </div>
 
       <button
-        onClick={() => {
+        data-guida="ca-reset-periodo" onClick={() => {
           setEconomiaDataDa('')
           setEconomiaDataA('')
         }}

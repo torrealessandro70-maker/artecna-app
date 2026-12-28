@@ -16,7 +16,7 @@ type AccontoFormProps = {
 
 export default function AccontoForm({ onSalva }: AccontoFormProps) {
   return <div style={{ marginTop: 12, marginBottom: 12 }}>
-    <button type="button" onClick={onSalva}>Registra acconto</button>
+    <button data-guida="sa-nuovo-acconto" type="button" onClick={onSalva}>Registra acconto</button>
     <p>Compila una sola volta i dati, poi conferma separatamente stato fiscale e incasso.</p>
   </div>
 }

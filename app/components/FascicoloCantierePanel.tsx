@@ -59,7 +59,7 @@ export default function FascicoloCantierePanel({ cantiere, panelProps: p, onApri
         </article>)}
       </div>
       <nav aria-label="Aree del cantiere" style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-        {(['lavori', 'documenti', 'economia'] as const).map((area) => <button key={area} type="button" onClick={() => onApriArea(area)}
+        {(['lavori', 'documenti', 'economia'] as const).map((area) => <button data-guida={{ lavori: 'ca-lavori', documenti: 'ca-documenti', economia: 'ca-economia' }[area]} key={area} type="button" onClick={() => onApriArea(area)}
           style={{ minHeight: 44, padding: '10px 16px', background: 'var(--ao-surface)', border: '1px solid var(--ao-border)', borderRadius: 8, cursor: 'pointer', color: 'var(--ao-text)' }}>
           {area === 'lavori' ? 'Apri Lavori' : area === 'documenti' ? 'Apri Documenti' : 'Apri Economia'}
         </button>)}

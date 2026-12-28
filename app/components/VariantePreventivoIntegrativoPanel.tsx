@@ -276,12 +276,12 @@ export default function VariantePreventivoIntegrativoPanel({ appuntiSalvati, sta
   return <VistaOperativa attiva={preparazioneAperta} visibile={!revisione} titolo="Preparazione preventivo integrativo"
     contesto={metadatiManuali?.titolo || 'Variante del cantiere'} etichettaRitorno={soloManuale ? '← Torna al preventivo manuale' : '← Torna alle varianti'}
     occupata={busy} onChiudi={() => setPreparazioneAperta(false)}>
-  <section aria-label="Generazione Preventivo Integrativo" className="preparazione-integrativo qw-surface" style={{ width: '100%', minWidth: 0, overflowWrap: 'anywhere' }}>
+  <section data-guida-scope={preparazioneAperta ? 'va-prepara' : undefined} aria-label="Generazione Preventivo Integrativo" className="preparazione-integrativo qw-surface" style={{ width: '100%', minWidth: 0, overflowWrap: 'anywhere' }}>
     {!preparazioneAperta && <h4>Preventivo Integrativo</h4>}
-    {!soloManuale && !modifica && <button id={`sviluppa-${varianteId}`} type="button" disabled={busy || !!salvato || arrestoVisibile || revisione} onClick={() => { setPreparazioneAperta(true); void anteprima() }}>Genera Preventivo Integrativo</button>}
-    <button id={modifica ? `sviluppa-${varianteId}` : undefined} type="button" disabled={busy || !!salvato || arrestoVisibile || revisione} onClick={() => { setPreparazioneAperta(true); void compilaManuale() }}>{modifica ? 'Modifica bozza' : 'Compila manualmente'}</button>
+    {!soloManuale && !modifica && <button data-guida="va-integrativo" id={`sviluppa-${varianteId}`} type="button" disabled={busy || !!salvato || arrestoVisibile || revisione} onClick={() => { setPreparazioneAperta(true); void anteprima() }}>Genera Preventivo Integrativo</button>}
+    <button data-guida={modifica ? 'va-modifica' : 'va-manuale'} id={modifica ? `sviluppa-${varianteId}` : undefined} type="button" disabled={busy || !!salvato || arrestoVisibile || revisione} onClick={() => { setPreparazioneAperta(true); void compilaManuale() }}>{modifica ? 'Modifica bozza' : 'Compila manualmente'}</button>
     {!soloManuale && modifica && !preparazioneAperta && <>
-      {' '}<button type="button" disabled={busy || !!salvato || arrestoVisibile || revisione} onClick={() => { setPreparazioneAperta(true); void compilaManuale(true) }}>Rielabora con AI</button>
+      {' '}<button data-guida="va-rielabora" type="button" disabled={busy || !!salvato || arrestoVisibile || revisione} onClick={() => { setPreparazioneAperta(true); void compilaManuale(true) }}>Rielabora con AI</button>
       <p>L’AI usa gli appunti salvati e le fonti collegate. Puoi confrontare la proposta con le lavorazioni prima di confermare.</p>
     </>}
     {busy && <p role="status">Preparazione o generazione in corso…</p>}
@@ -293,9 +293,9 @@ export default function VariantePreventivoIntegrativoPanel({ appuntiSalvati, sta
       <p>Confronto con il preventivo base · {snapshot.contratto.voci.length} voci</p>
       {stato && <p role="alert">{stato}</p>}
       <p>Nel Quaderno o nella variante scrivi una lavorazione per riga, ad esempio «Pittura lavabile pareti, 40 m² a 10,50 €/m²». Controlla l’origine del prezzo in revisione.</p>
-      <button type="button" disabled={busy || !!stato} onClick={() => void genera()}>Genera</button>
-      <button type="button" disabled={busy} onClick={() => void anteprima()}>Aggiorna anteprima</button>
-      <button type="button" onClick={() => setPreview(false)}>Annulla</button>
+      <button data-guida="va-genera" type="button" disabled={busy || !!stato} onClick={() => void genera()}>Genera</button>
+      <button data-guida="va-aggiorna-anteprima" type="button" disabled={busy} onClick={() => void anteprima()}>Aggiorna anteprima</button>
+      <button data-guida="va-annulla-anteprima" type="button" onClick={() => setPreview(false)}>Annulla</button>
     </div>}
     {!modifica && preparazioneAperta && snapshot && !preview && !revisione && !salvato && <div aria-label="Contesto preparazione integrativa">
       <p>{numeroNarrative} fonti narrative · {snapshot.lettura.fonti.quaderni.length} Quaderni · {snapshot.lettura.fonti.foto.length} foto</p>
@@ -303,12 +303,14 @@ export default function VariantePreventivoIntegrativoPanel({ appuntiSalvati, sta
       <p>Confronto con il preventivo base · {snapshot.contratto.voci.length} voci</p>
       {stato && <p role="alert">{stato}</p>}
     </div>}
-    {revisione && (snapshot || modifica) && <PreventivoManualeFocus titolo={rielaborata ? 'Rielaborazione AI della bozza' : 'Revisione preventivo integrativo'} contesto={metadatiManuali?.titolo || 'Variante del cantiere'} etichettaRitorno={rielaborata ? 'Scarta proposta e torna alla variante' : modifica ? '← Torna alla variante' : '← Torna alla preparazione'} occupata={busy} onChiudi={() => chiudiRevisione(false)}><fieldset disabled={busy || arrestoVisibile} style={{ border: 0, margin: 0, padding: 0 }} aria-label="Revisione Integrativo">
+    {revisione && (snapshot || modifica) && <PreventivoManualeFocus titolo={rielaborata ? 'Rielaborazione AI della bozza' : 'Revisione preventivo integrativo'} contesto={metadatiManuali?.titolo || 'Variante del cantiere'} etichettaRitorno={rielaborata ? 'Scarta proposta e torna alla variante' : modifica ? '← Torna alla variante' : '← Torna alla preparazione'} occupata={busy} onChiudi={() => chiudiRevisione(false)}>
+    <div data-guida-scope="va-revisione">
+    <fieldset disabled={busy || arrestoVisibile} style={{ border: 0, margin: 0, padding: 0 }} aria-label="Revisione Integrativo">
       {manuale && memoriaRiservata && <p role="status">Memoria prezzi riservata al titolare autorizzato. Restano disponibili prezzario e voci libere.</p>}
       {manuale && !modifica && <div>
-        <label>Cliente <input value={clienteManuale} onChange={e => setClienteManuale(e.target.value)} /></label>
-        <label>Titolo <input value={titoloManuale} onChange={e => setTitoloManuale(e.target.value)} /></label>
-        <label>Data <input type="date" value={dataManuale} onChange={e => setDataManuale(e.target.value)} /></label>
+        <label>Cliente <input data-guida="pr-cliente" value={clienteManuale} onChange={e => setClienteManuale(e.target.value)} /></label>
+        <label>Titolo <input data-guida="pr-titolo" value={titoloManuale} onChange={e => setTitoloManuale(e.target.value)} /></label>
+        <label>Data <input data-guida="pr-data" type="date" value={dataManuale} onChange={e => setDataManuale(e.target.value)} /></label>
       </div>}
       {avviso && <p role="status">{avviso}</p>}
       {rielaborata && <>
@@ -317,22 +319,22 @@ export default function VariantePreventivoIntegrativoPanel({ appuntiSalvati, sta
         {documento?.id && <p>La descrizione del Registro conserva il testo precedente. Controlla se contiene misure da aggiornare.</p>}
       </>}
       {snapshot && <details>
-        <summary>Appunti e misure · {snapshot.lettura.fonti.quaderni.length} Quaderni collegati</summary>
+        <summary data-guida="va-misure">Appunti e misure · {snapshot.lettura.fonti.quaderni.length} Quaderni collegati</summary>
         <p style={{whiteSpace: 'pre-wrap'}}>{snapshot.lettura.fonti.variante.descrizione}</p>
         {snapshot.lettura.fonti.quaderni.map(q => <div key={q.id}>
           <strong>{q.titolo}</strong><p style={{whiteSpace: 'pre-wrap'}}>{q.testo}</p>
         </div>)}
       </details>}
       {senzaTariffe && documento && !!prezzi.length && <details style={{marginBlock:12}}>
-        <summary>Confronto con i listini senza prezzi indicati</summary>
+        <summary data-guida="va-listini">Confronto con i listini senza prezzi indicati</summary>
         <p>La prova usa il motore del Quaderno con le sole lavorazioni, misure e codici indicati.
           Esclude prezzi scritti, storico e memoria. Non salva né modifica la bozza.</p>
-        <button type="button" onClick={() => void confrontaListini()}>Confronta con AI senza prezzi</button>
+        <button data-guida="va-confronta" type="button" onClick={() => void confrontaListini()}>Confronta con AI senza prezzi</button>
         {soloListini && <section aria-label="Risultato confronto listini" aria-live="polite">
           <p>{soloListini.length} voci · {soloListini.filter(v => v.prezzo_unitario > 0).length} con prezzo da listino</p>
           <ol>{soloListini.map((v,i) => <li key={i} style={{marginBlock:10}}>
             <strong>{v.descrizione}</strong> · {v.quantita} {v.unita_misura} · {v.prezzo_unitario ? euro(v.prezzo_unitario) : 'Da prezzare'} · {v.fonte_prezzo} {v.priceResolution?.codiceRisolto}
-            {!!v.priceResolution?.alternative?.length && <details><summary>Riferimenti da verificare</summary>
+            {!!v.priceResolution?.alternative?.length && <details><summary data-guida="va-riferimenti">Riferimenti da verificare</summary>
               {v.priceResolution.alternative.map((a,j) => <p key={j}>{a.fonte} {a.codice} · {euro(a.prezzo)}/{a.unita} · {a.descrizione}</p>)}
             </details>}
           </li>)}</ol>
@@ -357,6 +359,7 @@ export default function VariantePreventivoIntegrativoPanel({ appuntiSalvati, sta
     <EsportaAnteprimaVariante varianteId={varianteId} nome={clienteManuale || metadatiManuali?.cliente || ''} titolo={titoloManuale} voci={voci}
       data={dataManuale} stampa={{ ...stampa, cliente: modifica ? stampa?.cliente : clienteManuale,
         intervento: modifica && documento?.id ? descrizione : undefined }} />
+    </div>
     </PreventivoManualeFocus>}
     {salvato && <p role="status">Preventivo integrativo salvato nel Registro. La variante resta in bozza.</p>}
     <style>{`
