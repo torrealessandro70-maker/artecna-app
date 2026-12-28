@@ -40,12 +40,16 @@ const scopes={
   after:'Elementi conservati e nuovi. Si applicano i prezzi del computo originale, condivisi con Stato di fatto.'
 }
 const assigned=scene=>scene.items.some(i=>i.phase==='demo'||i.phase==='new')
+const floorVoid=o=>o.kind==='void'&&o.sill===0
 
 // Le voci a corpo dei gruppi e le voci per materiale sono alternative.
 // La fase si filtra prima della misura, anche per i gruppi di libreria.
 function measure(scene,{byMaterial=false,demoUnit='m3',phase}={}){
   const demo=phase==='demo',prefix=demo||phase==='new'?phase+'_':''
   const separate=scene.items.some(i=>i.coatings?.['side+']||i.coatings?.['side-'])
+  const skirting=scene.items.some(i=>i.openings?.some(floorVoid))?
+    'Battiscopa su entrambi i lati, escluse porte e aperture a pavimento':
+    'Battiscopa su entrambi i lati, escluse le porte'
   const registry=new Map()
   const stats={walls:0,length:0,gross:0,openings:0,doors:0,windows:0,net:0,volume:0,floors:0,paths:0,faces:0,solids:0,objects:0}
   const indices=new Map(scene.items.map(i=>[i.id,i])),counted=new Set()
@@ -100,9 +104,11 @@ function measure(scene,{byMaterial=false,demoUnit='m3',phase}={}){
           }
         }else add('pareti','Finitura netta delle pareti, entrambe le facce','m²',net*2,i)
         add('muratura','Volume di muratura al netto dei vani','m³',net*i.t,i)
-        add('battiscopa','Battiscopa su entrambi i lati, escluse le porte','m',Math.max(0,length-i.openings.reduce((n,o)=>n+(o.kind==='door'?o.w:0),0))*2)
+        const gaps=i.openings.reduce((n,o)=>n+(o.kind==='door'||floorVoid(o)?o.w:0),0)
+        add('battiscopa',skirting,'m',Math.max(0,length-gaps)*2)
       }
       for(const o of i.openings){
+        if(o.kind==='void')continue
         const door=o.kind==='door'
         stats[door?'doors':'windows']++
         const w=Math.round(o.w*1000),h=Math.round(o.h*1000)

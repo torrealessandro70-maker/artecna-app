@@ -15,7 +15,7 @@ export const tools={
  door:['DoorOpen','Porta','P','Tocca un muro o una parete da trasformare nel punto dove vuoi il centro della porta.'],
  window:['PanelsTopLeft','Finestra','F','Tocca un muro o una parete da trasformare nel punto dove vuoi il centro della finestra.'],
  relief:['SquareStack','Su faccia','B','Su un solido, scegli due angoli della faccia per creare un rilievo o uno scavo.'],
- opening:['SquareDashed','Foro muro','F2','Indica due angoli opposti sulla stessa parete per disegnare il vano.'],
+ opening:['SquareDashed','Foro muro','F2','Indica due angoli opposti sulla parete. Il foro nasce vuoto, puoi aggiungere un infisso in seguito.'],
  line:['PenLine','Linea','L','Indica il primo punto. Usa Orto (F8) oppure → X, ← Y o ↑ Z. Termina conserva la linea aperta.'],
  free:['Spline','Mano libera','J','Trascina per disegnare a mano libera. Ritorna all’inizio per chiudere.'],
  rect:['RectangleHorizontal','Rettangolo','Q','Due angoli opposti oppure larghezza × profondità.'],
@@ -44,7 +44,7 @@ export const tools={
  axes:['Axis3d','Assi di lavoro','F3','Indica l’origine e poi la direzione dell’asse X.'],
  place:['Component','Posiziona','','Tocca il punto del piano in cui inserire l’oggetto.']
 }
-const names={wall:'Muro',door:'Porta',window:'Finestra',floor:'Pavimento',solid:'Solido',mesh:'Corpo 3D',path:'Linea',face:'Faccia 3D'}
+const names={void:'Foro vuoto',wall:'Muro',door:'Porta',window:'Finestra',floor:'Pavimento',solid:'Solido',mesh:'Corpo 3D',path:'Linea',face:'Faccia 3D'}
 export function glyph(k,size=19){
  return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" width="'+size+'" height="'+size+'">'+glyphs[k]+'</svg>'
 }
@@ -52,6 +52,7 @@ export const action=(k,ic,name,label='')=>'<button type="button" data-act="'+k+'
 const cmd=(k,ic,name)=>action(k,ic,name,name)
 export const toWallButton=cmd('toWall','BrickWall','Trasforma in muro')
 export function openingControls(o){
+ if(o.kind==='void')return cmd('fitDoor','DoorOpen',o.sill?'Porta fino a terra':'Inserisci porta')+cmd('fitWindow','PanelsTopLeft','Inserisci finestra')
  if(fissa(o)||solleva(o))return ''
  if(scorre(o))return cmd('flipHinge','FlipHorizontal2','Scorrimento DX/SX')+cmd('flipDoor','FlipVertical','Inverti faccia')
  const flip=cmd('flipDoor','FlipVertical','Inverti direzione')
@@ -92,7 +93,7 @@ export const toolButton=k=>{
 const toolList=s=>s.split(' ').map(toolButton).join('')
 const topTools={
  Disegna:action('pdf','Image','Importa pianta PDF','Pianta PDF')+sep+toolList('line free rect rotated circle poly arc solid')+sep+toolList('wall room door window opening relief'),
- Modifica:toWallButton+sep+action('copy','Copy','Copia (Ctrl + C)','Copia')+action('paste','Clipboard','Incolla (Ctrl + V)','Incolla')+toolList('move')+cmd('grip','Crosshair','Copia con punto')+sep+toolList('pull rotate scale')+cmd('offset','SquareStack','Offset')+cmd('follow','Route','Seguimi')+cmd('duplicate','Copy','Duplica')+cmd('intersect','Blend','Interseca')+cmd('subtract','Scissors','Sottrai')+cmd('union','Combine','Unisci')+toolList('erase'),
+ Modifica:toWallButton+cmd('splitWall','Slice','Dividi muro')+sep+action('copy','Copy','Copia (Ctrl + C)','Copia')+action('paste','Clipboard','Incolla (Ctrl + V)','Incolla')+toolList('move')+cmd('grip','Crosshair','Copia con punto')+sep+toolList('pull rotate scale')+cmd('offset','SquareStack','Offset')+cmd('follow','Route','Seguimi')+cmd('duplicate','Copy','Duplica')+cmd('intersect','Blend','Interseca')+cmd('subtract','Scissors','Sottrai')+cmd('union','Combine','Unisci')+toolList('erase'),
  Misura:toolList('surface measure tape dim angle guide')+cmd('pdf','PencilRuler','Calibra pianta PDF')+cmd('printScale','Printer','Scala di stampa')+cmd('axes','Axis3d','Imposta assi')+cmd('clearMarks','Trash2','Pulisci quote e guide'),
  Organizza:cmd('phases','Hammer','Fasi')+cmd('levels','Layers','Livelli')+cmd('group','Group','Raggruppa')+cmd('ungroup','Ungroup','Separa')+cmd('component','Component','Crea componente')+cmd('tag','Tag','Nuovo tag')+cmd('catalog','LibraryBig','Libreria')+cmd('all','BoxSelect','Seleziona tutto'),
  Visualizza:transparency+cmd('styles','Box','Stile solidi')+cmd('hide','EyeOff','Nascondi')+cmd('show','Eye','Mostra')+cmd('showAll','Layers2','Mostra tutto')+sep+toolList('orbit pan')+cmd('perspective','Focus','Prospettiva')+cmd('walk','Footprints','Cammina')+cmd('section','Slice','Piano di sezione')+cmd('shadow','Sun','Ombre')+cmd('scene','Camera','Salva scena')+cmd('render','Aperture','Rendering')+cmd('preview','Sofa','Vista arredata')+cmd('pngTitle','ImageDown','PNG con titolo')
@@ -128,7 +129,7 @@ export function markup(){
 }
 export function info(i){
   if(i.kind==='wall')return lengthText(dist(i.a,i.b))
-  if(i.kind==='door'||i.kind==='window')return formatLength(i.w)+' × '+lengthText(i.h)
+  if(i.kind==='door'||i.kind==='window'||i.kind==='void')return formatLength(i.w)+' × '+lengthText(i.h)
   if(i.kind==='path')return lengthText(lineLength(i.points))
   if(i.kind==='face')return areaText(planeArea(i.points))
   if(i.kind==='mesh')return i.faces.length+' facce'
@@ -205,16 +206,18 @@ export function properties(item,defaults,scene,tool){
       const closed=distance3(item.points[0],item.points.at(-1))<1e-6
       buttons=action('makeFace','Square',closed?'Crea faccia dal contorno chiuso':'Unisci gli estremi e crea una faccia',closed?'Crea faccia':'Chiudi faccia')
     }
-    const w=item.kind==='wall',opening=['door','window'].includes(item.kind)
+    const w=item.kind==='wall',opening=['door','window','void'].includes(item.kind)
     if(w)fields+=numField('length','Lunghezza',dist(item.a,item.b))
     if(opening)fields+=numField('w','Larghezza',item.w)
     if('h' in item)fields+=numField('h',item.kind==='floor'?'Spessore':'Altezza',item.h)
     if(w)fields+=numField('t','Spessore',item.t)+numField('z','Quota base',item.z||0)
     if(opening)fields+=numField('at','Centro da inizio',item.at)
-    if(w)buttons='<div class="cadOptions">'+toolList('door window')+'</div>'
+    if(w)buttons='<div class="cadOptions">'+toolList('door window opening')+cmd('splitWall','Slice','Dividi muro')+'</div>'
     if(opening){
-      fields+=item.kind==='window'?windowFields(item):doorLeaf(item)
+      fields+=item.kind==='void'?numField('sill','Quota da terra',item.sill):item.kind==='window'?windowFields(item):doorLeaf(item)
       buttons='<div class="cadOptions cadDoor">'+openingControls(item)+'</div>'
+      if(item.kind==='void')desc+=' · Vano senza infisso. Puoi mantenerlo vuoto o inserire una porta o finestra su misura.'
+      else buttons+='<div class="cadOptions">'+cmd('emptyHole','SquareDashed','Lascia foro vuoto')+'</div>'
       if(scorre(item))desc+=' · Scorrimento verso '+(item.hinge==='end'?'A':'B')
       else if(fissa(item))desc+=' · Vetro fisso'
       else if(solleva(item))desc+=' · Apertura verticale'
@@ -250,7 +253,7 @@ export function layers(scene,sel){
  const counts={}
  function row(i){
    const k=i.kind,n=counts[k]=(counts[k]||0)+1
-   const ic=(tools[k]||[k==='floor'?'Layers2':'Box'])[0]
+   const ic=(tools[k]||(k==='void'?tools.opening:null)||[k==='floor'?'Layers2':'Box'])[0]
    return '<button data-id="'+esc(i.id)+'" class="cadItem '+k+'" aria-pressed="'+(sel.has(i.id))+'">'+glyph(ic,16)+'<span>'+esc(i.label||(i.kind==='solid'&&!i.h?'Faccia':names[k])+' '+n)+'</span><small>'+info(i)+'</small></button>'
  }
  const rows=scene.items.map(i=>row(i)+(i.openings||[]).map(row).join('')).join('')

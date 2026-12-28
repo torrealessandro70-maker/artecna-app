@@ -127,7 +127,8 @@ function painter(faces,paint) {
   let budget=18000
   function walk(list,depth) {
     if(list.length<2){if(list.length)paint(list[0]);return}
-    const planes=list.filter(f=>f.n)
+    // Le prese dei fori seguono l'ordinamento, senza suddividere le superfici.
+    const planes=list.filter(f=>f.n&&!f.voidHit)
     if(!planes.length || depth>70 || budget<0){
       list.sort((a,b)=>a.v[0].z-b.v[0].z).forEach(paint);return
     }
@@ -137,6 +138,7 @@ function painter(faces,paint) {
       const s=planes[i]
       let bias=0, cuts=0
       for(const f of list){
+        if(f.voidHit)continue
         let front=false, back=false
         for(const v of f.v){
           const k=side(v,s.n,s.d)
@@ -400,6 +402,27 @@ function build(c,scene,opts,styles) {
     if(wallBase+H>0){
       const shadow={v:[pt(0,-1),pt(L,-1),pt(L,1),pt(0,1)],h:wallBase+H}
       if(wallBase)shadow.z=wallBase
+      if(!c.plan&&cuts.some(o=>o.kind==='void')){
+        // Proietta in una sola passata i tratti rimasti, compreso l'architrave.
+        const mesh=shadow.mesh=[]
+        const block=(i,j,low,high)=>{
+          if(j-i<=EPS||high-low<=EPS)return
+          const ring=z=>[pt(i,-1,z),pt(j,-1,z),pt(j,1,z),pt(i,1,z)]
+          const base=ring(low),cap=ring(high)
+          mesh.push(base,cap)
+          for(let k=0;k<4;k++){
+            const l=(k+1)%4
+            mesh.push([base[k],base[l],cap[l],cap[k]])
+          }
+        }
+        let start=0
+        for(const o of cuts)if(o.kind==='void'&&o.sill<H){
+          const i=o.at-o.w/2,j=o.at+o.w/2
+          block(start,i,0,H);block(i,j,0,o.sill);block(i,j,o.sill+o.h,H)
+          start=j
+        }
+        block(start,L,0,H)
+      }
       castShadow(shadows,style,shadow)
     }
     if(style?.rear&&!c.plan){
@@ -432,7 +455,10 @@ function build(c,scene,opts,styles) {
       if(j<=i || ((!c.plan||Number.isFinite(limit))&&low>=H))continue
       panel(from,i,0,H,from===0,false)
       if(c.plan || high>=H-EPS){lid(lastTop,i);lastTop=j}
-      if(c.plan) {
+      if(c.plan&&o.kind==='void'){
+        // La pianta conserva l'ingombro per stampa e selezione, senza anta.
+        symbols.push({o,i,j,T,pt,arc:[]})
+      }else if(c.plan) {
         const s=swingSide(o,n,a,center)
         // Il lato cerniere determina il perno e la direzione dell’anta
         // chiusa. La normale governa separatamente il verso di apertura.
@@ -466,6 +492,22 @@ function build(c,scene,opts,styles) {
         panel(i,j,high,H,false,false)
         const x=end>0?i:j
         wallVertical(pt(x,1),pt(x,-1),low,Math.min(high,H),id,col,undefined,null,0,H,.88)
+        if(o.kind==='void'){
+          if(low>0){
+            // Solo la muratura a filo, senza davanzale né soglia aggiunta.
+            top([pt(i,-1,low),pt(j,-1,low),pt(j,1,low),pt(i,1,low)],id,cap)
+            faces.at(-1).paintFace='reveal'
+          }
+          if(styles&&opts.pickVoids){
+            // Piano di presa trasparente. Il normale ordinamento delle facce
+            // lo nasconde dietro agli oggetti in primo piano e alle spallette.
+            const count=faces.length
+            wallVertical(pt(i,0),pt(j,0),low,Math.min(high,H),o.id,col)
+            if(faces.length>count)faces.at(-1).voidHit=true
+          }
+          from=j
+          continue
+        }
         if(low>0) {
           const ext=1+.04/T
           top([pt(i,-ext,low),pt(j,-ext,low),pt(j,ext,low),pt(i,ext,low)],o.id,'#f8f6ee')
@@ -517,7 +559,7 @@ function build(c,scene,opts,styles) {
     for(let k=firstFace;k<faces.length;k++){
       const f=faces[k]
       if(f.id!==id)continue
-      const role=f.faceIndex??(f.shade?'reveal':'top')
+      const role=f.paintFace??f.faceIndex??(f.shade?'reveal':'top')
       f.paintFace=role
       if(axis)f.paintAxis=axis
       if(!coatings)continue
@@ -799,6 +841,18 @@ export function render(ctx,scene,camera,opts={}) {
     const flat=face.flat&&!['hidden','wire','xray'].includes(mode)
     const edge=sel?'#0476dd':over?'#3095dd':mode==='hidden'?'#202934':mode==='wire'?'#233c51':
       mode==='xray'?back?'#236e9a':'#155777':flat?'#39728e':c.plan?'#33495a':'#344658b5'
+    if(face.voidHit){
+      hits.push({id,vs})
+      if(sel||over){
+        ctx.save();ctx.beginPath()
+        for(let i=0;i<v.length;i++)if(v[i].edge){
+          const a=vs[i],b=vs[(i+1)%vs.length]
+          ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y)
+        }
+        ctx.setLineDash([5,3]);ctx.lineWidth=sel?2:1.5;ctx.strokeStyle=edge;ctx.stroke();ctx.restore()
+      }
+      return
+    }
     if(face.edgeOnly){
       // In pianta una faccia verticale si proietta su un segmento.
       path(ctx,vs)
@@ -841,6 +895,21 @@ export function render(ctx,scene,camera,opts={}) {
     if(alpha<1)ctx.globalAlpha=inherited*alpha
     const edge=sel?'#006cdd':over?'#278dcf':opts.xray?'#155777':'#344f61'
     const vs=[pt(i,-1),pt(j,-1),pt(j,1),pt(i,1)].map(p=>P(c,p))
+    if(o.kind==='void'){
+      // Due linee tratteggiate indicano il varco senza coprire il pavimento.
+      ctx.save();ctx.beginPath()
+      for(const k of [0,2]){
+        ctx.moveTo(vs[k].x,vs[k].y);ctx.lineTo(vs[k+1].x,vs[k+1].y)
+      }
+      ctx.strokeStyle=sel||over?edge:'#57657388';ctx.lineWidth=sel?2:over?1.5:1
+      ctx.setLineDash([4,4]);ctx.stroke();ctx.restore()
+      ctx.globalAlpha=inherited
+      if(opts.pickVoids){
+        const tol=Math.max(1,5/(T*c.unit))
+        hits.push({id:o.id,vs:[pt(i,-tol),pt(j,-tol),pt(j,tol),pt(i,tol)].map(p=>P(c,p))})
+      }
+      continue
+    }
     const A=P(c,base)
     path(ctx,vs)
     ctx.fillStyle=sel?'#acdafa':over?'#ccedff':opts.xray?'#8ed6f5':o.kind==='door'?'#fffbef':'#acd7ed'

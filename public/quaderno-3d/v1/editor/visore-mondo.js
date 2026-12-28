@@ -196,7 +196,7 @@ export function preparaMondo(scene,settings={}){
       const x=o.at-o.w/2,X=x+o.w,low=o.sill,top=low+o.h
       block(from,x,0,H);block(x,X,0,low);block(x,X,top,H)
       from=X
-      if(low>H)continue
+      if(low>H||o.kind==='void')continue
       const s=min(.047,o.w*.11,o.h*.09),d=min(t,.04)
       if(o.kind==='door'&&!o.doorType){
         if(H+EPS<top)continue

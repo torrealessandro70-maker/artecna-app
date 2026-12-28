@@ -59,7 +59,7 @@ export function puntoTratto(wall,cam,p,snap){
   }
   return at
 }
-export function disegnaTratto(ctx,cam,wall,{length,from,at}){
+export function disegnaTratto(ctx,cam,wall,{length,from,at,split,lineStart,end}){
   const point=s=>{const p=along(wall,s);return cam.project(p.x,p.y)}
   const a=point(0),b=point(length)
   ctx.save()
@@ -74,6 +74,12 @@ export function disegnaTratto(ctx,cam,wall,{length,from,at}){
   }
   ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 13px sans-serif'
   line(a,b,'#174689',2,[6,3])
+  if(split&&lineStart&&end)line(cam.project(lineStart.x,lineStart.y),cam.project(end.x,end.y),'#105cac',2,[7,4])
+  if(split&&at!=null){
+    const p=point(at),r=wall.t*cam.unit/2+13
+    const dx=(b.y-a.y)*r/(length*cam.unit),dy=(a.x-b.x)*r/(length*cam.unit)
+    line({x:p.x-dx,y:p.y-dy},{x:p.x+dx,y:p.y+dy},'#d95404',3)
+  }
   if(from!=null&&at!=null){
     line(point(from),point(at),'#ffc019bd',Math.max(7,wall.t*cam.unit))
     line(point(from),point(at),'#8f4200',2,[6,3])

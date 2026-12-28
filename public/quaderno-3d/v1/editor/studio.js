@@ -1,7 +1,7 @@
 import {unit,setUnit,parseLength,formatLength,lengthText} from '../units.js'
 import {q,qa,esc,save,toast,modal,dirty} from '../ui.js'
 import {viste,fasi,inVista,vistaFasi,coloriFasi,assegnaFase,nuoviElementi,puntoTratto,disegnaTratto} from './fasi.js'
-import {demolisciTratto} from './tratto-demolizione.js'
+import {demolisciTratto,dividiMuro,intersezioneTaglio} from './tratto-demolizione.js'
 import {id,dist,along,projectWall,makeWall,makeRoom,fromRoom,openingCenter} from './geometry.js'
 import {porte,tipoPorta,scorre} from './porte.js'
 import {finestre,vasistas,anteFinestra} from './finestre.js'
@@ -61,7 +61,7 @@ const dimensions=(...lengths)=>lengths.map(formatLength).join(' × ')
 const splitValues=text=>text.trim().split(/\s*[x×;*]\s*/i)
 const actEl=a=>q('#studio [data-act="'+a+'"]')
 const drawing=k=>['wall','room','line','free','rect','rotated','circle','poly','arc','solid','measure','tape','dim','guide','angle','axes'].includes(k)
-const open=i=>i&&['window','door'].includes(i.kind)
+const open=i=>i&&['window','door','void'].includes(i.kind)
 const body=i=>i&&['solid','floor','mesh','face'].includes(i.kind)
 const owner=(s,key)=>s.items.find(i=>i.id===key||i.openings?.some(o=>o.id===key))
 const find=(s,key)=>{const i=owner(s,key);return i?.id===key?i:i?.openings?.find(o=>o.id===key)}
@@ -224,7 +224,7 @@ export function studio({initial,preview,choose,validRoom}){
    const state=drawScene(),preview=parallel&&ghost?[ghost.items.at(-1).id]:batch&&ghost?batch.ids:openingSelection.length?openingSelection:keys
    const selected=preview.at(-1),selection=new Set(preview)
    const target=ghost&&drag?.snap
-   pick=render(ctx,state,cam,{...opts,compare:phaseView==='compare',selected,hover:target?.id??marker?.id??hover,selection,face:tool==='pull'||typeof face!=='string'?face:null,hoverFace})
+   pick=render(ctx,state,cam,{...opts,pickVoids:['select','move','erase','door','window'].includes(tool),compare:phaseView==='compare',selected,hover:target?.id??marker?.id??hover,selection,face:tool==='pull'||typeof face!=='string'?face:null,hoverFace})
    const sel=find(state,selected)
    const visibleH=sel?.kind==='wall'?wallHeight(sel,state,cam,opts):sel?.h
    const pointed=tool==='pull'&&hoverFace&&find(scene,hover)
@@ -345,7 +345,11 @@ export function studio({initial,preview,choose,validRoom}){
    q('#cadLabel').textContent=guideOp?withUnit(guideOp.step?'Passo':'Distanza'):axis?withUnit(axis.label):measureType()
    if(partial){
      q('#cadTip').textContent=(partial.step===1?'Primo':'Secondo')+' punto sul muro o distanza da A con Invio.'
-     controls.innerHTML=''
+     if(partial.split){
+       q('#cadActive').textContent='Dividi muro'
+       q('#cadTip').textContent=partial.start?'Indica il secondo punto oltre l’asse del muro.':'Traccia una linea attraverso il muro, tocca il punto di taglio o scrivi la distanza da A.'
+       controls.innerHTML='<b>Dividi muro</b>'+stop
+     }else controls.innerHTML=''
      q('#cadLabel').textContent=withUnit('Da A')
      input.placeholder='0 – '+formatLength(partial.length)
      return
@@ -1010,7 +1014,24 @@ export function studio({initial,preview,choose,validRoom}){
      return true
    }})
  }
+ function fitOpening(key,kind,model={}){
+   const w=owner(scene,key),o=find(scene,key)
+   if(w?.kind!=='wall'||!open(o))return toast('Seleziona un vano sul muro.')
+   const next=copy(scene),target=find(next,w.id)
+   const door=kind==='door',extend=door&&o.sill>0
+   const updated={...model,id:key,kind,at:o.at,w:o.w,h:extend?o.h+o.sill:o.h,sill:door?0:o.sill}
+   target.openings[target.openings.findIndex(n=>n.id===key)]=updated
+   const insert=()=>{
+     if(!commit(next,key))return false
+     tab='info';done()
+     toast(kind==='void'?'Foro vuoto. Le misure del vano sono invariate.':(door?'Porta':'Finestra')+' adattata al vano · '+formatLength(updated.w)+' × '+lengthText(updated.h))
+     return true
+   }
+   if(extend)return modal('Porta fino a terra','<p>Il vano inizia a '+lengthText(o.sill)+' da terra. Estendendolo fino al pavimento, la porta sarà alta '+lengthText(updated.h)+'. Il bordo superiore resta fermo.</p>','Estendi e inserisci',insert)
+   insert()
+ }
  function place(p,key,e){
+   if(find(scene,key)?.kind==='void')return fitOpening(key,tool,defaults[tool])
    const pos=cam.ground(p)
    let w=owner(scene,key)
    if(w?.kind!=='wall'){
@@ -1083,15 +1104,22 @@ export function studio({initial,preview,choose,validRoom}){
    draw()
    if(previewOnly)return
    if(x1-x0<.1||z1-z0<.1)fail('Disegna una luce più ampia sulla parete.')
-   const opts=['Finestra','Porta']
-   askForm('Apri il vano','<label>Tipo<select id="holeType">'+opts.map((t,j)=>'<option '+((z0<.18)===!!j?'selected':'')+'>'+t+'</option>').join('')+'</select></label><div class="measure">'+field('holeW','Larghezza',clean(x1-x0))+field('holeH','Altezza',clean(z1-z0))+field('holeS','Davanzale finestra',z0)+field('holeX','Centro da inizio',clean((x0+x1)/2))+'</div>',()=>{
-     const door=q('#holeType').value==='Porta'
-     const o={id:id(),kind:door?'door':'window',w:val('holeW',.1),h:val('holeH',.1),sill:door?0:val('holeS',0),at:val('holeX',0)}
+   const form=askForm('Apri il vano','<label>Tipo<select id="holeType"><option value="void">Foro vuoto</option><option value="door">Porta</option><option value="window">Finestra</option></select></label><div class="measure">'+field('holeW','Larghezza',clean(x1-x0))+field('holeH','Altezza',clean(z1-z0))+field('holeS','Quota da terra',clean(z0))+field('holeX','Centro da inizio',clean((x0+x1)/2))+'</div><p>Puoi inserire o togliere l’infisso in seguito dalle proprietà del vano.</p>',()=>{
+     const kind=q('#holeType').value
+     const o={id:id(),kind,w:val('holeW',.1),h:val('holeH',.1),sill:kind==='door'?0:val('holeS',0),at:val('holeX',0)}
      const next=copy(scene)
      find(next,w.id).openings.push(o)
      const issue=check(next);if(issue)fail(issue)
      commit(next,o.id);done()
-   },'Apri nel muro').addEventListener('close',()=>{corner=null;faceRect=null;reading='';sync()},{once:true})
+   },'Apri nel muro')
+   const sill=q('#holeS')
+   let quota=sill.value
+   q('#holeType').onchange=e=>{
+     if(!sill.disabled)quota=sill.value
+     sill.disabled=e.target.value==='door'
+     sill.value=sill.disabled?'0':quota
+   }
+   form.addEventListener('close',()=>{corner=null;faceRect=null;reading='';sync()},{once:true})
  }
  function insertAt(p){
    if(!placeable)return
@@ -1612,7 +1640,8 @@ export function studio({initial,preview,choose,validRoom}){
      cursor=null;sync();return
    }
    if(d.k==='phaseCut'){
-     if(partial)acceptPoint(puntoTratto(active(),cam,p,opts.snap&&!e.altKey))
+     if(partial?.split)finishSplit(d.p,p,e)
+     else if(partial)acceptPoint(puntoTratto(active(),cam,p,opts.snap&&!e.altKey))
      return
    }
    if(d.k==='surface')return placeSurface(p)
@@ -1927,13 +1956,51 @@ export function studio({initial,preview,choose,validRoom}){
    if(!partial)return
    partial=null;drag=null;input.value='';sync()
  }
+ function startSplit(){
+   const w=active()
+   if(keys.length!==1||w?.kind!=='wall')return toast('Seleziona un muro, poi premi Dividi muro.')
+   if(phasePanel?.open)phasePanel.close()
+   cancel();face=null;opts.multi=false;tool='select'
+   if(!v.plan){v.plan=true;reframe()}
+   partial={id:w.id,split:true,length:dist(w.a,w.b),at:null,start:null,end:null}
+   sync()
+ }
+ function crossing(start,end,e){
+   const w=active(),at=intersezioneTaglio(w,start,end)
+   if(at===null)return null
+   const p=along(w,at)
+   return puntoTratto(w,cam,cam.project(p.x,p.y),opts.snap&&!e.altKey)
+ }
+ function finishSplit(from,to,e){
+   const start=partial.start||(dist(from,to)>5?cam.ground(from):null)
+   const at=start?crossing(start,cam.ground(to),e):puntoTratto(active(),cam,to,opts.snap&&!e.altKey)
+   if(!start&&at===null){
+     partial.start=cam.ground(to);partial.end=null;tips();draw();return
+   }
+   partial.start=partial.lineStart=partial.end=null
+   tips();draw()
+   if(at===null)return toast('Traccia una linea che attraversi l’asse del muro selezionato.')
+   acceptPoint(at)
+ }
  function hoverCut(p,e){
-   partial.at=puntoTratto(active(),cam,p,opts.snap&&!e.altKey)
+   if(partial.split){
+     partial.lineStart=partial.start||(drag&&dist(drag.p,p)>5?cam.ground(drag.p):null)
+     partial.end=cam.ground(p)
+   }
+   partial.at=partial.lineStart?crossing(partial.lineStart,partial.end,e):puntoTratto(active(),cam,p,opts.snap&&!e.altKey)
    phasePanel?.refresh({partial})
    draw()
  }
  function acceptPoint(at){
    if(!number(at,0,partial.length+1e-8))return toast('Scegli un punto sul muro o scrivi una distanza tra 0 e '+lengthText(partial.length)+'.')
+   if(partial.split){
+     try{
+       const {next,selected}=dividiMuro(scene,partial.id,at)
+       const right=partial.length-at
+       if(commit(next,selected,true))toast('Muro diviso in '+lengthText(at)+' e '+lengthText(right)+'. Ctrl+Z per annullare.')
+     }catch(e){toast(e.message)}
+     return
+   }
    if(partial.step===1){
      partial={...partial,from:at,step:2,at:null}
      input.value='';sync()
@@ -1990,7 +2057,7 @@ export function studio({initial,preview,choose,validRoom}){
        sync()
      },
      cancelPartial,bill:()=>launch('bill'),
-     closed(panel){if(panel===phasePanel){phasePanel=null;cancelPartial();refreshPhases()}}
+     closed(panel){if(panel===phasePanel){phasePanel=null;if(!partial?.split)cancelPartial();refreshPhases()}}
    })
    refreshPhases()
  }
@@ -2087,6 +2154,7 @@ export function studio({initial,preview,choose,validRoom}){
    }catch(e){toast(e.message)}
  }
  function act(k){
+   if(partial?.split&&k==='phases')cancelPartial()
    // Stampare il riquadro non deve concludere una linea o un comando di posa.
    if(partial&&!['phases','apply','fit','snap','xray'].includes(k)){
      cancelPartial()
@@ -2114,9 +2182,12 @@ export function studio({initial,preview,choose,validRoom}){
    if(tracing()&&!['grid','gridSnap','snap','ortho','wide','in','out','fit','reset','sidebar','cut','plan','iso','palette'].includes(k)&&!finish())return
    if(placing()&&!['grid','gridSnap','snap','wide','in','out','fit','reset','sidebar','cut','plan','iso','ortho'].includes(k))done()
    if(k==='toWall')return convertWalls(openingSelection.length?openingSelection:keys)
+   if(k==='splitWall')return startSplit()
+   if(k==='fitDoor'||k==='fitWindow'||k==='emptyHole')
+     return fitOpening(current(),k==='fitDoor'?'door':k==='fitWindow'?'window':'void')
    if(k==='flipDoor'||k==='flipHinge'){
      const opening=active(),wall=owner(scene,current())
-     if(keys.length!==1||!open(opening)||wall?.kind!=='wall')return toast('Seleziona una porta o una finestra.')
+     if(keys.length!==1||!open(opening)||opening.kind==='void'||wall?.kind!=='wall')return toast('Seleziona una porta o una finestra.')
      if(k==='flipHinge'){
        if(vasistas(opening))return toast('Il vasistas ha le cerniere in basso.')
        const multi=opening.kind==='window'&&anteFinestra(opening)>1
@@ -2210,7 +2281,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='new')return modal('Nuovo disegno','<p>Inizia su una pianta vuota.'+(scene!==saved?' Le modifiche non salvate al disegno attuale andranno perse.':'')+'</p><label>Nome<input id="cadNewName" maxlength="90" value="Nuovo progetto"></label>','Crea disegno',()=>replace({name:q('#cadNewName').value.trim()||'Nuovo progetto',items:[]},{plan:true}))
    if(k==='save'){
      if(draft.length>1)return toast('Chiudi la forma o interrompi il tracciamento prima di salvare.')
-     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.phase||i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.finish||i.coatings||i.label||i.display||i.openings?.some(o=>o.display||o.swing||o.hinge||o.glazing||o.windowType||o.doorType)||i.hidden||'z'in i||'cutA'in i)
+     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.phase||i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.finish||i.coatings||i.label||i.display||i.openings?.some(o=>o.kind==='void'||o.display||o.swing||o.hinge||o.glazing||o.windowType||o.doorType)||i.hidden||'z'in i||'cutA'in i)
      const file=new Blob([JSON.stringify({formato:extended?'ARTECNA-MODELLO-3':'ARTECNA-MODELLO-2',scene})],{type:'application/json'})
      if(file.size>16e6)fail('Modello oltre 16 MB. Riduci la complessità delle copie prima di esportare.')
      save(file,'ARTECNA-modello-3D.json')

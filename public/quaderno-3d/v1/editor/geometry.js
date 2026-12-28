@@ -130,8 +130,9 @@ function checkWall(wall, unique) {
   for (let i = 0; i < wall.openings.length; i++) {
     const o = wall.openings[i]
     const keys = ['id', 'kind', 'at', 'w', 'h', 'sill']
-    if (o?.swing === 1 || o?.swing === -1) keys.push('swing')
-    if (o?.hinge === 'end' && !vasistas(o)) keys.push('hinge')
+    const fixture = o?.kind === 'door' || o?.kind === 'window'
+    if (fixture && (o.swing === 1 || o.swing === -1)) keys.push('swing')
+    if (fixture && o.hinge === 'end' && !vasistas(o)) keys.push('hinge')
     if (o?.kind === 'door' && ['clear','frosted'].includes(o.glazing)) keys.push('glazing')
     if (o?.kind === 'window' && finestre.has(o.windowType) && between(o.depth, .001, 20))
       keys.push('windowType', 'depth')
@@ -139,13 +140,13 @@ function checkWall(wall, unique) {
       keys.push('doorType','depth')
       if(o.doorType==='ed-sezionale'&&Number.isInteger(o.panels)&&between(o.panels,3,10))keys.push('panels')
     }
-    if(o?.windowType||o?.doorType){
+    if(fixture&&(o.windowType||o.doorType)){
       if(typeof o.frameColor==='string'&&/^#[a-f0-9]{6}$/i.test(o.frameColor))keys.push('frameColor')
       if(['rovere','noce','intonaco','metallo','pietra','marmo'].includes(o.frameFinish))keys.push('frameFinish')
       if(o.windowType&&o.paneTone==='frosted')keys.push('paneTone')
     }
     if (!shape(o, keys) || !unique(o.id) ||
-        !['door', 'window'].includes(o.kind)) return 'Apertura non valida o identificativo ripetuto.'
+        (!fixture && o.kind !== 'void')) return 'Apertura non valida o identificativo ripetuto.'
     if (!between(o.h, .1, 20) || !between(o.w, .1, length + EPS)) return 'Controlla altezza e larghezza del vano.'
     if (!between(o.sill, 0, 20) || (o.kind === 'door' && o.sill !== 0) ||
         o.sill + o.h > wall.h + EPS) return 'Controlla la quota da terra e l’altezza del vano.'
@@ -231,7 +232,9 @@ export function toRoom(scene) {
   if (validate(scene) || scene.items.length !== 5) return null
   const floor = scene.items.find(i => i.kind === 'floor')
   const walls = scene.items.filter(i => i.kind === 'wall')
-  if (floor?.points.length !== 4 || walls.length !== 4 || walls.some(w=>'cutA' in w)) return null
+  // La vista arredata classica rappresenta solo aperture con infisso.
+  if (floor?.points.length !== 4 || walls.length !== 4 ||
+      walls.some(w=>'cutA' in w || w.openings.some(o=>o.kind==='void'))) return null
   const { t: S, h: H } = walls[0], color = walls[0].color.toLowerCase()
   if (!between(H, 1.5, 6) || walls.some(w => w.t !== S || w.h !== H || w.color.toLowerCase() !== color)) return null
   const xs = floor.points.map(p => p.x), ys = floor.points.map(p => p.y)

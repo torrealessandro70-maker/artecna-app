@@ -3,24 +3,53 @@ import {check,copy,copyCoatings} from './project.js'
 
 const eps=1e-8
 
+// Intersezione dei due segmenti finiti in pianta. Una linea parallela
+// o sovrapposta all'asse non individua un punto di taglio univoco.
+export function intersezioneTaglio(wall,p,q){
+  const {a,b}=wall
+  const length=dist(a,b)
+  if(!(length>eps))return null
+  const ux=(b.x-a.x)/length,uy=(b.y-a.y)/length
+  const distanza=v=>ux*(v.y-a.y)-uy*(v.x-a.x)
+  const da=distanza(p),aFine=distanza(q)
+  if(Math.abs(da-aFine)<eps)return null
+  const f=da/(da-aFine)
+  if(!(f>=-eps&&f<=1+eps))return null
+  const at=ux*(p.x-a.x+f*(q.x-p.x))+uy*(p.y-a.y+f*(q.y-p.y))
+  return at>=-eps&&at<=length+eps?Math.max(0,Math.min(length,at)):null
+}
+
+export function dividiMuro(scene,wallId,at){
+  return suddividi(scene,wallId,[at])
+}
+
 // Le due ascisse sono distanze in metri da A, anche se il primo clic è verso B.
 // Manteniamo il verso del muro e quindi anche cerniere e verso di apertura.
 export function demolisciTratto(scene,wallId,from,to){
+  return suddividi(scene,wallId,[from,to])
+}
+
+function suddividi(scene,wallId,ascisse){
+  const demolisci=ascisse.length===2
   const index=scene.items.findIndex(i=>i.kind==='wall'&&i.id===wallId)
   if(index<0)throw Error('Seleziona un muro esistente.')
   const source=scene.items[index]
-  if(source.phase)throw Error('Scegli un muro dello stato di fatto ancora da suddividere.')
+  if(demolisci&&source.phase)throw Error('Scegli un muro dello stato di fatto ancora da suddividere.')
+  if(!demolisci&&scene.meta?.groups.some(g=>g.component&&g.ids.includes(wallId)))
+    throw Error('Il muro fa parte di un componente collegato. In Struttura usa Separa su questa istanza prima di dividerla.')
   const length=dist(source.a,source.b)
-  if(![from,to].every(n=>Number.isFinite(n)&&n>=-eps&&n<=length+eps))
-    throw Error('Indica due punti compresi tra A e B del muro.')
-  const lo=Math.min(from,to),hi=Math.max(from,to)
+  if(!ascisse.every(n=>Number.isFinite(n)&&n>=-eps&&n<=length+eps))
+    throw Error(demolisci?'Indica due punti compresi tra A e B del muro.':'Indica un punto tra A e B del muro.')
+  const lo=Math.min(...ascisse),hi=Math.max(...ascisse)
   const start=lo<eps?0:lo,end=length-hi<eps?length:hi
-  const cuts=[0,...(start>0?[start]:[]),...(end<length?[end]:[]),length]
+  const cuts=demolisci?[0,...(start>0?[start]:[]),...(end<length?[end]:[]),length]:[0,lo,length]
   if(cuts.some((at,i)=>i>0&&at-cuts[i-1]<.1-eps))
-    throw Error('Ogni tratto di muro deve misurare almeno 10 cm. Sposta il punto o scegli l’estremità.')
+    throw Error('Ogni tratto di muro deve misurare almeno 10 cm. '+(demolisci?'Sposta il punto o scegli l’estremità.':'Sposta il punto verso il centro.'))
   for(const o of source.openings){
-    if([start,end].some(x=>x>o.at-o.w/2+eps&&x<o.at+o.w/2-eps))
-      throw Error('Il taglio attraversa '+(o.kind==='door'?'una porta':'una finestra')+'. Scegli lo stipite o lascia il vano intero.')
+    if(cuts.some(x=>x>o.at-o.w/2+eps&&x<o.at+o.w/2-eps)){
+      const vano=o.kind==='door'?'una porta':o.kind==='window'?'una finestra':'un vano vuoto'
+      throw Error('Il taglio attraversa '+vano+'. Scegli lo stipite o lascia il vano intero.')
+    }
   }
 
   const next=copy(scene),wall=next.items[index]
@@ -45,7 +74,7 @@ export function demolisciTratto(scene,wallId,from,to){
       if(Math.abs(part.cutA)+Math.abs(part.cutB)>right-left-.001+eps)
         throw Error('Il taglio incontra una testata obliqua. Sposta il punto verso il centro del muro.')
     }
-    if(left===start)part.phase='demo'
+    if(demolisci&&left===start)part.phase='demo'
     return part
   })
   next.items.splice(index,1,...pieces)
@@ -56,12 +85,13 @@ export function demolisciTratto(scene,wallId,from,to){
     // Il tratto da demolire deve essere selezionabile indipendentemente.
     // L'istanza modificata si scollega, senza alterare la definizione e le altre copie.
     for(const group of m.groups)if(group.ids.includes(wallId)){
-      group.ids=expand(group.ids,pieces.filter(p=>!p.phase))
-      group.component=null
+      group.ids=expand(group.ids,demolisci?pieces.filter(p=>!p.phase):pieces)
+      if(demolisci)group.component=null
     }
     m.groups=m.groups.filter(g=>g.ids.length)
   }
   const issue=check(next)
   if(issue)throw Error(issue)
+  if(!demolisci)return {next,selected:pieces[1].id,ids:pieces.map(p=>p.id)}
   return {next,selected:pieces.find(p=>p.phase==='demo').id}
 }
