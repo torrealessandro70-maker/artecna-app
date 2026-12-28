@@ -3,6 +3,8 @@ const categorie = new Set([
   'licenze', 'foto', 'consegne', 'agenda', 'sopralluoghi', 'scadenziario',
   'pagamenti_fornitori', 'fatture_da_emettere', 'rapportini', 'riepilogo', 'prova',
 ])
+const cacheDiagnosi = 'artecna-diagnosi-notifiche-v1'
+const percorsoRicezione = '/__artecna_diagnosi_notifiche__/ricezione/'
 
 self.addEventListener('install', evento => evento.waitUntil(self.skipWaiting()))
 self.addEventListener('activate', evento => evento.waitUntil(self.clients.claim()))
@@ -27,6 +29,16 @@ async function aggiornaIcona(dati) {
   try { await self.navigator.setAppBadge?.(dati.numero) } catch { /* Indicatore non disponibile */ }
 }
 
+async function registraProva(id, esito) {
+  if (typeof id !== 'string' || !/^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(id)) return
+  try {
+    const cache = await caches.open(cacheDiagnosi)
+    await cache.put(percorsoRicezione + id, new Response(esito))
+    const ricevute = (await cache.keys()).filter(voce => new URL(voce.url).pathname.startsWith(percorsoRicezione))
+    await Promise.all(ricevute.slice(0, -10).map(voce => cache.delete(voce)))
+  } catch { /* Il riscontro locale è facoltativo per la consegna. */ }
+}
+
 async function mostra(evento) {
   let dati
   try { dati = evento.data?.json() } catch { /* Mostra comunque un avviso generico */ }
@@ -38,7 +50,15 @@ async function mostra(evento) {
     icon: '/branding/artecna-192.png',
     lang: 'it',
   })
-  await Promise.all([avviso, aggiornaIcona(dati), aggiornaFinestre().catch(() => {})])
+  const aggiorna = () => aggiornaFinestre().catch(() => {})
+  if (prova) {
+    await avviso.then(
+      () => registraProva(dati.id, 'accettata'),
+      errore => registraProva(dati.id, 'rifiutata').then(() => { throw errore }),
+    ).finally(aggiorna)
+  } else {
+    await Promise.all([avviso, aggiornaIcona(dati), aggiorna()])
+  }
 }
 
 self.addEventListener('push', evento => evento.waitUntil(mostra(evento)))

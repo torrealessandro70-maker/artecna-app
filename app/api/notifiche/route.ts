@@ -99,9 +99,11 @@ export async function POST(req:NextRequest) {
     }
     const r=await registro(key,p)
     if(!r.ok) return errore(r.errore||'rete')
+    let idProva: string | undefined
     if(azione==='prova' && iscrizione) {
       if(!r.attivo) return errore('negato')
-      const esito=await inviaPush(iscrizione,{id:randomUUID(),categoria:'prova',numero:r.numero||0})
+      idProva=randomUUID()
+      const esito=await inviaPush(iscrizione,{id:idProva,categoria:'prova',numero:r.numero||0})
       if(esito==='scaduta') {
         await registro(key,{...p,azione:'disattiva'})
         return errore('scaduta')
@@ -109,6 +111,6 @@ export async function POST(req:NextRequest) {
       if(esito!=='ok') return errore('invio')
     }
     const {attivo,titolare,categorie:scelte,extra,numero,fino}=r
-    return risposta({ok:true,attivo,titolare,categorie:scelte,extra,numero,fino,chiave:chiavePubblica()})
+    return risposta({ok:true,attivo,titolare,categorie:scelte,extra,numero,fino,chiave:chiavePubblica(),idProva})
   } catch { return errore('rete') }
 }

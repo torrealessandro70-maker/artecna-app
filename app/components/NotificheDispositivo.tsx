@@ -25,10 +25,13 @@ const messaggi:Record<string,string>={
   invio:'Il servizio non ha confermato la prova. Riprova più tardi.',
   rete:'Servizio notifiche non disponibile. Controlla la rete e premi Rileggi.',
   permesso:'Autorizzazione non concessa. Per ricevere avvisi consenti le notifiche nelle impostazioni del dispositivo o del sito.',
+  locale:'Il browser non è riuscito a mostrare la prova locale. Controlla i permessi delle notifiche del dispositivo.',
 }
-type Stato={attivo:boolean,titolare:boolean,categorie:string[],extra:Record<string,number>,numero:number,fino:string,chiave:string}
+type Stato={attivo:boolean,titolare:boolean,categorie:string[],extra:Record<string,number>,numero:number,fino:string,chiave:string,idProva?:string}
 type Props={utente:string,vista:'centro'|'preferenze'|null,rilettura:number,onApri:()=>void,onExtra:(n:number)=>void}
 type Operazione='stato'|'salva'|'disattiva'|'prova'|'lette'
+const cacheDiagnosi = 'artecna-diagnosi-notifiche-v1'
+const percorsoDiagnosi = '/__artecna_diagnosi_notifiche__/'
 
 async function richiedi(utente:string,azione:Operazione,iscrizione:PushSubscription|null,opzioni:object={}):Promise<Stato>{
   const {data:{session}}=await supabase.auth.getSession()
@@ -73,6 +76,7 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
   const [limite,limita]=useState('')
   const [errore,avvisa]=useState('')
   const [messaggio,informa]=useState('')
+  const [riscontro,mostraRiscontro]=useState('')
   const [attesa,attendi]=useState(false)
   const richiesta=useRef(0)
   const bloccato=useRef(false)
@@ -88,6 +92,30 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
     if(reg)await icona(dati.numero,reg,chiudi || (dati.attivo && !dati.numero))
   },[onExtra])
 
+  const leggiRiscontro=useCallback(async (idProva?:string)=>{
+    try {
+      const cache=await caches.open(cacheDiagnosi)
+      const chiaveInvio=percorsoDiagnosi+'invio/'+encodeURIComponent(utente)
+      if(idProva)await cache.put(chiaveInvio,new Response(idProva))
+      const id=idProva??await (await cache.match(chiaveInvio))?.text()
+      if(!id){mostraRiscontro('');return}
+      const esito=await (await cache.match(percorsoDiagnosi+'ricezione/'+id))?.text()
+      mostraRiscontro(esito==='accettata'
+        ? 'Push ricevuto dal dispositivo. Il browser ha accettato la richiesta di mostrare l’avviso.'
+        : esito==='rifiutata'
+          ? 'Push ricevuto dal dispositivo. Il browser ha rifiutato la richiesta di mostrare l’avviso.'
+          : 'Invio push accettato dal servizio. Ricezione sul dispositivo ancora da confermare.')
+    } catch {
+      mostraRiscontro(idProva?'Riscontro di ricezione non disponibile in questo browser.':'')
+    }
+  },[utente])
+
+  useEffect(()=>{
+    if(vista!=='preferenze' || supporto())return
+    // Aggiorna il worker già registrato anche sui dispositivi già iscritti.
+    void navigator.serviceWorker.getRegistration('/').then(reg=>reg?.update()).catch(()=>{})
+  },[vista])
+
   useEffect(()=>{
     let interrotto=false
     async function leggi(){
@@ -96,6 +124,7 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
       const impossibile=supporto()
       limita(impossibile)
       if(impossibile)return
+      if(vista==='preferenze')void leggiRiscontro()
       try{
         const {reg,sub}=await dispositivo()
         if(!sub && vista!=='preferenze'){
@@ -115,6 +144,7 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
         apri.current()
       }else if(e.data?.tipo==='aggiorna-avvisi'){
         window.dispatchEvent(new Event('artecna:notifiche-rileggi'))
+        if(vista==='preferenze' && bloccato.current)void leggiRiscontro()
         void leggi()
       }
     }
@@ -139,9 +169,9 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
       window.removeEventListener('focus',leggi)
       document.removeEventListener('visibilitychange',leggi)
     }
-  },[utente,vista,rilettura,onExtra,aggiorna])
+  },[utente,vista,rilettura,onExtra,aggiorna,leggiRiscontro])
 
-  async function esegui(azione:Exclude<Operazione,'stato'>){
+  async function esegui(azione:Exclude<Operazione,'stato'>|'locale'){
     if(bloccato.current || !stato)return
     bloccato.current=true
     ++richiesta.current
@@ -150,6 +180,18 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
       // iOS richiede la richiesta di permesso direttamente dal gesto dell'utente.
       if(azione==='salva' && Notification.permission!=='granted' && await Notification.requestPermission()!=='granted')throw Error('permesso')
       let {reg,sub}=await dispositivo()
+      if(azione==='locale'){
+        if(Notification.permission!=='granted')throw Error('permesso')
+        if(!reg?.active)throw Error('locale')
+        await reg.showNotification('ARTECNA OS',{
+          body:'Notifica locale di prova.',
+          tag:'artecna-prova-locale',
+          icon:'/branding/artecna-192.png',
+          lang:'it',
+        })
+        informa('Prova locale richiesta al dispositivo. Controlla la tendina delle notifiche.')
+        return
+      }
       if(azione==='salva' && !sub){
         await navigator.serviceWorker.register('/artecna-push.js',{scope:'/',updateViaCache:'none'})
         reg=await navigator.serviceWorker.ready
@@ -160,6 +202,7 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
       if(azione==='disattiva')await sub.unsubscribe().catch(()=>false)
       if(azione==='disattiva'||azione==='salva')modificato.current=false
       await aggiorna(dati,reg,azione==='disattiva')
+      if(azione==='prova' && dati.idProva)await leggiRiscontro(dati.idProva)
       informa(azione==='prova'?'Prova accettata dal servizio. Controlla gli avvisi del dispositivo.':
         azione==='disattiva'?'Notifiche disattivate su questo dispositivo.':
         azione==='lette'?'Aggiornamenti segnati come letti.':'Scelta salvata su questo dispositivo.')
@@ -171,7 +214,8 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
         imposta({...stato,attivo:false,extra:{},numero:0})
         onExtra(0)
       }
-      avvisa(Notification.permission==='denied'?messaggi.permesso:segnalazione(e))
+      avvisa(Notification.permission==='denied'?messaggi.permesso:
+        azione==='locale' && (!(e instanceof Error) || e.message!=='permesso')?messaggi.locale:segnalazione(e))
     }finally{attendi(false);bloccato.current=false}
   }
 
@@ -206,10 +250,12 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
           <button type="button" className={css.attiva} disabled={attesa||!scelte.length||Notification.permission==='denied'} onClick={()=>void esegui('salva')}>
             {stato.attivo?'Salva scelte sul dispositivo':'Attiva su questo dispositivo'}</button>
           {stato.attivo && <>
+            <button type="button" disabled={attesa} onClick={()=>void esegui('locale')}>Prova notifica locale</button>
             <button type="button" disabled={attesa} onClick={()=>void esegui('prova')}>Invia notifica di prova</button>
             <button type="button" disabled={attesa} onClick={()=>void esegui('disattiva')}>Disattiva su questo dispositivo</button>
           </>}
         </div>
+        {stato.attivo && riscontro && <p role="status">{riscontro}</p>}
         {!scelte.length && <p>Seleziona almeno una categoria o disattiva gli avvisi.</p>}
       </>:!errore && <p role="status">Controllo del dispositivo…</p>}
     </>}
