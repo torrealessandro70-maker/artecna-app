@@ -437,10 +437,30 @@ function build(c,scene,opts,styles) {
       if(j-i>EPS)top([pt(i,-1,H),pt(j,-1,H),pt(j,1,H),pt(i,1,H)],id,cap)
       faceIndex=null
     }
+    const flank=front>0?'side+':'side-'
+    // Suddividi solo il disegno dei fianchi. Le facce usate da Misura,
+    // Stirare e dagli agganci mantengono il contorno del muro intero.
+    const band=styles&&w.coatings?.[flank]?.band
+    const line=band&&(band.line||{nx:0,nz:1,d:band.height})
+    const plane=line&&{x:u.x*line.nx,y:u.y*line.nx,z:line.nz}
+    const offset=line&&line.d+dot(plane,a)+line.nz*wallBase
     function panel(i,j,z0,z1,left=true,right=true) {
-      faceIndex=front>0?'side+':'side-'
-      if(j-i>EPS)wallVertical(pt(i,front),pt(j,front),z0,z1,id,col,[true,right,true,left],null,0,H)
+      if(j-i<=EPS||z1-z0<=EPS||c.plan)return
+      faceIndex=flank
+      const index=faces.length
+      wallVertical(pt(i,front),pt(j,front),z0,z1,id,col,[true,right,true,left],null,0,H)
       faceIndex=null
+      if(!plane||!faces[index])return
+      const lower=[],upper=[]
+      split(faces.pop(),plane,offset,upper,lower,lower)
+      for(const f of lower)faces.push({...f,band:'lower'})
+      for(const f of upper){
+        // Mostra la linea una volta sola e soltanto sulla parte piena.
+        // Il gradiente va separato da quello del poligono adiacente.
+        const v=f.v.map((p,k,all)=>!style?.plain&&!side(p,plane,offset)&&
+          !side(all[(k+1)%all.length],plane,offset)?{...p,edge:true}:p)
+        faces.push({...f,v,shade:{...f.shade},band:'upper'})
+      }
     }
     for(const x of [0,L]){
       const A=pt(x,-1),B=pt(x,1)
@@ -563,7 +583,7 @@ function build(c,scene,opts,styles) {
       f.paintFace=role
       if(axis)f.paintAxis=axis
       if(!coatings)continue
-      const coating=coatings[role]
+      const coating=f.band==='upper'?coatings[role].band.upper:coatings[role]
       if(coating){
         const {color}=coating
         f.material=coating.material
@@ -864,7 +884,7 @@ export function render(ctx,scene,camera,opts={}) {
         composite(ctx,vs,alpha,layer=>interior(layer,face,vs,sel,over,mode,1,false))
       if(!layered)interior(ctx,face,vs,sel,over,mode,alpha)
     }
-    if(!back)hits.push({id,vs,faceIndex:face.faceIndex??null,paintFace:face.paintFace,axis:face.paintAxis})
+    if(!back)hits.push({id,vs,faceIndex:face.faceIndex??null,paintFace:face.paintFace,axis:face.paintAxis,band:face.band})
     // Anche a opacità zero conserviamo la presa e il contorno di selezione.
     const fade=fadeEdges&&!sel&&!over
     if(fade&&alpha===0)return
@@ -976,6 +996,7 @@ export function render(ctx,scene,camera,opts={}) {
     for(let k=hits.length-1;k>=0;k--)if(inside(x,y,hits[k].vs))return hits[k]
   }
   const pick=(x,y)=>hit(x,y)?.id??null
+  pick.band=(x,y)=>hit(x,y)?.band??null
   pick.face=(x,y,paint=false)=>{
     const target=hit(x,y)
     if(paint&&target?.axis){

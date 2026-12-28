@@ -1,4 +1,6 @@
 import {latoInterno} from './lati-finitura.js'
+import {lengthText} from '../units.js'
+import {nomiParti} from './linea-faccia.js'
 
 const fianchi=['side+','side-']
 const nomi={'side+':'Destra','side-':'Sinistra',top:'Sommità',a:'Testata A',b:'Testata B',reveal:'Spallette dei vani'}
@@ -7,8 +9,8 @@ const opposto=k=>k==='side+'?'side-':'side+'
 // La scelta resta fisica nel file. «Interno» dipende dal contesto in cui
 // si applica il rivestimento, non ricalcola i materiali dopo una modifica.
 export function destinazione(scene,walls,click,scelta={}){
-  const lati=new Map(walls.map(w=>[w.id,{interno:latoInterno(scene,w),clic:click.get(w.id)}]))
-  return {wall:walls[0],lati,scope:scelta.scope||'picked',manual:scelta.manual||''}
+  const lati=new Map(walls.map(w=>[w.id,{interno:latoInterno(scene,w),clic:click.get(w.id),wall:w}]))
+  return {wall:walls[0],lati,scope:scelta.scope||'picked',manual:scelta.manual||'',band:scelta.band||'lower'}
 }
 export function facceMuro(d,id){
   const {interno,clic}=d.lati.get(id)||{}
@@ -23,7 +25,8 @@ export function facceMuro(d,id){
   return [nomi[clic]?clic:interno||'side+']
 }
 export function finituraLato(w,d){
-  return w.coatings?.[facceMuro(d,w.id)[0]]||w
+  const coat=w.coatings?.[facceMuro(d,w.id)[0]]
+  return d.band==='upper'&&coat?.band?coat.band.upper:coat||w
 }
 function aggiorna(target,value){
   target.color=value.color
@@ -44,6 +47,11 @@ export function rivestiMuro(w,d,value){
   w.coatings??={}
   for(const key of faces){
     const src=w.coatings[key]||w
+    if(src.band){
+      if(d.band!=='upper')aggiorna(src,value)
+      if(d.band!=='lower')aggiorna(src.band.upper,value)
+      continue
+    }
     const dst={color:src.color}
     if(src.material)dst.material=src.material
     if(src.finish)dst.finish={...src.finish}
@@ -80,7 +88,9 @@ export function controlloMuro(root,d,onChange,preview=false){
   const options=Object.entries(labels).map(([v,name])=>'<option value="'+v+'">'+name+'</option>').join('')
   wrap.innerHTML='<label>Applica sul muro<select data-wall-scope>'+options+'</select></label>'+
     '<label hidden>Interno sui muri senza stanza<select data-wall-inside><option value="">Indica il lato…</option><option value="side-">Sinistra da A verso B</option><option value="side+">Destra da A verso B</option></select></label>'+
+    '<label hidden>Parte da rivestire<select data-wall-band></select></label>'+
     '<div class="q3latoNota"></div>'
+  const band=wrap.querySelector('[data-wall-band]')
   const scope=wrap.querySelector('[data-wall-scope]'),manual=wrap.querySelector('[data-wall-inside]'),note=wrap.querySelector('.q3latoNota')
   scope.value=labels[d.scope]?d.scope:'picked'
   manual.value=d.manual
@@ -91,9 +101,22 @@ export function controlloMuro(root,d,onChange,preview=false){
     const relativa=['inside','outside'].includes(d.scope)
     manual.parentElement.hidden=!(ambigua&&relativa)
     const incompleta=ambigua&&relativa&&!d.manual
+    const bands=[]
+    for(const {wall} of d.lati.values())for(const key of facceMuro(d,wall.id)){
+      const b=wall.coatings?.[key]?.band
+      if(b)bands.push(b)
+    }
+    band.parentElement.hidden=!bands.length
+    if(bands.length){
+      const b=bands[0],limit=bands.every(t=>t.height===b.height)&&b.height?lengthText(b.height):''
+      const [prima,seconda]=nomiParti(b)
+      band.innerHTML='<option value="lower">'+prima+(limit?' · fino a '+limit:'')+'</option>'+
+        '<option value="upper">'+seconda+(limit?' · da '+limit:'')+'</option><option value="both">Entrambe le parti</option>'
+      band.value=d.band
+    }
     let help=''
     if(incompleta)help='Indica il lato interno per procedere.'
-    else if(d.scope==='all')help='Sostituisce anche le finiture su sommità, testate e spallette.'
+    else if(d.scope==='all')help='Elimina le divisioni e sostituisce le finiture su tutte le facce.'
     else if(d.scope==='both')help='Solo le due facce lunghe.'
     else if(!w)help='In pianta tocca il bordo desiderato.'
     else if(many&&d.scope==='picked')help='Una faccia per muro. Senza clic vale l’interno riconosciuto, altrimenti il lato destro.'
@@ -106,6 +129,7 @@ export function controlloMuro(root,d,onChange,preview=false){
     return !incompleta
   }
   scope.onchange=manual.onchange=()=>{aggiornaScelta();onChange(d)}
+  band.onchange=()=>{d.band=band.value;onChange(d)}
   aggiornaScelta()
   root.append(wrap)
   return aggiornaScelta

@@ -174,9 +174,35 @@ export function preparaMondo(scene,settings={}){
       &&side({x:box.center[0],y:box.center[1]})*Math.sign(facing)<-t
     const z=w.z||0,H=min(cutZ-z,cut ? .26 : w.h)
     if(H<=EPS)return
-    const coatings={}
-    for(const [key,c] of Object.entries(w.coatings||{}))
-      coatings[key]=surface(c.material||'intonaco',c.color,c.finish)
+    const coatings={},bands={}
+    for(const [key,c] of Object.entries(w.coatings||{})){
+      const lower=coatings[key]=surface(c.material||'intonaco',c.color,c.finish)
+      if(c.band){
+        const {height,upper,line={nx:0,nz:1,d:height}}=c.band
+        const m=surface(upper.material||'intonaco',upper.color,upper.finish)
+        const x=u*line.nx,y=v*line.nx
+        lower.seam=m.seam=[x,y,line.nz,line.d+x*a.x+y*a.y+line.nz*z]
+        bands[key]=m
+      }
+    }
+    // Ritaglia il solo fianco in coordinate reali, comprese le testate
+    // oblique. I due poligoni condividono la linea, senza spessore aggiunto.
+    function divide(points,lower,upper){
+      const [x,y,z,d]=lower.seam
+      const distances=points.map(p=>x*p[0]+y*p[1]+z*p[2]-d)
+      const below=[],above=[]
+      for(const [k,p] of points.entries()){
+        const j=(k+1)%points.length,l=distances[k],r=distances[j]
+        if(l<=EPS)below.push(p)
+        if(l>=-EPS)above.push(p)
+        if(l>EPS&&r< -EPS||l< -EPS&&r>EPS){
+          const t=l/(l-r),mid=p.map((v,i)=>v+(points[j][i]-v)*t)
+          below.push(mid);above.push(mid)
+        }
+      }
+      for(const poly of [below,above])for(let i=2;i<poly.length;i++)
+        tri(poly[0],poly[i-1],poly[i],poly===above?upper:lower)
+    }
     function block(x,X,h,hh,y=-t,Y=t,m=mat){
       const high=min(H,hh)
       if(high<=h+EPS||X<=x+EPS||Y<=y+EPS)return
@@ -189,7 +215,11 @@ export function preparaMondo(scene,settings={}){
       quad(...p,h>EPS?coat('reveal'):m)
       quad(...q,coat(high>=H-EPS?'top':'reveal'))
       const roles=[x<=EPS?'a':'reveal','side+',X>=len-EPS?'b':'reveal','side-']
-      for(let i=0;i<4;i++){const j=(i+1)%4;quad(p[i],p[j],q[j],q[i],coat(roles[i]))}
+      for(let i=0;i<4;i++){
+        const j=(i+1)%4,key=roles[i],band=muro&&bands[key]
+        if(band)divide([p[i],p[j],q[j],q[i]],coat(key),band)
+        else quad(p[i],p[j],q[j],q[i],coat(key))
+      }
     }
     let from=0
     for(const o of [...w.openings].sort((a,b)=>a.at-b.at)){

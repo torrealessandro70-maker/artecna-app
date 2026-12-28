@@ -61,6 +61,8 @@ function posa(material,x,y,z){
   return [f*rgb[0],f*rgb[1],f*rgb[2]]
 }
 function finish(material,x,y,z,n){
+  const seam=material.seam
+  if(seam&&abs(x*seam[0]+y*seam[1]+z*seam[2]-seam[3])<.0015)return material.rgb.map(v=>v*.55)
   if(material.axes)return posa(material,x,y,z)
   const {kind,rgb}=material
   const vertical=abs(n[2])<.7

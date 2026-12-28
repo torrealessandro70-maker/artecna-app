@@ -12,7 +12,9 @@ import {trasformabile,contienePunto,vanoSotto} from './trasforma-muro.js'
 import {pannelloMuri} from './pannello-muri.js'
 import {proprietaMateriale,descriviFinitura} from './proprieta-materiale.js'
 import {pannelliFinitura,unisciPannelli} from './pannello-finitura.js'
-import {destinazione,controlloMuro,finituraLato,rivestiMuro} from './destinazione-muro.js'
+import {destinazione,controlloMuro,finituraLato,rivestiMuro,facceMuro} from './destinazione-muro.js'
+import {dividiFaccia,impostaDivisione} from './dividi-faccia.js'
+import {suFaccia,orientaLinea,guidaFaccia} from './linea-faccia.js'
 import {toWallButton,openingControls,tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands,wallSides,wallControls,orthoButton,measureControls,surfaceControls,info} from './panel.js'
 import {misuraFaccia} from './misura-faccia.js'
 import {formatoMisura,disegnaMisura,trovaMisura} from './testo-misura.js'
@@ -111,7 +113,7 @@ function updateRoom(s,r){
    if(i.kind==='wall'){
      // La stanza classica rigenera i vani e misura dal filo interno del muro.
      const reversed=(i.b.x-i.a.x)*(old.b.x-old.a.x)+(i.b.y-i.a.y)*(old.b.y-old.a.y)<0
-     if(old.coatings)i.coatings=copyCoatings(old.coatings,reversed)
+     if(old.coatings)i.coatings=copyCoatings(old.coatings,reversed,dist(old.a,old.b))
      for(const o of i.openings){
        const prev=old.openings.find(p=>p.kind===o.kind&&
          Math.abs((reversed?dist(old.a,old.b)-p.at:p.at)-old.t/2-(o.at-i.t/2))<1e-6)
@@ -181,8 +183,8 @@ export function studio({initial,preview,choose,validRoom}){
  function selectedSides(items=selectedItems()){
    return destinazione(scene,items.filter(i=>i.kind==='wall'),clickedSides,wallChoice)
  }
- function changeSides({scope,manual}){
-   wallChoice={scope,manual}
+ function changeSides({scope,manual,band}){
+   wallChoice={scope,manual,band}
    sync()
  }
  const drawScene=()=>coloriFasi(visible(stylePreview||ghost||scene),phaseView)
@@ -243,7 +245,10 @@ export function studio({initial,preview,choose,validRoom}){
    const selectedMark=ghost&&guideOp?guideOp.preview:selectedGuide?.id??selectedSurface?.id
    const rotating=tool==='rotate'&&keys.length&&selectedItems().length>0
    overlays(ctx,cam,{draft,cursor,tool,ruler,lock,selection,selected:preview.length===1?selected:null,dims:!preview.length,scene:state,reading:rotating&&!drag?.issue?'':value,guide,visibleH,dragging:!!drag&&!!ghost,sides:defaults.sides,axes,faceRect,pathPreview,wallPreview,selectedMark,guideMode,guideOp,showAxis:!rotating})
-   if(partial&&active()?.id===partial.id)disegnaTratto(ctx,cam,active(),partial)
+   if(partial&&active()?.id===partial.id){
+     if(partial.facade)guidaFaccia(ctx,cam,active(),partial)
+     else disegnaTratto(ctx,cam,active(),partial)
+   }
    if(rotating){
      const d=drag?.k==='rotate'?drag:null
      const degrees=input.value.trim()?dec(input.value):0
@@ -328,6 +333,7 @@ export function studio({initial,preview,choose,validRoom}){
      controls.innerHTML=(opts.multi||keys.length?'<b>'+keys.length+' sel.</b>':'')+
        (selectedItems().some(trasformabile)?toWallButton:'')+
        (selectedItems().some(i=>i.kind!=='path')?action('editMaterial','SwatchBook','Proprietà materiale','Materiale'):'')+
+       (keys.length===1&&i?.kind==='wall'?action('divideFace','Slice','Dividi faccia','Dividi faccia'):'')+
        (keys.length===1&&open(i)?openingControls(i):'')+
        (remainingWalls.length?action('remainingWalls','BoxSelect','Seleziona le forme da verificare','Da verificare · '+remainingWalls.length):'')+
        (copyable?action('copyQuick','Copy','Copia selezione','Copia'):'')+
@@ -344,6 +350,15 @@ export function studio({initial,preview,choose,validRoom}){
    q('.cadStatus .cadInput',root).hidden=tool==='surface'||!!selectedSurface
    q('#cadLabel').textContent=guideOp?withUnit(guideOp.step?'Passo':'Distanza'):axis?withUnit(axis.label):measureType()
    if(partial){
+     if(partial.facade){
+       q('#cadActive').textContent='Dividi faccia'
+       q('#cadTip').textContent=partial.start?'Indica il secondo punto. Poi puoi correggere le misure.':'Traccia la linea sulla parete con due punti o trascina. Maiusc vincola la direzione.'
+       controls.innerHTML=action('bandDirection','Slice','Direzione della linea',partial.horizontal?'Orizzontale':'Libera')+
+         action('bandFront','SquareDashed','Apri prospetto','Prospetto')+stop
+       q('#cadLabel').textContent=withUnit('Quota')
+       input.placeholder=formatLength(1.2)
+       return
+     }
      q('#cadTip').textContent=(partial.step===1?'Primo':'Secondo')+' punto sul muro o distanza da A con Invio.'
      if(partial.split){
        q('#cadActive').textContent='Dividi muro'
@@ -377,7 +392,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(selectedSurface&&!state.meta?.marks.includes(selectedSurface))selectedSurface=null
    if(pendingSurface&&pendingSurface.level!==activeStorey(scene).id)pendingSurface=null
    keys=keys.filter(k=>find(state,k))
-   if(partial&&(keys.length!==1||current()!==partial.id||!v.plan))partial=null
+   if(partial&&(keys.length!==1||current()!==partial.id||(partial.facade?v.plan:!v.plan)))partial=null
    if(edit&&!scene.meta?.groups.some(g=>g.id===edit))edit=null
    if(scene===saved&&draft.length<2)dirty.delete('cad');else dirty.add('cad')
    q('#cadName').textContent=scene.name
@@ -427,6 +442,11 @@ export function studio({initial,preview,choose,validRoom}){
      else q('#cadProps').insertAdjacentHTML('afterbegin',box)
      if(tab==='colors')q('#cadMore h3').insertAdjacentHTML('afterend',box)
      if(sides.wall)controlloMuro(q('#cadProps .cadFinish'),sides,changeSides)
+     if(sides.wall&&keys.length===1){
+       const key=facceMuro(sides,sides.wall.id)[0]
+       const label=sides.wall.coatings?.[key]?.band?'Modifica divisione':'Dividi faccia'
+       q('#cadProps .cadFinish').insertAdjacentHTML('beforeend',action('divideFace','Slice',label,label))
+     }
    }
    if(tab==='colors')controlloMuro(q('#cadMore .cadFinish'),sides,changeSides)
    if(keys.length)q('#cadProps').insertAdjacentHTML('beforeend','<div class="cadOptions">'+
@@ -532,9 +552,10 @@ export function studio({initial,preview,choose,validRoom}){
      else if(id&&!find(visible(s),id))toast('L’elemento appartiene anche a un tag nascosto.')
    }
  }
- function select(key,multiple=false,faceIndex=null,paintFace=null){
+ function select(key,multiple=false,faceIndex=null,paintFace=null,paintBand=null){
    if(!multiple)clickedSides.clear()
    if(tool!=='paint')wallChoice={}
+   if(paintBand)wallChoice.band=paintBand
    if(paintFace&&find(scene,key)?.kind==='wall')clickedSides.set(key,paintFace)
    selectedSurface=null
    remainingWalls=[]
@@ -918,6 +939,11 @@ export function studio({initial,preview,choose,validRoom}){
    Object.assign(i,next)
  }
  function precise(){
+   if(partial?.facade){
+     const z=parseLength(input.value)
+     if(!number(z,.001,active().h-.001))return toast('Scrivi una quota compresa tra la base e la sommità del muro.')
+     return editDivision(partial.side,[{x:0,z},{x:partial.length,z}])
+   }
    if(partial)return acceptPoint(parseLength(input.value))
    const values=splitValues(input.value)
    const measurements=values.map(t=>scalarInput()?dec(t):parseLength(t))
@@ -1424,6 +1450,14 @@ export function studio({initial,preview,choose,validRoom}){
    }
    if(e.button===0){
      if(partial){
+       if(partial.facade){
+         const w=active(),projection=suFaccia(w,partial.side,cam)
+         if(pick(p.x,p.y)!==w.id||pick.face(p.x,p.y,true)!==partial.side)
+           return toast('Indica un punto sul lato selezionato o premi Prospetto.')
+         drag={k:'drawBand',p,second:!!partial.start}
+         partial.start??=projection.local(p)
+         partial.end=null;tips();draw();return
+       }
        drag={k:'phaseCut',p}
        hoverCut(p,e)
        return
@@ -1459,7 +1493,10 @@ export function studio({initial,preview,choose,validRoom}){
    let k=e.button===1||e.button===2?(e.shiftKey||v.plan?'pan':'orbit'):tool
    if(k==='pull'&&(!body(i)&&!(i?.kind==='wall'&&typeof fi==='string')||groupOf(key)&&groupOf(key).id!==edit))k='badPull'
    drag={k,p,key,anchor:cursorAt(p,e),world:cam.ground(p),moved:false,dx:v.dx,dy:v.dy,az:v.az,el:v.el,fi}
-   if((k==='paint'||k==='select')&&i?.kind==='wall')drag.paintFace=pick.face?.(p.x,p.y,true)
+   if((k==='paint'||k==='select')&&i?.kind==='wall'){
+     drag.paintFace=pick.face?.(p.x,p.y,true)
+     drag.paintBand=pick.band?.(p.x,p.y)
+   }
    drag.box=k==='select'
    drag.additive=opts.multi||multiKey(e)
    if(k==='badPull')select(null)
@@ -1559,7 +1596,11 @@ export function studio({initial,preview,choose,validRoom}){
      zoom(g.length/gesture.length,gesture)
      v.dx+=g.x-gesture.x;v.dy+=g.y-gesture.y;gesture=g;return
    }
-   if(partial&&(!drag||drag.k==='phaseCut'))return hoverCut(p,e)
+   if(partial?.facade&&(!drag||drag.k==='drawBand')){
+     if(partial.start){partial.end=bandPoint(p,e);draw()}
+     return
+   }
+   if(partial&&!partial.facade&&(!drag||drag.k==='phaseCut'))return hoverCut(p,e)
    if(!drag){
      if(tool==='surface'){
        if(pendingSurface)surfacePointer=p
@@ -1634,10 +1675,16 @@ export function studio({initial,preview,choose,validRoom}){
    const d=drag,next=ghost,p=local(e)
    ghost=null;drag=null;marker=null;reading=''
    if(e.type!=='pointerup'){
+     if(partial?.facade&&d.k==='drawBand')partial.start=partial.end=null
      if(d.created)draft=[]
      if(d.directGuide)guideOp=null
      if(d.k==='surfaceText')pendingSurface=null
      cursor=null;sync();return
+   }
+   if(d.k==='drawBand'){
+     if(partial?.facade&&partial.start&&(d.second||dist(d.p,p)>4))
+       editDivision(partial.side,[partial.start,bandPoint(p,e)])
+     return
    }
    if(d.k==='phaseCut'){
      if(partial?.split)finishSplit(d.p,p,e)
@@ -1681,10 +1728,10 @@ export function studio({initial,preview,choose,validRoom}){
    else if(d.k==='place')insertAt(cursorAt(p,e))
    else if(d.k==='paint'&&d.key){
      if(open(find(scene,d.key)))return toast('Tocca la faccia del muro fuori dal vano.')
-     select(owner(scene,d.key).id,false,d.fi,d.paintFace);paintKeys(keys)
+     select(owner(scene,d.key).id,false,d.fi,d.paintFace,d.paintBand);paintKeys(keys)
    }
    else if(d.k==='erase'&&!d.moved&&d.key){select(d.key);remove(keys)}
-   else if(d.k==='select'&&!d.moved)select(d.key,multiKey(e)||opts.multi,d.fi,d.paintFace)
+   else if(d.k==='select'&&!d.moved)select(d.key,multiKey(e)||opts.multi,d.fi,d.paintFace,d.paintBand)
    else if(next){if(commit(next)&&!(d.k==='pull'&&typeof d.fi==='string'))face=null}
    else if(d.issue){tips();toast(d.issue)}
    else if(d.k==='move'&&!d.key)toast('Trascina un elemento della scena.')
@@ -1956,6 +2003,43 @@ export function studio({initial,preview,choose,validRoom}){
    if(!partial)return
    partial=null;drag=null;input.value='';sync()
  }
+ function bandPoint(p,e){
+   const end=suFaccia(active(),partial.side,cam).local(p)
+   return orientaLinea(partial.start,end,partial.horizontal?'horizontal':e.shiftKey?'ortho':'free')
+ }
+ function editDivision(side,points){
+   const w=active(),before=scene
+   if(partial?.facade)cancelPartial()
+   dividiFaccia(w,side,points,(lower,upper,cut)=>{
+     if(scene!==before)fail('La parete è cambiata. Riapri la divisione.')
+     const next=copy(scene)
+     impostaDivisione(find(next,w.id),side,lower,upper,cut)
+     const issue=check(next)
+     if(issue)fail(issue)
+     wallChoice={scope:'picked',band:'lower'}
+     clickedSides.set(w.id,side)
+     tab='info'
+     if(!commit(next,w.id,true))return false
+     toast(cut?'Faccia divisa. Seleziona una parte per modificarne la finitura.':'Divisione rimossa.')
+     return true
+   })
+ }
+ function startDivision(){
+   const w=active()
+   if(keys.length!==1||w?.kind!=='wall')return toast('Seleziona un muro, poi premi Dividi faccia.')
+   const faces=facceMuro(selectedSides(),w.id)
+   if(faces.length!==1||!['side+','side-'].includes(faces[0]))
+     return toast('In Applica sul muro scegli un solo fianco o clicca sulla faccia da dividere.')
+   const side=faces[0]
+   if(phasePanel?.open)phasePanel.close()
+   cancel();tool='select';face=null;opts.multi=false
+   if(v.plan||w.coatings?.[side]?.band||!suFaccia(w,side,cam).front||wallHeight(w,visible(scene),cam,opts)<w.h){
+     sync()
+     return editDivision(side)
+   }
+   partial={facade:true,id:w.id,side,length:dist(w.a,w.b),horizontal:false}
+   sync()
+ }
  function startSplit(){
    const w=active()
    if(keys.length!==1||w?.kind!=='wall')return toast('Seleziona un muro, poi premi Dividi muro.')
@@ -2154,7 +2238,11 @@ export function studio({initial,preview,choose,validRoom}){
    }catch(e){toast(e.message)}
  }
  function act(k){
-   if(partial?.split&&k==='phases')cancelPartial()
+   if(partial?.facade&&k==='bandFront')return editDivision(partial.side)
+   if(partial?.facade&&k==='bandDirection'){
+     partial.horizontal=!partial.horizontal;partial.end=null;tips();draw();return
+   }
+   if((partial?.split||partial?.facade)&&k==='phases')cancelPartial()
    // Stampare il riquadro non deve concludere una linea o un comando di posa.
    if(partial&&!['phases','apply','fit','snap','xray'].includes(k)){
      cancelPartial()
@@ -2183,6 +2271,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(placing()&&!['grid','gridSnap','snap','wide','in','out','fit','reset','sidebar','cut','plan','iso','ortho'].includes(k))done()
    if(k==='toWall')return convertWalls(openingSelection.length?openingSelection:keys)
    if(k==='splitWall')return startSplit()
+   if(k==='divideFace')return startDivision()
    if(k==='fitDoor'||k==='fitWindow'||k==='emptyHole')
      return fitOpening(current(),k==='fitDoor'?'door':k==='fitWindow'?'window':'void')
    if(k==='flipDoor'||k==='flipHinge'){

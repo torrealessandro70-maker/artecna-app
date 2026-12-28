@@ -1,5 +1,5 @@
 import {along,dist,id} from './geometry.js'
-import {check,copy,copyCoatings} from './project.js'
+import {check,copy,copyCoatings,fasciaUnica} from './project.js'
 
 const eps=1e-8
 
@@ -63,6 +63,21 @@ function suddividi(scene,wallId,ascisse){
     if(wall.finish)part.finish={...wall.finish}
     if(wall.coatings){
       part.coatings=copyCoatings(wall.coatings)
+      // L'ascissa locale ora parte dalla nuova estremità A. La finitura
+      // rimane ferma sul muro anche se la linea attraversa più spezzoni.
+      for(const [side,face] of Object.entries(part.coatings)){
+        if(!face.band?.line)continue
+        const {nx,nz,d}=face.band.line
+        const line={nx,nz,d:d-nx*left}
+        const unica=fasciaUnica(line,right-left,wall.h)
+        const coating={...face}
+        if(unica==='upper')part.coatings[side]=face.band.upper
+        else{
+          if(unica==='lower')delete coating.band
+          else coating.band={...face.band,line}
+          part.coatings[side]=coating
+        }
+      }
       // I due nuovi tagli non ereditano il rivestimento delle testate originarie.
       if(left>0)delete part.coatings.a
       if(right<length)delete part.coatings.b

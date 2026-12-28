@@ -270,3 +270,44 @@ dialog.q3finitura{width:min(812px,96vw);height:fit-content;max-height:94dvh;bord
  .q3finitura footer{gap:4px;padding:8px}
  .q3finitura footer button{font-size:13px;white-space:normal;flex:1;line-height:1.2;padding:5px 6px}
 }
+
+/* Prospetto della faccia e quote del rivestimento */
+#studio .cadFinish [data-act=divideFace]{background:white;color:#0b559e;border:1px solid #aac5df;margin-top:8px}
+#studio .cadFinish [data-act=divideFace]:hover{background:#e5f1fc}
+#cadAxis:has([data-act=bandFront]){flex-wrap:wrap;justify-content:flex-end}
+#studio #cadAxis :is([data-act=bandFront],[data-act=bandDirection],[data-act=divideFace]) span{display:inline}
+dialog.q3divisione{width:min(920px,96vw);height:fit-content;max-height:94dvh;border-radius:14px}
+.q3divBody{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(290px,1fr);overflow:auto;min-height:0}
+.q3divBody section{padding:18px 20px;min-width:0}
+.q3divBody section:first-child{background:#f2f6fb;border-right:1px solid #d5dfeb}
+.q3divBody h3{font-size:16px;margin:0 0 10px;color:#152f4c}
+.q3divBody h3:not(:first-child){margin-top:17px;border-top:1px solid #d5dfeb;padding-top:14px}
+.q3divBody p{margin:8px 0;color:#425870;font-size:13px;line-height:1.45}
+.q3divBody canvas{display:block;width:100%;border:1px solid #d1dce9;border-radius:9px;touch-action:none;cursor:crosshair;background:white}
+.q3divMode{display:flex;gap:4px;padding:4px;background:#dfe9f4;border-radius:9px;margin-bottom:12px}
+.q3divMode button{flex:1;background:transparent;color:#305072;padding:6px;min-width:0;font-size:14px}
+.q3divMode button[aria-pressed=true]{background:white;color:#11519f;box-shadow:0 1px 3px #1247761c}
+.q3divBody .q3sola{grid-template-columns:1fr}
+.q3divBody input{width:100%;display:block}
+.q3divBody :is([data-swap],[data-preset]){padding:7px 10px;font-size:14px;color:#145ea9}
+.q3finitureDoppie{display:grid;gap:9px;margin-bottom:6px}
+.q3finitureDoppie button{display:flex;align-items:center;gap:10px;padding:10px;text-align:left;background:#fff;border:1px solid #b9cee2;border-radius:9px;white-space:normal;color:#213d58}
+.q3finitureDoppie button:hover{background:#f5faff;border-color:#1b65ac}
+.q3finitureDoppie button span{font-size:13px;font-weight:450;line-height:1.3}
+.q3finitureDoppie button b{display:block;font-size:15px;margin-bottom:3px}
+.q3finitureDoppie button strong{margin-left:auto;color:#135bb8;font-size:12px}
+.q3finitureDoppie i{flex:none;width:32px;height:40px;border-radius:6px;border:1px solid #1b385e28}
+.q3divisione footer{justify-content:flex-end}
+.q3divisione footer [data-unite],.q3divKeep{margin-right:auto;color:#9e3b1a}
+.q3divKeep button{margin-left:5px;border:1px solid #b9cee2;background:#f4f8fc;padding:5px 8px;min-height:32px;color:#135bb8}
+.q3divisione button:disabled{opacity:.55}
+@media(max-width:700px){
+ dialog.q3divisione{width:100%;height:auto;max-height:100dvh;border-radius:0}
+ .q3divBody{display:block}
+ .q3divBody section{padding:10px 12px}
+ .q3divBody section:first-child{border:0;border-bottom:1px solid #d5dfeb}
+ .q3divMode{margin-bottom:6px}
+ .q3divMode button{font-size:13px;padding:6px 2px}
+ .q3divisione footer{gap:4px;flex-wrap:wrap;padding:6px 8px}
+ .q3divisione footer button{font-size:13px;line-height:1.2;white-space:normal;padding:5px 7px}
+}

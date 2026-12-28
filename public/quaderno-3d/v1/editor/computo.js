@@ -42,6 +42,32 @@ const scopes={
 const assigned=scene=>scene.items.some(i=>i.phase==='demo'||i.phase==='new')
 const floorVoid=o=>o.kind==='void'&&o.sill===0
 
+// Sul prospetto locale x parte da A e y è la quota dalla base. Il segno
+// della distanza dalla retta vale anche per tagli verticali o invertiti.
+function areaTagliata({nx,nz,d},x,y,w,h){
+  const vertici=[{x,y},{x:x+w,y},{x:x+w,y:y+h},{x,y:y+h}]
+  const parte=[]
+  const distanza=p=>nx*p.x+nz*p.y-d
+  let a=vertici.at(-1),da=distanza(a)
+  for(const b of vertici){
+    const db=distanza(b)
+    if((da<0&&db>0)||(da>0&&db<0)){
+      const t=da/(da-db)
+      parte.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t})
+    }
+    if(db<=0)parte.push(b)
+    a=b;da=db
+  }
+  return area(parte)
+}
+
+function superficieFascia(wall,length,net,band){
+  const linea=band.line||{nx:0,nz:1,d:band.height}
+  let misura=areaTagliata(linea,0,0,length,wall.h)
+  for(const o of wall.openings)misura-=areaTagliata(linea,o.at-o.w/2,o.sill,o.w,o.h)
+  return Math.max(0,Math.min(net,misura))
+}
+
 // Le voci a corpo dei gruppi e le voci per materiale sono alternative.
 // La fase si filtra prima della misura, anche per i gruppi di libreria.
 function measure(scene,{byMaterial=false,demoUnit='m3',phase}={}){
@@ -99,8 +125,10 @@ function measure(scene,{byMaterial=false,demoUnit='m3',phase}={}){
         if(separate){
           // Ogni lato contribuisce una volta, al netto degli stessi vani.
           for(const side of ['side+','side-']){
-            const coating=i.coatings?.[side]
-            add('pareti','Finitura netta delle pareti','m²',net,coating||i,!!coating)
+            const coating=i.coatings?.[side],band=coating?.band
+            const lower=band?superficieFascia(i,length,net,band):net
+            add('pareti','Finitura netta delle pareti','m²',lower,coating||i,!!coating)
+            if(band)add('pareti','Finitura netta delle pareti','m²',net-lower,band.upper,true)
           }
         }else add('pareti','Finitura netta delle pareti, entrambe le facce','m²',net*2,i)
         add('muratura','Volume di muratura al netto dei vani','m³',net*i.t,i)
@@ -251,6 +279,8 @@ export function apriComputo(scene,{prices={},onPrices=()=>{},phaseView}={}){
   const note='I muri si misurano in asse. Per il netto su un lato si sottraggono i vani dal lordo. Il volume netto usa lo spessore di ciascun muro. Porte e finestre seguono la fase del muro e si contano a pezzo. In demolizione si sceglie una sola unità per i muri, m³ oppure m² su un lato, senza aggiungere finiture o battiscopa. Nelle altre viste la finitura comprende entrambe le facce al netto dei vani. Gli oggetti di libreria raggruppati si contano a pezzo oppure per materiale. Le somme geometriche includono le superfici a contatto e le eventuali sovrapposizioni.'
   el('details p').textContent=note+(scene.items.some(i=>i.coatings)?
     ' Le finiture dei due lati sono ripartite per materiale. Testate, sommità e spallette sono escluse dal calcolo.':'')
+  if(scene.items.some(i=>i.coatings?.['side+']?.band||i.coatings?.['side-']?.band))
+    el('details p').textContent+=' Per ogni fascia si detrae solo la porzione di vano che la attraversa. Le fasce con la stessa tariffa si sommano.'
   el('#q3PhaseView').value=view
   el('#q3DemoUnit').value=demoUnit
   const changed=()=>storedUnit!==demoUnit||JSON.stringify(stored)!==JSON.stringify(current)

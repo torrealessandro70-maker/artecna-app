@@ -19,7 +19,7 @@ export function finituraDi(i){
 }
 export function descriviFinitura(i){
   const {material,finish}=finituraDi(i)
-  return nome(material)+' · '+formato(finish)
+  return nome(material)+(campionePosa(material,finish).layout==='plain'?'':' · '+formato(finish))
 }
 function listaMateriali(){
   const groups=new Map()

@@ -54,16 +54,60 @@ function validFinish(f){
    ['original','straight','half','third','herringbone'].includes(f.layout)
 }
 const opposite={'side+':'side-','side-':'side+',a:'b',b:'a',top:'top',reveal:'reveal'}
-function validCoatings(c){
- return plain(c,Object.keys(opposite))&&Object.keys(c).length>0&&Object.values(c).every(face=>
-   plain(face,['color','material','finish'])&&Object.hasOwn(face,'color')&&color(face.color)&&
-   validMaterial(face)&&(!('finish'in face)||validFinish(face.finish)))
+function validCoating(face,allowBand=false){
+ return plain(face,allowBand?['color','material','finish','band']:['color','material','finish'])&&
+   Object.hasOwn(face,'color')&&color(face.color)&&validMaterial(face)&&
+   (!('finish'in face)||validFinish(face.finish))
+}
+// Estremi della proiezione dei quattro angoli del fianco sulla normale.
+// Se dopo un taglio rimangono meno di 1 mm da un lato, il tratto conserva
+// la sola finitura opposta. Lo stesso criterio vale per i disegni caricati.
+export function fasciaUnica({nx,nz,d},lunghezza,altezza){
+ const x=nx*lunghezza,z=nz*altezza
+ const min=Math.min(0,x)+Math.min(0,z),max=Math.max(0,x)+Math.max(0,z)
+ if(d<min+.001-1e-12)return 'upper'
+ if(d>max-.001+1e-12)return 'lower'
+ return null
+}
+function coatingIssue(w){
+ const invalid='Rivestimento della faccia del muro non valido.'
+ if(w.kind!=='wall'||!plain(w.coatings,Object.keys(opposite))||!Object.keys(w.coatings).length)return invalid
+ for(const [side,face] of Object.entries(w.coatings)){
+   const flank=side==='side+'||side==='side-'
+   if(!validCoating(face,flank))return invalid
+   if(!Object.hasOwn(face,'band'))continue
+   const b=face.band
+   if(!plain(b,['height','line','upper'])||!Object.hasOwn(b,'upper')||!validCoating(b.upper)||
+      Object.hasOwn(b,'line')===Object.hasOwn(b,'height'))return invalid
+   if(Object.hasOwn(b,'line')){
+     const line=b.line
+     if(!plain(line,['nx','nz','d'])||Object.keys(line).length!==3||
+        ![line.nx,line.nz,line.d].every(Number.isFinite)||Math.abs(Math.hypot(line.nx,line.nz)-1)>1e-8||
+        !pt(w.a)||!pt(w.b)||!Number.isFinite(w.h))return invalid
+     if(fasciaUnica(line,dist(w.a,w.b),w.h))
+       return 'Sposta o rimuovi la linea di divisione. Lascia almeno 1 mm di muro da ogni lato.'
+     continue
+   }
+   // La linea è relativa alla base del muro, anche sui piani rialzati.
+   if(!Number.isFinite(w.h)||!number(b.height,.001,w.h-.001))
+     return 'Sposta o rimuovi la linea di divisione. Lascia almeno 1 mm di muro sopra e sotto.'
+ }
+ return ''
 }
 // Rigenerando la stanza si può invertire l'asse A → B dello stesso muro.
 // In tal caso cambiano nome sia i due fianchi che le due testate.
-export function copyCoatings(coatings,reversed=false){
+export function copyCoatings(coatings,reversed=false,oldLength){
  const result=copy(coatings)
- return reversed?Object.fromEntries(Object.entries(result).map(([k,v])=>[opposite[k],v])):result
+ if(!reversed)return result
+ return Object.fromEntries(Object.entries(result).map(([k,v])=>{
+   const line=v.band?.line
+   if(!line)return [opposite[k],v]
+   // Lo stesso punto della faccia ha ascissa precedente L − x.
+   if(!Number.isFinite(oldLength))throw Error('Manca la lunghezza del muro da invertire.')
+   const {nx,nz,d}=line
+   const band={...v.band,line:{nx:-nx||0,nz,d:d-nx*oldLength}}
+   return [opposite[k],{...v,band}]
+ }))
 }
 function base(i){
  const item={...i}
@@ -95,7 +139,10 @@ function checkItems(s,ids){
    if(!obj(i)||!unique(i.id)||!color(i.color))return 'Nome, colore o identificativo non valido.'
    if(('label'in i&&!text(i.label,70))||!validMaterial(i))return 'Finitura non valida.'
    if('finish'in i&&(!['wall','floor','solid','face','mesh'].includes(i.kind)||!validFinish(i.finish)))return 'Formato, fuga o posa del materiale non validi.'
-   if('coatings'in i&&(i.kind!=='wall'||!validCoatings(i.coatings)))return 'Rivestimento della faccia del muro non valido.'
+   if('coatings'in i){
+     const issue=coatingIssue(i)
+     if(issue)return issue
+   }
    if('z'in i&&(!['floor','solid','wall'].includes(i.kind)||!number(i.z,-100,100)))return 'Quota di base fuori intervallo.'
    if('hidden' in i&&typeof i.hidden!=='boolean')return 'Visibilità non valida.'
    if('phase'in i&&i.phase!=='demo'&&i.phase!=='new')return 'Fase di lavoro non valida.'
@@ -294,6 +341,16 @@ export function transform(items,{x=0,y=0,z=0,angle=0,scale=1,origin=center(items
    if('h'in i)i.h*=scale
    if(i.kind==='wall'){
      i.t*=scale
+     // La linea segue la scala geometrica, formati e fughe restano reali.
+     if(scale!==1&&i.coatings){
+       i.coatings={...i.coatings}
+       for(const [side,face] of Object.entries(i.coatings))if(face.band){
+         const band={...face.band}
+         if(band.line)band.line={...band.line,d:band.line.d*scale}
+         else band.height*=scale
+         i.coatings[side]={...face,band}
+       }
+     }
      if('cutA'in i){i.cutA*=scale;i.cutB*=scale}
      for(const o of i.openings){
        for(const k of ['w','h','at','sill'])o[k]*=scale
