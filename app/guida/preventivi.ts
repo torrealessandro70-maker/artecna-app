@@ -112,7 +112,7 @@ export const aiutiPreventivi: Record<string, readonly [string, string]> = {
 export const passiPreventivi: Record<string, string[]> = {
   'pr-calcolo': ['pr-formula', 'pr-applica', 'pr-annulla-calcolo'],
   'pr-revisione': ['pr-intervento', 'pr-descrizione', 'pr-um', 'pr-quantita', 'pr-prezzo', 'pr-analisi', 'pr-totale', 'pr-salva', 'pr-excel'],
-  'pr-manuale': ['pr-appunti', 'pr-genera', 'pr-suggerimento', 'pr-cantiere', 'pr-cliente', 'pr-titolo', 'pr-data', 'pr-intervento', 'va-manuale', 'pr-cerca', 'pr-aggiungi-prezzo', 'pr-libera', 'pr-descrizione', 'pr-um', 'pr-quantita', 'pr-prezzo', 'pr-totale', 'pr-stampa', 'pr-salva', 'pr-excel'],
+  'pr-manuale': ['pr-appunti', 'pr-genera', 'pr-suggerimento', 'pr-cliente', 'pr-cantiere', 'pr-titolo', 'pr-data', 'pr-tipo', 'pr-scelta-variante', 'pr-intervento', 'va-manuale', 'pr-cerca', 'pr-aggiungi-prezzo', 'pr-libera', 'pr-descrizione', 'pr-um', 'pr-quantita', 'pr-prezzo', 'pr-totale', 'pr-stampa', 'pr-salva', 'pr-excel'],
   'pr-registro': ['pr-ricerca-registro', 'pr-filtro-origine', 'pr-filtro-stato', 'pr-nuovo', 'pr-manuale', 'pr-da-ai', 'pr-modifica', 'pr-riapri', 'pr-revisione', 'pr-esporta', 'pr-esporta-ai', 'pr-salva-testata'],
   'pr-sopralluogo': ['pr-apri-sopralluogo', 'so-azioni', 'so-genera', 'so-genera-ai', 'so-apri-ai'],
   'pr-variante': ['pr-integrativo', 'pr-scelta-cantiere', 'pr-ritorno'],

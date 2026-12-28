@@ -96,7 +96,7 @@ function Pannello({area,contesto,origine,chiudi}:Props){
           <Opzione icona={<ScanSearch/>} nome="Spiegami" apri={()=>apri(qui?'esplora':'spiega')}
             testo={qui?istruzioni:'Consulta l’elenco dei comandi della sezione.'}/>
           <Opzione icona={<Route/>} nome="Guidami" apri={()=>apri(qui?'scegli':'prova')}
-            testo={qui?'Segui i passaggi sulla pagina o esercitati con un esempio.':'Esercitati passo per passo con dati di esempio.'}/>
+            testo={qui?'Compila i campi della pagina con i suggerimenti della guida o esercitati con un esempio.':'Esercitati passo per passo con dati di esempio.'}/>
           <Opzione icona={<CirclePlay/>} nome="Mostrami" apri={()=>apri('mostra')}
             testo="Segui il cursore in una dimostrazione automatica."/>
         </div>
@@ -106,7 +106,7 @@ function Pannello({area,contesto,origine,chiudi}:Props){
       {modo==='scegli' && <div className="g-scelte">
         <Opzione icona={<Route/>} nome="Con dati di esempio" testo="Prova i passaggi in sicurezza. Nessun dato aziendale viene modificato." apri={()=>apri('prova')}/>
         {qui && <Opzione icona={<MousePointerClick/>} nome="Sulla pagina reale"
-          testo="La guida evidenzia i comandi. Li usi tu e i salvataggi sono reali." apri={()=>apri('pagina')}/>}
+          testo="Compila un campo e la guida ti suggerisce il passo successivo. Il cursore resta dove scrivi. I salvataggi sono reali." apri={()=>apri('pagina')}/>}
       </div>}
       {modo==='spiega'&&!qui&&<Elenco area={sezione}/>}
       {esempio&&<Esercitazione area={sezione} automatico={modo==='mostra'} onFine={torna}/>}

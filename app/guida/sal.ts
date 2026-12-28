@@ -81,7 +81,7 @@ export const aiutiSal: Record<string, readonly [string, string]> = {
 
 export const passiSal: Record<string, string[]> = {
   sal: ['sa-prepara', 'sa-operativo', 'sa-espandi', 'sa-percentuale', 'sa-maturato', 'sa-blocco', 'sa-aggiornamenti', 'sa-residuo', 'sa-riepilogo', 'sa-gestisci-acconti', 'sa-stampa'],
-  'sa-preparazione': ['sa-preventivo', 'sa-selezione', 'sa-gia', 'sa-totale', 'sa-importa', 'sa-varianti', 'sa-mostra-varianti', 'sa-importa-variante', 'sa-nuova', 'sa-nuovo-importo', 'sa-nuova-percentuale', 'sa-nuova-salva'],
+  'sa-preparazione': ['sa-preventivo', 'sa-selezione', 'sa-gia', 'sa-totale', 'sa-importa', 'sa-varianti', 'sa-mostra-varianti', 'sa-importa-variante', 'sa-nuova', 'sa-nuovo-importo', 'sa-nuova-percentuale', 'sa-nuove-note', 'sa-nuova-salva'],
   'sa-tabella': ['sa-descrizione', 'sa-importo', 'sa-rettifica', 'sa-percentuale', 'sa-maturato', 'sa-note', 'sa-riduci'],
   'sa-anteprima': ['sa-detrae', 'sa-iva', 'sa-contratto', 'sa-residuo', 'sa-imponibile', 'sa-richiesta', 'sa-stampa-ora', 'sa-annulla'],
   'sa-acconti': ['sa-acconti-registrati', 'sa-nuovo-acconto', 'sa-modifica-acconto'],

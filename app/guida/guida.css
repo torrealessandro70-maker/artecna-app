@@ -56,7 +56,10 @@
 .g-dinamica .g-barra-dinamica small{display:block;color:var(--ao-text);font-weight:500;margin-top:3px}
 .g-dinamica .g-barra-dinamica select{margin-top:8px}
 .g-dinamica .g-fumetto{pointer-events:none;box-sizing:border-box}
-.g-vivo .g-riga b{color:var(--ao-action);margin-right:auto}
+.g-vivo .g-riga>div{flex:1}
+.g-vivo .g-riga b{display:block;color:var(--ao-action);font-size:.8rem;margin-bottom:2px}
+.g-vivo .g-riga strong{display:block;line-height:1.25;font-size:1rem}
+.g-vivo.g-aiuto p{margin:8px 0;line-height:1.4}
 @media (any-pointer:coarse){
   body:has(.g-dinamica) :is(button[data-guida],button[data-nav-item],summary[data-guida],a[data-guida],.ao-guida-apri,.ao-shell-toggle){
     -webkit-touch-callout:none;user-select:none
@@ -74,6 +77,13 @@
   border-top:4px solid var(--ao-action);font-size:.9rem;
 }
 .g-aiuto[data-alto=true],.ao-app-shell main .g-aiuto[data-alto=true]{top:max(12px,env(safe-area-inset-top));bottom:auto}
+.g-vivo.g-aiuto[popover],.ao-app-shell main .g-vivo.g-aiuto[popover]{
+  max-height:min(var(--g-max,46dvh),350px);
+  bottom:calc(var(--g-bottom,0px) + max(8px,env(safe-area-inset-bottom)))
+}
+.g-vivo.g-aiuto[data-alto=true],.ao-app-shell main .g-vivo.g-aiuto[data-alto=true]{
+  top:calc(var(--g-top,0px) + max(8px,env(safe-area-inset-top)));bottom:auto
+}
 /* In alto lascia liberi il menu principale e la chiusura delle schede. */
 .g-dinamica .g-barra-dinamica[data-alto=true]{
   top:max(66px,env(safe-area-inset-top))
@@ -82,6 +92,16 @@ dialog[open] .g-dinamica .g-barra-dinamica[data-alto=true]{
   top:max(min(18dvh,120px),env(safe-area-inset-top))
 }
 .g-aiuto .g-riga{gap:6px;margin-top:6px}
+.g-vivo.g-aiuto .g-riga:first-child{margin-top:0}
+.g-vivo.g-aiuto .g-riga:last-child{justify-content:space-between}
+@media(max-width:600px),(max-height:520px){
+  .g-vivo.g-aiuto[data-passo] p{display:none}
+  .g-vivo.g-aiuto .g-riga{gap:4px}
+  .g-vivo.g-aiuto .g-riga:last-child button{padding-inline:7px;gap:2px}
+}
+@media(max-width:360px){
+  .g-vivo.g-aiuto .g-riga:last-child svg{display:none}
+}
 .g-aiuto>b{display:block;font-size:.81rem;line-height:1.25;color:var(--ao-action)}
 .g-dinamica .g-aiuto select{flex:1;font-size:.86rem;text-overflow:ellipsis}
 .g-aiuto .g-riga button{flex:none}

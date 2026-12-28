@@ -57,9 +57,9 @@ export const passi: Record<string, string[]> = {
   ...passiSopralluoghi, ...passiQuaderno, ...passiPreventivi,
   ...passiCantieri, ...passiVarianti, ...passiSal,
   agenda: ['ag-apri', 'ag-nuova', 'ag-filtro-cantiere'],
-  'ag-form': ['ag-titolo', 'ag-data', 'ag-inizio', 'ag-fine', 'at-responsabile', 'ag-collega', 'ag-fascicolo', 'ag-salva'],
+  'ag-form': ['ag-titolo', 'ag-testo', 'ag-note', 'ag-data', 'ag-inizio', 'ag-fine', 'ag-tipo', 'ag-stato', 'ag-priorita', 'at-responsabile', 'ag-collega', 'ag-fascicolo', 'ag-salva'],
   attivita: ['at-nuova', 'at-cerca', 'at-scheda'],
-  'at-form': ['at-titolo', 'at-cantiere', 'at-responsabile', 'at-data', 'at-inizio', 'at-fine', 'at-note', 'at-salva', 'at-rapportino'],
+  'at-form': ['at-titolo', 'at-cantiere', 'at-stato', 'at-priorita', 'at-responsabile', 'at-data', 'at-intera', 'at-inizio', 'at-fine', 'at-durata', 'at-note', 'at-testo', 'at-salva', 'at-rapportino'],
   rapportini: ['ra-nuovo', 'ra-cerca', 'ra-filtro-cantiere', 'ra-modifica'],
   'ra-scelta': ['ra-cantiere', 'ra-data', 'ra-apri'],
   'ra-editor': ['ra-esistente', 'ra-aggiungi', 'ra-operaio', 'ra-inizio', 'ra-fine', 'ra-pausa', 'ra-ore', 'ra-note', 'ra-salva'],
@@ -102,15 +102,26 @@ export function comandi(ambito: HTMLElement) {
     n.closest('[data-guida-scope],[data-guida-contesto]') === gruppo && !!aiuti[n.dataset.guida!] && presente(n)))
 }
 
-export function tappe(ambito: HTMLElement) {
+export function tappe(ambito: HTMLElement, origine?: HTMLElement) {
   const elenco = comandi(ambito)
   const chiavi = passi[ambito.dataset.guidaScope!] ?? []
+  // La tappa può esistere una volta per ogni lavorazione o prestazione.
+  // Una voce condizionale di un'altra riga non appartiene a quella in modifica.
+  const riga = origine?.closest(origine.dataset.guida?.startsWith('ra-') ? 'fieldset' : 'tr,li')
+  const gruppo = riga && ambito.contains(riga) ? riga : null
+  const locali = gruppo ? elenco.filter(n => gruppo.contains(n)) : []
   const conRighe = elenco.some(n => n.dataset.guida === 'ra-operaio')
   const conVoci = elenco.some(n => n.dataset.guida === 'pr-descrizione')
   return chiavi.flatMap(k => {
     if (conVoci && ['pr-cerca', 'pr-aggiungi-prezzo', 'pr-libera'].includes(k)) return []
     if (k === 'ra-aggiungi' && conRighe) return []
-    const n = elenco.find(x => x.dataset.guida === k)
+    if (origine?.dataset.guida === k && elenco.includes(origine)) return [origine]
+    const n = locali.find(x => x.dataset.guida === k) ?? elenco.find(x => {
+      if (x.dataset.guida !== k) return false
+      if (!gruppo) return true
+      const altra = x.closest(gruppo.tagName)
+      return !altra || altra.parentElement !== gruppo.parentElement
+    })
     return n ? [n] : []
   })
 }

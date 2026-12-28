@@ -157,7 +157,7 @@ export const passiCantieri: Record<string, string[]> = {
   'ca-analisi': ['ca-apri-analisi'],
   'ca-documento': [
     'ca-cerca', 'ca-seleziona', 'so-carica-documento', 'ca-carica-documento', 'ca-analizza',
-    'so-avvisi', 'so-controlla-computo', 'so-quantita', 'so-prezzo', 'so-conferma-riga', 'so-totale',
+    'so-avvisi', 'so-controlla-computo', 'so-quantita', 'so-um', 'so-prezzo', 'so-conferma-riga', 'so-totale',
     'ca-correggi', 'ca-collega-voci', 'ca-archivia',
   ],
 }

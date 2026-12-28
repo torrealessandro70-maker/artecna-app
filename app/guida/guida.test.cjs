@@ -192,3 +192,56 @@ test('Il tocco breve, il trascinamento, lo zoom e le pressioni interrotte restan
     fine()
   }
 })
+test('Guidami esclude valori incompleti e accetta zero e i decimali del preventivo',()=>{
+  const {compilato}=modulo('compilazione')
+  const campo=(value,validity={valid:true})=>({value,validity,matches:()=>false,hasAttribute:()=>false})
+  assert.equal(compilato(campo('   '),'ag-titolo'),false)
+  assert.equal(compilato(campo('0'),'ra-pausa'),true)
+  assert.equal(compilato(campo('0.5',{stepMismatch:true}),'pr-quantita'),true)
+  assert.equal(compilato(campo('-1',{rangeUnderflow:true,stepMismatch:true}),'pr-quantita'),false)
+  for(const s of ['-2','101','abc','20,1'])assert.equal(compilato(campo(s),'sa-percentuale'),false)
+  assert.equal(compilato(campo('50.4'),'sa-percentuale'),true)
+  assert.equal(compilato({...campo('on'),type:'checkbox',checked:false},'sa-acconto-conferma'),false)
+})
+test('Il suggerimento salta i campi bloccati, si ferma prima di un salvataggio disabilitato e non esegue azioni',()=>{
+  const {seguente}=modulo('compilazione')
+  const nodo=(campo,bloccato=false)=>({matches:s=>s.includes('input')?campo:bloccato})
+  const testo=nodo(true),salva=nodo(false,true),comando=nodo(false)
+  assert.equal(seguente([testo,nodo(true,true),testo],0),2)
+  assert.equal(seguente([testo,salva,comando],0),0)
+  assert.equal(seguente([testo,comando],0),1)
+  assert.equal(seguente([testo],0),0)
+  assert.doesNotMatch(leggi('guida/compilazione.ts'),/\.(?:focus|blur|scrollIntoView|submit|checkValidity)\(/)
+})
+test('Guidami attende la fine della scrittura e annulla i suggerimenti superati',()=>{
+  const eventi=new Map(),tempi=new Map(),esiti=[]
+  const window={
+    addEventListener:(k,fn)=>eventi.set(k,fn), removeEventListener:k=>eventi.delete(k),
+    setTimeout:(fn,ms)=>{tempi.set(fn,ms);return fn},clearTimeout:fn=>tempi.delete(fn),
+  }
+  class Input{
+    constructor(){this.isConnected=true;this.value='voce';this.dataset={guida:'ag-titolo'};this.validity={valid:true}}
+    matches(s){return s==='input,select,textarea,label'}
+    contains(x){return this===x}
+    closest(){return this}
+  }
+  const exports={}
+  vm.runInNewContext(ts.transpileModule(leggi('guida/compilazione.ts'),{compilerOptions:{
+    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
+  }}).outputText,{exports,window,HTMLInputElement:Input})
+  const target=new Input(), invia=k=>eventi.get(k)({type:k,target})
+  const fine=exports.ascoltaCompilazione((n,avanti)=>{if(avanti)esiti.push(n)})
+  const attendi=()=>{for(const t of tempi.keys())t();tempi.clear()}
+  invia('compositionstart');invia('input');attendi()
+  assert.equal(esiti.length,0)
+  invia('compositionend');invia('input');invia('input')
+  assert.deepEqual([...tempi.values()],[650])
+  attendi();assert.deepEqual(esiti,[target])
+  for(const e of ['pointerdown','blur','focusout']){
+    invia('input');invia(e);attendi()
+  }
+  invia('input');target.isConnected=false;attendi()
+  assert.equal(esiti.length,1)
+  invia('input');fine()
+  assert.equal(tempi.size+eventi.size,0)
+})
