@@ -124,3 +124,16 @@ test('Il fumetto si posiziona vicino al comando, anche sui bordi e con la barra 
     }
   }
 })
+test('Fine rimane raggiungibile con Salva bozza sul bordo di uno schermo da 320 px',()=>{
+  const {posizioneAiuto,spostaBarraSeCoperta}=modulo('posizioneAiuto')
+  const schermo={width:320,height:640}, finestra={width:300,height:165}
+  const barra={left:12,width:296,height:90,top:538}
+  const target={left:140,top:612,width:100,height:28}
+  const punto={x:180,y:635}
+  const iniziale=posizioneAiuto(target,finestra,schermo,barra,punto)
+  assert.equal(spostaBarraSeCoperta({...iniziale,...finestra},barra,640,false),true)
+  const spostata={...barra,top:12}
+  const pos=posizioneAiuto(target,finestra,schermo,spostata,punto)
+  assert.equal(spostaBarraSeCoperta({...pos,...finestra},spostata,640,true),false)
+  assert.ok(pos.top>spostata.top+spostata.height && pos.top+finestra.height<target.top)
+})

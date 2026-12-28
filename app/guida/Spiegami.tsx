@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState } from 'react'
 import { ArrowDownToLine, ArrowUpToLine, CircleHelp, X } from 'lucide-react'
 import { aiuti, comandi, mostra, presente } from './percorsi'
 
-import { posizioneAiuto, type Punto } from './posizioneAiuto'
+import { posizioneAiuto, spostaBarraSeCoperta, type Punto } from './posizioneAiuto'
 import { aiutiMenu } from './menu'
 
 const testi = { ...aiuti, ...aiutiMenu }
@@ -181,8 +181,12 @@ export default function Spiegami({ ambito, fine }: { ambito: HTMLElement; fine: 
       Object.assign(anello.style, {
         left:r.left+'px', top:r.top+'px', width:r.width+'px', height:r.height+'px',
       })
-      const pos = posizioneAiuto(r, finestra.getBoundingClientRect(),
-        {width:window.innerWidth, height:window.innerHeight}, comandiGuida.getBoundingClientRect(), punto)
+      const box = finestra.getBoundingClientRect()
+      const strumenti = comandiGuida.getBoundingClientRect()
+      const pos = posizioneAiuto(r, box, {width:window.innerWidth, height:window.innerHeight}, strumenti, punto)
+      if (punto && spostaBarraSeCoperta({...pos,width:box.width,height:box.height}, strumenti, window.innerHeight, alto)) {
+        sposta(!alto)
+      }
       finestra.dataset.lato = pos.lato
       finestra.style.left = pos.left+'px'
       finestra.style.top = pos.top+'px'

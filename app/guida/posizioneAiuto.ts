@@ -4,6 +4,19 @@ type Lato = 'sopra' | 'sotto' | 'sinistra' | 'destra'
 
 const limita = (v: number, min: number, max: number) => Math.max(min, Math.min(v, max))
 
+export function spostaBarraSeCoperta(
+  finestra: Rettangolo, barra: Rettangolo, altezza: number, inAlto: boolean,
+) {
+  const bordo = 8
+  if (finestra.left + finestra.width + bordo <= barra.left ||
+      finestra.left >= barra.left + barra.width + bordo ||
+      finestra.top + finestra.height + bordo <= barra.top ||
+      finestra.top >= barra.top + barra.height + bordo) return false
+  // Sposta la barra una sola volta e lasciala raggiungibile anche dopo l'uscita dal punto.
+  const spazioOpposto = inAlto ? altezza - finestra.top - finestra.height : finestra.top
+  return spazioOpposto >= barra.height + 24
+}
+
 // Il margine lascia spazio alla freccia e al bordo di evidenziazione.
 export function posizioneAiuto(
   r: Rettangolo, finestra: Pick<Rettangolo, 'width' | 'height'>,
