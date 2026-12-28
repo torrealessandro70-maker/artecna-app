@@ -10870,7 +10870,7 @@ textarea:not(.impostazioni-input) {
 
   
 { idUtenteImpostazioni && <NavigationNotifications><CentroNotifiche key={idUtenteImpostazioni} client={supabase}
-  stile={menuButtonStyle(false)} menuImpostazioni={mostraImpostazioni}
+  stile={menuButtonStyle(false)} utente={idUtenteImpostazioni}
   onApriScadenza={apriScadenzaDaNotifica} onApriAgenda={apriAgendaDaNotifica} onApriSopralluogo={apriSopralluogoDaNotifica} onApriRapportino={apriRapportinoDaNotifica} onApriDebito={apriDebitoDaNotifica} onContatori={aggiornaBadgeNotifiche} destinazioneAssente={notificaNonDisponibile?.utente === idUtenteImpostazioni ? notificaNonDisponibile?.numero : undefined} /></NavigationNotifications> }
 {menuAperto === 'impostazioni' && (
   <div className="ao-nav-preferences">
@@ -10894,6 +10894,8 @@ textarea:not(.impostazioni-input) {
     </label>
 
     <AppearanceLauncher />
+    <button type="button" data-nav-leaf="true" style={buttonSecondary}
+      onClick={() => window.dispatchEvent(new Event('artecna:preferenze-notifiche'))}>Notifiche</button>
     <BackupOnline db={supabase} utente={utente.id} nome={nomeApp} />
     <button type="button" style={buttonSecondary} onClick={() => setBackupFotoAperto(true)}>Backup foto</button>
 <label style={{ color: 'white' }}>
@@ -11291,6 +11293,8 @@ textarea:not(.impostazioni-input) {
     </label>
 
     <AppearanceLauncher />
+    <button type="button" data-nav-leaf="true" style={buttonSecondary}
+      onClick={() => window.dispatchEvent(new Event('artecna:preferenze-notifiche'))}>Notifiche</button>
     <BackupOnline db={supabase} utente={utente.id} nome={nomeApp} />
     <button type="button" style={buttonSecondary} onClick={() => setBackupFotoAperto(true)}>Backup foto</button>
     <label style={{ color: '#f3f4f6', fontSize: 13 }}>

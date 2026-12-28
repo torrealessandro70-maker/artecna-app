@@ -1,0 +1,107 @@
+import 'server-only'
+import { createHash, randomUUID } from 'node:crypto'
+import { NextRequest, NextResponse } from 'next/server'
+import { chiavePubblica, inviaPush, validaIscrizione, type Iscrizione } from './trasporto'
+
+export const runtime = 'nodejs'
+export const dynamic = 'force-dynamic'
+export const maxDuration = 40
+
+const progetto = 'https://axuiaiglbahygsmeoypy.supabase.co'
+const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
+const categorie = new Set(['licenze','foto','consegne','agenda','sopralluoghi','scadenziario','pagamenti_fornitori','fatture_da_emettere','rapportini'])
+type Consegna = {id:string, iscrizione:Iscrizione, numero:number, categoria:string}
+type Risultato = { ok:boolean, errore?:string, invii?:Consegna[], numero?:number, attivo?:boolean,
+  titolare?:boolean, extra?:Record<string,number>, categorie?:string[], fino?:string }
+
+function risposta(dati:object, status=200) {
+  return NextResponse.json(dati,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
+}
+function errore(nome:string) {
+  const codici:Record<string,number>={sessione:401,negato:403,dati:400,limite:409,frequenza:429,scaduta:410}
+  return risposta({ok:false,errore:nome},codici[nome]||503)
+}
+async function registro(key:string,p:object):Promise<Risultato> {
+  const r=await fetch(progetto+'/rest/v1/rpc/artecna_push_v1',{
+    method:'POST',headers:{apikey:key,Authorization:'Bearer '+key,'Content-Type':'application/json'},
+    body:JSON.stringify({p}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(9000),
+  })
+  if(!r.ok) throw new Error()
+  const esito=await r.json()
+  if(typeof esito?.ok!=='boolean') throw new Error()
+  return esito
+}
+
+// L'unico parametro accettato dal pianificatore è un UUID monouso. Le destinazioni
+// e i conteggi sono selezionati dal registro, mai dal chiamante.
+async function distribuisci(key:string,id:string) {
+  const risultato=await registro(key,{azione:'ritira',id})
+  if(!risultato.ok || !Array.isArray(risultato.invii)) return errore('negato')
+  const esiti=await Promise.all(risultato.invii.map(async ({id,iscrizione,categoria,numero})=>({
+    id, esito:await inviaPush(iscrizione,{id,categoria,numero}),
+  })))
+  if(esiti.length && !(await registro(key,{azione:'esiti',esiti})).ok) return errore('rete')
+  return risposta({ok:true})
+}
+
+export async function POST(req:NextRequest) {
+  if(req.headers.get('content-type')?.split(';')[0]!=='application/json' || Number(req.headers.get('content-length'))>8192)
+    return errore('dati')
+  let corpo
+  try {
+    const testo=await req.text()
+    if(testo.length>8192) return errore('dati')
+    corpo=JSON.parse(testo)
+  } catch { return errore('dati') }
+  const key=process.env.SUPABASE_SERVICE_ROLE_KEY
+  if(!key || process.env.NEXT_PUBLIC_ARTECNA_LAB_MODE==='true' ||
+    (process.env.VERCEL_ENV && process.env.VERCEL_ENV!=='production') || !chiavePubblica()) return errore('rete')
+  try {
+    const azione=corpo?.azione
+    if(azione==='distribuisci') {
+      if(req.headers.has('origin') || typeof corpo.id!=='string' || !uuid.test(corpo.id)) return errore('negato')
+      return await distribuisci(key,corpo.id)
+    }
+    if(req.headers.get('origin')!==req.nextUrl.origin ||
+      (req.headers.has('sec-fetch-site') && req.headers.get('sec-fetch-site')!=='same-origin')) return errore('negato')
+    if(!['stato','salva','lette','disattiva','prova'].includes(azione)) return errore('dati')
+    const token=req.headers.get('authorization')
+    if(!token || !/^Bearer [A-Za-z0-9._-]{20,8192}$/.test(token)) return errore('sessione')
+    const auth=await fetch(progetto+'/auth/v1/user',{cache:'no-store',redirect:'error',signal:AbortSignal.timeout(7000),
+      headers:{apikey:key,Authorization:token}})
+    if(!auth.ok) return errore([401,403].includes(auth.status)?'sessione':'rete')
+    const user=await auth.json()
+    if(!uuid.test(user?.id) || user.is_anonymous) return errore('sessione')
+    const p:Record<string,unknown>={azione,utente:user.id}
+    let iscrizione:Iscrizione|undefined
+    if(azione!=='stato' || corpo.iscrizione!=null) {
+      if(!validaIscrizione(corpo.iscrizione)) return errore('dati')
+      const {endpoint,keys:{auth,p256dh}}=corpo.iscrizione
+      iscrizione={endpoint,keys:{auth,p256dh}}
+      p.iscrizione=iscrizione
+      p.impronta=createHash('sha256').update(endpoint).digest('hex')
+    }
+    if(azione==='salva') {
+      const lista=corpo.categorie
+      if(!Array.isArray(lista) || !lista.length || lista.length>categorie.size || !lista.every(c=>categorie.has(c))) return errore('dati')
+      p.categorie=[...new Set(lista)]
+    }
+    if(azione==='lette') {
+      if(typeof corpo.fino!=='string' || !Number.isFinite(Date.parse(corpo.fino))) return errore('dati')
+      p.fino=corpo.fino
+    }
+    const r=await registro(key,p)
+    if(!r.ok) return errore(r.errore||'rete')
+    if(azione==='prova' && iscrizione) {
+      if(!r.attivo) return errore('negato')
+      const esito=await inviaPush(iscrizione,{id:randomUUID(),categoria:'prova',numero:r.numero||0})
+      if(esito==='scaduta') {
+        await registro(key,{...p,azione:'disattiva'})
+        return errore('scaduta')
+      }
+      if(esito!=='ok') return errore('invio')
+    }
+    const {attivo,titolare,categorie:scelte,extra,numero,fino}=r
+    return risposta({ok:true,attivo,titolare,categorie:scelte,extra,numero,fino,chiave:chiavePubblica()})
+  } catch { return errore('rete') }
+}
