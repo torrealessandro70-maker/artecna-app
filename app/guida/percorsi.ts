@@ -65,6 +65,11 @@ export const passi: Record<string, string[]> = {
 }
 
 export function presente(n: HTMLElement) {
+  // Un <details> chiuso può conservare i rettangoli dei figli. Solo il
+  // primo sommario e i suoi controlli rimangono accessibili.
+  for (let d = n.parentElement?.closest('details:not([open])'); d; d = d.parentElement?.closest('details:not([open])')) {
+    if (!d.querySelector(':scope > summary')?.contains(n)) return false
+  }
   return n.getClientRects().length > 0 && getComputedStyle(n).visibility !== 'hidden'
 }
 
@@ -87,6 +92,10 @@ export function comandi(ambito: HTMLElement) {
   const gruppi = [ambito]
   if (chiave === 'ca-scheda' || chiave === 'sal') {
     gruppi.push(...document.querySelectorAll<HTMLElement>('[data-guida-contesto="'+chiave+'"]'))
+  }
+  // In Economia gli acconti restano visibili anche a «SAL dettagliato» chiuso.
+  if (chiave === 'ca-scheda') {
+    gruppi.push(...ambito.querySelectorAll<HTMLElement>('[data-guida-contesto="sal"]'))
   }
   return gruppi.flatMap(gruppo => Array.from(gruppo.querySelectorAll<HTMLElement>('[data-guida]')).filter(n =>
     n.closest('[data-guida-scope],[data-guida-contesto]') === gruppo && !!aiuti[n.dataset.guida!] && presente(n)))

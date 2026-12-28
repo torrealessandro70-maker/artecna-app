@@ -147,11 +147,11 @@ export const passiCantieri: Record<string, string[]> = {
     'ca-panoramica', 'ca-quaderno', 'ca-lavori', 'ca-documenti', 'ca-economia', 'ca-varianti', 'ca-fascicolo-scheda', 'ca-timeline',
     'ca-rapide', 'ca-rapportini', 'ca-nuovo-rapportino', 'ca-operaio', 'ca-materiale', 'ca-attrezzatura', 'ca-eventi',
     'ca-carica-documento', 'ca-apri-analisi', 'ca-accordo', 'ca-accordo-documento', 'ca-contratto-anteprima', 'ca-preventivi',
-    'ca-aggiornato', 'ca-maturato', 'ca-richiedere', 'ca-costi', 'ca-sal-acconti', 'ca-sal-dettagliato', 'ca-lavori-economia',
+    'ca-aggiornato', 'ca-maturato', 'ca-richiedere', 'ca-costi', 'ca-sal-acconti', 'sa-gestisci-acconti', 'ca-sal-dettagliato', 'ca-lavori-economia',
   ],
   'ca-fascicolo': [
     'ca-cerca', 'ca-conclusi', 'ca-seleziona', 'ca-fascicolo-documenti', 'ca-rapportini', 'ca-sal',
-    'ca-fascicolo-economia', 'ca-attivita', 'ca-operazioni', 'ca-aggiorna', 'ca-importa',
+    'ca-fascicolo-economia', 'ca-attivita', 'ca-operazioni', 'ca-nuovo-rapportino', 'sa-gestisci-acconti', 'ca-aggiorna', 'ca-importa',
     'ca-carica-preventivo', 'ca-apri-analisi', 'ca-preventivi', 'ca-revisione', 'ca-dal', 'ca-al', 'ca-ritorno-fascicolo',
   ],
   'ca-analisi': ['ca-apri-analisi'],

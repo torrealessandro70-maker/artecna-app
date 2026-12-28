@@ -70,6 +70,7 @@ test('G4 distingue cantieri, varianti e SAL anche dentro una finestra della sche
     assert.ok(passi[scope]?.length,scope)
   }
   assert.equal(percorsoMenu('cantieri'),'Cantieri → Elenco')
+  for (const scheda of ['ca-scheda','ca-fascicolo','sal']) assert.ok(passi[scheda].includes('sa-gestisci-acconti'))
   assert.ok(percorsoMenu('varianti').endsWith('→ Varianti'))
   assert.ok(percorsoMenu('sal').endsWith('→ SAL'))
   assert.ok(aiuti['va-conferma'] && aiuti['pr-salva'])
