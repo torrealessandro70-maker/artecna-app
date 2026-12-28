@@ -1,5 +1,6 @@
+import {porte,partiPorta} from './porte.js'
 import {id} from './geometry.js'
-import {finestre,partiFinestra,coloriInfissi,frame,handle} from './finestre.js'
+import {finestre,partiFinestra,coloriInfissi,frame} from './finestre.js'
 
 // Le misure sono gli ingombri esterni, in metri. I pezzi sono definiti
 // in frazioni del volume, con l'origine al centro della base e fronte +Y.
@@ -28,7 +29,7 @@ const circle=(x,y,w,d,sides=16)=>Array.from({length:sides},(_,i)=>{
   const t=i*2*Math.PI/sides
   return [x+w*(1+Math.cos(t))/2,y+d*(1+Math.sin(t))/2]
 })
-export function creaStruttura(key,{w,d,h,z,n}){
+export function creaStruttura(key,{w,d,h,z,n,glazing}){
   const name=modelliStrutture.find(m=>m.key===key).name
   const items=[]
   const part=(shape,mat)=>items.push({id:id(),label:name,color:swatches[mat],material:coating[mat]||mat,...shape})
@@ -57,7 +58,7 @@ export function creaStruttura(key,{w,d,h,z,n}){
   const front=(poly,y,p,m)=>shell(poly.map(([u,v])=>[u,y+p,v]),poly.map(([u,v])=>[u,y,v]),m)
   const side=(poly,x,l,m)=>shell(poly.map(([u,v])=>[x,u,v]),poly.map(([u,v])=>[x+l,u,v]),m)
   const disc=(x,y,a,l,p,s,m,k)=>front(circle(x,a,l,s,k),y,p,m)
-  builders.get(key)({box,cyl,front,side,disc,shell,prism,n})
+  builders.get(key)({box,cyl,front,side,disc,shell,prism,n,glazing})
   return {name,items}
 }
 
@@ -66,40 +67,9 @@ for(const {key,name,w,d,h,z} of finestre.values()){
   infisso(key.slice(3),name,w,d,h,parts=>partiFinestra(key,parts),null,z)
 }
 
-for(const [code,name,leaves,panels,finish] of [
-  ['liscia','Porta interna liscia',1,0,oak],
-  ['pannelli','Porta a due bugne',1,2,wood],
-  ['vetro','Porta con vetro satinato',1,1,white],
-  ['inglese','Porta inglesina a riquadri',1,6,white],
-  ['doppia','Porta doppia a battente',2,3,wood],
-  ['balcone','Portafinestra a due ante',2,1,white],
-  ['blindata','Porta blindata con spioncino',1,4,steel],
-  ['tagliafuoco','Porta con maniglione antipanico',1,0,'rosso']
-]){
-  infisso('porta-'+code,name,.91*leaves,.16,2.15,({box,disc})=>{
-    const jamb=.065/leaves
-    frame(box,jamb,.033,false,finish)
-    const span=(1-2*jamb)/leaves
-    each(leaves,i=>{
-      const x=jamb+i*span
-      if(finish===white){
-        both(j=>box(x+j*span*.88,.23,0,span*.12,.57,.967,white))
-        box(x+.12*span,.23,0,.76*span,.57,.13,white)
-        box(x+.12*span,.23,.9,.76*span,.57,.067,white)
-        box(x+.12*span,.41,.13,.76*span,.08,.77,glass)
-        if(panels===6){
-          box(x+.48*span,.49,.13,.04*span,.24,.77,white)
-          both(j=>box(x+.12*span,.49,.37+j*.26,.76*span,.24,.022,white))
-        }
-      }else{
-        box(x,.21,0,span,.53,.967,finish)
-        each(panels,j=>box(x+.14*span,.74,.08+j*.84/panels,.72*span,.06,.7/panels,finish===steel?'grafite':oak))
-        if(finish===steel)disc(.48,.8,.68,.04,.16,.017,'sole')
-      }
-      if(code==='tagliafuoco')box(.16,.74,.44,.68,.26,.044,'grafite')
-      else handle(box,x+span*(i?.067:.93),.48,i?1:-1)
-    })
-  })
+for(const {key,name,w,d,h,repeat} of porte.values()){
+  infisso(key.slice(3),name,w,d,h,parts=>partiPorta(key,parts,parts.glazing?
+    {glazing:parts.glazing==='solid'?'':parts.glazing}:null),repeat)
 }
 
 infisso('oblo','Finestra a oblò',.8,.12,.8,({disc})=>{
@@ -135,11 +105,6 @@ infisso('avvolgibile','Tapparella e cassonetto',1.4,.28,1.8,({box,n})=>{
   both(i=>box(i*.965,.1,0,.035,.28,.86,steel))
   each(n,i=>box(.035,.12,.86*i/n,.93,.12,.843/n,stone))
 },['Stecche',22,4,42])
-infisso('sezionale','Portone sezionale per garage',2.7,.18,2.35,({box,n})=>{
-  frame(box,.035,.042,false,'grafite')
-  each(n,i=>box(.035,.04,.958*i/n,.93,.68,.947/n,white))
-  each(3,i=>box(.08+i*.29,.72,1-1.6/n,.26,.28,.35/n,glass))
-},['Pannelli',5,3,10])
 infisso('vetrina','Vetrina con ingresso laterale',3.6,.18,2.9,({box})=>{
   frame(box,.025,.035,true,steel)
   box(.025,.2,.035,.61,.29,.93,glass)
@@ -147,13 +112,6 @@ infisso('vetrina','Vetrina con ingresso laterale',3.6,.18,2.9,({box})=>{
   box(.655,.2,.035,.32,.29,.93,glass)
   box(.655,0,.77,.32,.8,.025,steel)
   box(.685,.49,.31,.012,.51,.22,'grafite')
-})
-infisso('scorrevole','Porta vetrata scorrevole',2.7,.18,2.3,({box})=>{
-  both(i=>{
-    const x=i*.47,y=i*.5
-    both(j=>{box(x+.5*j,y,0,.03,.5,1,steel);box(x+.03,y,.97*j,.47,.5,.03,steel)})
-    box(x+.03,y+.19,.03,.47,.08,.94,glass)
-  })
 })
 infisso('davanzale','Davanzale con gocciolatoio',1.45,.36,.055,({side})=>{
   side([[0,.18],[.79,.18],[.79,.35],[.85,.35],[.85,0],[1,0],[1,.77],[0,1]],0,1,'marmo')

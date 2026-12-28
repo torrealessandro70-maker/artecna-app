@@ -3,6 +3,11 @@ import { id } from './geometry.js'
 import { localLibrary } from './libreria.js'
 import { camera, fit, overlays } from './view.js'
 import { render } from './render.js'
+import { porte,portaNelMuro,infissoColori } from './porte.js'
+import { finishes } from './project.js'
+import { modelliScale,creaScala } from './scale.js'
+import { modelliCoperture,creaCopertura } from './coperture.js'
+import { modelliSuperfici,creaSuperficie,campioni } from './superfici.js'
 import { modelliInterni,creaInterno } from './interni.js'
 import { modelliStrutture,creaStruttura } from './strutture.js'
 import { finestre,finestraNelMuro } from './finestre.js'
@@ -38,7 +43,7 @@ export const catalogo = modelli.map(([key,name,cat,w,d,h,rw,rd,rh,optional])=>{
   if(optional)fields.push(optional)
   fields.push(['z',key==='tetto'?'Quota alla gronda':'Quota di base',quota[key]||0,0,15])
   return {key,name,cat,fields}
-}).concat(modelliInterni,modelliStrutture)
+}).concat(modelliInterni,modelliStrutture,modelliScale,modelliCoperture,modelliSuperfici)
 
 export function creaOggetto(key,options={}){
   const model=catalogo.find(m=>m.key===key)
@@ -52,8 +57,11 @@ export function creaOggetto(key,options={}){
     }
     params[k]=value
   }
+  if(key.startsWith('sc-'))return creaScala(key,{...params,mirror:!!options.mirror})
+  if(key.startsWith('cp-'))return creaCopertura(key,params)
+  if(key.startsWith('pv-'))return creaSuperficie(key,params)
   if(key.startsWith('in-'))return creaInterno(key,params)
-  if(key.startsWith('ed-'))return creaStruttura(key,params)
+  if(key.startsWith('ed-'))return creaStruttura(key,{...params,glazing:options.glazing})
   const {w,d,h,z,n,s}=params,{legno,rovere,ferro,pietra,bianco,calce}=colors
   const items=[], label=model.name
   const X=w/2,Y=d/2
@@ -212,19 +220,29 @@ const count=n=>n===1?'1 elemento':n+' elementi'
 
 // Per le selezioni personali usiamo il disegnatore completo. La proiezione
 // dei modelli predefiniti non comprende muri, fori, facce e linee in quota.
-function drawSelection(canvas,items,large=false){
-  const scene={items},v={plan:false,az:.59,el:.55}
+function drawSelection(canvas,items,large=false,standard=false){
+  const scene={items},v={plan:false,az:standard ? .47 : .59,el:standard ? .44 : .55}
   const w=540,h=330
   canvas.width=large?w:w/2;canvas.height=large?h:h/2
   const ctx=canvas.getContext('2d')
   if(!large)ctx.scale(.5,.5)
   fit(v,scene,w,h)
+  if(standard){
+    const base=camera(w,h,{...v,unit:1,center:{x:0,y:0,z:0},dx:0,dy:0})
+    const cloud=items.flatMap(i=>i.vertices||i.points.flatMap(p=>[p,p].map((q,k)=>({...q,z:i.z+k*i.h}))))
+    const ps=cloud.map(p=>base.project(p.x,p.y,p.z))
+    const limits=k=>[Math.min(...ps.map(p=>p[k])),Math.max(...ps.map(p=>p[k]))]
+    const [x,X]=limits('x'),[y,Y]=limits('y')
+    v.center={x:0,y:0,z:0}
+    v.unit=.87*Math.min(w/Math.max(.001,X-x),h/Math.max(.001,Y-y))
+    v.dx=(w-x-X)*v.unit/2;v.dy=(h-y-Y)*v.unit/2
+  }
   const cam=camera(w,h,v)
   render(ctx,scene,cam,{grid:false,cut:false})
-  overlays(ctx,cam,{draft:[],scene,showAxis:false})
+  if(!standard)overlays(ctx,cam,{draft:[],scene,showAxis:false})
 }
 
-export function apriCatalogo(onPlace,{selection=[],name='',onWindow}={}){
+export function apriCatalogo(onPlace,{selection=[],name='',onWindow,onSurface}={}){
   const dialog=document.createElement('dialog')
   dialog.className='q3dialog q3catalog'
   dialog.setAttribute('aria-labelledby','q3catTitle')
@@ -241,7 +259,9 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow}={}){
       <p class="q3local" role="status"></p><p class="q3warn q3storage" role="alert"></p>
       <div class="q3assets"><p hidden></p></div>
     </div><div class="q3settings"><div class="q3focus"></div><h3></h3>
-      <div class="q3params"></div><p class="q3details"></p>
+      <div class="q3params"></div>
+      <div class="q3custom q3params"></div><p class="q3details"></p>
+      <button class="q3applySurface soft" hidden>Applica finitura alla selezione</button>
       <div class="q3manage"><button class="q3rename plain">Rinomina</button><button class="q3remove plain">Rimuovi</button></div>
       <p class="q3warn" role="alert"></p>
     </div></div>
@@ -259,6 +279,7 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow}={}){
   const input=el('#q3objectName'),focus=el('.q3settings .q3focus'),warn=el('.q3settings .q3warn')
   const saveButton=el('.q3save')
   const free=el('.q3free'),add=el('.q3add')
+  const custom=el('.q3custom'),apply=el('.q3applySurface')
   const selectCategory=el('.q3category select')
   for(const cat of categories)selectCategory.add(new Option(cat,cat))
   selectCategory.onchange=()=>setCategory(selectCategory.value)
@@ -287,6 +308,27 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow}={}){
   saveButton.disabled=!store||!selection.length
   saveButton.title=selection.length?'Salva '+count(selection.length)+' su questo dispositivo':'Seleziona prima gli elementi nel disegno'
   function close(){dialog.close()}
+  function configure(model){
+    const key=model.key
+    const door=porte.get(key),frame=door||finestre.get(key)
+    const {items}=creaOggetto(key)
+    const bands=new Set(items.map(i=>i.material||'plain'))
+    const options=(keys,labels)=>keys.map(k=>'<option value="'+k+'">'+labels(k)+'</option>').join('')
+    const palette=frame?['rovere','noce','metallo','intonaco','pietra','marmo']:
+      ['rovere','noce','metallo','intonaco','cemento','pietra','marmo','mattone','tegole','vetro']
+    const color=(frame&&infissoColori[frame.mat])||campioni.get(key)?.color||items[0].color
+    custom.innerHTML=(!frame&&bands.size>1?
+      '<label>Parti da modificare<select id="q3Part"><option value="all">Tutte le parti</option>'+
+      options([...bands],k=>finishes[k]?.[0]||'Senza materiale')+'</select></label>':'')+
+      '<label>'+(frame?'Materiale telaio':'Materiale')+'<select id="q3Material"><option value="">Originale</option>'+
+      options(palette,k=>finishes[k][0])+'</select></label>'+
+      '<label>Colore<input type="color" id="q3CustomColor" value="'+color+'"></label>'+
+      (frame&&door?.style!=='roller'?'<label>'+(door?'Anta':'Vetro')+'<select id="q3Glass">'+
+        (door?'<option value="solid">Piena</option>':'')+
+        '<option value="clear">Vetro trasparente</option><option value="frosted">Vetro satinato</option></select></label>':'')+
+      (key.startsWith('sc-')?'<label class="q3ratio"><input id="q3Mirror" type="checkbox">Inverti lato della scala</label>':'')
+    if(el('#q3Glass'))el('#q3Glass').value=door?door.glazing||'solid':'clear'
+  }
   function refresh(){
     try{
       const data={}
@@ -294,25 +336,62 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow}={}){
         const key=field.dataset.param
         data[key]=key==='n'?Number(field.value.trim().replace(',','.')):parseLength(field.value)
       }
+      data.mirror=!!el('#q3Mirror')?.checked
+      data.glazing=el('#q3Glass')?.value
       object=creaOggetto(current.key,data)
-      opening=free.hidden?null:finestraNelMuro(current.key,data)
+      opening=free.hidden?null:porte.has(current.key)?portaNelMuro(current.key,data):finestraNelMuro(current.key,data)
+      const mat=el('#q3Material')?.value
+      const color=el('#q3CustomColor')?.dataset.changed?el('#q3CustomColor').value:mat?finishes[mat][1]:null
+      const target=el('#q3Part')?.value
+      const pane=el('#q3Glass')?.value
+      if(opening){
+        if(color)opening.frameColor=color
+        if(mat)opening.frameFinish=mat
+        if(opening.doorType&&pane){
+          if(pane==='solid')delete opening.glazing
+          else opening.glazing=pane
+        }
+        if(opening.windowType&&pane==='frosted')opening.paneTone=pane
+      }
+      for(const i of object.items){
+        if(i.material==='vetro'&&pane!=='solid'){
+          i.color=pane==='frosted'?'#dce8e7':i.color
+          i.display={mode:'transparent',opacity:pane==='frosted'?74:36}
+          if(opening)continue
+        }
+        if(target&&target!=='all'&&(i.material||'plain')!==target)continue
+        if(color)i.color=color
+        if(mat){
+          i.material=mat
+          if(mat==='vetro')i.display={mode:'transparent',opacity:38}
+          else if(i.display?.mode==='transparent')delete i.display
+        }
+      }
+      apply.disabled=false
       add.disabled=free.disabled=false
       warn.textContent=''
-      focus.innerHTML=preview(object.items)
-      el('.q3details').textContent=opening?'Il davanzale si misura dalla base del muro. Posa libera lascia il muro intatto.':
+      const canvas=document.createElement('canvas')
+      focus.replaceChildren(canvas)
+      drawSelection(canvas,object.items,true,true)
+      el('.q3details').textContent=opening?.doorType?'Tocca il muro per creare il vano. La quota di base vale solo per la posa libera.':
+        campioni.has(current.key)?'Modulo '+areaText(data.w*(current.cat==='Rivestimenti'?data.h:data.d))+'. Per applicare la finitura a una superficie esistente, selezionala prima di aprire la Libreria.':
+        current.key.startsWith('sc-')?'Alzata '+lengthText(data.h/data.n)+' · '+data.n+' alzate. Modello indicativo, verifica le misure di progetto.':
+        opening?'Il davanzale si misura dalla base del muro. Posa libera lascia il muro intatto.':
         ['ed-oblo','ed-finestra-arco'].includes(current.key)?'Solo posa libera. Il muro accetta aperture rettangolari.':
         current.key==='scala'?'Alzata '+lengthText(data.h/data.n)+' · Pedata '+lengthText(data.d/data.n):
         current.key==='tetto'?'Pendenza '+fmt(200*data.h/data.d)+'% · Superficie '+areaText(2*data.w*Math.hypot(data.d/2,data.h)):
         'Ingombro in pianta '+formatLength(data.w)+' × '+lengthText(data.d)
     }catch(e){
-      object=opening=null;warn.textContent=e.message;add.disabled=free.disabled=true
+      object=opening=null;warn.textContent=e.message;apply.disabled=add.disabled=free.disabled=true
       el('.q3details').textContent=''
     }
   }
   function select(key){
     current=assets.get(key)
     opening=null
-    free.hidden=!onWindow||!!current.items||!finestre.has(key)
+    custom.replaceChildren()
+    apply.hidden=!campioni.has(key)||!onSurface||!selection.some(i=>i.kind!=='path')
+    free.hidden=!onWindow||!!current.items||!finestre.has(key)&&!porte.has(key)
     add.textContent=free.hidden?'Posiziona nel disegno':'Inserisci nel muro'
     for(const b of all('[data-asset]'))b.setAttribute('aria-pressed',String(b.dataset.asset===key))
     el('.q3settings h3').textContent=current.name
@@ -337,7 +416,8 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow}={}){
       else drawSelection(canvas,current.items,true)
       el('.q3details').textContent=count(current.items.length)+' · '+(base?'Le misure valgono per la copia.':'Muri e aperture mantengono le misure salvate.')
     }else{
-      el('.q3params').innerHTML=current.fields.map(([k,label,value])=>'<label>'+(!free.hidden&&k==='z'?'Davanzale':label)+(k==='n'?'':' ('+unit()+')')+'<input autocomplete="off" inputmode="'+(k==='n'?'numeric':'text')+'" type="text" maxlength="24" value="'+(k==='n'?String(value):formatLength(value))+'" data-param="'+k+'"></label>').join('')
+      el('.q3params').innerHTML=current.fields.map(([k,label,value])=>'<label>'+(!free.hidden&&finestre.has(key)&&k==='z'?'Davanzale':label)+(k==='n'?'':' ('+unit()+')')+'<input autocomplete="off" inputmode="'+(k==='n'?'numeric':'text')+'" type="text" maxlength="24" value="'+(k==='n'?String(value):formatLength(value))+'" data-param="'+k+'"></label>').join('')
+      configure(current)
       refresh()
     }
   }
@@ -352,7 +432,10 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow}={}){
       star.title=(favorite?'Togli dai preferiti':'Aggiungi ai preferiti')+' · '+m.name
       star.setAttribute('aria-label',star.title)
       const match=category==='Tutti'||category===m.cat||category===stars&&favorite
-      b.parentElement.hidden=b.hidden=!match||!searchText(m.name+' '+m.cat).includes(term)
+      const aliases=m.key==='sc-fazzoletti'?'fazzoletti ventaglio':m.key==='sc-rettilinea'?'dritta diritta':
+        m.key.startsWith('sc-')?'scala':porte.has(m.key)?'porte serramenti infissi':finestre.has(m.key)?'finestre serramenti infissi':''
+      const keywords=searchText(m.name+' '+m.cat+' '+aliases)
+      b.parentElement.hidden=b.hidden=!match||!term.split(/\s+/).every(t=>keywords.includes(t))
       if(!b.hidden){
         if(!found)found=m
         if(m===current)selected=true
@@ -366,7 +449,7 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow}={}){
       category===stars?'I preferiti sono salvati solo in questo browser.':''
     el('.q3settings').hidden=!found
     if(!found){
-      add.disabled=free.hidden=true
+      add.disabled=free.hidden=apply.hidden=true
       add.textContent='Posiziona nel disegno'
       current=object=opening=null
     }
@@ -382,6 +465,7 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow}={}){
   function thumbnail(button){
     const m=assets.get(button.dataset.asset)
     if(m.items)drawSelection(button.firstElementChild,m.items)
+    else if(/^(in-|ed-|cp-|sc-|pv-)/.test(m.key))drawSelection(button.firstElementChild,creaOggetto(m.key).items,false,true)
     else button.firstElementChild.outerHTML=preview(creaOggetto(m.key).items)
   }
   const lazy=typeof IntersectionObserver==='undefined'?null:new IntersectionObserver(entries=>{
@@ -464,6 +548,23 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow}={}){
   el('.q3back').onclick=()=>editing(false)
   dialog.oncancel=e=>{if(!editor.hidden){e.preventDefault();editing(false)}}
   el('.q3params').oninput=e=>{if(e.target.dataset.param)refresh()}
+  custom.oninput=e=>{
+    const tint=el('#q3CustomColor')
+    if(e.target===tint)tint.dataset.changed='yes'
+    if(e.target.id==='q3Material'){
+      delete tint.dataset.changed
+      tint.value=finishes[e.target.value]?.[1]||tint.defaultValue
+    }
+    refresh()
+  }
+  apply.onclick=()=>{
+    if(!object)return
+    const sample=campioni.get(current.key)
+    const material=el('#q3Material').value||current.key.replaceAll('-','_')
+    const tint=el('#q3CustomColor')
+    const color=tint.dataset.changed?tint.value:finishes[material]?.[1]||sample.color
+    if(onSurface(material,color)!==false)close()
+  }
   search.oninput=filter
   for(const b of all('[data-cat]'))b.onclick=()=>setCategory(b.dataset.cat)
   add.onclick=free.onclick=event=>{

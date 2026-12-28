@@ -189,10 +189,8 @@ export function pannelloMuri({scene,keys,request,defaults,side,field,val,askForm
           h:exact('convertOpeningHeight',initial.h,.1),
           sill:door?0:exact('convertSill',initial.sill),at:manual?val('convertAt',0):initial.at}
         if(door&&opening.glazing)vano.glazing=opening.glazing
-        if(!door&&opening.windowType){
-          vano.windowType=opening.windowType
-          vano.depth=opening.depth
-        }
+        for(const k of ['windowType','doorType','panels','depth','frameColor','frameFinish','paneTone'])
+          if(k in opening)vano[k]=opening[k]
       }
       q('#convertSummary').innerHTML=riepilogo(current)
       anteprima(canvas,current,hit?.index,vano,plan)

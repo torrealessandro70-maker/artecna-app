@@ -37,10 +37,11 @@ function extents(scene) {
   // Anche i giunti obliqui e le ante di porte e finestre possono superare gli assi.
   const {faces,floors,symbols}=geometry({plan:true,az:0,el:Math.PI/2},scene,{})
   for(const face of [...faces,...floors])face.v.forEach(add)
-  for(const {i,j,pt,arc,tilt} of symbols) {
+  for(const {i,j,pt,arc,tilt,second} of symbols) {
     for(const t of [i,j])for(const side of [-1,1])add(pt(t,side))
     const outline=arc??tilt
     outline.forEach(add)
+    second?.forEach(add)
   }
   for(const item of scene.items)if(item.kind==='path')item.points.forEach(add)
   for(const mark of scene.meta?.marks||[]){

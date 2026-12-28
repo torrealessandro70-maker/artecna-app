@@ -15,6 +15,10 @@ for(const [code,name,cols,rows,mat,w,h] of [
   ['nastro','Finestra a nastro',5,1,steel,4,.72],
   ['officina','Vetrata industriale',6,4,steel,5.4,3.8],
   ['facciata','Facciata continua a montanti',4,2,'grafite',5.6,5.8],
+  ['fissa','Vetrata fissa panoramica',1,1,'grafite',2.4,1.8],
+  ['scorrevole','Finestra scorrevole a due ante',2,1,steel,2.1,1.4],
+  ['scorrevole-tre','Infisso scorrevole a tre ante',3,1,'grafite',3.3,1.6],
+  ['cucina','Finestra orizzontale per cucina',2,1,oak,2.4,.75],
   ['vasistas','Vasistas con bracci laterali',1,1,white,.85,.58]
 ]){
   const key='ed-finestra-'+code,d=code==='vasistas'?.36:.14
@@ -55,6 +59,18 @@ export function handle(box,x,base,dir){
 // Coordinate in frazioni di larghezza, profondità e altezza, dal basso.
 export function partiFinestra(key,{box,side},vano=null){
   const {cols,rows,mat}=finestre.get(key)
+  if(key.includes('scorrevole')){
+    frame(box,.027,.046,true,mat)
+    const span=.946/cols
+    each(cols,i=>{
+      const x=.027+i*span,y=.055+i*.63/cols,p=.6/cols
+      both(j=>{box(x+(span-.024)*j,y,.046,.024,p,.908,mat)
+        box(x+.024,y,.046+.872*j,span-.048,p,.036,mat)})
+      box(x+.024,y+p*.45,.082,span-.048,p*.1,.836,glass)
+      if(!i)box(x+span-.019,y+p,.4,.014,1-y-p,.2,steel)
+    })
+    return
+  }
   const t=.065/cols,s=.057/rows,span=(1-t)/cols
   frame(box,t,s,true,mat)
   each(cols,i=>{
@@ -73,6 +89,10 @@ export function partiFinestra(key,{box,side},vano=null){
     })
   })
   if(cols>3)box(0,.8,0,1,.2,s,steel)
+  if(key==='ed-finestra-fissa'){
+    box(0,.8,0,1,.2,s,mat)
+    return
+  }
   if(!vano){
     if(cols<=3)handle(box,cols===2?.5:1-Math.max(.013,t/2),.45,-1)
   }else if(!vasistas(vano)){
@@ -87,7 +107,7 @@ export function partiFinestra(key,{box,side},vano=null){
 
 // Coordinate locali in metri lungo l'asse del muro, rispetto alla sua base.
 // Il vetro è una superficie a due facce: un solo passaggio dei raggi di luce.
-export function sezioniFinestra(o,H,block,pane){
+export function sezioniFinestra(o,H,block,pane,draw=partiFinestra){
   const reverse=!vasistas(o)&&o.hinge==='end',sign=o.swing===-1?-1:1
   const X=u=>o.at+(u-.5)*o.w,Y=v=>sign*(v-.5)*o.depth,Z=w=>o.sill+w*o.h
   function lastra(x,l,b,h,y,Ytop=y){
@@ -95,7 +115,7 @@ export function sezioniFinestra(o,H,block,pane){
     if(top<=b+1e-7)return
     pane(X(x),X(x+l),b,top,Y(y),Y(y+(Ytop-y)*(top-b)/(h-b)))
   }
-  partiFinestra(o.windowType,{
+  draw(o.windowType||o.doorType,{
     box(x,y,z,l,p,s,mat){
       if(reverse)x=1-x-l
       const b=Z(z),h=Z(z+s)

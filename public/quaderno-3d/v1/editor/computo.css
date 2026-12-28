@@ -72,6 +72,13 @@ dialog.q3dialog[open]{display:flex;flex-direction:column}
 .q3settings h3{margin:15px 0;font-size:18px}
 .q3params{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:end;gap:10px}
 .q3params label{font-size:13px;font-weight:580}
+.q3custom:not(:empty){border-top:1px solid #d5e0e9;padding-top:12px;margin-top:12px}
+.q3custom select,.q3custom input[type=color]{width:100%;min-width:0;height:40px;border:1px solid #bccfe0;border-radius:7px;background:white;padding:5px;font:inherit;color:#233c54}
+.q3custom input[type=color]{cursor:pointer}
+.q3catalog .q3applySurface{width:100%;margin-top:12px;border:1px solid #bad2f0}
+.q3params label{min-width:0}
+.q3custom .q3ratio{margin:0}
+.q3custom label:has(#q3Part){grid-column:1/-1}
 .q3params input{font-size:16px;min-height:40px;padding:7px 9px;border:1px solid #bdccdc}
 .q3details,.q3settings .q3warn{margin:14px 0 0;font-size:13px}
 .q3details{color:#415e7a}

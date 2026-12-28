@@ -3,6 +3,7 @@ import {q,qa,esc,save,toast,modal,dirty} from '../ui.js'
 import {viste,fasi,inVista,vistaFasi,coloriFasi,assegnaFase,nuoviElementi,puntoTratto,disegnaTratto} from './fasi.js'
 import {demolisciTratto} from './tratto-demolizione.js'
 import {id,dist,along,projectWall,makeWall,makeRoom,fromRoom,openingCenter} from './geometry.js'
+import {porte,tipoPorta,scorre} from './porte.js'
 import {finestre,vasistas,anteFinestra} from './finestre.js'
 import {targetAt,wallTarget} from './agganci.js'
 import {capture,prepare,translated,deltaTo} from './trasferisci.js'
@@ -110,7 +111,8 @@ function updateRoom(s,r){
        else if(prev?.kind==='window'&&reversed)o.swing=-1
        if(prev&&!vasistas(prev)&&(prev.hinge==='end')!==reversed)o.hinge='end'
        if(prev?.glazing)o.glazing=prev.glazing
-       if(prev?.windowType){o.windowType=prev.windowType;o.depth=prev.depth}
+       if(prev)for(const k of ['windowType','doorType','depth','panels','frameFinish','frameColor','paneTone'])
+         if(k in prev)o[k]=prev[k]
      }
    }
  }
@@ -665,6 +667,23 @@ export function studio({initial,preview,choose,validRoom}){
    commit(cleanup(s),null)
  }
  function prop(el){
+   const key=el.dataset.prop
+   if(['doorType','frameColor','frameFinish','paneTone'].includes(key)){
+     const set=o=>{
+       if(key==='doorType'){
+         if(!el.value||porte.has(el.value))tipoPorta(o,el.value)
+       }else if(key==='frameColor')o.frameColor=el.value
+       else if(key==='paneTone'){
+         if(el.value==='frosted')o.paneTone=el.value
+         else delete o.paneTone
+       }else if(el.value){
+         o.frameFinish=el.value;o.frameColor=finishes[el.value][1]
+       }else{delete o.frameFinish;delete o.frameColor}
+     }
+     if(open(active())){if(!change(current(),set))sync()}
+     else if(!active()&&['door','window'].includes(tool)){set(defaults[tool]);sync()}
+     return
+   }
    if(el.dataset.prop==='windowType'){
      const key=el.value,model=finestre.get(key)
      if(key&&!model)return sync()
@@ -675,7 +694,7 @@ export function studio({initial,preview,choose,validRoom}){
          if(vasistas(o))delete o.hinge
        }else{
          delete o.windowType
-         delete o.depth
+         delete o.depth;delete o.frameFinish;delete o.frameColor;delete o.paneTone
        }
      }
      if(active()?.kind==='window'){
@@ -1945,10 +1964,18 @@ export function studio({initial,preview,choose,validRoom}){
        return apriCatalogo(data=>{chooseTool('place');placeable=data;window.scrollTo(0,0)},{
          selection:selection.length===keys.length?selection:[],name,
          onWindow:opening=>{
-           defaults.window=opening
-           chooseTool('window')
+           const kind=opening.doorType?'door':'window'
+           defaults[kind]=opening
+           chooseTool(kind)
            window.scrollTo(0,0)
-           toast('Tocca il muro nel punto in cui vuoi il centro della finestra.')
+           toast('Tocca il muro nel punto in cui vuoi il centro della '+(kind==='door'?'porta.':'finestra.'))
+         },
+         onSurface:(material,color)=>{
+           const ids=selection.filter(i=>i.kind!=='path').map(i=>i.id)
+           if(!ids.length)return false
+           const s=copy(scene)
+           for(const i of s.items)if(ids.includes(i.id)){i.material=material;i.color=color}
+           return commit(s,ids)
          }
        })
      }
@@ -2012,10 +2039,10 @@ export function studio({initial,preview,choose,validRoom}){
        if(vasistas(opening))return toast('Il vasistas ha le cerniere in basso.')
        const multi=opening.kind==='window'&&anteFinestra(opening)>1
        if(change(opening.id,o=>{if(o.hinge==='end')delete o.hinge;else o.hinge='end'}))
-         toast(multi?'Anta principale spostata sul lato opposto.':'Cerniere spostate sul lato opposto. Verso di apertura invariato.')
+         toast(scorre(opening)?'Lato di scorrimento invertito.':multi?'Anta principale spostata sul lato opposto.':'Cerniere spostate sul lato opposto. Verso di apertura invariato.')
        return
      }
-     const swing=-doorSwing(visible(scene),wall,opening)
+     const swing=scorre(opening)?-(opening.swing??1):-doorSwing(visible(scene),wall,opening)
      if(change(opening.id,o=>{o.swing=swing}))toast(v.plan?'Apertura invertita.':'Apertura invertita. Controlla il verso in Pianta 2D.')
      return
    }
@@ -2101,7 +2128,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='new')return modal('Nuovo disegno','<p>Inizia su una pianta vuota.'+(scene!==saved?' Le modifiche non salvate al disegno attuale andranno perse.':'')+'</p><label>Nome<input id="cadNewName" maxlength="90" value="Nuovo progetto"></label>','Crea disegno',()=>replace({name:q('#cadNewName').value.trim()||'Nuovo progetto',items:[]},{plan:true}))
    if(k==='save'){
      if(draft.length>1)return toast('Chiudi la forma o interrompi il tracciamento prima di salvare.')
-     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.phase||i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.openings?.some(o=>o.display||o.swing||o.hinge||o.glazing||o.windowType)||i.hidden||'z'in i||'cutA'in i)
+     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.phase||i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.openings?.some(o=>o.display||o.swing||o.hinge||o.glazing||o.windowType||o.doorType)||i.hidden||'z'in i||'cutA'in i)
      const file=new Blob([JSON.stringify({formato:extended?'ARTECNA-MODELLO-3':'ARTECNA-MODELLO-2',scene})],{type:'application/json'})
      if(file.size>16e6)fail('Modello oltre 16 MB. Riduci la complessità delle copie prima di esportare.')
      save(file,'ARTECNA-modello-3D.json')

@@ -1,3 +1,4 @@
+import {porte,scorre,solleva,fissa,infissoColori} from './porte.js'
 import {glyphs} from './glyphs.js'
 import {finestre,vasistas,anteFinestra} from './finestre.js'
 import {dist,area} from './geometry.js'
@@ -50,6 +51,8 @@ export const action=(k,ic,name,label='')=>'<button type="button" data-act="'+k+'
 const cmd=(k,ic,name)=>action(k,ic,name,name)
 export const toWallButton=cmd('toWall','BrickWall','Trasforma in muro')
 export function openingControls(o){
+ if(fissa(o)||solleva(o))return ''
+ if(scorre(o))return cmd('flipHinge','FlipHorizontal2','Scorrimento DX/SX')+cmd('flipDoor','FlipVertical','Inverti faccia')
  const flip=cmd('flipDoor','FlipVertical','Inverti direzione')
  if(vasistas(o))return flip
  const label=o.kind==='window'&&anteFinestra(o)>1?'Sposta l’anta principale a destra o a sinistra':'Cambia lato cerniere da sinistra a destra e viceversa'
@@ -137,16 +140,32 @@ function numField(k,label,v){
   const suffix=count?'':'<i>'+unit()+'</i>'
   return '<label>'+label+'<span><input type="text" maxlength="24" inputmode="'+(count?'numeric':'text')+'" autocomplete="off" data-prop="'+k+'" value="'+value+'">'+suffix+'</span></label>'
 }
+function profilo(o){
+ const key=o.doorType||o.windowType
+ if(!key)return ''
+ const material=o.frameFinish
+ const color=o.frameColor||infissoColori[(porte.get(key)||finestre.get(key))?.mat]||'#536775'
+ const options=['rovere','noce','metallo','intonaco','pietra','marmo'].map(k=>
+   '<option value="'+k+'"'+(material===k?' selected':'')+'>'+finishes[k][0]+'</option>').join('')
+ const pane=o.windowType?'<label class="cadLeaf">Vetro<select data-prop="paneTone"><option value="clear">Trasparente</option><option value="frosted"'+(o.paneTone?' selected':'')+'>Satinato</option></select></label>':''
+ return '<label class="cadLeaf">Materiale<select data-prop="frameFinish"><option value="">Originale</option>'+options+'</select></label>'+
+   '<label class="cadLeaf">Colore<input type="color" data-prop="frameColor" value="'+color+'"></label>'+pane
+}
 function doorLeaf(door){
+ const options=[...porte.values()].map(({key,name})=>
+   '<option value="'+key+'"'+(key===door.doorType?' selected':'')+'>'+name+'</option>').join('')
+ const model='<label class="cadLeaf">Modello<select data-prop="doorType"><option value="">Porta standard</option>'+options+'</select></label>'
+ const fields=model+(door.doorType?numField('depth','Profondità',door.depth):'')+profilo(door)
+ if(door.doorType==='ed-garage-serranda')return fields
  const choices=[['solid','Piena'],['clear','Vetro trasparente'],['frosted','Vetro satinato']]
- return '<label class="cadLeaf">Anta<select data-prop="glazing">'+choices.map(([key,label])=>
+ return fields+'<label class="cadLeaf">Anta<select data-prop="glazing">'+choices.map(([key,label])=>
    '<option value="'+key+'"'+((door.glazing||'solid')===key?' selected':'')+'>'+label+'</option>').join('')+'</select></label>'
 }
 function windowFields(o){
  const options=[...finestre.values()].map(({key,name})=>
    '<option value="'+key+'"'+(key===o.windowType?' selected':'')+'>'+name+'</option>').join('')
  return numField('sill','Davanzale',o.sill)+(o.windowType?numField('depth','Profondità',o.depth):'')+
-   '<label class="cadLeaf">Modello<select data-prop="windowType"><option value="">Finestra standard</option>'+options+'</select></label>'
+   '<label class="cadLeaf">Modello<select data-prop="windowType"><option value="">Finestra standard</option>'+options+'</select></label>'+profilo(o)
 }
 const palette=['#f2ede4','#ffffff','#e0c3a7','#a3b8a2','#a1bbd3','#d18b70']
 export function properties(item,defaults,scene,tool){
@@ -195,7 +214,10 @@ export function properties(item,defaults,scene,tool){
     if(opening){
       fields+=item.kind==='window'?windowFields(item):doorLeaf(item)
       buttons='<div class="cadOptions cadDoor">'+openingControls(item)+'</div>'
-      if(vasistas(item))desc+=' · Cerniere in basso'
+      if(scorre(item))desc+=' · Scorrimento verso '+(item.hinge==='end'?'A':'B')
+      else if(fissa(item))desc+=' · Vetro fisso'
+      else if(solleva(item))desc+=' · Apertura verticale'
+      else if(vasistas(item))desc+=' · Cerniere in basso'
       else if(item.kind==='window'&&anteFinestra(item)>1)desc+=' · In pianta l’arco indica l’anta principale.'
     }
     if(item.kind==='solid'||item.kind==='floor'){

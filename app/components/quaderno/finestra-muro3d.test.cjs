@@ -24,7 +24,8 @@ test('Finestra nel muro · modelli rettangolari, posa libera e comandi di disegn
   const wall=muro(),s=scena(wall)
   assert.match(markup(),/data-ribbon="Disegna"[^]*?data-tool="door"[^]*?data-tool="window"[^]*?data-tool="opening"/)
   assert.match(properties(wall,{},s,'select'),/data-tool="door".*data-tool="window"/)
-  assert.equal(finestre.size,9)
+  assert.equal(finestre.size,13)
+  for(const name of ['fissa','scorrevole','scorrevole-tre','cucina'])assert.ok(finestre.has('ed-finestra-'+name))
   for(const [key,m] of finestre){
     const params=Object.fromEntries(catalogo.find(c=>c.key===key).fields.map(([name,,value])=>[name,value]))
     const o=finestraNelMuro(key,params)

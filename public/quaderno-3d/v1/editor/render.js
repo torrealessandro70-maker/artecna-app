@@ -1,6 +1,8 @@
 // Orthographic solid modelling on Canvas 2D. Geometry is in metres, picking in CSS pixels.
 import { convexParts, faceNormal } from './kernel.js'
-import {coloriInfissi,finestre,sezioniFinestra,anteFinestra,manigliaStandard} from './finestre.js'
+import {rivestimenti,disegnaFinitura} from './texture-superfici.js'
+import {porte,coloreTelaio,sezioniInfisso,scorre,solleva,fissa} from './porte.js'
+import {coloriInfissi,finestre,anteFinestra,manigliaStandard} from './finestre.js'
 import {paintBase} from './base-pdf.js'
 import { ShapeUtils, Vector2 } from '../vendor/three.triangulation.min.js'
 
@@ -199,14 +201,14 @@ function frame(ctx,c,a,b,z,opening) {
   function grad(x,y) {return ctx.createLinearGradient(0,0,x,y)}
   const m=Math.min(W*.11,H*.1,.065)
   const handleSide=dot(normal(vector(a,b)),eye(c))*(opening.swing??1)>0
-  if(opening.windowType){
+  if(opening.windowType||opening.doorType){
     // A scala ridotta proietta sul piano del vano gli stessi pezzi di libreria.
     const glass=grad(W,H*.66)
     for(const [t,col] of [[0,'#74abc36e'],[.32,'#ffffff8c'],[.35,'#c7e6fb44'],[1,'#4e8cab77']])glass.addColorStop(t,col)
     const draw=(l,r,b,h,fill)=>rect(l-opening.at+W/2,opening.sill+H-h,r-l,h-b,fill)
-    sezioniFinestra(opening,Infinity,(l,r,b,h,y,Y,mat)=>{
-      if(handleSide||y*Y<=0)draw(l,r,b,h,coloriInfissi[mat])
-    },(l,r,b,h)=>draw(l,r,b,h,glass))
+    sezioniInfisso(opening,Infinity,(l,r,b,h,y,Y,mat)=>{
+      if(handleSide||y*Y<=0)draw(l,r,b,h,coloreTelaio(opening,mat))
+    },(l,r,b,h)=>draw(l,r,b,h,opening.glazing==='frosted'||opening.paneTone?'#d8eceecf':glass))
   }else if(opening.kind==='door'&&opening.glazing){
     // Il vano è già ritagliato nel muro. Dipingi solo i montanti e i
     // traversi opachi, lasciando trasparente la superficie della lastra.
@@ -430,15 +432,23 @@ function build(c,scene,opts,styles) {
         const reverse=o.hinge==='end'
         const base=pt(reverse?j:i,0),axis=reverse?{x:-u.x,y:-u.y}:u
         const symbol={o,i,j,base,u:axis,n,s,T,pt}
-        const leaves=o.kind==='door'?1:anteFinestra(o)
+        const leaves=o.kind==='door'?(porte.get(o.doorType)?.leaves??1):anteFinestra(o)
         // Stessa traccia per il disegno, la selezione e gli ingombri di stampa.
-        if(leaves){
+        if(scorre(o)||solleva(o)||fissa(o)){
+          symbol.track=solleva(o)?'lift':fissa(o)?'fixed':'slide'
+          symbol.arc=[pt(i,0),pt(j,0)]
+        }else if(leaves){
           const radius=o.w/leaves
           symbol.arc=Array.from({length:25},(_,k)=>{
             const d=k*Math.PI/48
             return point(base.x+radius*(axis.x*Math.cos(d)+s*n.x*Math.sin(d)),
               base.y+radius*(axis.y*Math.cos(d)+s*n.y*Math.sin(d)),base.z)
           })
+          if(o.kind==='door'&&leaves===2){
+            const other=pt(reverse?i:j,0)
+            symbol.second=[other,...symbol.arc.map(p=>point(other.x+p.x-base.x-2*axis.x*dot(sub(p,base),axis),
+              other.y+p.y-base.y-2*axis.y*dot(sub(p,base),axis),base.z))]
+          }
         }else{
           const tip=s*(1+Math.min(.22,o.w*.23)/T)
           symbol.tilt=[pt(i+o.w*.12,0),pt(o.at,tip),pt(j-o.w*.12,0)]
@@ -458,13 +468,14 @@ function build(c,scene,opts,styles) {
         }
         // Sotto otto pixel di profondità basta una faccia per il disegno.
         // I tagli, i vasistas e le geometrie usate dagli agganci restano in 3D.
-        const simple=styles&&o.depth*c.unit<8&&high<=H&&o.windowType!=='ed-finestra-vasistas'
-        if(o.windowType&&!simple){
+        const simple=styles&&!scorre(o)&&!o.doorType&&!o.frameFinish&&o.depth*c.unit<8&&high<=H&&o.windowType!=='ed-finestra-vasistas'
+        if((o.windowType||o.doorType)&&!simple){
           // Telaio, maniglie e vetri condividono la presa e lo stile del vano.
           const wallMaterial=material
           material=null
-          sezioniFinestra(o,H,(l,r,b,h,y,Y,finish)=>{
-            const color=coloriInfissi[finish],f=(front>0?Y:y)/T,x=end>0?r:l
+          sezioniInfisso(o,H,(l,r,b,h,y,Y,finish)=>{
+            material=o.frameFinish||null
+            const color=coloreTelaio(o,finish),f=(front>0?Y:y)/T,x=end>0?r:l
             wallVertical(pt(l,f),pt(r,f),b,h,o.id,color)
             wallVertical(pt(x,y/T),pt(x,Y/T),b,h,o.id,color)
             top([pt(l,y/T,h),pt(r,y/T,h),pt(r,Y/T,h),pt(l,Y/T,h)],o.id,tint(color,.85,38))
@@ -472,7 +483,7 @@ function build(c,scene,opts,styles) {
             const v=[pt(l,y/T,b),pt(r,y/T,b),pt(r,Y/T,h),pt(l,Y/T,h)]
             let n=faceNormal(v)
             if(dot(n,view)*Math.cos(c.el)+n.z*Math.sin(c.el)<0)n={x:-n.x,y:-n.y,z:-n.z}
-            faces.push({id:o.id,v,n,d:planeDot(n,v[0]),fill:coloriInfissi.vetro+'40',material:'vetro'})
+            faces.push({id:o.id,v,n,d:planeDot(n,v[0]),fill:o.glazing==='frosted'||o.paneTone?'#dbebedbb':coloriInfissi.vetro+'40',material:'vetro'})
           })
           material=wallMaterial
         }else if(high<=H+EPS) {
@@ -692,7 +703,7 @@ export function render(ctx,scene,camera,opts={}) {
     }
     const inherited=ctx.globalAlpha
     if(alpha<1)ctx.globalAlpha=inherited*alpha
-    if(opts.xray||(!detail?.o?.glazing&&!detail?.o?.windowType)){
+    if(opts.xray||(!detail?.o?.glazing&&!detail?.o?.windowType&&!detail?.o?.doorType)){
       ctx.fillStyle=fill;ctx.fill()
       // Close antialiasing gaps between coplanar patches without drawing seams.
       if(seams){ctx.strokeStyle=fill;ctx.lineWidth=.85;ctx.stroke()}
@@ -760,7 +771,7 @@ export function render(ctx,scene,camera,opts={}) {
   painter(floors,paint)
   shade(ctx,c,shadows,opts)
   painter(!opts.xray&&rear.length?rear.concat(faces):faces,paint)
-  for(const {o,i,j,base,T,pt,arc:sweep,tilt} of symbols) {
+  for(const {o,i,j,base,T,pt,arc:sweep,tilt,track,second} of symbols) {
     const sel=opts.selected===o.id||opts.selection?.has(o.id),over=opts.hover===o.id
     const alpha=styles.get(o.id)?.alpha??1,inherited=ctx.globalAlpha
     if(alpha<1)ctx.globalAlpha=inherited*alpha
@@ -784,13 +795,27 @@ export function render(ctx,scene,camera,opts={}) {
         ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()
       }
     }
-    if(tilt){
+    if(track){
+      const segment=(a,b)=>{ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke()}
+      const at=(along,side)=>P(c,pt(i+(j-i)*along,side))
+      if(track==='lift'){
+        for(let k=0;k<=12;k++)segment(at(k/12,-.75),at(k/12,.75))
+      }else if(track==='slide'){
+        const sign=o.hinge==='end'?-1:1
+        const side=.55*(o.swing??1)
+        segment(at(0,-side),at(.54,-side));segment(at(.46,side),at(1,side))
+        const b=at(.5+.32*sign,0)
+        segment(at(.5-.32*sign,0),b)
+        for(const y of [-.36,.36])segment(b,at(.5+.2*sign,y))
+      }
+    }else if(tilt){
       const [l,tip,r]=tilt.map(p=>P(c,p))
       ctx.beginPath();ctx.moveTo(l.x,l.y);ctx.lineTo(tip.x,tip.y);ctx.lineTo(r.x,r.y)
       ctx.lineWidth=sel?2:1.5;ctx.stroke()
       hits.push({id:o.id,vs:[l,tip,r]})
     }else{
-      const arc=[A,...sweep.map(p=>P(c,p))]
+      for(const arc of [[A,...sweep.map(p=>P(c,p))],...(second?[second.map(p=>P(c,p))]:[])]){
+      const A=arc[0]
       const B=arc[arc.length-1]
       ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y)
       if(o.kind==='window'&&!sel&&!over&&!opts.xray)ctx.strokeStyle='#28718e'
@@ -807,6 +832,7 @@ export function render(ctx,scene,camera,opts={}) {
       for(const p of arc.slice(2))ctx.lineTo(p.x,p.y)
       ctx.lineWidth=sel?1.8:1;ctx.setLineDash([4,3]);ctx.stroke();ctx.setLineDash([])
       hits.push({id:o.id,vs:arc})
+      }
     }
     if(alpha<1)ctx.globalAlpha=inherited
     const tol=Math.max(1,5/(T*c.unit))
@@ -959,6 +985,7 @@ function surface(ctx,c,face){
   if(Math.abs(cross(dx,dy))<.001)return
   ctx.transform(dx.x,dx.y,dy.x,dy.y,o.x,o.y)
   const lo=Math.min(...xs),hi=Math.max(...xs),bottom=Math.min(...ys),top=Math.max(...ys)
+  if(rivestimenti.has(m))return disegnaFinitura(ctx,c.unit,rivestimenti.get(m),lo,hi,bottom,top)
   const dims={mattone:[.32,.105],tegole:[.19,.33],rovere:[1.32,.18],noce:[1.52,.2],
     pietra:[.6,.6],marmo:[.84,.84],cemento:[1.5,.75]}[m]
   if(!dims){

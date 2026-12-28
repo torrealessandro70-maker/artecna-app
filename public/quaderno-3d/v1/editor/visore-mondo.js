@@ -1,6 +1,8 @@
 // Geometria in metri, z verso l'alto. Le sezioni del visore sono temporanee.
 import { ShapeUtils, Vector2 } from '../vendor/three.triangulation.min.js'
-import {anteFinestra,coloriInfissi,manigliaStandard,sezioniFinestra} from './finestre.js'
+import {rivestimenti} from './texture-superfici.js'
+import {sezioniInfisso,coloreTelaio} from './porte.js'
+import {anteFinestra,coloriInfissi,manigliaStandard} from './finestre.js'
 
 const EPS=1e-8
 const min=Math.min,max=Math.max,abs=Math.abs
@@ -14,8 +16,10 @@ const coating={
   tegole:[.77,0],mattone:[.79,0],intonaco:[.88,0],erba:[.92,0],cemento:[.82,0]
 }
 function surface(kind,hex) {
+  const sample=rivestimenti.get(kind)
+  if(sample)kind=sample.material
   const [rough,metal]=coating[kind]||[.68,0]
-  return {kind,rough,metal,rgb:color(hex)}
+  return {kind,rough,metal,rgb:color(hex),...(sample?{sample}:{})}
 }
 
 // All'ingresso a piedi, privilegia una finestra della stanza in cui si parte.
@@ -182,7 +186,7 @@ export function preparaMondo(scene,settings={}){
       from=X
       if(low>H)continue
       const s=min(.047,o.w*.11,o.h*.09),d=min(t,.04)
-      if(o.kind==='door'){
+      if(o.kind==='door'&&!o.doorType){
         if(H+EPS<top)continue
         const trim=t+.015
         block(x,x+s,0,top,-trim,trim,wood);block(X-s,X,0,top,-trim,trim,wood)
@@ -201,11 +205,12 @@ export function preparaMondo(scene,settings={}){
           block(reverse?x+2*s:X-3*s,reverse?x+3*s:X-2*s,.85,.96,-.064,.064,knob)
           for(const y of [-.074,.052])block(reverse?x+2*s:X-5*s,reverse?x+5*s:X-2*s,.91,.93,y,y+.022,knob)
         }
-      }else if(o.windowType){
-        sezioniFinestra(o,H,(l,r,b,h,y,Y,finish)=>{
-          const m=surface(finish==='grafite'?'metallo':finish,coloriInfissi[finish])
+      }else if(o.windowType||o.doorType){
+        sezioniInfisso(o,H,(l,r,b,h,y,Y,finish)=>{
+          const kind=['grafite','rosso'].includes(finish)?'metallo':finish
+          const m=surface(o.frameFinish||kind,coloreTelaio(o,finish))
           block(l,r,b,h,y,Y,m)
-        },(l,r,b,h,y,Y)=>quad(P(l,y,b),P(r,y,b),P(r,Y,h),P(l,Y,h),glass))
+        },(l,r,b,h,y,Y)=>quad(P(l,y,b),P(r,y,b),P(r,Y,h),P(l,Y,h),o.glazing==='frosted'||o.paneTone?frosted:glass))
         if(low>0)block(x,X,max(0,low-.045),low,-t-.035,t+.035,frame)
       }else{
         block(x,X,low,low+s,-d,d,frame);block(x,X,top-s,top,-d,d,frame)

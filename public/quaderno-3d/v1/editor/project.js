@@ -1,3 +1,4 @@
+import {tinte} from './texture-superfici.js'
 import {id,validate,toRoom,area,dist} from './geometry.js'
 import {checkBase} from './base-pdf.js'
 import {planeArea} from './kernel.js'
@@ -6,7 +7,7 @@ export const finishes={
   intonaco:['Intonaco','#f2ede4'],cemento:['Cemento','#afbbc1'],mattone:['Mattone','#bc715b'],
   rovere:['Rovere','#dec299'],noce:['Noce','#956844'],pietra:['Pietra','#c9c8c3'],
   marmo:['Marmo','#e9e7e4'],vetro:['Vetro','#a3d8e6'],metallo:['Metallo','#8e9ba8'],
-  tegole:['Tegole','#ba5934'],erba:['Erba','#799961']
+  tegole:['Tegole','#ba5934'],erba:['Erba','#799961'],...tinte
 }
 export const pointsOf=i=>i.kind==='wall'?[i.a,i.b]:i.kind==='mesh'?i.vertices:i.points
 // Nei disegni salvati prima delle linee 3D i vertici hanno solo x e y.
@@ -270,7 +271,7 @@ export function transform(items,{x=0,y=0,z=0,angle=0,scale=1,origin=center(items
      if('cutA'in i){i.cutA*=scale;i.cutB*=scale}
      for(const o of i.openings){
        for(const k of ['w','h','at','sill'])o[k]*=scale
-       if(o.windowType)o.depth*=scale
+       if(o.windowType||o.doorType)o.depth*=scale
      }
    }
  }

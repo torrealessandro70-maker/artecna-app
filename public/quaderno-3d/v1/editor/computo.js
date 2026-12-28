@@ -1,5 +1,7 @@
 import {area,dist} from './geometry.js'
 import {lineLength} from './project.js'
+import {rivestimenti} from './texture-superfici.js'
+import {porte} from './porte.js'
 import {vistaFasi} from './fasi.js'
 import {meshStats,planeArea} from './kernel.js'
 import {catalogo} from './catalogo.js'
@@ -11,7 +13,8 @@ const round = n=>Math.round((n+Number.EPSILON)*1e4)/1e4
 const valid = n=>Number.isFinite(n)&&n>=0&&n<=9999999.99
 const columns=['Codice','Descrizione','U.M.','Quantità','Prezzo unitario','Importo']
 const materials=new Set(['rovere','noce','pietra','marmo','cemento','mattone','intonaco','metallo','vetro','tegole','erba'])
-const descrizione = i=>materials.has(i.material)?' · '+i.material:''
+const descrizione = i=>rivestimenti.has(i.material)?' · '+rivestimenti.get(i.material).name:
+  materials.has(i.material)?' · '+i.material:''
 
 const views={work:'Interventi',before:'Stato di fatto',demo:'Demolizioni',new:'Nuove costruzioni',after:'Progetto'}
 const scopes={
@@ -44,6 +47,15 @@ function measure(scene,{byMaterial=false,demoUnit='m3',phase}={}){
     const first=indices.get(g.ids[0])
     const asset=catalogo.find(m=>m.name===first?.label)
     if(!asset||g.ids.some(id=>indices.get(id)?.label!==asset.name||counted.has(id)))continue
+    if(asset.key.startsWith('pv-')&&!byMaterial){
+      // Il primo pezzo è il pannello intero, anche nei mosaici. Il bordo
+      // esterno determina la superficie e i decori sovrapposti non si sommano.
+      const a=first.kind==='mesh'?planeArea(first.vertices.slice(0,4)):area(first.points)
+      stats[asset.cat==='Pavimenti'?'floors':'faces']+=a
+      add('superficie_'+asset.key,(demo?'Rimozione · ':'')+asset.name,'m²',a)
+      for(const id of g.ids)counted.add(id)
+      continue
+    }
     stats.objects++
     if(!byMaterial){
       add('oggetto_'+asset.key,demo?'Rimozione · '+asset.name:asset.name+' · fornitura a pezzo','cad',1)
@@ -72,7 +84,9 @@ function measure(scene,{byMaterial=false,demoUnit='m3',phase}={}){
         stats[door?'doors':'windows']++
         const w=Math.round(o.w*1000),h=Math.round(o.h*1000)
         const label=demo?(door?'Rimozione porta':'Rimozione finestra'):(door?'Porta':'Finestra')
-        add((door?'porta':'finestra')+'_'+w+'_'+h,label+' da '+w+' × '+h+' mm','cad',1)
+        const model=porte.get(o.doorType)
+        const name=model?(demo?'Rimozione · ':'')+model.name:label
+        add((model?.key||(door?'porta':'finestra'))+'_'+w+'_'+h,name+' da '+w+' × '+h+' mm','cad',1)
       }
     }else if(i.kind==='floor'){
       const a=area(i.points)

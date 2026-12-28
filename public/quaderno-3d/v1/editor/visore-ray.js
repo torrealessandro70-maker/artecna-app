@@ -23,6 +23,27 @@ function finish(material,x,y,z,n){
   const u=vertical?(abs(n[0])>abs(n[1])?y:x):x
   const v=vertical?z:y
   let f=1
+  if(material.sample){
+    const {pattern,width,height}=material.sample
+    const a=u/width,b=v/height
+    if(pattern==='cement')f=.9+.1*noise(u*8,v*8)+.11*noise(u*110,v*110)
+    else if(pattern==='terrazzo'){
+      const d=hash(floor(51*u),floor(51*v))
+      f=d<.13?.47:d>.88?1.29:.96+.09*noise(u*30,v*30)
+    }else{
+      const dx=pattern==='herringbone'?(u+v)*Math.SQRT1_2/height:a
+      const dy=pattern==='herringbone'?(v-u)*Math.SQRT1_2/height:b
+      const timber=pattern==='herringbone'||pattern==='wood'
+      const x=pattern==='herringbone'?fract((dx+floor(dy))/4):fract(dx+(timber?floor(dy)/3:0))
+      f=.87+.23*hash(floor(a),floor(b))+.045*noise(90*u,90*v)
+      if(timber)f*=.87+.22*noise(3*u,86*v)
+      if(pattern==='vein')f*=1-.42*pow(abs(sin((.7*u+v+noise(u*2,v*3)*.27+noise(u*15,v*18)*.05)*12)),46)
+      if(pattern==='travertino')f*=.83+.24*noise(u*3,v*82)
+      if(pattern==='ribbed')f*=.81+.22*sin(a*TAU)
+      if(x<.003/width||fract(dy)<.003/height)f*=.58
+    }
+    return [f*rgb[0],f*rgb[1],f*rgb[2]]
+  }
   if(kind==='rovere'||kind==='noce'){
     const a=vertical?v:u,b=vertical?u:v
     const stripe=b/.175,j=floor(stripe),off=hash(j,3)

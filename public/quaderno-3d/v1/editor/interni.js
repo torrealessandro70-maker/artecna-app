@@ -17,12 +17,21 @@ function add(cat,key,name,w,d,h,draw,z=0,repeat){
 const oak='#d2a16e',nut='#886247',steel='#697b89',iron='#344654',white='#eff2f1',stone='#bbb5aa',
   glass='#98c8d6',chrome='#b2bec5',blue='#538098',linen='#e8dfd0',sea='#679a91',ink='#223343',
   clay='#c67d59',light='#f5cb79',slate='#455f74'
+const marble='#e7e2da',crystal='#b9e2e4',graphite='#344044',brass='#bea273',sage='#8eaaa4',sand='#e2c6a9'
 const mats={[oak]:'rovere',[nut]:'noce',[iron]:'metallo',[chrome]:'metallo',[steel]:'metallo',
-  [stone]:'pietra',[glass]:'vetro'}
+  [stone]:'pietra',[glass]:'vetro',[marble]:'marmo',[crystal]:'vetro',[graphite]:'metallo',[brass]:'metallo'}
 const seq=(n,fn)=>{for(let i=0;i<n;i++)fn(i)}
 const both=fn=>{fn(0);fn(1)}
 const oval=Array.from({length:16},(_,i)=>[50+50*Math.cos(Math.PI*i/8),50+50*Math.sin(Math.PI*i/8)])
 const rect=[[0,0],[100,0],[100,100],[0,100]]
+// Raggi separati per il fronte e il retro, ad esempio un sanitario a filo muro.
+function rounded(rx,ry,fx=rx,fy=ry){
+  return Array.from({length:16},(_,i)=>{
+    const side=Math.floor(i/4),angle=(3*side+i%4)*Math.PI/6
+    const a=side<2?fx:rx,c=side<2?fy:ry
+    return [(side===0||side===3?100-a:a)+a*Math.cos(angle),(side<2?100-c:c)+c*Math.sin(angle)]
+  })
+}
 function prism(a,b){
   const n=a.length,lower=a.map((_,i)=>i),upper=lower.map(i=>i+n)
   return {kind:'mesh',vertices:[...a,...b],faces:[upper,lower.reverse(),
@@ -35,7 +44,9 @@ export function creaInterno(key,{w,d,h,z,n}){
   const x=v=>(v/100-.5)*w,y=v=>(v/100-.5)*d,t=v=>z+v*h/100
   function part(shape,color){
     const material=mats[color]
-    items.push({id:id(),label:name,color,...shape,...(material?{material}:{})})
+    const item={id:id(),label:name,color,...shape,...(material?{material}:{})}
+    if(color===crystal)item.display={mode:'transparent',opacity:32}
+    items.push(item)
   }
   // Anche i ripiani sottili mantengono lo spessore esatto quando si riduce l'altezza.
   function b(l,r,u,L,R,U,color,profile=rect){
@@ -45,6 +56,26 @@ export function creaInterno(key,{w,d,h,z,n}){
     part(height>=.02?{kind:'solid',points,h:height,z:t(u)}:prism(layer(u),layer(U)),color)
   }
   const o=(...args)=>b(...args,oval)
+  // Sezioni omotetiche in sequenza dal fondo esterno al fondo interno.
+  // La discesa dopo il bordo scava il catino. Un anello si richiude senza tappi.
+  function loft(l,r,L,R,color,profile,layers,ring=false){
+    const count=profile.length,vertices=[],faces=[]
+    for(const [k,scale=1,dy=0] of layers){
+      for(const [a,f] of profile)vertices.push({
+        x:x((l+L)/2+(a-50)*(L-l)*scale/100),
+        y:y((r+R)/2+((f-50)*scale+dy)*(R-r)/100),z:t(k)
+      })
+    }
+    seq(layers.length-(ring?0:1),j=>{
+      const a=j*count,b=(a+count)%vertices.length
+      seq(count,i=>{
+        const k=(i+1)%count
+        faces.push([a+i,a+k,b+k,b+i])
+      })
+    })
+    if(!ring)faces.push(profile.map((_,i)=>count-i-1),profile.map((_,i)=>vertices.length-count+i))
+    part({kind:'mesh',vertices,faces},color)
+  }
   // Disco verticale per oblò, quadranti e specchi.
   function disc(l,r,u,L,R,U,c){
     const layer=k=>oval.map(([a,f])=>({x:x(l+(L-l)*a/100),y:y(k),z:t(U-(U-u)*f/100)}))
@@ -83,7 +114,7 @@ export function creaInterno(key,{w,d,h,z,n}){
     b(0,0,6,100,91,top,oak)
     fronts(0,100,6,top,cols,rows,col)
   }
-  draw({b,o,disc,legs,tap,basin,fronts,cabinet},n)
+  draw({b,o,disc,legs,tap,basin,fronts,cabinet,loft},n)
   return {name,items}
 }
 
@@ -160,6 +191,100 @@ bath('porta-asciugamani','Porta asciugamani doppio',64,16,9,({b})=>{
 bath('colonna-bagno','Colonna bagno a giorno',38,35,185,({b,fronts})=>{
   b(0,0,0,100,91,36,nut);fronts(0,100,0,36,1,1,white)
   both(i=>b(i*94,0,36,i*94+6,91,100,oak));seq(4,i=>b(6,0,49+i*16,94,91,52+i*16,oak))
+})
+
+function sanitario({loft,o,b},sospeso,bidet){
+  const shape=sospeso?rounded(10,7,43,33):rounded(6,4,49,35)
+  const top=bidet?78:92
+  const base=sospeso?[[0,.54,-23],[13,.79,-10.5],[39,.97,-1.5]]:[[0,.82,-9],[45,.88,-6]]
+  loft(0,0,100,100,white,shape,[...base,[top-9],[top],[top,.69,9],[top-22,.56,8],[top-36,.32,4]])
+  if(bidet){
+    o(44,50,top-36,56,58,top-35,chrome)
+    o(43,4,top,57,14,top+2,steel);o(45,5,top+2,55,13,96,chrome)
+    b(46,12,91,54,34,94,chrome);o(46,27,90,54,33,91,graphite)
+    b(46,5,96,54,21,100,chrome,rounded(14,9))
+    return
+  }
+  both(i=>o(22+i*46,15,top,32+i*46,22,94,steel))
+  loft(3,14,97,99,linen,rounded(29,23,48,42),[[94],[97],[97,.75],[94,.75]],true)
+  if(sospeso)loft(2,13,98,100,white,rounded(29,23,48,42),[[97],[99],[100,.97]])
+  else loft(3,14,97,99,white,rounded(29,23,48,42),[[97],[100,.98],[100,.76],[97,.75]],true)
+}
+bath('wc-filo','WC a terra filo muro con sedile ad anello',37,54,43,p=>sanitario(p,false,false))
+bath('wc-compatto','WC sospeso compatto con coperchio sottile',35,48,29,p=>sanitario(p,true,false),14)
+bath('bidet-filo','Bidet a terra filo muro con miscelatore',37,54,52,p=>sanitario(p,false,true))
+bath('bidet-compatto','Bidet sospeso compatto con miscelatore',35,48,35,p=>sanitario(p,true,true),14)
+
+function catino({loft,o},l,r,u,L,R,U,profile,color){
+  const z=v=>u+(U-u)*v
+  loft(l,r,L,R,color,profile,[[u,.56],[z(.24),.83],[z(.7),.98],[U],[U,.92],[z(.55),.85],[z(.18),.48]])
+  const dx=(L-l)*.055,dy=(R-r)*.063,x=(l+L)/2,y=(r+R)/2
+  o(x-dx,y-dy,z(.18),x+dx,y+dy,z(.24),steel);o(x-dx*.8,y-dy*.8,z(.24),x+dx*.8,y+dy*.8,z(.27),chrome)
+}
+bath('lavabo-tondo','Lavabo tondo da appoggio a ciotola',42,42,15,p=>catino(p,0,0,0,100,100,100,oval,white),72)
+bath('lavabo-rettangolare','Lavabo rettangolare da appoggio in marmo',62,38,13,p=>
+  catino(p,0,0,0,100,100,100,rounded(9,15),marble),74)
+bath('lavabo-centrostanza','Lavabo monoblocco da centro stanza',46,46,87,({loft,o})=>{
+  loft(0,0,100,100,marble,oval,[[0,.71],[5,.71],[64,.82],[92],[100],[100,.88],[90,.76],[84,.42]])
+  o(44,44,84,56,56,85,brass)
+})
+bath('mobile-catino','Mobile bagno sospeso con catino e cassetti',110,52,75,(p,n)=>{
+  const {b,o}=p
+  b(0,0,0,100,93,57,nut)
+  seq(n,i=>{
+    const z=57*i/n,dz=57/n
+    b(.4,93,z+.5,99.6,98,z+dz-1,oak)
+    b(33,98,z+dz-3.5,67,100,z+dz-2,graphite)
+  })
+  b(0,0,57,100,100,61,marble)
+  catino(p,10,19,61,60,93,82,rounded(14,19),white)
+  o(33,4,61,37,13,100,graphite);b(33.5,12,95,36.5,38,99,graphite);b(33.5,33,92,36.5,38,95,brass)
+  both(i=>b(69,32,61+i*7,92,73,68+i*7,i?linen:sage,rounded(7,8)))
+},26,['Cassetti',2,1,4])
+bath('vasca-isola','Vasca ovale a isola con bordo sottile',176,81,59,({loft,o})=>{
+  loft(0,0,100,100,white,rounded(39,46),[[0,.74],[12,.8],[82,.99],[100],[100,.94],[60,.86],[15,.69]])
+  o(48,46,15,52,54,16,steel)
+})
+
+function soffione({b,o,disc},x,color){
+  b(x-.8,0,42,x+.8,4,100,color);b(x-.8,4,98,x+.8,33,100,color)
+  o(x-9,21,97,x+9,45,98,color)
+  b(x-8,4,43,x+8,9,47,color)
+  both(i=>disc(x-7+10*i,9,44,x-4+10*i,12,46,chrome))
+}
+bath('doccia-scorrevole','Doccia in vetro con porta scorrevole e soffione',125,85,215,p=>{
+  const {b}=p
+  b(0,0,0,100,100,1.5,marble);b(5,6,1.5,12,78,1.7,steel)
+  soffione(p,28,chrome)
+  b(98,0,1.5,99,91,100,crystal)
+  both(i=>{
+    b(98*i,91,1.5,98*i+2,95,100,steel)
+    b(2,91,1.5+97*i,98,95,3+97*i,steel)
+    b(2+46*i,91+2*i,3,52+46*i,92+2*i,98.5,crystal)
+    b(51,94,41+15*i,53,98,42+15*i,chrome)
+  })
+  b(51,98,41,53,100,57,steel)
+})
+bath('doccia-telaio','Doccia walk-in con vetro a riquadri',156,88,215,(p,n)=>{
+  const {b}=p
+  b(0,0,0,100,100,1.5,stone);b(4,5,1.5,10,90,1.7,graphite)
+  soffione(p,26,graphite)
+  b(1,97,1.5,68,98,100,crystal)
+  both(i=>b(i*68,96,1.5,i*68+1,100,100,graphite))
+  b(68,0,97,69,96,98,graphite);b(34,98,1.5,35,100,100,graphite)
+  seq(n+1,i=>{
+    const z=1.5+97.5*i/n
+    both(j=>b(1+34*j,98,z,34+34*j,100,z+1,graphite))
+  })
+},0,['File di riquadri',3,2,5])
+bath('vasca-doccia','Vasca con parete doccia in vetro',170,76,210,p=>{
+  const {b,loft,o}=p
+  loft(0,0,100,100,white,rounded(3,6),[[0],[27],[27,.83],[6,.71]])
+  o(18,46,6,22,54,6.6,chrome)
+  soffione(p,22,chrome)
+  b(1,96,27,50,98,94,crystal)
+  b(0,95,27,1,100,94,steel);b(50,96,27,51,98,94,chrome)
+  both(i=>b(1,98,40+i*40,4,100,43+i*40,steel))
 })
 
 const kitchen=(...args)=>add('Cucina',...args)
@@ -286,6 +411,45 @@ kitchen('modulo-lineare','Cucina lineare attrezzata',300,62,216,({b,o,fronts,bas
     seq(n,i=>b(a+i*20+.3,54,68,a+i*20+19.7,60,100,linen))
   }
   b(60,0,73,80,78,78,steel);b(66,0,78,74,45,100,chrome)
+})
+
+kitchen('isola-induzione','Isola con induzione e fianchi in marmo',224,101,93,({b,o},n)=>{
+  b(6,11,0,94,88,9,graphite);b(2,5,9,98,93,95,nut)
+  both(i=>b(i*98,0,0,i*98+2,100,95,marble))
+  seq(n,i=>{
+    const x=2+i*96/n,dx=96/n
+    for(const [z,Z] of [[10,56],[59,93]])b(x+.25,93,z,x+dx-.25,97,Z,sage)
+  })
+  b(0,0,95,100,100,98,marble)
+  b(34,22,98,66,79,99,ink,rounded(3,4))
+  both(i=>both(j=>{
+    const x=37+16*i,y=26+23*j
+    o(x,y,99,x+10,y+21,100,graphite)
+  }))
+  b(46,74,99,54,76,100,chrome)
+},0,['Moduli a cassettoni',3,2,5])
+kitchen('colonna-caffe','Colonna con nicchia per il caffè',90,62,220,({b,o,fronts})=>{
+  b(5,3,0,95,83,4,iron);b(0,0,4,100,91,40,nut);fronts(0,100,4,40,2,2,sage)
+  b(0,0,40,100,100,42,marble)
+  both(i=>b(97*i,0,42,97*i+3,91,73,oak));b(3,0,42,97,5,73,oak)
+  b(0,0,73,100,91,100,nut);fronts(0,100,73,100,2,1,sage)
+  b(6,68,72,94,71,73,light)
+  b(14,22,42,49,82,44,steel);b(14,22,44,49,51,54,ink,rounded(9,12))
+  b(14,22,54,49,51,58,ink);b(14,51,54,49,82,58,chrome)
+  b(22,82,55,41,84,57,graphite);o(28,66,52,35,76,54,iron)
+  o(26,62,44,37,78,49,white)
+  both(i=>o(61+15*i,33,42,74+15*i,52,55-4*i,i?linen:stone))
+})
+kitchen('panca-angolare','Panca angolare con contenitori',185,142,88,({b})=>{
+  const corner=[[0,0],[100,0],[100,39],[30,39],[30,100],[0,100]]
+  b(0,0,0,98,97,6,nut,corner);b(0,0,6,100,100,43,oak,corner)
+  b(0,0,43,100,8,100,sage,rounded(2,28));b(0,8,43,6,100,100,sage,rounded(28,3))
+  b(6,8,43,30,100,54,sand,rounded(8,3))
+  both(i=>{
+    b(30.5+i*35,8,43,65+i*35,39,54,sand,rounded(6,9))
+    b(43+i*35,39,34,52+i*35,40,37,iron)
+  })
+  b(30,62,34,31,76,37,iron)
 })
 
 const wash=(...args)=>add('Lavanderia',...args)
@@ -422,6 +586,54 @@ living('piantana','Lampada da terra',43,43,168,({o})=>{
   o(15,15,0,85,85,3,steel);o(47,47,3,53,53,81,iron);o(0,0,81,100,100,100,light)
 })
 
+living('divano-curvo','Divano modulare con schienale curvo',235,104,80,({b,loft},n)=>{
+  b(7,10,0,93,88,10,nut,rounded(5,14))
+  b(0,0,10,100,99,31,sage,rounded(12,26))
+  both(i=>loft(i*89,12,11+i*89,94,sage,rounded(45,16),[[31,.87],[42],[72],[76,.87]]))
+  seq(n,i=>{
+    const x=11+i*78/n,dx=78/n
+    loft(x+.2,0,x+dx-.2,32,sage,rounded(17,30),[[31,.88,6],[82],[100,.85,-4]])
+    loft(x+.2,32,x+dx-.2,100,linen,rounded(12,15),[[31,.91],[35],[51],[56,.9]])
+  })
+},0,['Sedute',3,2,5])
+living('poltrona-girevole','Poltrona girevole a pozzetto',84,79,79,({o,b,loft})=>{
+  o(14,12,0,86,88,5,graphite);o(42,40,5,58,56,28,steel)
+  loft(0,0,100,100,clay,rounded(29,31),[[28,.76],[41]])
+  const shell=[[0,69],[0,28],[4,14],[15,4],[32,0],[68,0],[85,4],[96,14],[100,28],[100,69],
+    [97,74],[89,74],[86,69],[86,32],[81,22],[69,18],[31,18],[19,22],[14,32],[14,69],[11,74],[3,74]]
+  b(0,0,41,100,100,76,clay,shell)
+  loft(1,0,99,23,clay,rounded(29,37),[[76],[94,.96],[100,.78,-8]])
+  loft(14,19,86,100,sand,rounded(26,22),[[41,.89],[47],[55],[58,.88]])
+})
+living('libreria-bifacciale','Libreria bifacciale con vani sfalsati',174,38,195,({b},n)=>{
+  const gap=98/n
+  seq(n+1,i=>b(0,0,gap*i,100,100,gap*i+2,oak))
+  seq(n,i=>{
+    const z=gap*i+2,Z=gap*(i+1),x=i%2?54:15
+    b(x,0,z,x+2,100,Z,nut);b(x+29,0,z,x+31,100,Z,nut)
+    b(x+2,42,z,x+29,48,Z,i%2?sage:linen)
+    both(j=>b(94-x,j*82+5,z,96-x,j*82+13,Z,graphite))
+  })
+},0,['File di vani',5,3,7])
+living('mobile-bar','Mobile bar con portabottiglie',117,49,126,({b,o,legs,fronts})=>{
+  legs(13,graphite,4)
+  b(0,0,13,100,91,47,nut);fronts(0,100,13,47,2,1,sage)
+  b(0,0,47,100,100,50,marble);b(0,0,50,100,6,97,nut)
+  both(i=>b(i*97,6,50,i*97+3,96,97,nut))
+  b(0,0,97,100,100,100,nut);b(60,6,50,63,96,97,oak)
+  both(i=>{
+    b(63,6,64+i*16,97,96,67+i*16,oak)
+    b(73+i*12,6,50,75+i*12,96,64,oak)
+    b(73+i*12,6,67,75+i*12,96,80,oak)
+  })
+  b(3,6,82,60,90,84,crystal)
+  seq(3,i=>{
+    const x=10+i*13
+    o(x,27,50,x+8,46,68,i===1?brass:sea)
+    o(x+2.5,33,68,x+5.5,40,75,graphite)
+  })
+})
+
 const bed=(...args)=>add('Camera',...args)
 function mattress(b,u,U,count=1){
   const k=U-u
@@ -495,6 +707,38 @@ bed('testiera','Testiera a pannelli',192,10,117,({b},n)=>{
   seq(n,i=>b(1+i*100/n,29,3,(i+1)*100/n-1,100,98,clay))
 },0,['Pannelli',6,2,12])
 
+bed('letto-imbottito','Letto matrimoniale con testiera imbottita',190,220,112,({b,loft},n)=>{
+  b(7,9,0,93,92,12,nut,rounded(4,4))
+  b(1,6,12,99,100,32,clay,rounded(5,4))
+  b(0,0,0,100,2,96,nut)
+  seq(n,i=>b(i*100/n+.2,2,6,(i+1)*100/n-.2,6,100,sand,rounded(13,30)))
+  loft(4,7,96,97,white,rounded(5,4),[[32],[50],[51,.98]])
+  b(3,33,51,97,99,57,sage,rounded(6,7))
+  b(3,33,57,97,43,59,linen,rounded(4,28))
+  both(i=>loft(8+i*44,10,48+i*44,30,linen,rounded(17,21),[[51,.86],[57],[63,.73]]))
+},0,['Pannelli testiera',7,3,12])
+bed('letto-soppalco','Letto a soppalco con scrivania',116,214,199,({b})=>{
+  both(i=>both(j=>b(i*80,j*96,0,6+i*80,4+j*96,100,oak)))
+  b(0,4,36,86,38,38,nut)
+  b(0,4,56,86,17,58,oak)
+  b(6,0,76,80,100,79,nut);b(6,2,79,80,98,87,white,rounded(4,3))
+  b(8,27,87,78,97,89,sage);b(13,5,87,73,23,93,linen,rounded(12,20))
+  both(i=>{
+    b(6,96*i,94,80,96*i+4,98,oak);b(0,4,91+i*6,6,96,94+i*6,oak)
+    b(80,4,91+i*6,86,72,94+i*6,oak)
+    b(86,71+i*25,0,100,74+i*25,100,nut)
+  })
+  seq(6,i=>b(86,74,12+13*i,100,96,14+13*i,oak))
+})
+bed('armadio-ponte','Armadio a ponte con vano letto',316,62,254,({b,fronts},n)=>{
+  both(i=>{
+    const x=80*i
+    b(x,0,0,x+20,91,70,nut);fronts(x,x+20,0,70,1,1,sage)
+  })
+  b(0,0,70,100,91,100,oak);fronts(0,100,70,100,n,1,linen)
+  b(20,0,0,80,5,70,oak);b(20,5,49,80,47,51,nut);b(23,32,48,77,39,49,light)
+},0,['Ante superiori',5,3,7])
+
 const work=(...args)=>add('Ufficio',...args)
 work('scrivania','Scrivania con cassettiera',152,75,76,({b,fronts})=>{
   b(1,3,0,4,94,94,steel);b(4,4,35,69,8,90,linen)
@@ -567,6 +811,24 @@ work('armadietti','Armadietti spogliatoio',129,55,184,({b},n)=>{
 },0,['Sportelli',3,1,6])
 
 const misc=(...args)=>add('Arredi',...args)
+misc('tavolo-ellisse','Tavolo a doppio piedistallo con piano in marmo',198,96,76,({loft,o,b})=>{
+  both(i=>{
+    const x=18+46*i
+    o(x,30,0,x+18,70,4,brass)
+    loft(x,30,x+18,70,nut,oval,[[4],[64,.72],[94,.81]])
+  })
+  b(0,0,94,100,100,100,marble,rounded(24,49))
+})
+misc('sedia-stecche','Sedia con seduta imbottita e schienale a stecche',48,54,84,({b,o,loft},n)=>{
+  both(i=>both(j=>o(6+i*79,8+j*74,0,15+i*79,16+j*74,48,nut)))
+  b(0,0,48,100,100,52,oak,rounded(20,16))
+  loft(3,20,97,100,sage,rounded(18,18),[[52],[56],[59,.91]])
+  seq(n,i=>{
+    const x=10+i*80/(n-1)
+    o(x-3,6,52,x+3,13,90,oak)
+  })
+  b(0,0,90,100,18,100,nut,rounded(7,32))
+},0,['Stecche',6,3,9])
 misc('tavolo-rotondo','Tavolo da pranzo rotondo',118,118,76,({o})=>{
   o(20,20,0,80,80,7,steel);o(37,37,7,63,63,93,nut);o(0,0,93,100,100,100,oak)
 })

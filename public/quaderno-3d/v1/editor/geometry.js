@@ -1,4 +1,5 @@
 // Pianta in metri, x verso est e y verso sud. I muri sono definiti sui loro assi.
+import {porte} from './porte.js'
 import {finestre,vasistas} from './finestre.js'
 
 const EPS = 1e-8
@@ -134,6 +135,15 @@ function checkWall(wall, unique) {
     if (o?.kind === 'door' && ['clear','frosted'].includes(o.glazing)) keys.push('glazing')
     if (o?.kind === 'window' && finestre.has(o.windowType) && between(o.depth, .001, 20))
       keys.push('windowType', 'depth')
+    if(o?.kind==='door'&&porte.has(o.doorType)&&between(o.depth,.001,20)){
+      keys.push('doorType','depth')
+      if(o.doorType==='ed-sezionale'&&Number.isInteger(o.panels)&&between(o.panels,3,10))keys.push('panels')
+    }
+    if(o?.windowType||o?.doorType){
+      if(typeof o.frameColor==='string'&&/^#[a-f0-9]{6}$/i.test(o.frameColor))keys.push('frameColor')
+      if(['rovere','noce','intonaco','metallo','pietra','marmo'].includes(o.frameFinish))keys.push('frameFinish')
+      if(o.windowType&&o.paneTone==='frosted')keys.push('paneTone')
+    }
     if (!shape(o, keys) || !unique(o.id) ||
         !['door', 'window'].includes(o.kind)) return 'Apertura non valida o identificativo ripetuto.'
     if (!between(o.h, .1, 20) || !between(o.w, .1, length + EPS)) return 'Controlla altezza e larghezza del vano.'
