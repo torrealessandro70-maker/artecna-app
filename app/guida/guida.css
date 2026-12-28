@@ -38,14 +38,30 @@
 .g-dialogo p.g-nota{color:var(--ao-muted);margin-top:16px}
 .g-scelte button:hover,.g-testa button:hover,.g-aiuto button:enabled:hover,.g-aree button[aria-pressed=false]:hover{border-color:var(--ao-action);background:var(--ao-soft);color:var(--ao-text)}
 .g-elenco label{font-weight:600;display:grid;gap:8px}
-.g-dialogo .g-elenco select,.g-dialogo .g-aiuto select{font:500 1rem/1.25 system-ui,sans-serif;min-height:44px;width:100%;margin:0;padding:8px 10px}
+.g-dialogo .g-elenco select,.g-dinamica .g-aiuto select{font:500 1rem/1.25 system-ui,sans-serif;min-height:44px;width:100%;margin:0;padding:8px 10px}
 .g-elenco p{padding:16px;background:var(--ao-soft);border-radius:var(--ao-radius-small)}
-.g-dialogo[data-ispezione=true]{
-  background:transparent;box-shadow:none;padding:0;border:0;border-radius:0;
-  width:100%;height:100%;max-height:none;overflow:hidden;
+.g-dinamica[popover]{
+  position:fixed;inset:0 auto auto 0;width:0;height:0;overflow:visible;
+  background:transparent;padding:0;margin:0;border:0;pointer-events:none;z-index:25001;
+  color:var(--ao-text);font:400 1rem/1.45 system-ui,sans-serif;text-align:left;
 }
-.g-dialogo[data-ispezione=true]::backdrop{background:transparent}
-.g-vetro{position:absolute;inset:0;touch-action:pinch-zoom;cursor:help;user-select:none}
+.g-dinamica::backdrop{background:transparent;pointer-events:none}
+.g-dinamica *{box-sizing:border-box}
+.g-dinamica .g-barra-dinamica,.ao-app-shell main .g-dinamica .g-barra-dinamica{
+  pointer-events:auto;width:min(312px,calc(100% - 24px));padding:8px 10px;
+  box-shadow:0 4px 20px rgb(3 23 43 / 18%);overscroll-behavior:auto;
+}
+.g-dinamica .g-barra-dinamica .g-riga{margin:0;gap:4px}
+.g-dinamica .g-barra-dinamica b{margin-right:auto;line-height:1.15;color:var(--ao-action)}
+.g-dinamica .g-barra-dinamica small{display:block;color:var(--ao-text);font-weight:500;margin-top:3px}
+.g-dinamica .g-barra-dinamica select{margin-top:8px}
+.g-dinamica .g-fumetto{pointer-events:none;box-sizing:border-box}
+.g-vivo .g-riga b{color:var(--ao-action);margin-right:auto}
+@media (any-pointer:coarse){
+  body:has(.g-dinamica) :is(button[data-guida],button[data-nav-item],summary[data-guida],a[data-guida],.ao-guida-apri,.ao-shell-toggle){
+    -webkit-touch-callout:none;user-select:none
+  }
+}
 .g-anello,[data-guida-attivo]{
   outline:3px solid var(--ao-focus)!important;outline-offset:3px;
   box-shadow:0 0 0 6px color-mix(in srgb,var(--ao-focus) 14%,transparent)!important;
@@ -60,9 +76,9 @@
 .g-aiuto[data-alto=true],.ao-app-shell main .g-aiuto[data-alto=true]{top:max(12px,env(safe-area-inset-top));bottom:auto}
 .g-aiuto .g-riga{gap:6px;margin-top:6px}
 .g-aiuto>b{display:block;font-size:.81rem;line-height:1.25;color:var(--ao-action)}
-.g-dialogo .g-aiuto select{flex:1;font-size:.86rem;text-overflow:ellipsis}
+.g-dinamica .g-aiuto select{flex:1;font-size:.86rem;text-overflow:ellipsis}
 .g-aiuto .g-riga button{flex:none}
-.g-aiuto p{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
+.g-barra-dinamica p{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;margin:0}
 .g-fumetto{
   position:fixed;z-index:20002;pointer-events:none;overflow-wrap:anywhere;
   width:min(340px,calc(100% - 20px));padding:14px 16px;
@@ -71,7 +87,7 @@
 }
 .g-fumetto>div{display:flex;align-items:flex-start;gap:8px;color:var(--ao-action);font-size:1rem;line-height:1.25}
 .g-fumetto svg{flex-shrink:0}
-.g-dialogo .g-fumetto p{margin:7px 0 0;font-size:.93rem;line-height:1.45}
+.g-dinamica .g-fumetto p{margin:7px 0 0;font-size:.93rem;line-height:1.45}
 .g-fumetto::before{
   content:"";position:absolute;background:var(--ao-surface);width:12px;height:12px;
   border:solid var(--ao-action);border-width:1px 0 0 1px;
@@ -82,7 +98,7 @@
 .g-fumetto[data-lato=sinistra]::before{right:-1px;top:var(--g-punta);transform:translate(50%,-50%) rotate(135deg)}
 @media(max-height:460px){
   .g-fumetto{width:min(450px,calc(100% - 20px));padding:10px 12px}
-  .g-dialogo .g-fumetto p{font-size:.86rem;line-height:1.32}
+  .g-dinamica .g-fumetto p{font-size:.86rem;line-height:1.32}
 }
 @media(max-width:540px){
   .g-dialogo{padding:14px;width:calc(100% - 14px);max-height:calc(100dvh - 16px)}

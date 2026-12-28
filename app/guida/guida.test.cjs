@@ -137,3 +137,58 @@ test('Fine rimane raggiungibile con Salva bozza sul bordo di uno schermo da 320 
   assert.equal(spostaBarraSeCoperta({...pos,...finestra},spostata,640,true),false)
   assert.ok(pos.top>spostata.top+spostata.height && pos.top+finestra.height<target.top)
 })
+test('Spiegami lascia al browser lo scorrimento e la navigazione reale',()=>{
+  const codice=leggi('guida/Spiegami.tsx')
+  assert.doesNotMatch(codice,/showModal\(|g-vetro|onWheel=|\.scrollBy\(|\.focus\(/)
+  assert.match(codice,/document\.elementFromPoint\(/)
+  assert.match(codice,/mantieniBozzaSal\(e\)/)
+  assert.match(leggi('guida/Guida.tsx'),/Clic e tocchi brevi eseguono azioni reali/)
+})
+function simulaTocco(){
+  const ev=new Map(),timers=new Set(),target={isConnected:true}
+  let letture=0
+  const window={
+    addEventListener:(k,fn)=>ev.set(k,fn), removeEventListener:(k,fn)=>{if(ev.get(k)===fn)ev.delete(k)},
+    setTimeout:fn=>{timers.add(fn);return fn},clearTimeout:fn=>timers.delete(fn),
+  }
+  const exports={}
+  vm.runInNewContext(ts.transpileModule(leggi('guida/pressioneGuida.ts'),{compilerOptions:{
+    module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,
+  }}).outputText,{exports,window})
+  const fine=exports.ascoltaPressione(n=>n===target?target:null,()=>letture++,()=>{})
+  const invia=(tipo,timeStamp=0,x=15,n=1)=>{
+    let bloccato=false
+    const blocca=()=>{bloccato=true}
+    ev.get(tipo)?.({timeStamp,target,detail:1,cancelable:true,clientX:x,clientY:30,
+      touches:Array.from({length:n},()=>({clientX:x,clientY:30})),
+      preventDefault:blocca,stopPropagation:blocca,stopImmediatePropagation:blocca})
+    return bloccato
+  }
+  const attendi=()=>{for(const t of timers)t();timers.clear()}
+  return {invia,attendi,letture:()=>letture,fine,ev,timers}
+}
+test('La pressione prolungata spiega una volta sola e non aziona il comando al rilascio',()=>{
+  const {invia,attendi,letture,fine,ev,timers}=simulaTocco()
+  invia('touchstart');attendi()
+  assert.equal(letture(),1)
+  assert.equal(invia('contextmenu',520),true)
+  assert.equal(invia('touchend',700),true)
+  assert.equal(invia('click',715),true)
+  assert.equal(letture(),1)
+  invia('pointerdown',730);invia('touchstart',730)
+  assert.equal(invia('touchend',800),false)
+  assert.equal(invia('click',810),false)
+  fine()
+  assert.equal(ev.size+timers.size,0)
+})
+test('Il tocco breve, il trascinamento, lo zoom e le pressioni interrotte restano nativi',()=>{
+  for(const [tipo,x,n] of [['touchend',15,1],['touchmove',50,1],['touchmove',15,2],['touchcancel',15,1],['blur',15,1]]){
+    const {invia,attendi,letture,fine}=simulaTocco()
+    assert.equal(invia('touchstart'),false)
+    assert.equal(invia(tipo,80,x,n),false)
+    attendi()
+    assert.equal(letture(),0)
+    assert.equal(invia('click',900),false)
+    fine()
+  }
+})

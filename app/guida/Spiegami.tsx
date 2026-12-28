@@ -1,16 +1,42 @@
 'use client'
 
 import { useLayoutEffect, useRef, useState } from 'react'
-import { ArrowDownToLine, ArrowUpToLine, CircleHelp, X } from 'lucide-react'
-import { aiuti, comandi, mostra, presente } from './percorsi'
-
+import { createPortal } from 'react-dom'
+import { ArrowDownToLine, ArrowUpToLine, CircleHelp, List, X } from 'lucide-react'
+import { aiuti, mostra, presente } from './percorsi'
+import { mantieniBozzaSal } from './PulsanteGuida'
 import { posizioneAiuto, spostaBarraSeCoperta, type Punto } from './posizioneAiuto'
+import { ascoltaPressione } from './pressioneGuida'
 import { aiutiMenu } from './menu'
 
-const testi = { ...aiuti, ...aiutiMenu }
+const testi: Record<string, readonly [string,string]> = {
+  ...aiuti, ...aiutiMenu,
+  'apri-menu': ['Menu principale', 'Apri il menu per scegliere una sezione. Su PC puoi ridurlo alle sole icone.'],
+  'apri-guida': ['Guida della pagina', 'Riapri la guida per scegliere un percorso o una dimostrazione. Per uscire da Spiegami usa «Fine».'],
+}
+const selettore = '[data-guida],[data-nav-item],.ao-shell-toggle,.ao-guida-apri'
 
-// Il dialogo nativo rende inerti anche checkbox, select, link e azioni distruttive.
-// Si usano solo posizione e chiave del comando, mai testo o valori aziendali.
+function chiaveDi(n: HTMLElement) {
+  if (n.matches('.ao-shell-toggle')) return 'apri-menu'
+  if (n.matches('.ao-guida-apri')) return 'apri-guida'
+  return n.dataset.guida ?? 'menu-' + n.dataset.navItem
+}
+
+// Usa il bersaglio reale, anche nei menu appena aperti e nelle pagine affiancate.
+// I valori e il testo dei campi restano nell'app.
+function bersaglio(t: EventTarget | null) {
+  if (!(t instanceof Element) || t.closest('.g-dinamica,[inert],[hidden]')) return null
+  const n = t.closest<HTMLElement>(selettore)
+  return n && testi[chiaveDi(n)] ? n : null
+}
+
+function superficie() {
+  const modali = document.querySelectorAll<HTMLDialogElement>('dialog[open]:modal')
+  return modali[modali.length-1] ??
+    document.querySelector<HTMLElement>('.ao-navigation[data-mobile-open="true"]:not([inert])') ??
+    document.body
+}
+
 function rettangolo(n: HTMLElement) {
   let { top, bottom, left, right } = n.getBoundingClientRect()
   top = Math.max(0, top)
@@ -36,136 +62,155 @@ function rettangolo(n: HTMLElement) {
   return { left, top, width: Math.max(0,right-left), height: Math.max(0,bottom-top) }
 }
 
-function menuVisibile(ambito: HTMLElement) {
-  if (ambito.closest('dialog[open],[role="dialog"],[aria-modal="true"]')) return null
-  for (let p: HTMLElement | null = ambito; p && p.tagName !== 'MAIN'; p = p.parentElement) {
-    if (getComputedStyle(p).position === 'fixed') return null
-  }
-  return document.querySelector<HTMLElement>('.ao-navigation:not([inert])')
-}
-
-function scorri(ambito: HTMLElement, dx: number, dy: number, x: number, y: number) {
-  const menu = menuVisibile(ambito)
-  if (menu) {
-    const r = menu.getBoundingClientRect()
-    if (x >= r.left && x < r.right && y >= r.top && y < r.bottom) {
-      menu.scrollBy(dx,dy)
-      return
-    }
-  }
-  // Mantieni scorrevoli le schede e le tabelle sotto il vetro inerte.
-  for (const zona of ambito.querySelectorAll<HTMLElement>('nav, [data-guida-scroll]')) {
-    const r = rettangolo(zona)
-    if (x < r.left || x >= r.left+r.width || y < r.top || y >= r.top+r.height) continue
-    if (Math.abs(dx) > Math.abs(dy) && zona.scrollWidth > zona.clientWidth) {
-      zona.scrollBy(dx, 0)
-      return
-    }
-    if (zona.hasAttribute('data-guida-scroll') && (dy < 0 ? zona.scrollTop > 0 : dy > 0 && zona.scrollTop+zona.clientHeight < zona.scrollHeight-1)) {
-      zona.scrollBy(0, dy)
-      return
-    }
-  }
-  for (let p: HTMLElement | null = ambito; p; p = p.parentElement) {
-    if (!/auto|scroll/.test(getComputedStyle(p).overflowY)) continue
-    if (p.scrollHeight > p.clientHeight || p.scrollWidth > p.clientWidth) {
-      p.scrollBy(dx, dy)
-      break
-    }
-  }
-}
-
-function chiaveDi(n: HTMLElement) {
-  return n.dataset.guida ?? 'menu-' + n.dataset.navItem
-}
-
 type Bersaglio = { nodo: HTMLElement; chiave: string; punto?: Punto; mouse: boolean }
 
-export default function Spiegami({ ambito, fine }: { ambito: HTMLElement; fine: () => void }) {
+export default function Spiegami({ fine }: { fine: () => void }) {
   const [alto, sposta] = useState(false)
   const [attivo, scegli] = useState<Bersaglio | null>(null)
+  const [contenitore, cambia] = useState<HTMLElement>(superficie)
+  const [elenco, apriElenco] = useState(false)
   const [opzioni, elenca] = useState<string[]>([])
-  const bordo = useRef<HTMLDivElement>(null)
   const piano = useRef<HTMLDivElement>(null)
+  const bordo = useRef<HTMLDivElement>(null)
   const aiuto = useRef<HTMLDivElement>(null)
   const barra = useRef<HTMLDivElement>(null)
   const punti = useRef<HTMLElement[]>([])
   const mouse = useRef<Punto | null>(null)
-  const trascina = useRef<Punto | null>(null)
   const testo = attivo && testi[attivo.chiave]
 
   useLayoutEffect(() => {
-    const layer = piano.current!
+    const livello = piano.current!
+    livello.showPopover?.()
+    return () => { if (livello.isConnected) livello.hidePopover?.() }
+  }, [contenitore])
+
+  useLayoutEffect(() => {
     let frame = 0
     let movimento = 0
-    function indicaPunto(punto: Punto, hover: boolean) {
-      const {x,y} = punto
-      // Un controllo annidato ha la precedenza sulla scheda che lo contiene.
-      const trovato = punti.current.findLast(n => {
-        const r = n.getBoundingClientRect()
-        if (x<r.left || x>=r.right || y<r.top || y>=r.bottom) return false
-        const taglio = rettangolo(n)
-        return x>=taglio.left && x<taglio.left+taglio.width && y>=taglio.top && y<taglio.top+taglio.height
-      })
+    function indica(nodo: HTMLElement | null, punto?: Punto, hover = false) {
+      const chiave = nodo && chiaveDi(nodo)
       scegli(prima => {
-        if (!trovato) return null
-        const chiave = chiaveDi(trovato)
-        // Il fumetto rimane fermo finché il puntatore resta sullo stesso comando.
-        if (prima?.nodo === trovato && prima.chiave === chiave && prima.mouse === hover) return prima
-        return { nodo: trovato, chiave, punto, mouse: hover }
+        if (!nodo || !chiave) return null
+        if (prima?.nodo === nodo && prima.chiave === chiave && prima.mouse === hover) return prima
+        return { nodo, chiave, punto, mouse: hover }
       })
     }
     function posizione() {
       if (movimento || !mouse.current) return
       movimento = requestAnimationFrame(() => {
         movimento = 0
-        if (mouse.current) indicaPunto(mouse.current, true)
+        const p = mouse.current
+        if (p) indica(bersaglio(document.elementFromPoint(p.x,p.y)), p, true)
       })
     }
+    function libera() {
+      mouse.current = null
+      scegli(null)
+    }
     function aggiorna() {
-      const voci = menuVisibile(ambito)?.querySelectorAll<HTMLElement>('[data-nav-item]') ?? []
-      const elementi = [...comandi(ambito), ...Array.from(voci).filter(n=>presente(n) && testi[chiaveDi(n)])]
-      punti.current = elementi
-      elenca([...new Set(elementi.map(chiaveDi))])
-      scegli(prima => prima && elementi.includes(prima.nodo) && chiaveDi(prima.nodo)===prima.chiave ? prima : null)
+      frame = 0
+      const area = superficie()
+      if (area !== contenitore) {
+        libera()
+        apriElenco(false)
+        cambia(area)
+        return
+      }
+      scegli(prima => prima && prima.nodo.isConnected && bersaglio(prima.nodo) === prima.nodo &&
+        chiaveDi(prima.nodo)===prima.chiave && presente(prima.nodo) ? prima : null)
       posizione()
     }
-    const osserva = new MutationObserver(() => {
-      cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(aggiorna)
+    function programma() {
+      if (!frame) frame = requestAnimationFrame(aggiorna)
+    }
+    const osserva = new MutationObserver(modifiche => {
+      if (modifiche.some(m=>!piano.current?.contains(m.target))) programma()
     })
-    aggiorna()
-    osserva.observe(ambito, {childList:true, subtree:true, attributes:true, attributeFilter:['open','hidden','data-guida']})
-    const puntatore = (e: PointerEvent) => {
-      if (e.pointerType !== 'mouse') return
+    programma()
+    osserva.observe(document.body, { childList:true, subtree:true, attributes:true,
+      attributeFilter:['open','hidden','inert','data-guida','data-mobile-open','aria-current','aria-expanded'] })
+    function puntatore(e: PointerEvent) {
+      if (e.pointerType !== 'mouse' || e.buttons) return
       mouse.current = { x:e.clientX, y:e.clientY }
       posizione()
     }
-    const esci = () => {
-      mouse.current = null
-      scegli(prima => prima?.mouse ? null : prima)
+    function uscita(e: PointerEvent) {
+      if (!e.relatedTarget && e.pointerType==='mouse') libera()
     }
-    const tocca = (e: MouseEvent) => {
-      indicaPunto({x:e.clientX,y:e.clientY}, !!mouse.current)
+    function azione(e: Event) {
+      if (!piano.current?.contains(e.target as Node)) {
+        libera()
+        apriElenco(false)
+      }
     }
-    layer.addEventListener('pointermove', puntatore)
-    layer.addEventListener('pointerleave', esci)
-    layer.addEventListener('click', tocca)
-    window.addEventListener('blur', esci)
-    window.addEventListener('scroll', posizione,true)
-    window.addEventListener('resize', posizione)
+    function tastiera(e: KeyboardEvent) {
+      if (e.isComposing) return
+      if (e.key==='Escape') {
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        fine()
+      } else if (e.key==='Tab') libera()
+    }
+    function focus(e: FocusEvent) {
+      if (e.target instanceof Element && e.target.matches(':focus-visible') && !mouse.current) {
+        const nodo = bersaglio(e.target)
+        if (nodo) indica(nodo)
+      }
+    }
+    const sospendi = ascoltaPressione(bersaglio, (n,p) => indica(n,p), libera)
+    window.addEventListener('pointermove',puntatore,true)
+    window.addEventListener('pointerout',uscita,true)
+    window.addEventListener('pointerdown',azione,true)
+    window.addEventListener('input',azione,true)
+    window.addEventListener('keydown',tastiera,true)
+    window.addEventListener('focusin',focus,true)
+    window.addEventListener('blur',libera)
+    window.addEventListener('scroll',posizione,true)
+    window.addEventListener('resize',programma)
     return () => {
       cancelAnimationFrame(frame)
       cancelAnimationFrame(movimento)
       osserva.disconnect()
-      layer.removeEventListener('pointermove', puntatore)
-      layer.removeEventListener('pointerleave', esci)
-      layer.removeEventListener('click', tocca)
-      window.removeEventListener('blur', esci)
-      window.removeEventListener('scroll', posizione,true)
-      window.removeEventListener('resize', posizione)
+      sospendi()
+      window.removeEventListener('pointermove',puntatore,true)
+      window.removeEventListener('pointerout',uscita,true)
+      window.removeEventListener('pointerdown',azione,true)
+      window.removeEventListener('input',azione,true)
+      window.removeEventListener('keydown',tastiera,true)
+      window.removeEventListener('focusin',focus,true)
+      window.removeEventListener('blur',libera)
+      window.removeEventListener('scroll',posizione,true)
+      window.removeEventListener('resize',programma)
     }
-  }, [ambito])
+  }, [contenitore,fine])
+
+  useLayoutEffect(() => {
+    if (!elenco) return
+    let frame = 0
+    function aggiorna() {
+      const elementi = Array.from(contenitore.querySelectorAll<HTMLElement>(selettore))
+        .filter(n => bersaglio(n) === n && presente(n))
+      punti.current = elementi
+      const chiavi = [...new Set(elementi.map(chiaveDi))]
+      elenca(prima => prima.length===chiavi.length && prima.every((k,i)=>k===chiavi[i]) ? prima : chiavi)
+    }
+    function pianifica() {
+      cancelAnimationFrame(frame)
+      frame = requestAnimationFrame(aggiorna)
+    }
+    const osserva = new MutationObserver(modifiche=>{
+      if (modifiche.some(m=>!piano.current?.contains(m.target))) pianifica()
+    })
+    aggiorna()
+    osserva.observe(contenitore,{childList:true,subtree:true,attributes:true,attributeFilter:['open','hidden','inert','data-guida','aria-expanded']})
+    window.addEventListener('resize',pianifica)
+    return () => {
+      osserva.disconnect()
+      cancelAnimationFrame(frame)
+      punti.current=[]
+      window.removeEventListener('resize',pianifica)
+    }
+  }, [contenitore,elenco])
 
   useLayoutEffect(() => {
     if (!attivo) return
@@ -204,42 +249,40 @@ export default function Spiegami({ ambito, fine }: { ambito: HTMLElement; fine: 
       window.removeEventListener('scroll',allinea,true)
       window.removeEventListener('resize',allinea)
     }
-  },[attivo,alto,opzioni])
+  },[attivo,alto,contenitore,elenco])
 
-  return <>
-    <div className="g-vetro" ref={piano} aria-hidden="true"
-      onWheel={e => scorri(ambito,e.deltaX,e.deltaY,e.clientX,e.clientY)}
-      onTouchStart={e => { mouse.current=null; const t=e.touches[0]; trascina.current={x:t.clientX,y:t.clientY} }}
-      onTouchMove={e => {
-        const t=e.touches[0], prima=trascina.current
-        if(prima && e.touches.length===1) scorri(ambito,prima.x-t.clientX,prima.y-t.clientY,prima.x,prima.y)
-        trascina.current={x:t.clientX,y:t.clientY}
-      }} />
+  return createPortal(<div className="g-dinamica" ref={piano} popover="manual">
     <div className="g-anello" ref={bordo} hidden={!attivo} aria-hidden="true" />
     {testo && <div ref={aiuto} role="tooltip" className="g-fumetto" id="g-spiegazione">
       <div><CircleHelp size={20} aria-hidden="true" /><strong>{testo[0]}</strong></div>
       <p>{testo[1]}</p>
     </div>}
-    <div ref={barra} className="g-aiuto" data-alto={alto}>
-      <b>Spiegami · comandi sospesi</b>
+    <div ref={barra} className="g-aiuto g-barra-dinamica" data-alto={alto} role="region" aria-label="Spiegami"
+      onPointerDown={e=>{mantieniBozzaSal(e);e.stopPropagation()}}
+      onMouseDown={e=>{mantieniBozzaSal(e);e.stopPropagation()}}
+      onClick={e=>e.stopPropagation()}>
       <div className="g-riga">
-        <select aria-label="Scegli un comando" aria-describedby={testo?'g-spiegazione':undefined} value={attivo?.chiave ?? ''} onChange={e=>{
-          const nodo=punti.current.find(n=>chiaveDi(n)===e.target.value)
-          if(nodo){
-            mouse.current=null
-            mostra(nodo)
-            scegli({nodo,chiave:chiaveDi(nodo),mouse:false})
-          }
-        }}>
-          <option value="" disabled>Passa il mouse o tocca un punto</option>
-          {opzioni.map(k=><option key={k} value={k}>{testi[k][0]}</option>)}
-        </select>
+        <b>Spiegami<small>Comandi attivi</small></b>
+        <button type="button" aria-label="Elenco comandi" title="Elenco comandi" aria-expanded={elenco}
+          onClick={()=>apriElenco(!elenco)}><List size={18}/></button>
         <button type="button" aria-label="Sposta spiegazione" title="Sposta la barra" onClick={()=>sposta(!alto)}>
           {alto ? <ArrowDownToLine size={17}/> : <ArrowUpToLine size={17}/>}
         </button>
         <button type="button" onClick={fine}><X size={16}/>Fine</button>
       </div>
-      <p role="status">{testo ? testo[0]+' — '+testo[1] : 'Passa il mouse o tocca un comando della pagina. Puoi anche sceglierlo dall’elenco.'}</p>
+      {elenco && <select aria-label="Scegli un comando" aria-describedby={testo?'g-spiegazione':undefined}
+        value={attivo?.chiave ?? ''} onChange={e=>{
+          const nodo=punti.current.find(n=>chiaveDi(n)===e.target.value)
+          if(nodo?.isConnected){
+            mouse.current=null
+            mostra(nodo)
+            scegli({nodo,chiave:chiaveDi(nodo),mouse:false})
+          }
+        }}>
+          <option value="" disabled>Scegli un comando</option>
+          {opzioni.map(k=><option key={k} value={k}>{testi[k][0]}</option>)}
+        </select>}
+      <p role="status">{testo ? testo[0]+' — '+testo[1] : 'Passa il mouse o tieni premuto per leggere. I comandi sono attivi.'}</p>
     </div>
-  </>
+  </div>,contenitore)
 }

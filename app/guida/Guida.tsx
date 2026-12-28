@@ -6,10 +6,12 @@ import Esercitazione from './Esercitazione'
 import Spiegami from './Spiegami'
 import SullaPagina from './SullaPagina'
 import type { Area, Richiesta } from './PulsanteGuida'
-import { aiuti, ambitoAttivo, areaAmbito, percorsoMenu, prefissi, presente, sezioni } from './percorsi'
+import { aiuti, ambitoAttivo, areaAmbito, percorsoMenu, prefissi, sezioni } from './percorsi'
 import './guida.css'
 
-type Modalita = 'menu' | 'spiega' | 'scegli' | 'prova' | 'mostra' | 'pagina'
+type Modalita = 'menu' | 'esplora' | 'spiega' | 'scegli' | 'prova' | 'mostra' | 'pagina'
+const istruzioni = 'Passa il mouse o tieni premuto per leggere. Puoi cambiare pagina. Clic e tocchi brevi eseguono azioni reali, anche i salvataggi.'
+
 type Props = Richiesta & { chiudi: () => void }
 
 function Elenco({area}:{area:Area}) {
@@ -38,24 +40,18 @@ function Pannello({area,contesto,origine,chiudi}:Props){
   const dialogo=useRef<HTMLDialogElement>(null)
   const [ambito]=useState(()=>origine.closest<HTMLElement>('[data-guida-scope]') ?? ambitoAttivo())
   const corrente=areaAmbito(ambito)||area
-  const [inizio]=useState(()=>{
-    if(corrente)return null
-    const home=document.querySelector<HTMLElement>('[data-guida-contesto="home"]')
-    if(home && presente(home))return home
-    return document.querySelector<HTMLElement>('.ao-navigation:not([inert])')
-  })
-  const [esplora,impostaEsplora]=useState(!!inizio)
+  const inizio=!corrente || !ambito
+  const [esplora,impostaEsplora]=useState(inizio)
   const [sezione,cambia]=useState<Area>(corrente??'agenda')
-  const qui=esplora ? inizio : corrente===sezione && ambito?.isConnected ? ambito : null
-  const ispezione=modo==='spiega'&&!!qui
+  const qui=corrente===sezione && ambito?.isConnected ? ambito : null
   const esempio=modo==='mostra'||modo==='prova'
   const torna=()=>apri('menu')
   useLayoutEffect(()=>{
-    if(modo==='pagina')return
+    if(modo==='pagina'||modo==='esplora')return
     const d=dialogo.current!
     if(!d.open)d.showModal()
     d.scrollTop=0
-    const azione=d.querySelector<HTMLElement>('.g-testa button, .g-aiuto button')
+    const azione=d.querySelector<HTMLElement>('.g-testa button')
     azione?.focus({preventScroll:true})
     // Il primo Esc chiude la guida, lasciando intatte le finestre sottostanti.
     const esci=(e:KeyboardEvent)=>{
@@ -71,13 +67,13 @@ function Pannello({area,contesto,origine,chiudi}:Props){
       if(d.open)d.close()
     }
   },[modo,chiudi])
+  if(modo==='esplora')return <Spiegami fine={chiudi} />
   if(modo==='pagina' && ambito)return <SullaPagina partenza={ambito} fine={chiudi} />
   const titolo=esempio?sezioni[sezione][1]:modo==='scegli'?'Come vuoi procedere?':
     modo==='spiega'?'Spiegami':contesto?'Guida della scheda':'Guida ARTECNA'
-  return <dialog ref={dialogo} className="g-dialogo" data-ispezione={ispezione}
-    aria-label={ispezione?'Spiegami':titolo} onCancel={e=>{e.preventDefault();e.stopPropagation();chiudi()}}
+  return <dialog ref={dialogo} className="g-dialogo"
+    aria-label={titolo} onCancel={e=>{e.preventDefault();e.stopPropagation();chiudi()}}
     onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
-    {ispezione && qui ? <Spiegami ambito={qui} fine={chiudi}/> : <>
       <div className="g-testa">
         {modo!=='menu' && <button type="button" aria-label="Torna alla guida" onClick={torna}><ArrowLeft size={19}/></button>}
         <h2>{titolo}</h2>
@@ -85,10 +81,7 @@ function Pannello({area,contesto,origine,chiudi}:Props){
       </div>
       {modo==='menu' && <>
         {esplora && <div className="g-scelte">
-          <Opzione icona={<ScanSearch/>} nome="Spiegami" apri={()=>apri('spiega')}
-            testo={inizio?.dataset.guidaContesto==='home'
-              ? 'Passa il mouse su un punto della Home o del menu. Sul telefono, toccalo per leggere la spiegazione.'
-              : 'Passa il mouse su una voce del menu laterale per leggere la spiegazione.'}/>
+          <Opzione icona={<ScanSearch/>} nome="Spiegami" apri={()=>apri('esplora')} testo={istruzioni}/>
         </div>}
         {esplora && <h3>Guide per sezione</h3>}
         {inizio && !esplora && <button type="button" className="g-ritorno" onClick={()=>impostaEsplora(true)}>
@@ -100,8 +93,8 @@ function Pannello({area,contesto,origine,chiudi}:Props){
         {esplora ? <p className="g-nota">Scegli una sezione per consultare i comandi, esercitarti con «Guidami» o seguire una dimostrazione con «Mostrami».</p> : <>
         <h3>{sezioni[sezione][1]}</h3>
         <div className="g-scelte">
-          <Opzione icona={<ScanSearch/>} nome="Spiegami" apri={()=>apri('spiega')}
-            testo={qui?'Passa il mouse su un comando o toccalo. La spiegazione si apre accanto al comando senza attivarlo.':'Consulta l’elenco dei comandi della sezione.'}/>
+          <Opzione icona={<ScanSearch/>} nome="Spiegami" apri={()=>apri(qui?'esplora':'spiega')}
+            testo={qui?istruzioni:'Consulta l’elenco dei comandi della sezione.'}/>
           <Opzione icona={<Route/>} nome="Guidami" apri={()=>apri(qui?'scegli':'prova')}
             testo={qui?'Segui i passaggi sulla pagina o esercitati con un esempio.':'Esercitati passo per passo con dati di esempio.'}/>
           <Opzione icona={<CirclePlay/>} nome="Mostrami" apri={()=>apri('mostra')}
@@ -117,7 +110,6 @@ function Pannello({area,contesto,origine,chiudi}:Props){
       </div>}
       {modo==='spiega'&&!qui&&<Elenco area={sezione}/>}
       {esempio&&<Esercitazione area={sezione} automatico={modo==='mostra'} onFine={torna}/>}
-    </>}
   </dialog>
 }
 
