@@ -10,16 +10,19 @@ function rettangolo(n: HTMLElement) {
   let { top, bottom, left, right } = n.getBoundingClientRect()
   for (let p = n.parentElement; p; p = p.parentElement) {
     const css = getComputedStyle(p)
-    if (css.overflowY === 'visible' && css.overflowX === 'visible') continue
-    const box = p.getBoundingClientRect()
-    if (css.overflowY !== 'visible') {
-      top = Math.max(top, box.top)
-      bottom = Math.min(bottom, box.bottom)
+    if (css.overflowY !== 'visible' || css.overflowX !== 'visible') {
+      const box = p.getBoundingClientRect()
+      if (css.overflowY !== 'visible') {
+        top = Math.max(top, box.top)
+        bottom = Math.min(bottom, box.bottom)
+      }
+      if (css.overflowX !== 'visible') {
+        left = Math.max(left, box.left)
+        right = Math.min(right, box.right)
+      }
     }
-    if (css.overflowX !== 'visible') {
-      left = Math.max(left, box.left)
-      right = Math.min(right, box.right)
-    }
+    // Le finestre fisse possono estendersi anche sopra il menu laterale.
+    if (css.position === 'fixed' || p.matches('dialog:modal')) break
   }
   return { left, top, width: Math.max(0,right-left), height: Math.max(0,bottom-top) }
 }
