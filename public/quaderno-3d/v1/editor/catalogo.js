@@ -8,6 +8,9 @@ import { finishes } from './project.js'
 import { modelliScale,creaScala } from './scale.js'
 import { modelliCoperture,creaCopertura } from './coperture.js'
 import { modelliSuperfici,creaSuperficie,campioni } from './superfici.js'
+import { proprietaMateriale,descriviFinitura,finituraDi } from './proprieta-materiale.js'
+import { compattaModulo } from './pannello-finitura.js'
+import { controlloMuro } from './destinazione-muro.js'
 import { modelliInterni,creaInterno } from './interni.js'
 import { modelliStrutture,creaStruttura } from './strutture.js'
 import { finestre,finestraNelMuro } from './finestre.js'
@@ -242,7 +245,7 @@ function drawSelection(canvas,items,large=false,standard=false){
   if(!standard)overlays(ctx,cam,{draft:[],scene,showAxis:false})
 }
 
-export function apriCatalogo(onPlace,{selection=[],name='',onWindow,onSurface}={}){
+export function apriCatalogo(onPlace,{selection=[],name='',onWindow,onSurface,sides}={}){
   const dialog=document.createElement('dialog')
   dialog.className='q3dialog q3catalog'
   dialog.setAttribute('aria-labelledby','q3catTitle')
@@ -259,6 +262,7 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow,onSurface}={
       <p class="q3local" role="status"></p><p class="q3warn q3storage" role="alert"></p>
       <div class="q3assets"><p hidden></p></div>
     </div><div class="q3settings"><div class="q3focus"></div><h3></h3>
+      <div class="cadFinish" hidden><button type="button" class="soft">Proprietà materiale</button><small></small></div>
       <div class="q3params"></div>
       <div class="q3custom q3params"></div><p class="q3details"></p>
       <button class="q3applySurface soft" hidden>Applica finitura alla selezione</button>
@@ -280,6 +284,26 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow,onSurface}={
   const saveButton=el('.q3save')
   const free=el('.q3free'),add=el('.q3add')
   const custom=el('.q3custom'),apply=el('.q3applySurface')
+  const control=el('.cadFinish')
+  if(sides?.wall)controlloMuro(control,sides,()=>{warn.textContent=''},true)
+  let posa=null
+  function valore(){
+    const material=el('#q3Material').value||current.key.replaceAll('-','_')
+    return {material,color:el('#q3CustomColor').value,finish:posa}
+  }
+  control.querySelector('button').onclick=()=>{
+    proprietaMateriale(valore(),{
+      descrizione:'Imposta la singola piastrella. Nella Libreria puoi regolare le dimensioni totali del pannello.',
+      conferma:'Usa nel campione',
+      applica:({material,color,finish})=>{
+        posa=finish
+        const tint=el('#q3CustomColor')
+        tint.value=color;tint.dataset.changed='yes'
+        el('#q3Material').value=material===current.key.replaceAll('-','_')?'':material
+        refresh()
+      }
+    })
+  }
   const selectCategory=el('.q3category select')
   for(const cat of categories)selectCategory.add(new Option(cat,cat))
   selectCategory.onchange=()=>setCategory(selectCategory.value)
@@ -321,7 +345,7 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow,onSurface}={
       '<label>Parti da modificare<select id="q3Part"><option value="all">Tutte le parti</option>'+
       options([...bands],k=>finishes[k]?.[0]||'Senza materiale')+'</select></label>':'')+
       '<label>'+(frame?'Materiale telaio':'Materiale')+'<select id="q3Material"><option value="">Originale</option>'+
-      options(palette,k=>finishes[k][0])+'</select></label>'+
+      options(campioni.has(key)?Object.keys(finishes).filter(k=>k!==key.replaceAll('-','_')):palette,k=>finishes[k][0].split(' · ')[0])+'</select></label>'+
       '<label>Colore<input type="color" id="q3CustomColor" value="'+color+'"></label>'+
       (frame&&door?.style!=='roller'?'<label>'+(door?'Anta':'Vetro')+'<select id="q3Glass">'+
         (door?'<option value="solid">Piena</option>':'')+
@@ -331,6 +355,7 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow,onSurface}={
   }
   function refresh(){
     try{
+      if(!control.hidden)control.querySelector('small').textContent='Modulo · '+descriviFinitura(valore())
       const data={}
       for(const field of all('[data-param]')){
         const key=field.dataset.param
@@ -339,6 +364,12 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow,onSurface}={
       data.mirror=!!el('#q3Mirror')?.checked
       data.glazing=el('#q3Glass')?.value
       object=creaOggetto(current.key,data)
+      if(posa){
+        object=compattaModulo(object)
+        const i=object.items[0]
+        Object.assign(i,valore())
+      }
+      if(el('#q3Part'))el('#q3Part').disabled=!!posa
       opening=free.hidden?null:porte.has(current.key)?portaNelMuro(current.key,data):finestraNelMuro(current.key,data)
       const mat=el('#q3Material')?.value
       const color=el('#q3CustomColor')?.dataset.changed?el('#q3CustomColor').value:mat?finishes[mat][1]:null
@@ -359,7 +390,7 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow,onSurface}={
           i.display={mode:'transparent',opacity:pane==='frosted'?74:36}
           if(opening)continue
         }
-        if(target&&target!=='all'&&(i.material||'plain')!==target)continue
+        if(!posa&&target&&target!=='all'&&(i.material||'plain')!==target)continue
         if(color)i.color=color
         if(mat){
           i.material=mat
@@ -388,6 +419,8 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow,onSurface}={
   }
   function select(key){
     current=assets.get(key)
+    control.hidden=!campioni.has(key)
+    posa=null
     opening=null
     custom.replaceChildren()
     apply.hidden=!campioni.has(key)||!onSurface||!selection.some(i=>i.kind!=='path')
@@ -552,6 +585,8 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow,onSurface}={
     const tint=el('#q3CustomColor')
     if(e.target===tint)tint.dataset.changed='yes'
     if(e.target.id==='q3Material'){
+      const tutto=(el('#q3Part')?.value||'all')==='all'
+      posa=!control.hidden&&tutto&&e.target.value?finituraDi({material:e.target.value}).finish:null
       delete tint.dataset.changed
       tint.value=finishes[e.target.value]?.[1]||tint.defaultValue
     }
@@ -559,11 +594,10 @@ export function apriCatalogo(onPlace,{selection=[],name='',onWindow,onSurface}={
   }
   apply.onclick=()=>{
     if(!object)return
-    const sample=campioni.get(current.key)
-    const material=el('#q3Material').value||current.key.replaceAll('-','_')
-    const tint=el('#q3CustomColor')
-    const color=tint.dataset.changed?tint.value:finishes[material]?.[1]||sample.color
-    if(onSurface(material,color)!==false)close()
+    const {material,color,finish}=valore()
+    try{
+      if(onSurface(material,color,finish)!==false)close()
+    }catch(error){warn.textContent=error.message}
   }
   search.oninput=filter
   for(const b of all('[data-cat]'))b.onclick=()=>setCategory(b.dataset.cat)

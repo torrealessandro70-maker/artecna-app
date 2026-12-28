@@ -19,6 +19,8 @@ export function coloriFasi(scene,view){
     if(!item.phase)return item
     const i={...item,color:item.phase==='demo'?'#ffbf13':'#eb3835'}
     delete i.material
+    delete i.finish
+    delete i.coatings
     delete i.display
     return i
   })}

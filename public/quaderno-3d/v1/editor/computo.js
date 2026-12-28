@@ -1,5 +1,5 @@
 import {area,dist} from './geometry.js'
-import {lineLength} from './project.js'
+import {lineLength,finishes} from './project.js'
 import {rivestimenti} from './texture-superfici.js'
 import {porte} from './porte.js'
 import {vistaFasi} from './fasi.js'
@@ -13,8 +13,23 @@ const round = n=>Math.round((n+Number.EPSILON)*1e4)/1e4
 const valid = n=>Number.isFinite(n)&&n>=0&&n<=9999999.99
 const columns=['Codice','Descrizione','U.M.','Quantità','Prezzo unitario','Importo']
 const materials=new Set(['rovere','noce','pietra','marmo','cemento','mattone','intonaco','metallo','vetro','tegole','erba'])
-const descrizione = i=>rivestimenti.has(i.material)?' · '+rivestimenti.get(i.material).name:
-  materials.has(i.material)?' · '+i.material:''
+// Il codice della tariffa distingue i formati e le tinte. La precisione
+// corrisponde a quella delle quote in cm, senza superare i 63 caratteri.
+function finitura(i,coating){
+  const name=rivestimenti.get(i?.material)?.name||(materials.has(i?.material)?i.material:'')
+  if(coating&&!i.finish&&i.color.toLowerCase()!==finishes[i.material]?.[1]){
+    const color=i.color.toLowerCase()
+    return {id:'_'+(i.material||'tinta')+'_'+color.slice(1),text:' · '+(name||'Tinta')+' · '+color}
+  }
+  if(!i?.finish)return name?{id:'_'+i.material,text:' · '+name}:{id:'',text:''}
+  const {width,height}=i.finish
+  const n=m=>Math.round(m*1e5)
+  const size=m=>(n(m)/1000).toLocaleString('it-IT',{useGrouping:false,maximumFractionDigits:3})
+  const color=i.color.toLowerCase()
+  const id='_'+(i.material||'tinta')+'_'+n(width).toString(36)+'_'+n(height).toString(36)+'_'+color.slice(1)
+  const text=' · '+(name.split(' · ')[0]||'Tinta')+' · '+size(width)+' × '+size(height)+' cm · '+color
+  return {id,text}
+}
 
 const views={work:'Interventi',before:'Stato di fatto',demo:'Demolizioni',new:'Nuove costruzioni',after:'Progetto'}
 const scopes={
@@ -30,15 +45,16 @@ const assigned=scene=>scene.items.some(i=>i.phase==='demo'||i.phase==='new')
 // La fase si filtra prima della misura, anche per i gruppi di libreria.
 function measure(scene,{byMaterial=false,demoUnit='m3',phase}={}){
   const demo=phase==='demo',prefix=demo||phase==='new'?phase+'_':''
+  const separate=scene.items.some(i=>i.coatings?.['side+']||i.coatings?.['side-'])
   const registry=new Map()
   const stats={walls:0,length:0,gross:0,openings:0,doors:0,windows:0,net:0,volume:0,floors:0,paths:0,faces:0,solids:0,objects:0}
   const indices=new Map(scene.items.map(i=>[i.id,i])),counted=new Set()
-  function add(code,title,unit,value,item){
+  function add(code,title,unit,value,item,coating=false){
     if(value<=0||!Number.isFinite(value))return
-    const suffix=descrizione(item||{})
-    const id=prefix+code.replaceAll('-','_')+(suffix?'_'+item.material:'')
+    const suffix=finitura(item,coating)
+    const id=prefix+code.replaceAll('-','_')+suffix.id
     if(!registry.has(id)){
-      const description=(phase?views[phase]+' · ':'')+title+suffix
+      const description=(phase?views[phase]+' · ':'')+title+suffix.text
       registry.set(id,{id,description,unit,quantity:0,...(phase?{phase}:{})})
     }
     registry.get(id).quantity+=value
@@ -52,7 +68,8 @@ function measure(scene,{byMaterial=false,demoUnit='m3',phase}={}){
       // esterno determina la superficie e i decori sovrapposti non si sommano.
       const a=first.kind==='mesh'?planeArea(first.vertices.slice(0,4)):area(first.points)
       stats[asset.cat==='Pavimenti'?'floors':'faces']+=a
-      add('superficie_'+asset.key,(demo?'Rimozione · ':'')+asset.name,'m²',a)
+      if(first.finish)add('superficie',demo?'Rimozione pannello':'Pannello','m²',a,first)
+      else add('superficie_'+asset.key,(demo?'Rimozione · ':'')+asset.name,'m²',a)
       for(const id of g.ids)counted.add(id)
       continue
     }
@@ -75,7 +92,13 @@ function measure(scene,{byMaterial=false,demoUnit='m3',phase}={}){
         if(demoUnit==='m2')add('muratura_m2','Muratura netta su un lato','m²',net,i)
         else add('muratura','Muratura al netto dei vani','m³',net*i.t,i)
       }else{
-        add('pareti','Finitura netta delle pareti, entrambe le facce','m²',net*2,i)
+        if(separate){
+          // Ogni lato contribuisce una volta, al netto degli stessi vani.
+          for(const side of ['side+','side-']){
+            const coating=i.coatings?.[side]
+            add('pareti','Finitura netta delle pareti','m²',net,coating||i,!!coating)
+          }
+        }else add('pareti','Finitura netta delle pareti, entrambe le facce','m²',net*2,i)
         add('muratura','Volume di muratura al netto dei vani','m³',net*i.t,i)
         add('battiscopa','Battiscopa su entrambi i lati, escluse le porte','m',Math.max(0,length-i.openings.reduce((n,o)=>n+(o.kind==='door'?o.w:0),0))*2)
       }
@@ -220,7 +243,8 @@ export function apriComputo(scene,{prices={},onPrices=()=>{},phaseView}={}){
   const el=k=>d.querySelector(k),all=k=>d.querySelectorAll(k)
   el('header p').textContent=scene.name+' · '+(scene.meta?.storeys?'Piani accesi · ':'')+'Categorie nascoste escluse'
   const note='I muri si misurano in asse. Per il netto su un lato si sottraggono i vani dal lordo. Il volume netto usa lo spessore di ciascun muro. Porte e finestre seguono la fase del muro e si contano a pezzo. In demolizione si sceglie una sola unità per i muri, m³ oppure m² su un lato, senza aggiungere finiture o battiscopa. Nelle altre viste la finitura comprende entrambe le facce al netto dei vani. Gli oggetti di libreria raggruppati si contano a pezzo oppure per materiale. Le somme geometriche includono le superfici a contatto e le eventuali sovrapposizioni.'
-  el('details p').textContent=note
+  el('details p').textContent=note+(scene.items.some(i=>i.coatings)?
+    ' Le finiture dei due lati sono ripartite per materiale. Testate, sommità e spallette sono escluse dal calcolo.':'')
   el('#q3PhaseView').value=view
   el('#q3DemoUnit').value=demoUnit
   const changed=()=>storedUnit!==demoUnit||JSON.stringify(stored)!==JSON.stringify(current)
@@ -305,7 +329,7 @@ export function apriComputo(scene,{prices={},onPrices=()=>{},phaseView}={}){
     try{
       const k=b.dataset.out
       if(k==='save'){if(apply())d.close();return}
-      if(k==='print')printReport(scene,data,el('.q3scope').textContent+' '+note)
+      if(k==='print')printReport(scene,data,el('.q3scope').textContent+' '+el('details p').textContent)
       if(k==='csv')download(csvComputo(data),'text/csv;charset=utf-8','csv',data.phaseView)
       if(k==='xlsx')download(excel(tabellaComputo(data)),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet','xlsx',data.phaseView)
     }catch{el('.q3warn').textContent='Operazione non riuscita. Controlla il modello e riprova.'}

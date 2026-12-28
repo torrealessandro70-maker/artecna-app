@@ -41,9 +41,33 @@ function validDisplay(i){
    (canStyle(i)?Object.hasOwn(displayModes,d.mode):canTransparency(i)&&d.mode==='transparent')&&
    Number.isInteger(d.opacity)&&number(d.opacity,0,100)
 }
+// Il formato di posa è in metri, indipendente dall'ingombro dell'elemento.
+const finishFields=['width','height','joint','grout','angle','layout']
+const color=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)
+const validMaterial=i=>!('material'in i)||(typeof i.material==='string'&&Object.hasOwn(finishes,i.material))
+function validFinish(f){
+ return plain(f,finishFields)&&Object.keys(f).length===finishFields.length&&
+   number(f.width,.01,20)&&number(f.height,.01,20)&&
+   number(f.joint,0,.05)&&f.joint<Math.min(f.width,f.height)&&
+   color(f.grout)&&
+   number(f.angle,0,360)&&f.angle<360&&
+   ['original','straight','half','third','herringbone'].includes(f.layout)
+}
+const opposite={'side+':'side-','side-':'side+',a:'b',b:'a',top:'top',reveal:'reveal'}
+function validCoatings(c){
+ return plain(c,Object.keys(opposite))&&Object.keys(c).length>0&&Object.values(c).every(face=>
+   plain(face,['color','material','finish'])&&Object.hasOwn(face,'color')&&color(face.color)&&
+   validMaterial(face)&&(!('finish'in face)||validFinish(face.finish)))
+}
+// Rigenerando la stanza si può invertire l'asse A → B dello stesso muro.
+// In tal caso cambiano nome sia i due fianchi che le due testate.
+export function copyCoatings(coatings,reversed=false){
+ const result=copy(coatings)
+ return reversed?Object.fromEntries(Object.entries(result).map(([k,v])=>[opposite[k],v])):result
+}
 function base(i){
  const item={...i}
- for(const k of ['material','z','label','display','hidden','phase'])delete item[k]
+ for(const k of ['material','finish','coatings','z','label','display','hidden','phase'])delete item[k]
  // Il formato geometrico classico deve continuare a controllare ogni altro
  // campo dei vani. Lo stile, già verificato a parte, non cambia le misure.
  if(item.kind==='wall'&&list(item.openings,30)&&item.openings.some(o=>obj(o)&&'display'in o)){
@@ -68,8 +92,10 @@ function checkItems(s,ids){
    ids.add(keyId);return true
  }
  for(const i of s.items){
-   if(!obj(i)||!unique(i.id)||typeof i.color!=='string'||!/^#[0-9a-f]{6}$/i.test(i.color))return 'Nome, colore o identificativo non valido.'
-   if(('label'in i&&!text(i.label,70))||('material'in i&&(typeof i.material!=='string'||!Object.hasOwn(finishes,i.material))))return 'Finitura non valida.'
+   if(!obj(i)||!unique(i.id)||!color(i.color))return 'Nome, colore o identificativo non valido.'
+   if(('label'in i&&!text(i.label,70))||!validMaterial(i))return 'Finitura non valida.'
+   if('finish'in i&&(!['wall','floor','solid','face','mesh'].includes(i.kind)||!validFinish(i.finish)))return 'Formato, fuga o posa del materiale non validi.'
+   if('coatings'in i&&(i.kind!=='wall'||!validCoatings(i.coatings)))return 'Rivestimento della faccia del muro non valido.'
    if('z'in i&&(!['floor','solid','wall'].includes(i.kind)||!number(i.z,-100,100)))return 'Quota di base fuori intervallo.'
    if('hidden' in i&&typeof i.hidden!=='boolean')return 'Visibilità non valida.'
    if('phase'in i&&i.phase!=='demo'&&i.phase!=='new')return 'Fase di lavoro non valida.'

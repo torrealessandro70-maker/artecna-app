@@ -5,6 +5,7 @@ import {dist,area} from './geometry.js'
 import {unit,formatLength,lengthText,areaText} from '../units.js'
 import {esc} from '../ui.js'
 import {classic,finishes,pointsOf,lineLength,distance3,displayModes} from './project.js'
+import {descriviFinitura} from './proprieta-materiale.js'
 import {planeArea} from './kernel.js'
 
 export const tools={
@@ -260,7 +261,7 @@ export function side(tab,s,ids,opts){
  const {groups=[],parts=[],tags=[],marks=[],scenes=[]}=s.meta||{}
  const row=(item,kind,buttons)=>'<div class="orgRow"><button data-org="'+kind+'" data-key="'+item.id+'">'+esc(item.name)+'</button>'+buttons.map(([k,ic,t])=>'<button title="'+t+'" aria-label="'+t+'" data-org="'+k+'" data-key="'+item.id+'">'+glyph(ic,16)+'</button>').join('')+'</div>'
  const list=(items,k,b)=>items.map(g=>row(g,k,typeof b==='function'?b(g):b)).join('')
- if(tab==='colors')return '<h3>Materiali</h3><p>Scegli una finitura e applicala con Riempi, oppure usa la selezione.</p><div class="samples">'+Object.entries(finishes).map(([k,[name,c]])=>'<button data-mat="'+k+'" aria-pressed="'+(opts.material===k)+'"><i class="swatch-'+k+'" style="background-color:'+c+'"></i>'+name+'</button>').join('')+'</div>'+cmd('applyMat','PaintBucket','Applica alla selezione')+'<label>Colore personalizzato<input type="color" id="customColor" value="'+(opts.color||'#a7bdc8')+'"></label><p>Le texture complete sono visibili nel rendering.</p>'
+ if(tab==='colors')return '<h3>Materiali</h3><p>Scegli il campione per Riempi</p><div class="cadFinish">'+cmd('editSample','SwatchBook',ids.length?'Personalizza campione':'Proprietà materiale')+'<small><i style="background:'+(opts.color||finishes[opts.material]?.[1])+'"></i>'+esc(descriviFinitura(opts))+'</small></div>'+cmd('applyMat','PaintBucket','Applica alla selezione')+'<div class="samples">'+Object.entries(finishes).map(([k,[name,c]])=>'<button data-mat="'+k+'" aria-pressed="'+(opts.material===k)+'"><i class="swatch-'+k+'" style="background-color:'+c+'"></i>'+name+'</button>').join('')+'</div><label>Colore personalizzato<input type="color" id="customColor" value="'+(opts.color||finishes[opts.material]?.[1]||'#a7bdc8')+'"></label><p>Le texture complete sono visibili nel rendering.</p>'
  if(tab==='views')return '<h3>Viste e scene</h3><div class="cadOptions">'+cmd('perspective','Focus','Prospettiva')+cmd('walk','Footprints','Cammina')+cmd('section','Slice','Sezione')+cmd('render','Aperture','Rendering')+cmd('scene','Camera','Salva scena')+cmd('shadow','Sun','Ombre')+'</div>'+list(scenes,'scene',[['dropScene','Trash2','Elimina scena']])+'<p>Le scene salvano il piano attivo, la vista, lo zoom, le ombre, la sezione e le categorie nascoste.</p><h3>Viste standard</h3><div class="cadOptions">'+['Nord','Sud','Est','Ovest','Pianta','Isometrica'].map((t,k)=>cmd('view'+k,'Box',t)).join('')+'</div><h3>Ambiente di lavoro</h3>'+cmd('wide','Maximize2','Area estesa')+cmd('axes','Axis3d','Imposta assi')+cmd('preview','Sofa','Vista arredata')
  return '<h3>Selezione · '+ids.length+'</h3><div class="cadOptions">'+cmd('group','Group','Raggruppa')+cmd('ungroup','Ungroup','Separa')+cmd('component','Component','Componente')+cmd('tag','Tag','Nuovo tag')+'</div>'+
  '<h3>Gruppi</h3>'+list(groups,'group',[['editGroup','Pencil','Modifica il contenuto'],['ungroup','Ungroup','Separa']])+

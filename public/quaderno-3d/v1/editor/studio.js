@@ -10,6 +10,9 @@ import {capture,prepare,translated,deltaTo} from './trasferisci.js'
 import {camera,fit,overlays,snap,lineCursor,alignLine,distance3,boxKeys,clamp,fmt,clean,vertices,linePick,wallPoint} from './view.js'
 import {trasformabile,contienePunto,vanoSotto} from './trasforma-muro.js'
 import {pannelloMuri} from './pannello-muri.js'
+import {proprietaMateriale,descriviFinitura} from './proprieta-materiale.js'
+import {pannelliFinitura,unisciPannelli} from './pannello-finitura.js'
+import {destinazione,controlloMuro,finituraLato,rivestiMuro} from './destinazione-muro.js'
 import {toWallButton,openingControls,tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands,wallSides,wallControls,orthoButton,measureControls,surfaceControls,info} from './panel.js'
 import {misuraFaccia} from './misura-faccia.js'
 import {formatoMisura,disegnaMisura,trovaMisura} from './testo-misura.js'
@@ -34,7 +37,7 @@ import {guideReading,guideTravel,adjustedMarks} from './guide-edit.js'
 import {pullingPlane,parallelPlanes,solidSnap} from './solid-snap.js'
 import {leggiStanze} from '../import-stanza.js'
 import {boolean,offset,follow,asMesh,push,convexParts,extrudePlane} from './kernel.js'
-import {finishes,copy,meta,cleanup,check,classic,visible as allVisible,center,transform,fresh,group,symbol,replacePart,surface,path,rectify,circle,arc,number} from './project.js'
+import {finishes,copy,copyCoatings,meta,cleanup,check,classic,visible as allVisible,center,transform,fresh,group,symbol,replacePart,surface,path,rectify,circle,arc,number} from './project.js'
 
 const point=p=>({x:p.x,y:p.y})
 const vertex=p=>({...point(p),z:p.z??0})
@@ -85,6 +88,7 @@ const nameBox=(t,n,fn)=>askForm(t,'<label>Nome<input id="cadNewName" maxlength="
  return fn(value)
 })
 function updateRoom(s,r){
+ const before=classic(s)
  const floor=s.items.find(i=>i.kind==='floor')
  const x=Math.min(...floor.points.map(p=>p.x)),y=Math.min(...floor.points.map(p=>p.y))
  const next=fromRoom(r)
@@ -96,13 +100,18 @@ function updateRoom(s,r){
    if(!old)continue
    i.id=old.id
    if(old.kind==='floor')i.h=old.h
-   if(old.material&&old.color===i.color)i.material=old.material
+   if(old.color===i.color||before&&(i.kind==='floor'?before.pavimento===r.pavimento:before.colore===r.colore)){
+     i.color=old.color
+     if(old.material)i.material=old.material
+     if(old.finish)i.finish={...old.finish}
+   }
    if(old.label)i.label=old.label
    if(old.phase)i.phase=old.phase
    if(old.display)i.display={...old.display}
    if(i.kind==='wall'){
      // La stanza classica rigenera i vani e misura dal filo interno del muro.
      const reversed=(i.b.x-i.a.x)*(old.b.x-old.a.x)+(i.b.y-i.a.y)*(old.b.y-old.a.y)<0
+     if(old.coatings)i.coatings=copyCoatings(old.coatings,reversed)
      for(const o of i.openings){
        const prev=old.openings.find(p=>p.kind===o.kind&&
          Math.abs((reversed?dist(old.a,old.b)-p.at:p.at)-old.t/2-(o.at-i.t/2))<1e-6)
@@ -167,6 +176,15 @@ export function studio({initial,preview,choose,validRoom}){
  const groupOf=key=>scene.meta?.groups.find(g=>g.ids.includes(key))
  const editableLine=i=>i.kind==='path'&&(groupOf(i.id)?.id??null)===edit
  const selectedItems=(s=scene)=>keys.map(k=>s.items.find(i=>i.id===k)).filter(Boolean)
+ const clickedSides=new Map()
+ let wallChoice={}
+ function selectedSides(items=selectedItems()){
+   return destinazione(scene,items.filter(i=>i.kind==='wall'),clickedSides,wallChoice)
+ }
+ function changeSides({scope,manual}){
+   wallChoice={scope,manual}
+   sync()
+ }
  const drawScene=()=>coloriFasi(visible(stylePreview||ghost||scene),phaseView)
  const drawingName=()=>{
    if(!scene.meta?.storeys)return scene.name
@@ -309,6 +327,7 @@ export function studio({initial,preview,choose,validRoom}){
      const copyable=keys.length&&!keys.some(k=>open(find(scene,k)))
      controls.innerHTML=(opts.multi||keys.length?'<b>'+keys.length+' sel.</b>':'')+
        (selectedItems().some(trasformabile)?toWallButton:'')+
+       (selectedItems().some(i=>i.kind!=='path')?action('editMaterial','SwatchBook','Proprietà materiale','Materiale'):'')+
        (keys.length===1&&open(i)?openingControls(i):'')+
        (remainingWalls.length?action('remainingWalls','BoxSelect','Seleziona le forme da verificare','Da verificare · '+remainingWalls.length):'')+
        (copyable?action('copyQuick','Copy','Copia selezione','Copia'):'')+
@@ -391,6 +410,21 @@ export function studio({initial,preview,choose,validRoom}){
      q('#cadProps').innerHTML='<h2>Area e perimetro</h2>'+values+'<p>'+help+'</p><p>Sulle pareti, l’area netta esclude i vani e il vuoto per pieno li comprende. Il perimetro segue il bordo esterno.</p>'
    }
    const selected=selectedItems()
+   const surfaces=selected.filter(i=>i.kind!=='path')
+   for(const id of clickedSides.keys())if(!keys.includes(id))clickedSides.delete(id)
+   const sides=selectedSides(surfaces)
+   if(surfaces.length&&!selectedGuide&&!selectedSurface&&tool!=='surface'){
+     const sample=surfaces[0].kind==='wall'?finituraLato(surfaces[0],sides):surfaces[0]
+     const summary=surfaces.length===1?descriviFinitura(sample):'Formato, colore e posa della selezione'
+     const box='<div class="cadFinish">'+action('editMaterial','SwatchBook','Proprietà materiale','Proprietà materiale')+
+       '<small><i style="background:'+sample.color+'"></i>'+esc(summary)+'</small></div>'
+     const fields=q('#cadProps .cadFields')
+     if(fields)fields.insertAdjacentHTML('beforebegin',box)
+     else q('#cadProps').insertAdjacentHTML('afterbegin',box)
+     if(tab==='colors')q('#cadMore h3').insertAdjacentHTML('afterend',box)
+     if(sides.wall)controlloMuro(q('#cadProps .cadFinish'),sides,changeSides)
+   }
+   if(tab==='colors')controlloMuro(q('#cadMore .cadFinish'),sides,changeSides)
    if(keys.length)q('#cadProps').insertAdjacentHTML('beforeend','<div class="cadOptions">'+
      (selected.length?action('phases','Hammer','Fasi di lavoro',selected.length===1?'Fase · '+fasi[selected[0].phase||'existing']:'Fasi'):'')+
      (selected.some(trasformabile)?toWallButton:'')+
@@ -494,7 +528,10 @@ export function studio({initial,preview,choose,validRoom}){
      else if(id&&!find(visible(s),id))toast('L’elemento appartiene anche a un tag nascosto.')
    }
  }
- function select(key,multiple=false,faceIndex=null){
+ function select(key,multiple=false,faceIndex=null,paintFace=null){
+   if(!multiple)clickedSides.clear()
+   if(tool!=='paint')wallChoice={}
+   if(paintFace&&find(scene,key)?.kind==='wall')clickedSides.set(key,paintFace)
    selectedSurface=null
    remainingWalls=[]
    selectedGuide=null;lastTape=null
@@ -510,6 +547,8 @@ export function studio({initial,preview,choose,validRoom}){
    sync()
  }
  function boxSelect(d,p){
+   if(!d.additive)clickedSides.clear()
+   wallChoice={}
    selectedSurface=null
    remainingWalls=[]
    selectedGuide=null;lastTape=null
@@ -628,6 +667,7 @@ export function studio({initial,preview,choose,validRoom}){
  }
  function replace(next,{modified=false,plan=false}={}){
    const msg=check(next);if(msg){toast(msg);return false}
+   clickedSides.clear();wallChoice={}
    cancel();history=[];future=[];keys=[];remainingWalls=[];face=null;edit=null;demo=false;axes=null;tab='info'
    phaseMode='existing';phaseView='compare'
    sceneKey={};scene=next;saved=modified?null:scene;v.plan=plan;v.az=.59;v.el=.55;opts.cut=true;opts.section=null;opts.multi=false
@@ -635,6 +675,7 @@ export function studio({initial,preview,choose,validRoom}){
  }
  function chooseTool(k){
    if(tracing()&&!finish())return
+   if(k==='paint'&&tool!=='paint'&&tab!=='colors')wallChoice={}
    if(k==='move'&&selectedSurface)return moveSurface()
    if(k==='move'&&selectedGuide)return startGuide('move',selectedGuide)
    const savedSelection=openingSelection.length?openingSelection:
@@ -1060,14 +1101,51 @@ export function studio({initial,preview,choose,validRoom}){
    const g=group(s,items.map(i=>i.id),placeable.name,placeable.component||null)
    if(commit(s,g.ids)){done();tab='info';reframe();sync()}
  }
- function paintKeys(ids){
+ function paintKeys(ids,value=opts,panels,sides=selectedSides()){
    const s=copy(scene)
-   for(const i of s.items.filter(i=>ids.includes(i.id))){
-     if(opts.color){i.color=opts.color;delete i.material}
-     else{i.material=opts.material;i.color=finishes[opts.material][1]}
+   if(value.finish)unisciPannelli(s,panels||pannelliFinitura(s,ids))
+   const targets=s.items.filter(i=>ids.includes(i.id)&&(!value.finish||i.kind!=='path'))
+   if(!targets.length)fail('Seleziona gli elementi da rivestire.')
+   const color=value.color||finishes[value.material][1]
+   for(const i of targets){
+     if(i.kind==='wall'){
+       rivestiMuro(i,sides,{color,material:value.material,finish:value.finish})
+       continue
+     }
+     i.color=color
+     if(value.material){
+       if(i.material!==value.material)delete i.finish
+       i.material=value.material
+     }
+     if(value.finish)i.finish={...value.finish}
    }
-   if(!s.items.some(i=>ids.includes(i.id)))fail('Seleziona gli elementi da rivestire.')
-   commit(s,ids)
+   const saved=commit(s,ids.filter(id=>s.items.some(i=>i.id===id)))
+   if(saved&&sides.wall)changeSides(sides)
+   return saved
+ }
+ function editMaterial(sample){
+   const items=selectedItems().filter(i=>i.kind!=='path')
+   const ids=items.map(i=>i.id)
+   if(!sample&&!ids.length)return toast('Seleziona prima una superficie.')
+   const panels=pannelliFinitura(scene,ids)
+   const first=panels.find(p=>p.ids.includes(ids[0]))
+   const sides=selectedSides(items)
+   const seed=sample?opts:first?{material:first.key,color:first.color}:items[0].kind==='wall'?finituraLato(items[0],sides):items[0]
+   const count=ids.length-panels.reduce((n,p)=>n+p.ids.length-1,0)
+   const msg=count>1?'La stessa finitura verrà applicata a '+count+' superfici.':'La modifica riguarda solo la superficie selezionata.'
+   const hint=panels.length?' Il modulo di Libreria diventa un pannello unico. Puoi annullare con Ctrl+Z.':''
+   proprietaMateriale(seed,{
+     sides:sides.wall||!count?sides:null,
+     descrizione:(count?msg+hint:'Tocca una superficie nel disegno per applicare la finitura con Riempi.')+
+       (opts.xray?' Disattiva Raggi X per vedere il materiale.':''),
+     conferma:count?'Applica alla selezione':'Usa con Riempi',
+     applica:value=>{
+       if(!count){Object.assign(opts,value);chooseTool('paint');changeSides(sides);return true}
+       if(!paintKeys(ids,value,panels,sides))return false
+       if(sample){Object.assign(opts,value);sync()}
+       return true
+     }
+   })
  }
  const local=e=>{
    const r=canvas.getBoundingClientRect()
@@ -1353,6 +1431,7 @@ export function studio({initial,preview,choose,validRoom}){
    let k=e.button===1||e.button===2?(e.shiftKey||v.plan?'pan':'orbit'):tool
    if(k==='pull'&&(!body(i)&&!(i?.kind==='wall'&&typeof fi==='string')||groupOf(key)&&groupOf(key).id!==edit))k='badPull'
    drag={k,p,key,anchor:cursorAt(p,e),world:cam.ground(p),moved:false,dx:v.dx,dy:v.dy,az:v.az,el:v.el,fi}
+   if((k==='paint'||k==='select')&&i?.kind==='wall')drag.paintFace=pick.face?.(p.x,p.y,true)
    drag.box=k==='select'
    drag.additive=opts.multi||multiKey(e)
    if(k==='badPull')select(null)
@@ -1571,9 +1650,12 @@ export function studio({initial,preview,choose,validRoom}){
    else if(d.k==='window'||d.k==='door')place(p,d.key,e)
    else if((d.k==='opening'||d.k==='relief'))openingAt(p,d.key,e)
    else if(d.k==='place')insertAt(cursorAt(p,e))
-   else if(d.k==='paint'&&d.key){select(owner(scene,d.key).id);paintKeys(keys)}
+   else if(d.k==='paint'&&d.key){
+     if(open(find(scene,d.key)))return toast('Tocca la faccia del muro fuori dal vano.')
+     select(owner(scene,d.key).id,false,d.fi,d.paintFace);paintKeys(keys)
+   }
    else if(d.k==='erase'&&!d.moved&&d.key){select(d.key);remove(keys)}
-   else if(d.k==='select'&&!d.moved)select(d.key,multiKey(e)||opts.multi,d.fi)
+   else if(d.k==='select'&&!d.moved)select(d.key,multiKey(e)||opts.multi,d.fi,d.paintFace)
    else if(next){if(commit(next)&&!(d.k==='pull'&&typeof d.fi==='string'))face=null}
    else if(d.issue){tips();toast(d.issue)}
    else if(d.k==='move'&&!d.key)toast('Trascina un elemento della scena.')
@@ -1961,7 +2043,9 @@ export function studio({initial,preview,choose,validRoom}){
        const {apriCatalogo}=await import('./catalogo.js')
        const selection=selectedItems(),g=groupOf(current())
        const name=g&&g.ids.length===selection.length?g.name:selection.length===1?selection[0].label:undefined
+       const sides=selectedSides(selection)
        return apriCatalogo(data=>{chooseTool('place');placeable=data;window.scrollTo(0,0)},{
+         sides,
          selection:selection.length===keys.length?selection:[],name,
          onWindow:opening=>{
            const kind=opening.doorType?'door':'window'
@@ -1970,12 +2054,10 @@ export function studio({initial,preview,choose,validRoom}){
            window.scrollTo(0,0)
            toast('Tocca il muro nel punto in cui vuoi il centro della '+(kind==='door'?'porta.':'finestra.'))
          },
-         onSurface:(material,color)=>{
+         onSurface:(material,color,finish)=>{
            const ids=selection.filter(i=>i.kind!=='path').map(i=>i.id)
            if(!ids.length)return false
-           const s=copy(scene)
-           for(const i of s.items)if(ids.includes(i.id)){i.material=material;i.color=color}
-           return commit(s,ids)
+           return paintKeys(ids,{material,color,finish},null,sides)
          }
        })
      }
@@ -2128,7 +2210,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='new')return modal('Nuovo disegno','<p>Inizia su una pianta vuota.'+(scene!==saved?' Le modifiche non salvate al disegno attuale andranno perse.':'')+'</p><label>Nome<input id="cadNewName" maxlength="90" value="Nuovo progetto"></label>','Crea disegno',()=>replace({name:q('#cadNewName').value.trim()||'Nuovo progetto',items:[]},{plan:true}))
    if(k==='save'){
      if(draft.length>1)return toast('Chiudi la forma o interrompi il tracciamento prima di salvare.')
-     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.phase||i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.label||i.display||i.openings?.some(o=>o.display||o.swing||o.hinge||o.glazing||o.windowType||o.doorType)||i.hidden||'z'in i||'cutA'in i)
+     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.phase||i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.finish||i.coatings||i.label||i.display||i.openings?.some(o=>o.display||o.swing||o.hinge||o.glazing||o.windowType||o.doorType)||i.hidden||'z'in i||'cutA'in i)
      const file=new Blob([JSON.stringify({formato:extended?'ARTECNA-MODELLO-3':'ARTECNA-MODELLO-2',scene})],{type:'application/json'})
      if(file.size>16e6)fail('Modello oltre 16 MB. Riduci la complessità delle copie prima di esportare.')
      save(file,'ARTECNA-modello-3D.json')
@@ -2202,6 +2284,7 @@ export function studio({initial,preview,choose,validRoom}){
      if(commit(s,[],true)){edit=null;done()}
      return
    }
+   if(k==='editMaterial'||k==='editSample')return editMaterial(k==='editSample')
    if(k==='applyMat')return paintKeys(requireItems().map(i=>i.id))
    if(k==='all'){keys=visible(scene).items.map(i=>i.id);return done()}
    if(k==='clear'){keys=[];face=null;selectedSurface=null}
@@ -2273,13 +2356,13 @@ export function studio({initial,preview,choose,validRoom}){
    if(d.act)act(d.act)
    if((d.org||d.paint)&&placing())done()
    if(d.org)organize(d.org,d.key)
-   if(d.mat){opts.material=d.mat;opts.color=null;chooseTool('paint')}
+   if(d.mat){opts.material=d.mat;opts.color=null;delete opts.finish;chooseTool('paint')}
    if(d.id){
      cancel();tool='select';select(d.id,multiKey(e)||opts.multi)
      if(open(active())&&!v.plan)opts.cut=false
      sync()
    }
-   if(d.paint)change(current(),i=>{i.color=d.paint;delete i.material})
+   if(d.paint)paintKeys([current()],{color:d.paint})
  })
  q('#cadFile').onchange=e=>{fileRead(e.target.files[0]);e.target.value=''}
  q('#cadPdfFile').onchange=e=>{const file=e.target.files[0];e.target.value='';if(file)openPDF(file)}
@@ -2297,7 +2380,7 @@ export function studio({initial,preview,choose,validRoom}){
      return
    }
    if(e.target.dataset.prop){if(placing())done();prop(e.target)}
-   if(e.target.id==='customColor'){opts.color=e.target.value;opts.material=null;chooseTool('paint')}
+   if(e.target.id==='customColor'){opts.color=e.target.value;if(!opts.finish)opts.material=null;chooseTool('paint')}
  })
  input.onfocus=()=>input.select()
  input.addEventListener('input',()=>{if(tool==='rotate')draw()})

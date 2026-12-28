@@ -107,6 +107,7 @@ function model(vertices,faces,source={}){
   if(vertices.length>limit||faces.length>limit)tooComplex()
   const result={id:source.id??id(),kind:'mesh',vertices,faces,color:source.color??'#a1bbd3'}
   if(source.material)result.material=source.material
+  if(source.finish)result.finish={...source.finish}
   if(source.label)result.label=source.label
   if(source.phase)result.phase=source.phase
   if(source.display)result.display={...source.display}

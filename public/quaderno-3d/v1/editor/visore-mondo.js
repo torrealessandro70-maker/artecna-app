@@ -1,6 +1,6 @@
 // Geometria in metri, z verso l'alto. Le sezioni del visore sono temporanee.
 import { ShapeUtils, Vector2 } from '../vendor/three.triangulation.min.js'
-import {rivestimenti} from './texture-superfici.js'
+import {rivestimenti,campionePosa,assiPosa} from './texture-superfici.js'
 import {sezioniInfisso,coloreTelaio} from './porte.js'
 import {anteFinestra,coloriInfissi,manigliaStandard} from './finestre.js'
 
@@ -15,8 +15,10 @@ const coating={
   vetro:[.08,.0],metallo:[.19,.84],marmo:[.23,0],pietra:[.66,0],noce:[.38,0],rovere:[.42,0],
   tegole:[.77,0],mattone:[.79,0],intonaco:[.88,0],erba:[.92,0],cemento:[.82,0]
 }
-function surface(kind,hex) {
-  const sample=rivestimenti.get(kind)
+function surface(kind,hex,finish) {
+  const custom=finish&&campionePosa(kind,finish)
+  const sample=custom&&custom.layout!=='plain'?custom:rivestimenti.get(kind)
+  if(sample?.layout)sample.jointRGB=color(sample.grout)
   if(sample)kind=sample.material
   const [rough,metal]=coating[kind]||[.68,0]
   return {kind,rough,metal,rgb:color(hex),...(sample?{sample}:{})}
@@ -118,7 +120,9 @@ export function preparaMondo(scene,settings={}){
     if(length<EPS||!Number.isFinite(length))return
     const lo=a.map((p,k)=>min(p,b[k],c[k])),hi=a.map((p,k)=>max(p,b[k],c[k]))
     const centroid=a.map((p,k)=>(lo[k]+hi[k])*.5)
-    triangles.push({a,u,v,n:n.map(x=>x/length),mat,lo,hi,centroid})
+    const normal=n.map(x=>x/length)
+    if(mat.sample?.layout)mat={...mat,axes:assiPosa(...normal)}
+    triangles.push({a,u,v,n:normal,mat,lo,hi,centroid})
   }
   function quad(a,b,c,d,mat){tri(a,b,c,mat);tri(a,c,d,mat)}
   function mesh(i,mat){
@@ -170,14 +174,22 @@ export function preparaMondo(scene,settings={}){
       &&side({x:box.center[0],y:box.center[1]})*Math.sign(facing)<-t
     const z=w.z||0,H=min(cutZ-z,cut ? .26 : w.h)
     if(H<=EPS)return
+    const coatings={}
+    for(const [key,c] of Object.entries(w.coatings||{}))
+      coatings[key]=surface(c.material||'intonaco',c.color,c.finish)
     function block(x,X,h,hh,y=-t,Y=t,m=mat){
       const high=min(H,hh)
       if(high<=h+EPS||X<=x+EPS||Y<=y+EPS)return
       const muro=m===mat
       const p=[P(x,y,h,muro),P(x,Y,h,muro),P(X,Y,h,muro),P(X,y,h,muro)]
       const q=p.map(([x,y])=>[x,y,high+z])
-      quad(...p,m);quad(...q,m)
-      for(let i=0;i<4;i++){const j=(i+1)%4;quad(p[i],p[j],q[j],q[i],m)}
+      // Nei blocchi che circondano l'apertura le testate interne e
+      // l'intradosso sono imbotti. Telaio, soglie e ante rimangono autonomi.
+      const coat=key=>muro&&coatings[key]||m
+      quad(...p,h>EPS?coat('reveal'):m)
+      quad(...q,coat(high>=H-EPS?'top':'reveal'))
+      const roles=[x<=EPS?'a':'reveal','side+',X>=len-EPS?'b':'reveal','side-']
+      for(let i=0;i<4;i++){const j=(i+1)%4;quad(p[i],p[j],q[j],q[i],coat(roles[i]))}
     }
     let from=0
     for(const o of [...w.openings].sort((a,b)=>a.at-b.at)){
@@ -236,8 +248,8 @@ export function preparaMondo(scene,settings={}){
     if(i.kind==='path')continue
     const floor=i.kind==='floor'
     const defaultFloor=i.color==='#956844'?'noce':i.color==='#c9c8c3'?'pietra':'rovere'
-    const kind=i.material||(floor?defaultFloor:'intonaco')
-    const m=surface(kind,i.color),z=i.z||0
+    const kind=i.material||(floor&&!i.finish?defaultFloor:'intonaco')
+    const m=surface(kind,i.color,i.finish),z=i.z||0
     if(i.kind==='mesh'||i.kind==='face')mesh(i,m)
     else if(i.kind==='wall')wall(i,m)
     else if(floor||i.kind==='solid')prism(i.points,floor?z-i.h:z,floor?z:z+i.h,m)

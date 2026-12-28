@@ -90,6 +90,7 @@ function creaTratti(entry,params){
     if(tratto.z??z)w.z=tratto.z??z
     w.color=source.color
     for(const k of ['material','label'])if(k in source)w[k]=source[k]
+    if(source.finish)w.finish={...source.finish}
     if(source.display?.mode==='transparent')w.display={...source.display}
     for(const o of tratto.openings||[])w.openings.push({...o,id:id()})
     if(!tratto.t&&walls.length)joinWallAxes(walls.at(-1),w,tratto.a)

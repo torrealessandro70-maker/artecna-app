@@ -1,5 +1,5 @@
 import {along,dist,id} from './geometry.js'
-import {check,copy} from './project.js'
+import {check,copy,copyCoatings} from './project.js'
 
 const eps=1e-8
 
@@ -31,6 +31,14 @@ export function demolisciTratto(scene,wallId,from,to){
       a:left===0?wall.a:along(wall,left),b:right===length?wall.b:along(wall,right),
       openings:wall.openings.filter(o=>o.at>=left&&o.at<right).map(o=>({...o,at:o.at-left}))}
     if(wall.display)part.display={...wall.display}
+    if(wall.finish)part.finish={...wall.finish}
+    if(wall.coatings){
+      part.coatings=copyCoatings(wall.coatings)
+      // I due nuovi tagli non ereditano il rivestimento delle testate originarie.
+      if(left>0)delete part.coatings.a
+      if(right<length)delete part.coatings.b
+      if(!Object.keys(part.coatings).length)delete part.coatings
+    }
     if('cutA' in wall){
       if(left>0)part.cutA=0
       if(right<length)part.cutB=0

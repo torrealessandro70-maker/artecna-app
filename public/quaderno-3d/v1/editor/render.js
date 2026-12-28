@@ -1,6 +1,6 @@
 // Orthographic solid modelling on Canvas 2D. Geometry is in metres, picking in CSS pixels.
 import { convexParts, faceNormal } from './kernel.js'
-import {rivestimenti,disegnaFinitura} from './texture-superfici.js'
+import {rivestimenti,disegnaFinitura,campionePosa,assiPosa} from './texture-superfici.js'
 import {porte,coloreTelaio,sezioniInfisso,scorre,solleva,fissa} from './porte.js'
 import {coloriInfissi,finestre,anteFinestra,manigliaStandard} from './finestre.js'
 import {paintBase} from './base-pdf.js'
@@ -300,6 +300,12 @@ export function geometry(c,scene,opts) {
   return build(c,scene,opts)
 }
 
+function tracciato(i){
+  if(!i.finish)return null
+  const sample=campionePosa(i.material,i.finish)
+  return sample.layout!=='plain'||i.material==='cemento'?sample:null
+}
+
 function build(c,scene,opts,styles) {
   const view=eye(c),faces=[],floors=[],shadows=[],symbols=[]
   const center=bounds(scene.items)
@@ -369,6 +375,7 @@ function build(c,scene,opts,styles) {
   }
   group=faces;faceIndex=null
   for(const w of walls) {
+    const firstFace=faces.length
     const wallBase=w.z??0
     const style=styles?.get(w.id)
     material=style?.plain?null:w.material
@@ -502,6 +509,52 @@ function build(c,scene,opts,styles) {
       from=j
     }
     panel(from,L,0,H,from===0,true); lid(lastTop,L)
+    if(!styles)continue
+    // Le prese strutturali restano distinte da quelle del pennello.
+    // Una sezione non consente di stirare il muro dalla sommità apparente.
+    const axis=c.plan?{a:P(c,a),b:P(c,b)}:null
+    const coatings=style?.plain?null:w.coatings
+    for(let k=firstFace;k<faces.length;k++){
+      const f=faces[k]
+      if(f.id!==id)continue
+      const role=f.faceIndex??(f.shade?'reveal':'top')
+      f.paintFace=role
+      if(axis)f.paintAxis=axis
+      if(!coatings)continue
+      const coating=coatings[role]
+      if(coating){
+        const {color}=coating
+        f.material=coating.material
+        f.custom=tracciato(coating)
+        if(f.shade){
+          f.shade.color=color
+          f.fill=tint(color,f.shade.light)
+        }else f.fill=c.plan?tint(color,.64,26):tint(color,.56,112)
+      }
+      if(axis&&(coatings['side-']||coatings['side+'])){
+        const [am,bm,bp,ap]=f.v
+        f.bands={width:Math.min(7,w.t*c.unit*.5),edges:[
+          [am,bm,coatings['side-']?.color],[bp,ap,coatings['side+']?.color]
+        ]}
+      }
+    }
+  }
+  // Legare la finitura all'id impedisce alla trama del muro di passare
+  // sugli infissi e mantiene inalterati i dati geometrici usati per lo snap.
+  if(styles){
+    const samples=new Map()
+    for(const i of scene.items)if(i.finish&&!styles.get(i.id)?.plain){
+      const sample=tracciato(i)
+      if(sample)samples.set(i.id,sample)
+    }
+    if(samples.size)for(const group of [faces,floors])for(const face of group){
+      // Anche una semplice tinta unita sostituisce la trama dell'intero muro.
+      if('custom'in face)continue
+      const sample=samples.get(face.id)
+      if(!sample)continue
+      face.custom=sample
+      if(face.detail==='plank')face.detail=null
+    }
   }
   return {faces,floors,shadows,symbols}
 }
@@ -714,8 +767,19 @@ export function render(ctx,scene,camera,opts={}) {
       else frame(ctx,c,detail.A,detail.B,detail.o.h,detail.o)
       ctx.restore()
     }
-    if(face.material&&!detail&&!opts.xray){
+    if((face.material||face.custom)&&!detail&&!opts.xray){
       ctx.save();ctx.clip();surface(ctx,c,face);ctx.restore()
+    }
+    if(face.bands&&!opts.xray){
+      // In pianta mostra il colore di ciascun fianco sul suo bordo interno.
+      ctx.save();path(ctx,vs);ctx.clip()
+      ctx.lineWidth=face.bands.width
+      for(const [a,b,color] of face.bands.edges)if(color){
+        const A=P(c,a),B=P(c,b)
+        ctx.beginPath();ctx.moveTo(A.x,A.y);ctx.lineTo(B.x,B.y)
+        ctx.strokeStyle=color;ctx.stroke()
+      }
+      ctx.restore()
     }
     if(sel||over){
       path(ctx,vs)
@@ -742,11 +806,11 @@ export function render(ctx,scene,camera,opts={}) {
       return
     }
     if(alpha>0&&!back){
-      const layered=fadeEdges&&(face.detail||face.material)&&
+      const layered=fadeEdges&&(face.detail||face.material||face.custom||face.bands)&&
         composite(ctx,vs,alpha,layer=>interior(layer,face,vs,sel,over,mode,1,false))
       if(!layered)interior(ctx,face,vs,sel,over,mode,alpha)
     }
-    if(!back)hits.push({id,vs,faceIndex:face.faceIndex??null})
+    if(!back)hits.push({id,vs,faceIndex:face.faceIndex??null,paintFace:face.paintFace,axis:face.paintAxis})
     // Anche a opacità zero conserviamo la presa e il contorno di selezione.
     const fade=fadeEdges&&!sel&&!over
     if(fade&&alpha===0)return
@@ -843,7 +907,15 @@ export function render(ctx,scene,camera,opts={}) {
     for(let k=hits.length-1;k>=0;k--)if(inside(x,y,hits[k].vs))return hits[k]
   }
   const pick=(x,y)=>hit(x,y)?.id??null
-  pick.face=(x,y)=>hit(x,y)?.faceIndex??null
+  pick.face=(x,y,paint=false)=>{
+    const target=hit(x,y)
+    if(paint&&target?.axis){
+      const {a,b}=target.axis
+      // In pianta Y cresce in basso, la normale positiva punta a destra.
+      return cross(sub(b,a),sub({x,y},a))< -EPS?'side-':'side+'
+    }
+    return paint&&target?.paintFace?target.paintFace:target?.faceIndex??null
+  }
   return pick
 }
 
@@ -965,18 +1037,19 @@ function surface(ctx,c,face){
   const {material:m,v,n}=face
   const nz=n?.z||0,vertical=n&&Math.abs(nz)<.98
   const transparent=m==='vetro', metal=m==='metallo'
-  if(transparent||metal){
+  if((transparent||metal)&&!face.custom){
     const pts=v.map(p=>P(c,p)),x=pts.map(p=>p.x),y=pts.map(p=>p.y)
     const grad=ctx.createLinearGradient(Math.min(...x),Math.min(...y),Math.max(...x),Math.max(...y))
     for(const [f,k] of [[0,'#27475b44'],[.36,'#efffff33'],[.39,'#ffffffaa'],[.425,'#ffffff33'],[1,'#425c7a55']])grad.addColorStop(f,k)
     ctx.fillStyle=grad;ctx.fill()
     return
   }
-  if(c.unit<10)return
-  const u=vertical?normal(n):{x:1,y:0}
+  if(c.unit<10&&!face.custom)return
+  let u=vertical?normal(n):{x:1,y:0}
   const size=norm(u)||1
   u.x/=size;u.y/=size
-  const w=vertical?{x:-n.x*nz/size,y:-n.y*nz/size,z:size}:{x:0,y:1,z:0}
+  let w=vertical?{x:-n.x*nz/size,y:-n.y*nz/size,z:size}:{x:0,y:1,z:0}
+  if(face.custom&&n)[u,w]=assiPosa(n.x,n.y,nz)
   const xs=v.map(p=>dot(p,u)),ys=v.map(p=>planeDot(p,w))
   const a=v[0]
   const origin=point(a.x-xs[0]*u.x-ys[0]*w.x,a.y-xs[0]*u.y-ys[0]*w.y,a.z-ys[0]*w.z)
@@ -985,6 +1058,7 @@ function surface(ctx,c,face){
   if(Math.abs(cross(dx,dy))<.001)return
   ctx.transform(dx.x,dx.y,dy.x,dy.y,o.x,o.y)
   const lo=Math.min(...xs),hi=Math.max(...xs),bottom=Math.min(...ys),top=Math.max(...ys)
+  if(face.custom)return disegnaFinitura(ctx,c.unit,face.custom,lo,hi,bottom,top)
   if(rivestimenti.has(m))return disegnaFinitura(ctx,c.unit,rivestimenti.get(m),lo,hi,bottom,top)
   const dims={mattone:[.32,.105],tegole:[.19,.33],rovere:[1.32,.18],noce:[1.52,.2],
     pietra:[.6,.6],marmo:[.84,.84],cemento:[1.5,.75]}[m]

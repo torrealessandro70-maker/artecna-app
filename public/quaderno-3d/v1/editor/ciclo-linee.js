@@ -143,6 +143,7 @@ function rooms(edge,bases,budget){
         for(const k of ['color','material','label','display','hidden']){
           if(k in owner.face)item[k]=owner.face[k]
         }
+        if(owner.face.finish)item.finish={...owner.face.finish}
       }
     }
     result=cells.map(c=>({...c,owner}))

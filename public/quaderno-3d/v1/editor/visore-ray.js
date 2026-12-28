@@ -17,7 +17,51 @@ function noise(x,y){
   const p=a*a*(3-2*a),q=b*b*(3-2*b)
   return mix(mix(hash(u,v),hash(u+1,v),p),mix(hash(u,v+1),hash(u+1,v+1),p),q)
 }
+// Coordinate nel reticolo metrico usato anche dall'editor. Il calcolo
+// inverso individua il singolo listone senza creare poligoni nel modello.
+function posa(material,x,y,z){
+  const {sample:m,axes:[u,v],rgb}=material
+  const p=x*u.x+y*u.y,q=x*v.x+y*v.y+z*v.z
+  const X=p*m.cos+q*m.sin,Y=q*m.cos-p*m.sin
+  const {pattern,layout,width,height,joint,step}=m
+  let a=X,b=Y,i,j,distance
+  if(layout==='herringbone'){
+    const w=max(width,height),h=min(width,height)
+    j=floor((X+Y)/(2*w))
+    i=floor((Y-j*w)/h)
+    a=X-j*w+i*h;b=Y-j*w-i*h
+    if(a<0||a>=w){
+      j=floor((X+Y-w)/(2*w))
+      i=floor(((j+1)*w-X)/h)+1
+      a=Y-j*w-i*h;b=(j+1)*w+(1-i)*h-X
+    }
+    distance=min(a,w-a,b,h-b)
+  }else if(layout==='hex'){
+    i=floor(X/(width*.75))
+    const localY=()=>height*(fract(Y/height-i*.5)-.5)
+    b=localY();a=X-i*width*.75
+    if(a<abs(b)*.5*width/height){i--;a+=width*.75;b=localY()}
+    distance=min(height*.5-abs(b),(min(a,width-a)-abs(b)*.5*width/height)/sqrt(1+.25*(width/height)**2))
+    j=floor(Y/height-i*.5)
+  }else{
+    j=floor(Y/height);i=floor(X/width-j*step)
+    a=X-(i+j*step)*width;b=Y-j*height
+    distance=min(a,width-a,b,height-b)
+  }
+  if(joint>0&&distance<joint*.5)return m.jointRGB
+  let f=.9+.18*hash(i,j)+.045*noise(90*a,90*b)
+  if(pattern==='cement')f=.9+.1*noise(X*8,Y*8)+.11*noise(X*110,Y*110)
+  else if(pattern==='terrazzo'){
+    const d=hash(floor(51*X),floor(51*Y))
+    f=d<.13?.47:d>.88?1.29:.96+.09*noise(X*30,Y*30)
+  }else if(pattern==='wood'||pattern==='herringbone')f*=.87+.22*noise(3*a,86*b)
+  else if(pattern==='vein')f*=1-.42*pow(abs(sin((.7*a+b+noise(a*2,b*3)*.27+noise(a*15,b*18)*.05)*12)),46)
+  else if(pattern==='travertino')f*=.83+.24*noise(a*3,b*82)
+  else if(pattern==='ribbed')f*=.81+.22*sin(a/width*TAU)
+  return [f*rgb[0],f*rgb[1],f*rgb[2]]
+}
 function finish(material,x,y,z,n){
+  if(material.axes)return posa(material,x,y,z)
   const {kind,rgb}=material
   const vertical=abs(n[2])<.7
   const u=vertical?(abs(n[0])>abs(n[1])?y:x):x
