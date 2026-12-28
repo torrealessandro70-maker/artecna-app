@@ -1,0 +1,25 @@
+.scheda {
+  margin-block: 14px; padding: clamp(12px, 2vw, 20px);
+  border: 1px solid var(--ao-border,#ccd9e2); border-radius: 14px;
+  background: var(--ao-surface,#fff); color: var(--ao-text,#163351);
+  line-height: 1.45; overflow-wrap: anywhere;
+}
+.testa,.scheda .riga,.azioni { display: flex; align-items: center; gap: 10px }
+.testa,.azioni { flex-wrap: wrap }
+.testa h3 { font-weight: 700; font-size: 1.12rem; margin: 0 }
+.testa svg,.riga svg { color: var(--ao-action,#006a91); flex: none }
+.testa span { padding: 3px 10px; border-radius: 20px; font-size: .85rem; background: var(--ao-soft,#e9eff4); margin-left:auto }
+.testa span[data-attivo=true] { color: #075f4d; background: #d7f6eb }
+.scheda p { font-size:.92rem; margin-block: 10px }
+.griglia { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr)); gap:7px }
+.scheda .riga { margin: 0; min-height: 48px; padding: 9px 10px; border: 1px solid var(--ao-border,#ccd9e2); border-radius: 9px; font-size: .94rem }
+.scheda label { cursor:pointer }
+.scheda .riga:has(:checked) { background:var(--ao-soft,#eaf4fb) }
+.scheda .riga b,.scheda .riga input[type=checkbox] { margin-left:auto; flex:none }
+.scheda .riga input[type=checkbox] { min-height:20px; height:20px; width:20px; padding:0; accent-color:var(--ao-action,#006a91) }
+.scheda .azioni { margin-block-start:12px; gap:8px }
+.scheda .azioni button { padding: 10px 12px; font-weight:600; min-height:44px; white-space: normal }
+.scheda .azioni .attiva { background:var(--ao-action,#075985); color:var(--ao-on-action,#fff); border:1px solid transparent }
+.scheda button:disabled { opacity:.62; cursor:default }
+.scheda p[role=alert] { color:var(--ao-negative,#9f2222) }
+@media(max-width:520px){.azioni button { width:100% }}

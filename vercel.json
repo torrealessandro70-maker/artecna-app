@@ -1,0 +1,10 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "schedules": {
+    "artecna-push": {
+      "schedule": "*/15 * * * *",
+      "path": "/api/notifiche",
+      "requestMethod": "GET"
+    }
+  }
+}

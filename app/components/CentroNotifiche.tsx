@@ -5,6 +5,7 @@ import RiconciliazioneUnificata, { RiconciliazioneAzione } from './Riconciliazio
 
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
+import NotificheDispositivo from './NotificheDispositivo'
 import VistaOperativa from './VistaOperativa'
 import CollegaIncassoPanel from './CollegaIncassoPanel'
 import { supabase } from '../../lib/supabaseClient'
@@ -50,10 +51,10 @@ export function BadgeNotifiche({ count }: { count: number }) {
   return count > 0 ? <span className={styles.badge} aria-label={count + ' elementi con avvisi da leggere'}>{count}</span> : null
 }
 
-export default function CentroNotifiche({ client, stile, menuImpostazioni, onApriScadenza, onApriAgenda, onApriSopralluogo, onApriRapportino, onApriDebito, onContatori, destinazioneAssente }: {
+export default function CentroNotifiche({ client, stile, utente, onApriScadenza, onApriAgenda, onApriSopralluogo, onApriRapportino, onApriDebito, onContatori, destinazioneAssente }: {
   client: Client
   stile: CSSProperties
-  menuImpostazioni: boolean
+  utente: string
   destinazioneAssente?: number
   onApriScadenza: (id: string) => void
   onApriAgenda?: (id: string) => void
@@ -79,6 +80,7 @@ export default function CentroNotifiche({ client, stile, menuImpostazioni, onApr
   const [destinazioneGestita, setDestinazioneGestita] = useState<number>()
   const respinta = destinazioneAssente !== undefined && destinazioneAssente !== destinazioneGestita
   const vista = respinta ? 'centro' : vistaScelta
+  const [extra, setExtra] = useState(0)
   const [contatori, setContatori] = useState(vuoti)
   const [soloFatture, setSoloFatture] = useState(false)
   const [filtro, setFiltro] = useState<keyof typeof filtri>('tutte')
@@ -171,6 +173,29 @@ export default function CentroNotifiche({ client, stile, menuImpostazioni, onApr
     setRilettura(n => n + 1)
   }
 
+  function mostraAvvisi(prossima: 'centro' | 'preferenze') {
+    setSoloFatture(false)
+    setPagina(0)
+    setFiltro('tutte')
+    setAvviso('')
+    cambiaVista(prossima)
+    ricarica()
+  }
+
+  const apertura = useRef(mostraAvvisi)
+  useEffect(() => { apertura.current = mostraAvvisi })
+  useEffect(() => {
+    const preferenze = () => apertura.current('preferenze')
+    window.addEventListener('artecna:preferenze-notifiche', preferenze)
+    const url = new URL(window.location.href)
+    if (url.searchParams.get('avvisi') === '1') {
+      url.searchParams.delete('avvisi')
+      window.history.replaceState(window.history.state, '', url)
+      apertura.current('centro')
+    }
+    return () => window.removeEventListener('artecna:preferenze-notifiche', preferenze)
+  }, [])
+
   async function azione(riga: Riga, tipo: 'apri' | 'leggi' | 'archivia' | 'riconcilia') {
     setErrore('')
     setOccupata(true)
@@ -240,15 +265,17 @@ export default function CentroNotifiche({ client, stile, menuImpostazioni, onApr
     } finally { setOccupata(false) }
   }
 
+  const dispositivo = <NotificheDispositivo utente={utente} vista={acconto ? null : vista}
+    rilettura={rilettura} onApri={() => mostraAvvisi('centro')} onExtra={setExtra} />
   return <>
+    {(!vista || acconto) && dispositivo}
     <button data-nav-leaf="true" className={styles.campanella} ref={campanella} type="button" style={stile} onClick={() => { setSoloFatture(false); setPagina(0); cambiaVista('centro'); setAvviso(''); ricarica() }}>
-      <Bell size={18} aria-hidden="true" /> Centro notifiche <BadgeNotifiche count={contatori.totale} />
+      <Bell size={18} aria-hidden="true" /> Centro notifiche <BadgeNotifiche count={contatori.totale + extra} />
     </button>
     {(contatori.fatture_da_emettere ?? 0) > 0 && <button data-nav-leaf="true" type="button" style={stile}
       onClick={() => { setSoloFatture(true); setPagina(0); cambiaVista('centro'); setAvviso(''); ricarica() }}>
       Fatture da emettere <BadgeNotifiche count={contatori.fatture_da_emettere ?? 0} />
     </button>}
-    {menuImpostazioni && <button data-nav-leaf="true" type="button" style={stile} onClick={() => { cambiaVista('preferenze'); setAvviso(''); ricarica() }}>Notifiche</button>}
     {acconto && <VistaOperativa icona="Bell" titolo="Stato fiscale dell’acconto" etichettaRitorno="← Chiudi"
       ritornoFocusRef={campanella} onChiudi={() => {
         const url = new URL(window.location.href)
@@ -304,6 +331,8 @@ export default function CentroNotifiche({ client, stile, menuImpostazioni, onApr
         {errore && <p role="alert">{errore}</p>}
         {(respinta || avviso) && <p role="status">{respinta ? nonDisponibile : avviso}</p>}
         <button type="button" onClick={ricarica} disabled={occupata}>Rileggi</button>
+        {vista === 'centro' && <button type="button" onClick={() => mostraAvvisi('preferenze')} disabled={occupata}>Impostazioni notifiche</button>}
+        {dispositivo}
         {vista === 'centro' ? <>
           <div className={styles.azioni} aria-label="Filtri notifiche">
             {Object.entries(filtri).map(([chiave, etichetta]) => <button type="button" key={chiave}
@@ -311,7 +340,7 @@ export default function CentroNotifiche({ client, stile, menuImpostazioni, onApr
               onClick={() => { if (soloFatture || chiave !== filtro) { setSoloFatture(false); setRighe(null); setErrore(''); setPagina(0); setFiltro(chiave as keyof typeof filtri) } }}>{etichetta}</button>)}
           </div>
           {righe === null && !errore && <p role="status">Caricamento…</p>}
-          {righe?.length === 0 && <p>Nessuna notifica in questa vista.</p>}
+          {righe?.length === 0 && (!extra || soloFatture || filtro === 'urgenti') && <p>Nessuna notifica in questa vista.</p>}
           {righe && <ul className={styles.elenco}>{righe.map(riga => <li key={riga.id} data-read={Boolean(riga.read_at)} data-priority={riga.priorita} data-active={riga.attiva}>
             <strong>{riga.titolo}</strong> · {riga.priorita} · {riga.read_at ? 'Letta' : 'Non letta'}{!riga.attiva && ' · Storico'}
             <p>{riga.messaggio}</p>
