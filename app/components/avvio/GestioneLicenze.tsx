@@ -82,6 +82,19 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
     mostraModulo(scheda)
     dialogo.current?.scrollTo(0,0)
   }
+  async function provaEmail({id,email}:Persona){
+    if(occupato.current || attesa)throw new Error()
+    occupato.current=true
+    attendi(true)
+    avvisa('')
+    segnala('')
+    try{
+      await richiediLicenza(db,{azione:'provaEmail',id,email},utente)
+    }finally{
+      occupato.current=false
+      attendi(false)
+    }
+  }
   async function modifica(corpo?:Record<string,unknown>,nome=''){
     if(occupato.current || attesa)return
     occupato.current=true
@@ -124,7 +137,7 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
     <div className={base.riga}>
       <strong className={base.etichetta}>ARTECNA OS · Titolare</strong>
       <button type="button" aria-label="Chiudi gestione licenze" className={base.icona}
-        disabled={attesa && !!lista.length} onClick={()=>termina(true)}><X size={20}/></button>
+        disabled={attesa && (!!lista.length || !!persone.length)} onClick={()=>termina(true)}><X size={20}/></button>
     </div>
     <h2 id={titolo}>Gestione licenze</h2>
     <div className={css.colonna}>
@@ -157,7 +170,7 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
           {esito && <p role="status">{esito}</p>}
           {!!(elencoPersone?persone.length:lista.length) && <div className={base.form}>
             <label>{elencoPersone?'Cerca licenziatari':'Cerca licenze'}
-              <input type="search" value={ricerca} placeholder="Nome, email o impresa" onChange={e=>cerca(e.target.value)}/>
+              <input type="search" value={ricerca} disabled={attesa} placeholder="Nome, email o impresa" onChange={e=>cerca(e.target.value)}/>
             </label>
           </div>}
           {!attesa && !avviso && !(elencoPersone?visibili.length:licenze.length) && <p className={base.nota}>
@@ -166,7 +179,7 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
               'Crea la prima licenza e consegna al destinatario il codice di attivazione.'}
           </p>}
           {elencoPersone?visibili.map(p=><SchedaPersona key={p.id} persona={p} licenze={lista.filter(l=>l.personaId===p.id)}
-            attesa={attesa} modifica={()=>cambia(sezione,{perLicenza:false,persona:p})} crea={()=>cambia(sezione,{perLicenza:true,persona:p})}/>):
+            attesa={attesa} provaEmail={provaEmail} modifica={()=>cambia(sezione,{perLicenza:false,persona:p})} crea={()=>cambia(sezione,{perLicenza:true,persona:p})}/>):
             licenze.map(l=><Scheda key={l.id} licenza={l} attesa={attesa} modifica={modifica} persone={persone}
               persona={rubrica.get(l.personaId??'')} richieste={richieste.filter(r=>r.licenza===l.id)}/>)}
           {!!lista.length && !elencoPersone && <small>Orari italiani. Le modifiche all’accesso hanno effetto alla prossima verifica online. I dati locali restano sul dispositivo.</small>}

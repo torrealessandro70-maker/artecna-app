@@ -11,13 +11,15 @@ const progetto = 'https://axuiaiglbahygsmeoypy.supabase.co'
 const cookie = '__Host-artecna-licenza'
 const idValido = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 const hash = (valore:string) => createHash('sha256').update(valore).digest('hex')
-const azioni = new Set(['titolare','elenco','crea','rinnova','statoLicenza','statoDispositivo','sostituisci','salvaPersona','associa'])
+const azioni = new Set(['titolare','elenco','crea','rinnova','statoLicenza','statoDispositivo','sostituisci','salvaPersona','associa','provaEmail'])
 const stati: Record<string,number> = {
   duplicata:409, anagrafica:409, otp:400, scadutoOtp:410, frequenza:429, tentativi:429, posta:503, aggiorna:409,
   dati:400, codice:400, negato:403, sessione:401, bloccata:403, scaduta:403,
   attivazione:403, cookie:409, limite:409, assente:404, rete:503,
+  emailCambiata:409, mittente:503, provaIncerta:503,
 }
-type Esito = {ok:boolean, id?:string, email?:string, errore?:string, titolare?:boolean, scadenza?:string|null, codice?:string}
+type Esito = {ok:boolean, id?:string, email?:string, errore?:string, titolare?:boolean, scadenza?:string|null, codice?:string,
+  persone?:Array<{id:string,email:string}>}
 
 function rispondi(r:Esito, nuovo?:string){
   const res=NextResponse.json(r,{
@@ -87,13 +89,22 @@ function improntaOtp(id:string,dispositivo:string,otp:string,segreto:string){
   return createHmac('sha256',segreto).update(['artecna-otp-v2',id,dispositivo,otp].join('|')).digest('hex')
 }
 
+type Mittente={script:string,chiave:string}
+function mittenteGmail():Mittente|undefined{
+  const script=process.env.ARTECNA_LICENZE_GMAIL_ID
+  const chiave=process.env.ARTECNA_LICENZE_GMAIL_KEY
+  if(script && /^[\w-]{40,160}$/.test(script) && chiave && /^[a-f0-9]{64}$/.test(chiave))return {script,chiave}
+}
+
 // La risposta di ContentService può essere servita con un secondo GET.
 // Il corpo della richiesta resta sull'endpoint configurato, senza inoltri.
-async function inviaGmail(script:string,chiave:string,email:string,otp:string,id:string){
+async function inviaGmail({script,chiave}:Mittente,email:string,id:string,messaggio:{otp:string}|{prova:true}){
   const signal=AbortSignal.timeout(16000)
+  // Il servizio accetta sempre otto cifre. Nella prova ignora il valore fisso e non lo invia.
+  const contenuto='prova' in messaggio?{prova:true,otp:'00000000'}:messaggio
   let r=await fetch('https://script.google.com/macros/s/'+script+'/exec',{
     method:'POST',headers:{'Content-Type':'application/json'},cache:'no-store',redirect:'manual',signal,
-    body:JSON.stringify({chiave,email,otp,id,istante:Date.now()}),
+    body:JSON.stringify({chiave,email,...contenuto,id,istante:Date.now()}),
   })
   if(r.status===302 || r.status===303){
     const url=new URL(r.headers.get('location')||'')
@@ -105,14 +116,33 @@ async function inviaGmail(script:string,chiave:string,email:string,otp:string,id
   return risultato?.ok===true && risultato.id===id
 }
 
+async function provaEmail(corpo:Record<string,unknown>,utente:string,chiave:string){
+  const confermata=emailSingola(corpo.email)
+  if(!uuid(corpo.id) || !confermata)return errore('dati')
+  // La lettura dell'elenco è riservata al titolare. L'indirizzo mostrato serve solo per confronto.
+  const registro=await esegui({azione:'elenco',utente},chiave)
+  if(!registro.ok)return errore(registro.errore||'negato')
+  if(!Array.isArray(registro.persone))return errore('rete')
+  const persona=registro.persone.find(p=>p.id===corpo.id)
+  if(!persona)return errore('assente')
+  const email=emailSingola(persona.email)
+  if(!email || email!==confermata)return errore('emailCambiata')
+  const mittente=mittenteGmail()
+  if(!mittente)return errore('mittente')
+  // Il mittente deduplica le prove allo stesso indirizzo nello stesso minuto, anche da schede diverse.
+  const h=hash('prova-email|'+email+'|'+Math.floor(Date.now()/60000))
+  const id=[h.slice(0,8),h.slice(8,12),h.slice(12,16),h.slice(16,20),h.slice(20,32)].join('-')
+  const accettata=await inviaGmail(mittente,email,id,{prova:true}).catch(()=>false)
+  return accettata?rispondi({ok:true}):errore('provaIncerta')
+}
+
 async function nuovaRichiesta(corpo:Record<string,unknown>,hashDispositivo:string,chiave:string){
   const codice=typeof corpo.codice==='string'?corpo.codice.toUpperCase().replace(/[-\s]/g,''):''
   const email=emailSingola(corpo.email)
   if(!/^AR[0-9A-F]{32}$/.test(codice) || !email)return errore('codice')
   if(!nomeValido(corpo.nome))return errore('dati')
-  const script=process.env.ARTECNA_LICENZE_GMAIL_ID
-  const token=process.env.ARTECNA_LICENZE_GMAIL_KEY
-  if(!script || !/^[\w-]{40,160}$/.test(script) || !token || !/^[a-f0-9]{64}$/.test(token))return errore('posta')
+  const mittente=mittenteGmail()
+  if(!mittente)return errore('posta')
   const id=randomUUID()
   const otp=randomInt(100000000).toString().padStart(8,'0')
   const hashOtp=improntaOtp(id,hashDispositivo,otp,chiave)
@@ -120,7 +150,7 @@ async function nuovaRichiesta(corpo:Record<string,unknown>,hashDispositivo:strin
     nome:corpo.nome.trim(),email},chiave)
   if(!esito.ok)return errore(esito.errore||'rete')
   if(esito.id!==id || esito.email!==email || !esito.scadenza ||
-     !await inviaGmail(script,token,esito.email,otp,id).catch(()=>false)){
+     !await inviaGmail(mittente,esito.email,id,{otp}).catch(()=>false)){
     await esegui({azione:'annullaOtp',id,hashDispositivo},chiave).catch(()=>null)
     return errore('posta')
   }
@@ -168,6 +198,7 @@ export async function POST(req:NextRequest){
 
     const utente=await autenticato(req,chiave)
     if(!utente)return errore('sessione')
+    if(azione==='provaEmail')return await provaEmail(corpo,utente,chiave)
     // Ricostruzione esplicita dei soli argomenti ammessi, incluse le azioni amministrative.
     const p:Record<string,unknown>={azione,utente}
     if(!['titolare','elenco','crea'].includes(azione) && !(azione==='salvaPersona' && corpo.id===undefined)){

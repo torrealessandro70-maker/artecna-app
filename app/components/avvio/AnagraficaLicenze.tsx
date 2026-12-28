@@ -1,8 +1,8 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { CheckCircle2, Clock3, ChevronDown, KeyRound, Pencil, Save } from 'lucide-react'
-import type { Licenza, Persona } from './clientLicenze'
+import { CheckCircle2, Clock3, ChevronDown, KeyRound, Mail, Pencil, Save } from 'lucide-react'
+import { ErroreLicenza, type Licenza, type Persona } from './clientLicenze'
 import base from './Avvio.module.css'
 import css from './Licenze.module.css'
 
@@ -21,7 +21,7 @@ export function StatoEmail({persona:p}:{persona:Persona}){
     <strong>{p.email}</strong>
     {p.verificataIl?
       <small className={css.verificata}><CheckCircle2 size={15} aria-hidden/> Email verificata il {data(p.verificataIl)}</small>:
-      <small><Clock3 size={15} aria-hidden/> In attesa di verifica email</small>}
+      <small><Clock3 size={15} aria-hidden/> Email da verificare all’attivazione</small>}
   </div>
 }
 
@@ -57,7 +57,7 @@ function CampiPersona({persona:p}:{persona?:Persona}){
       <label>Città<input name="citta" maxLength={90} defaultValue={p?.citta}/></label>
     </div>
     <label>Note interne<textarea name="note" rows={2} maxLength={1000} defaultValue={p?.note} placeholder="Visibili solo al titolare"/></label>
-    <small>Ogni nuova attivazione richiede un codice monouso inviato a questo indirizzo email.</small>
+    <small>Il salvataggio non invia email. Dopo aver salvato, puoi aprire la scheda e inviare un messaggio di prova.</small>
   </>
 }
 
@@ -109,8 +109,52 @@ export function Modulo({perLicenza,persona,persone,attesa,modifica,annulla}:Modu
   </form>
 }
 
-type SchedaProps={persona:Persona,licenze:Licenza[],attesa:boolean,modifica:()=>void,crea:()=>void}
-export function SchedaPersona({persona:p,licenze,attesa,modifica,crea}:SchedaProps){
+type ProvaProps={persona:Persona,attesa:boolean,provaEmail:(persona:Persona)=>Promise<void>}
+function ProvaEmail({persona,attesa,provaEmail}:ProvaProps){
+  const inCorso=useRef(false)
+  const riscontro=useRef<HTMLParagraphElement>(null)
+  const [invio,impostaInvio]=useState(false)
+  const [esito,mostra]=useState<{errore:boolean,testo:string}>()
+  const [pausa,attendi]=useState(false)
+  useEffect(()=>{
+    if(esito)riscontro.current?.scrollIntoView({block:'nearest'})
+  },[esito])
+  useEffect(()=>{
+    if(!pausa)return
+    const timer=setTimeout(()=>attendi(false),60000)
+    return ()=>clearTimeout(timer)
+  },[pausa])
+  async function prova(){
+    if(attesa || inCorso.current || pausa || !window.confirm(
+      'Inviare un’email di prova a '+persona.email+'?\n\nIl messaggio non contiene codici e non attiva alcuna licenza.'
+    ))return
+    inCorso.current=true
+    impostaInvio(true)
+    mostra(undefined)
+    try{
+      await provaEmail(persona)
+      mostra({errore:false,testo:'Gmail ha accettato la prova per '+persona.email+'. Controlla la posta in arrivo e lo spam.'})
+      attendi(true)
+    }catch(e){
+      const incerto=!(e instanceof ErroreLicenza) || e.motivo==='rete' || e.motivo==='provaIncerta'
+      mostra({errore:true,testo:incerto?new ErroreLicenza('provaIncerta').message:e.message})
+      attendi(incerto)
+    }finally{
+      inCorso.current=false
+      impostaInvio(false)
+    }
+  }
+  return <div className={css.provaEmail}>
+    <button type="button" className={base.secondario} onClick={prova} disabled={attesa || invio || pausa}>
+      <Mail size={16} aria-hidden/> {invio?'Invio in corso…':'Invia email di prova'}
+    </button>
+    <small>Puoi fare la prova anche senza licenza. La verifica avviene solo durante l’attivazione, con il codice di 8 cifre.</small>
+    {esito && <p ref={riscontro} role={esito.errore?'alert':'status'}>{esito.testo}{pausa?' Puoi riprovare tra un minuto.':''}</p>}
+  </div>
+}
+
+type SchedaProps=ProvaProps & {licenze:Licenza[],modifica:()=>void,crea:()=>void}
+export function SchedaPersona({persona:p,licenze,attesa,modifica,crea,provaEmail}:SchedaProps){
   const campi=[['Telefono',p.telefono],['Ragione sociale',p.ragioneSociale],['Partita IVA',p.partitaIva],['Città',p.citta],['Note interne',p.note]]
   return <details className={css.scheda}>
     <summary>
@@ -120,6 +164,7 @@ export function SchedaPersona({persona:p,licenze,attesa,modifica,crea}:SchedaPro
       <ChevronDown size={18} aria-hidden/>
     </summary>
     <div className={css.dettagli}>
+      <ProvaEmail key={p.email} persona={p} attesa={attesa} provaEmail={provaEmail}/>
       {campi.some(([,v])=>v) && <dl className={css.campi}>
         {campi.map(([campo,valore])=>valore?<div key={campo}><dt>{campo}</dt><dd>{valore}</dd></div>:null)}
       </dl>}

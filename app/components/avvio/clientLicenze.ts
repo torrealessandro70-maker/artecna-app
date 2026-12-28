@@ -24,6 +24,9 @@ const messaggi:Record<string,string>={
   frequenza:'Attendi almeno un minuto tra le richieste. Puoi ricevere fino a 5 codici in 15 minuti.',
   tentativi:'Hai esaurito i 5 tentativi. Richiedi un nuovo codice.',
   posta:'Email non inviata. Riprova tra un minuto o contatta il titolare.',
+  emailCambiata:'L’indirizzo è cambiato. Aggiorna l’elenco e controlla la scheda prima di riprovare.',
+  provaIncerta:'Invio non confermato. Controlla la posta prima di riprovare.',
+  mittente:'Il servizio di invio non è configurato. La prova non è partita.',
   aggiorna:'È disponibile una nuova versione. Ricarica l’app per continuare.',
   limite:'Il numero di dispositivi autorizzati è stato raggiunto. Contatta il titolare.',
   sessione:'Sessione scaduta. Accedi di nuovo alla tua azienda.',
@@ -60,7 +63,8 @@ export async function richiediLicenza(db:SupabaseClient,corpo:Record<string,unkn
   }
   try{
     const scadenza=new Promise<never>((_,rifiuta)=>{
-      timer=setTimeout(()=>{controller.abort();rifiuta(new ErroreLicenza('rete'))},corpo.azione==='richiediOtp'?32000:20000)
+      const durata=corpo.azione==='provaEmail'?38000:corpo.azione==='richiediOtp'?32000:20000
+      timer=setTimeout(()=>{controller.abort();rifiuta(new ErroreLicenza('rete'))},durata)
     })
     return await Promise.race([invia(),scadenza])
   }catch(e){throw e instanceof ErroreLicenza?e:new ErroreLicenza('rete')}

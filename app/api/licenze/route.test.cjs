@@ -18,7 +18,9 @@ const email='mario.rossi@example.invalid'
 const persona={nome:'Mario',cognome:'Rossi',email}
 const richiesta={azione:'richiediOtp',nome:'PC',codice:'AR-'+'7'.repeat(32),email}
 const browser={cookie:'__Host-artecna-licenza='+'1'.repeat(64)}
-function ambiente({servizio='ok',destinatario=email}={}){
+const idPersona='33333333-3333-4333-8333-333333333333'
+const prova={azione:'provaEmail',id:idPersona,email}
+function ambiente({servizio='ok',destinatario=email,identita=account,ora=Date.now()}={}){
   const api={},chiamate=[],posta=[]
   const env={ARTECNA_LICENZE_GMAIL_KEY:'a'.repeat(64),ARTECNA_LICENZE_GMAIL_ID:'x'.repeat(60),SUPABASE_SERVICE_ROLE_KEY:'server-di-prova',VERCEL_ENV:'production'}
   const fetch=async(url,params)=>{
@@ -42,17 +44,20 @@ function ambiente({servizio='ok',destinatario=email}={}){
     assert.equal(params.headers.apikey,env.SUPABASE_SERVICE_ROLE_KEY)
     if(percorso==='/auth/v1/user'){
       if(params.headers.Authorization!==auth.authorization)return Response.json({}, {status:401})
-      return Response.json({id:account,user_metadata:{id:utente}})
+      return Response.json({id:identita,user_metadata:{id:utente}})
     }
     assert.equal(percorso,'/rest/v1/rpc/artecna_licenze_v2')
     assert.equal(params.headers.Authorization,'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY)
     const {p}=JSON.parse(params.body)
     chiamate.push(p)
+    if(p.azione==='elenco')return Response.json(p.utente===account?
+      {ok:true,persone:[{...persona,id:idPersona,email:destinatario,verificataIl:null}],licenze:[],richieste:[]}:
+      {ok:false,errore:'negato'})
     if(p.azione==='richiediOtp')return Response.json({ok:true,id:p.id,scadenza:'2027-01-01',email:destinatario,pronta:true})
     if(p.azione==='titolare')return Response.json({ok:true,titolare:p.utente===account})
     return Response.json({ok:true,scadenza:null})
   }
-  runInNewContext(codice,{exports:api,require:x=>x==='server-only'?{}:require(x),fetch,process:{env},AbortSignal,URL})
+  runInNewContext(codice,{exports:api,require:x=>x==='server-only'?{}:require(x),fetch,process:{env},AbortSignal,URL,Date:{now:()=>ora}})
   const invia=async(corpo,headers={})=>{
     const risposta=await api.POST(new NextRequest(origin+'/api/licenze',{
       method:'POST',headers:{origin,'content-type':'application/json',...headers},body:JSON.stringify(corpo),
@@ -67,7 +72,7 @@ function ambiente({servizio='ok',destinatario=email}={}){
 
 test('Licenze · azioni amministrative con identità verificata e origine vincolata',async()=>{
   const {invia,chiamate}=ambiente()
-  for(const azione of ['titolare','elenco','crea','statoLicenza','statoDispositivo','rinnova','sostituisci','salvaPersona','associa']){
+  for(const azione of ['titolare','elenco','crea','statoLicenza','statoDispositivo','rinnova','sostituisci','salvaPersona','associa','provaEmail']){
     assert.equal((await invia({azione,utente:account})).status,401)
     assert.equal((await invia({azione},{...auth,origin:'https://altro.invalid'})).status,403)
     assert.equal((await invia({azione},{...auth,'content-type':'text/plain'})).status,400)
@@ -102,6 +107,7 @@ test('Licenze · attivazione legata al cookie sicuro, solo impronte in archivio'
   assert.deepEqual(Object.keys(r.dati).sort(),['id','ok','scadenza'])
   assert.equal(posta.length,1)
   assert.equal(posta[0].email,email)
+  assert.equal(posta[0].prova,undefined)
   assert.equal(posta[0].chiave,env.ARTECNA_LICENZE_GMAIL_KEY)
   assert.match(posta[0].otp,/^[0-9]{8}$/)
   assert.equal(attiva.otp,undefined)
@@ -157,4 +163,59 @@ test('Licenze · errore consegna, risposta di altri o destinatario diverso annul
   assert.equal((await invia(richiesta,browser)).dati.errore,'posta')
   assert.equal(chiamate.length,0)
   assert.equal((await invia({azione:'annullaOtp'},browser)).status,400)
+})
+
+test('Prova email · solo anagrafica, senza licenza, codice di verifica o scritture',async()=>{
+  const {invia,posta,chiamate}=ambiente()
+  const esito=await invia({...prova,email:email.toUpperCase(),prova:false,otp:'12345678',utente,
+    cc:'terzi@example.invalid',testo:'altro',nome:'esempio'},auth)
+  assert.equal(esito.status,200)
+  assert.deepEqual(esito.dati,{ok:true})
+  assert.equal(esito.cookie,null)
+  assert.deepEqual(chiamate.filter(x=>typeof x==='object'),[{azione:'elenco',utente:account}])
+  assert.equal(posta.length,1)
+  assert.deepEqual(Object.keys(posta[0]).sort(),['chiave','email','id','istante','otp','prova'])
+  assert.equal(posta[0].prova,true)
+  assert.equal(posta[0].otp,'00000000')
+  assert.equal(posta[0].email,email)
+  assert.match(posta[0].id,/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
+})
+
+test('Prova email · destinatario obsoleto o sconosciuto, sessione non titolare e configurazione assente',async()=>{
+  const altro=ambiente({identita:utente})
+  assert.equal((await altro.invia({...prova,utente:account},auth)).status,403)
+  assert.equal(altro.posta.length,0)
+  const {invia,posta,env}=ambiente()
+  assert.equal((await invia({...prova,id:utente},auth)).status,404)
+  assert.equal((await invia({...prova,id:'x'},auth)).status,400)
+  assert.equal((await invia({...prova,email:email+',dest@example.invalid'},auth)).status,400)
+  assert.equal((await invia({...prova,email:'nuova@example.invalid'},auth)).dati.errore,'emailCambiata')
+  env.VERCEL_ENV='preview'
+  assert.equal((await invia(prova,auth)).status,503)
+  env.VERCEL_ENV='production'
+  delete env.ARTECNA_LICENZE_GMAIL_KEY
+  assert.equal((await invia(prova,auth)).dati.errore,'mittente')
+  assert.equal(posta.length,0)
+})
+
+test('Prova email · risposta incerta senza secondo tentativo o richiesta di attivazione',async()=>{
+  for(const servizio of ['errore','devia','idErrato']){
+    const {invia,posta,chiamate}=ambiente({servizio})
+    const esito=await invia(prova,auth)
+    assert.equal(esito.status,503)
+    assert.deepEqual(esito.dati,{ok:false,errore:'provaIncerta'})
+    assert.equal(posta.length,1)
+    assert.deepEqual(chiamate.filter(x=>typeof x==='object'),[{azione:'elenco',utente:account}])
+  }
+})
+
+test('Prova email · stessa chiave di deduplicazione nel minuto, distinta per email e finestra',async()=>{
+  async function chiave(ora,destinatario=email){
+    const {invia,posta}=ambiente({ora,destinatario})
+    await invia({...prova,email:destinatario},auth)
+    return posta[0].id
+  }
+  assert.equal(await chiave(61000),await chiave(119999))
+  assert.notEqual(await chiave(61000),await chiave(120000))
+  assert.notEqual(await chiave(61000),await chiave(61000,'seconda@example.invalid'))
 })

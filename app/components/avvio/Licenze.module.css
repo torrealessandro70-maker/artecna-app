@@ -86,6 +86,15 @@ dialog.pannello {
 .contatto small,.richiesta strong {display:flex; align-items:center; gap:6px; font-size:14px}
 .contatto small {color:#925318}
 .contatto .verificata {color:#145c46}
+.provaEmail {
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center;
+  gap:10px 14px; padding-bottom:12px; border-bottom:1px solid var(--stroke);
+}
+.provaEmail button {color:var(--accent);border-color:#a9c8dc}
+.provaEmail p {grid-column:1/-1; overflow-wrap:anywhere}
+@media(max-width:600px){
+  .provaEmail {grid-template-columns:minmax(0,1fr)}
+}
 .campi {font-size:15px; margin:0}
 .campi div {display:grid; grid-template-columns:minmax(114px,1fr) minmax(0,2fr); gap:8px; padding:4px 0}
 .campi dt {color:var(--text)}
