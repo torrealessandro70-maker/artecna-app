@@ -27,7 +27,17 @@ function rettangolo(n: HTMLElement) {
   return { left, top, width: Math.max(0,right-left), height: Math.max(0,bottom-top) }
 }
 
-function scorri(ambito: HTMLElement, dx: number, dy: number) {
+function scorri(ambito: HTMLElement, dx: number, dy: number, x: number, y: number) {
+  // Il vetro blocca i clic ma deve lasciare scorrere le schede del fascicolo.
+  if (Math.abs(dx) > Math.abs(dy)) {
+    for (const barra of ambito.querySelectorAll('nav')) {
+      const r = barra.getBoundingClientRect()
+      if (x >= r.left && x < r.right && y >= r.top && y < r.bottom && barra.scrollWidth > barra.clientWidth) {
+        barra.scrollBy(dx, 0)
+        return
+      }
+    }
+  }
   for (let p: HTMLElement | null = ambito; p; p = p.parentElement) {
     if (!/auto|scroll/.test(getComputedStyle(p).overflowY)) continue
     if (p.scrollHeight > p.clientHeight || p.scrollWidth > p.clientWidth) {
@@ -106,11 +116,11 @@ export default function Spiegami({ ambito, fine }: { ambito: HTMLElement; fine: 
 
   return <>
     <div className="g-vetro" ref={piano} aria-hidden="true"
-      onWheel={e => scorri(ambito,e.deltaX,e.deltaY)}
+      onWheel={e => scorri(ambito,e.deltaX,e.deltaY,e.clientX,e.clientY)}
       onTouchStart={e => { const t=e.touches[0]; trascina.current={x:t.clientX,y:t.clientY} }}
       onTouchMove={e => {
         const t=e.touches[0], prima=trascina.current
-        if(prima && e.touches.length===1) scorri(ambito,prima.x-t.clientX,prima.y-t.clientY)
+        if(prima && e.touches.length===1) scorri(ambito,prima.x-t.clientX,prima.y-t.clientY,prima.x,prima.y)
         trascina.current={x:t.clientX,y:t.clientY}
       }} />
     <div className="g-anello" ref={bordo} hidden aria-hidden="true" />

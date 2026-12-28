@@ -56,11 +56,16 @@ export default function SullaPagina({ partenza, fine }: Props) {
       clearTimeout(attesa)
       attesa=0
       const prossimi=tappe(nuovo)
+      const inArchivio=nuovo.dataset.guidaScope==='qu-archivio'
+      const staScrivendo=nuovo.contains(document.activeElement)
       imposta(attuale=>{
         if(attuale.ambito===nuovo && attuale.nodi.length===prossimi.length &&
           attuale.nodi.every((n,i)=>n===prossimi[i]))return attuale
         const precedente=attuale.nodi[attuale.indice]
-        const i=nuovo===attuale.ambito?prossimi.indexOf(precedente):-1
+        // A caricamento concluso la ricerca precede il titolo del progetto nuovo.
+        // Mantieni il punto corrente se l'utente ha già iniziato la compilazione.
+        const riparti=inArchivio && attuale.indice===0 && !staScrivendo
+        const i=nuovo===attuale.ambito&&!riparti?prossimi.indexOf(precedente):-1
         return {ambito:nuovo,nodi:prossimi,indice:Math.max(i,0)}
       })
     }

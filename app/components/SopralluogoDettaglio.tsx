@@ -127,6 +127,7 @@ useEffect(() => {
 
   const stileScheda = (attiva: boolean): CSSProperties => ({
     minHeight: 44,
+    flexShrink: 0,
     padding: '10px 14px',
     border: 0,
     borderBottom: attiva ? '3px solid #2563eb' : '3px solid transparent',
