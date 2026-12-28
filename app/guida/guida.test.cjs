@@ -255,3 +255,44 @@ test('Dopo il raggruppamento per operaio Guidami segue il numero della prestazio
   assert.equal(ritrova(ambito,{dataset:{guida:'ra-inizio',guidaRiga:'1'}}),undefined)
   assert.match(leggi('components/RapportinoPrestazioniEditorV1.tsx'),/data-guida="ra-operaio" data-guida-riga=\{index\}/)
 })
+
+const {valoriMostra}=modulo('valoriMostra')
+const {testoAnimato,posizionePannello,salvaPosizioni}=modulo('dimostrazione',
+  {'./percorsi':{aiuti},'./valoriMostra':{valoriMostra}})
+test('Mostrami usa esempi espliciti e non legge né modifica i valori del modulo',()=>{
+  for(const [k,v] of Object.entries(valoriMostra))assert.ok(aiuti[k] && v.trim(),k)
+  for(const k of ['ag-titolo','at-titolo','ra-inizio','so-cliente','qu-titolo','pr-quantita','ca-nome','va-titolo','sa-percentuale']){
+    assert.ok(valoriMostra[k],k)
+  }
+  for(const f of ['MostraPagina.tsx','dimostrazione.ts','valoriMostra.ts']){
+    assert.doesNotMatch(leggi('guida/'+f),/\.(?:value|checked|selectedIndex|innerHTML|innerText|textContent|dispatchEvent|focus|blur|click|submit|requestSubmit|setAttribute|removeAttribute)\b/,f)
+  }
+})
+test('Il cursore raggiunge il campo prima della digitazione e la scelta appare in un unico passo',()=>{
+  const v=valoriMostra['ag-titolo']
+  assert.equal(testoAnimato(v,690,false),'')
+  assert.equal(testoAnimato(v,700,false),v[0])
+  assert.ok(testoAnimato(v,910,false).length>1)
+  for(const valore of Object.values(valoriMostra)){
+    assert.equal(testoAnimato(valore,700,true),valore)
+    assert.equal(testoAnimato(valore,2100,false),valore)
+  }
+})
+test('Il pannello di Mostrami lascia scoperti i campi ai bordi',()=>{
+  for(const h of [320,640,820]){
+    assert.equal(posizionePannello({top:12,height:44},h*.46,h),false)
+    assert.equal(posizionePannello({top:h-60,height:44},h*.46,h),true)
+  }
+})
+test('La dimostrazione ripristina una sola volta le posizioni iniziali anche nelle tabelle',()=>{
+  const crea=(x,y,padre=null)=>({scrollTop:y,scrollLeft:x,scrollHeight:900,clientHeight:100,scrollWidth:800,clientWidth:400,
+    isConnected:true,parentElement:padre,scrollTo(p){this.scrollTop=p.top;this.scrollLeft=p.left}})
+  const pagina=crea(0,480),tabella=crea(310,52,pagina)
+  const {centra,ripristina}=salvaPosizioni()
+  for(const n of [10,77,132]){
+    centra({parentElement:tabella,scrollIntoView(){pagina.scrollTop=n;tabella.scrollTop=n;tabella.scrollLeft=n}})
+  }
+  ripristina()
+  assert.deepEqual([pagina.scrollTop,tabella.scrollTop,tabella.scrollLeft],[480,52,310])
+  pagina.scrollTop=5;ripristina();assert.equal(pagina.scrollTop,5)
+})

@@ -53,3 +53,28 @@ export function posizioneAiuto(
   return alternative.find(p => !incrocia(p.left, p.top, barra)) ?? opzioni[0] ?? alternative[0]
     ?? proposta('sotto', sinistra, y < schermo.height/2 ? dy : 10)
 }
+
+export function rettangolo(n: HTMLElement) {
+  let { top, bottom, left, right } = n.getBoundingClientRect()
+  top = Math.max(0, top)
+  left = Math.max(0, left)
+  bottom = Math.min(window.innerHeight, bottom)
+  right = Math.min(window.innerWidth, right)
+  for (let p = n.parentElement; p; p = p.parentElement) {
+    const css = getComputedStyle(p)
+    if (css.overflowY !== 'visible' || css.overflowX !== 'visible') {
+      const box = p.getBoundingClientRect()
+      if (css.overflowY !== 'visible') {
+        top = Math.max(top, box.top)
+        bottom = Math.min(bottom, box.bottom)
+      }
+      if (css.overflowX !== 'visible') {
+        left = Math.max(left, box.left)
+        right = Math.min(right, box.right)
+      }
+    }
+    // Le finestre fisse possono estendersi anche sopra il menu laterale.
+    if (css.position === 'fixed' || p.matches('dialog:modal')) break
+  }
+  return { left, top, width: Math.max(0,right-left), height: Math.max(0,bottom-top) }
+}

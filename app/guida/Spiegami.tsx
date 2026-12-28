@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom'
 import { ArrowDownToLine, ArrowUpToLine, CircleHelp, List, X } from 'lucide-react'
 import { aiuti, mostra, presente } from './percorsi'
 import { mantieniBozzaSal } from './PulsanteGuida'
-import { posizioneAiuto, spostaBarraSeCoperta, type Punto } from './posizioneAiuto'
+import { rettangolo, posizioneAiuto, spostaBarraSeCoperta, type Punto } from './posizioneAiuto'
 import { ascoltaPressione } from './pressioneGuida'
 import { aiutiMenu } from './menu'
 
@@ -37,31 +37,6 @@ function superficie() {
   return modali[modali.length-1] ??
     document.querySelector<HTMLElement>('.ao-navigation[data-mobile-open="true"]:not([inert])') ??
     document.body
-}
-
-function rettangolo(n: HTMLElement) {
-  let { top, bottom, left, right } = n.getBoundingClientRect()
-  top = Math.max(0, top)
-  left = Math.max(0, left)
-  bottom = Math.min(window.innerHeight, bottom)
-  right = Math.min(window.innerWidth, right)
-  for (let p = n.parentElement; p; p = p.parentElement) {
-    const css = getComputedStyle(p)
-    if (css.overflowY !== 'visible' || css.overflowX !== 'visible') {
-      const box = p.getBoundingClientRect()
-      if (css.overflowY !== 'visible') {
-        top = Math.max(top, box.top)
-        bottom = Math.min(bottom, box.bottom)
-      }
-      if (css.overflowX !== 'visible') {
-        left = Math.max(left, box.left)
-        right = Math.min(right, box.right)
-      }
-    }
-    // Le finestre fisse possono estendersi anche sopra il menu laterale.
-    if (css.position === 'fixed' || p.matches('dialog:modal')) break
-  }
-  return { left, top, width: Math.max(0,right-left), height: Math.max(0,bottom-top) }
 }
 
 type Bersaglio = { nodo: HTMLElement; chiave: string; punto?: Punto; mouse: boolean }
