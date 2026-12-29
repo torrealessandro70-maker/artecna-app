@@ -19,8 +19,8 @@ export default function VistaQuaderno3D({ fogli, chiudi, sospesa, passaAl2D, col
   const vista = useRef<HTMLIFrameElement>(null)
   const [stato, impostaStato] = useState<'avvio' | 'pronto' | 'errore'>('avvio')
   const inviato = useRef(false)
-  // Il segnale del modulo può precedere load. Invia i fogli una sola volta,
-  // Nel sopralluogo attendiamo il canale pronto, anche se load arriva prima.
+  // Anche in locale, il caricamento dell’iframe può precedere il listener
+  // del modello. Invia i fogli una sola volta, dopo il segnale del modulo.
   const apri = useCallback(() => {
     const finestra = vista.current?.contentWindow
     if (!finestra || inviato.current) return
@@ -79,7 +79,7 @@ export default function VistaQuaderno3D({ fogli, chiudi, sospesa, passaAl2D, col
       else vista.current?.contentWindow?.postMessage({ tipo: 'quaderno3d:esci' }, location.origin)
     }}>
       <iframe ref={vista} title="Quaderno 3D" src="/quaderno-3d/v1/index.html"
-        referrerPolicy="no-referrer" onLoad={passaAl2D ? undefined : apri} onError={() => impostaStato('errore')} />
+        referrerPolicy="no-referrer" onError={() => impostaStato('errore')} />
       {stato !== 'pronto' && <div className={css.attesa}>
         <p role="status">{stato === 'errore' ? 'La vista 3D non si è aperta. Chiudi e riprova.' : 'Preparo la vista 3D…'}</p>
         <button type="button" onClick={chiudi}>Chiudi 3D</button>
