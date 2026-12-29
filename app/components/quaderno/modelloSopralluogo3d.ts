@@ -76,16 +76,7 @@ function disegniEsistenti(valore: unknown): Disegno3D[] {
 
 export function aggiornaRaccolta(precedente: unknown, json: string, id: string, base?: string): Raccolta3D {
   const disegni = disegniEsistenti(precedente)
-  if (id !== 'originale' && !idValido(id)) throw Error('Identificativo del disegno non valido.')
-  const corrente = disegni.find(d => d.id.toLowerCase() === id.toLowerCase())
-  // Solo la prima bozza locale può inizializzare l'ID riservato.
-  if (corrente?.revisione !== base || (id === 'originale' && !corrente && precedente !== undefined))
-    throw Error('Conflitto. Riapri il sopralluogo per leggere il disegno aggiornato.')
-  const modello = creaModello(json)
-  const nome = nomeScena(json)
-  if (disegni.some(d => d !== corrente && chiaveNome(d.nome) === chiaveNome(nome)))
-    throw Error('Esiste già un disegno con questo nome. Scegli un altro nome.')
-  const nuovo = { ...modello, id: corrente?.id ?? id, nome, aggiornato: new Date().toISOString() }
+  const { corrente, nuovo } = preparaDisegno(disegni, precedente !== undefined, json, id, base)
   return { versione: 2, disegni: corrente ? disegni.map(d => d === corrente ? nuovo : d) : [...disegni, nuovo] }
 }
 
@@ -102,4 +93,35 @@ export function verificaRaccolta(nota: Parameters<typeof verificaModello>[0],
           ricevuto.nome !== d.nome || ricevuto.aggiornato !== d.aggiornato ||
           ricevuto.revisione !== d.revisione || ricevuto.json !== d.json
       })) throw Error('Salvataggio 3D non confermato. Riapri il sopralluogo per verificare.')
+}
+
+type Voce3D = Omit<Disegno3D, 'json'>
+type Indice3D = { versione: 'indice'; disegni: Voce3D[]; bloccato?: boolean }
+export type Invio3D = { indice: Indice3D; disegno: Disegno3D; base?: string; errore?: string }
+
+function preparaDisegno(disegni: Voce3D[], esiste: boolean, json: string, id: string, base?: string) {
+  if (id !== 'originale' && !idValido(id)) throw Error('Identificativo del disegno non valido.')
+  const corrente = disegni.find(d => d.id.toLowerCase() === id.toLowerCase())
+  // Solo la prima bozza locale può inizializzare l'ID riservato.
+  if (corrente?.revisione !== base || (id === 'originale' && !corrente && esiste))
+    throw Error('Conflitto. Riapri il sopralluogo per leggere il disegno aggiornato.')
+  const modello = creaModello(json)
+  const nome = nomeScena(json)
+  if (disegni.some(d => d !== corrente && chiaveNome(d.nome) === chiaveNome(nome)))
+    throw Error('Esiste già un disegno con questo nome. Scegli un altro nome.')
+  const nuovo = { ...modello, id: corrente?.id ?? id, nome, aggiornato: new Date().toISOString() }
+  return { corrente, nuovo }
+}
+
+// La lista rimane leggera anche dopo molti cambi di disegno. Solo la singola
+// voce inviata al server contiene la scena e l'eventuale planimetria.
+export function preparaInvio(valore: unknown, json: string, id: string, base?: string): Invio3D {
+  const indice = valore as Indice3D | undefined
+  if (valore !== undefined && (indice?.versione !== 'indice' || indice.bloccato || !Array.isArray(indice.disegni)))
+    throw illeggibile()
+  const elenco = indice?.disegni ?? []
+  const { corrente, nuovo } = preparaDisegno(elenco, indice !== undefined, json, id, base)
+  const voce = { id: nuovo.id, nome: nuovo.nome, versione: nuovo.versione, aggiornato: nuovo.aggiornato, revisione: nuovo.revisione }
+  const disegni = corrente ? elenco.map(d => d === corrente ? voce : d) : [...elenco, voce]
+  return { disegno: nuovo, base, indice: { versione: 'indice', disegni } }
 }

@@ -201,6 +201,7 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
     <h2><IconaApp nome="NotebookPen" /> Strumenti · Quaderno</h2>
     {onChiudi && !progettoInizialeId && <button data-guida="qu-chiudi-fonti" type="button" onClick={() => { if (puoCambiare()) onChiudi() }}>Chiudi Quaderno e rileggi fonti</button>}
     <p>Progetti indipendenti dai sopralluoghi. Salva le modifiche con il pulsante Salva dell’editor.</p>
+    {!onChiudi && <p className="field-note"><a href="/quaderno-locale" target="_blank" rel="noopener noreferrer" style={{textDecoration:'underline'}}>Apri Quaderno locale in una nuova scheda</a> per lavorare solo su file.</p>}
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
       <input data-guida="qu-titolo" aria-label="Titolo nuovo progetto" placeholder="Titolo nuovo progetto" value={titolo}
         onChange={event => setTitolo(event.target.value)} />

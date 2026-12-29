@@ -90,6 +90,7 @@ import {
   type DocumentInsights,
   type DocumentKind,
 } from './engines/document-intelligence'
+import { leggiCatalogo, invalidaCatalogo } from './engines/price-resolution/catalogo'
 import { creaMotorePrezzi, riferimentiSopralluogo } from './engines/price-resolution/motore-prezzi'
 import { creaConfrontoMemoria } from './engines/price-resolution/revisione-ai'
 import { leggiStoricoPrezzi } from './engines/price-resolution/storico-prezzi'
@@ -604,9 +605,9 @@ const memoriaPrezziValidi = useMemo(() => memoriaPrezzi.filter(
   (riga): riga is MemoriaPrezzo & { prezzo_unitario: number } =>
     typeof riga.prezzo_unitario === 'number' && Number.isFinite(riga.prezzo_unitario),
 ), [memoriaPrezzi])
+const [versioneCatalogo, setVersioneCatalogo] = useState(0)
 const [ricercaMemoriaPrezzi, setRicercaMemoriaPrezzi] = useState('')
 const [suggerimentoPrezzoAI, setSuggerimentoPrezzoAI] = useState('')
-const [utilizzoAi, setUtilizzoAi] = useState<any[]>([])
 const [larghezzaDescrizioneFattura, setLarghezzaDescrizioneFattura] =
   useState(() => {
     if (typeof window !== 'undefined') {
@@ -1150,61 +1151,6 @@ const indirizzo =
   )
 }
 
-const caricaUtilizzoAi = async () => {
-  const { data, error } = await supabase
-    .from('utilizzo_ai')
-    .select('*')
-    .order('created_at', { ascending: false })
-
-  if (error) {
-    console.error('Errore caricamento utilizzo AI:', error.message)
-    return
-  }
-
-  setUtilizzoAi(data || [])
-}
-
-const caricaPrezziarioSicilia = async () => {
-  const dimensioneBlocco = 1000
-  const tutteLeRighe: any[] = []
-
-  let inizio = 0
-  let continua = true
-
-  while (continua) {
-    const fine = inizio + dimensioneBlocco - 1
-
-    const { data, error } = await supabase
-      .from('prezzi_lavorazioni')
-      .select('*')
-      .order('descrizione', { ascending: true })
-      .order('id', { ascending: true })
-      .range(inizio, fine)
-
-    if (error) {
-      alert(
-        'Errore caricamento prezzi lavorazioni: ' +
-          error.message,
-      )
-      return
-    }
-
-    const blocco = data || []
-
-    tutteLeRighe.push(...blocco)
-
-    continua = blocco.length === dimensioneBlocco
-    inizio += dimensioneBlocco
-  }
-
-  console.log('CARICAMENTO PREZZI LAVORAZIONI:', {
-    numeroRighe: tutteLeRighe.length,
-    primeRighe: tutteLeRighe.slice(0, 5),
-  })
-
-  setPrezziarioSicilia(tutteLeRighe)
-}
-
 const caricaSopralluoghi = async () => {
   const { data, error } = await supabase
     .from('sopralluoghi')
@@ -1416,6 +1362,10 @@ console.groupEnd()
     (f) => f.sopralluogo_id === s.id && f.includi_preventivo === true
   )
 
+  let prezziarioSicilia
+  try { prezziarioSicilia = await leggiCatalogo(supabase, 'descrizione', utente.id) }
+  catch { alert('Prezzario non disponibile. Riprova prima di generare il preventivo.'); return false }
+
   const prezziRiferimento = riferimentiSopralluogo(
     [s.tipo_lavoro, memoriaSopralluogo.testoUnificato, ...fotoDelSopralluogo.map(f => f.nota)].join(' '),
     prezziarioSicilia,
@@ -1541,6 +1491,10 @@ const generaPreventivoDaDocumentoAnalizzato = async (s: Sopralluogo, onProgress?
     alert('Verifica quantità e unità di misura delle righe segnalate.')
     return false
   }
+
+  let prezziarioSicilia
+  try { prezziarioSicilia = await leggiCatalogo(supabase, 'descrizione', utente.id) }
+  catch { alert('Prezzario non disponibile. Riprova prima di generare il preventivo.'); return false }
 
   const knowledgeBasePrezzi = prezziarioSicilia
     .filter(
@@ -2590,6 +2544,8 @@ const caricaRigheAttrezzatureFatture = async () => {
 }
 
 const caricaFattureFornitori = async (motivo: 'avvio' | 'scrittura' | 'classificazione' = 'scrittura') => {
+  // Anche la Home eventualmente affiancata deve rileggere i totali dopo una scrittura.
+  if (motivo === 'scrittura') window.dispatchEvent(new Event(EVENTO_FATTURE_AGGIORNATE))
   const letto = await aggiornaRegistroFornitori(motivo === 'avvio' ? 'avvio' : 'scrittura')
   if (!letto) {
     if (motivo === 'classificazione') throw Error('Ricarica il registro fatture fornitori.')
@@ -4199,7 +4155,6 @@ const [ultimoSopralluogo, setUltimoSopralluogo] =
   const [descrizioneMateriale, setDescrizioneMateriale] = useState('')
   const [quantitaMaterialeEconomia, setQuantitaMaterialeEconomia] = useState('')
   const [prezzoMaterialeEconomia, setPrezzoMaterialeEconomia] = useState('')
-const [prezziarioSicilia, setPrezziarioSicilia] = useState<any[]>([])
 
   const [descrizioneAttrezzo, setDescrizioneAttrezzo] = useState('')
   const [quantitaAttrezzo, setQuantitaAttrezzo] = useState('')
@@ -4637,6 +4592,16 @@ const caricaPagamentiOperai = async () => {
   setPagamentiOperai((data || []) as PagamentoOperaio[])
 }
 
+const registroFornitoriNecessario = ['cantieri', 'registro', 'economia'].includes(sezioneAttiva)
+  || (sezioneAttiva === 'sopralluoghi' && !!preventivoSopralluogoId)
+  || pagineAperte.some(p => p === 'economia' || p.startsWith('cantieri-'))
+const registroFornitoriAvviato = useRef(false)
+useEffect(() => {
+  if (!registroFornitoriNecessario || registroFornitoriAvviato.current) return
+  registroFornitoriAvviato.current = true
+  void caricaFattureFornitori('avvio')
+}, [registroFornitoriNecessario])
+
 useEffect(() => {
 caricaSopralluoghi()
   caricaCantieri()
@@ -4647,15 +4612,12 @@ caricaSopralluoghi()
 
   caricaPagamentiOperai()
   caricaPagamentiFornitori()
-  caricaFattureFornitori('avvio')
   caricaFattureEmesse()
 caricaIncassiNonFatturati()
   caricaSalLavorazioni()
   caricaPreventivoLavorazioni()
 caricaSpeseImpresa()
 caricaMemoriaPrezzi()
-caricaPrezziarioSicilia()
-caricaUtilizzoAi()
 }, [])
 
 useEffect(() => {
@@ -5446,8 +5408,6 @@ if (!res.ok) {
   alert('Errore AI: ' + dati.error)
   return
 }
-
-await caricaUtilizzoAi()
 
 if (dati.cantiere) setCantiereRapporto(dati.cantiere)
 
@@ -12348,7 +12308,10 @@ onDocumentAction={gestisciAzioneDocumento}
   pagineAperte.includes('prezzari') ||
   (!modalitaMulti && sezioneAttiva === 'prezzari')
 ) && (
-  <><ListinoArtecnaPanel supabase={supabase} onSaved={caricaPrezziarioSicilia} />
+  <><ListinoArtecnaPanel supabase={supabase} onSaved={async () => {
+    await invalidaCatalogo(supabase, utente.id)
+    setVersioneCatalogo(n => n + 1)
+  }} />
   <PrezzarioSic24Panel supabase={supabase} />
   <PriceImportPanel supabase={supabase} /></>
 )}
@@ -12920,7 +12883,7 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
   setVociPreventivoAiOriginali={setVociPreventivoAiOriginali}
   preventivoAiGenerato={preventivoAiGenerato}
   setPreventivoAiGenerato={setPreventivoAiGenerato}
-  prezziRiferimento={prezziarioSicilia}
+  versioneCatalogo={versioneCatalogo}
   memoriaRiferimento={memoriaPrezziValidi}
   calcolaMediaPrezziSimili={calcolaMediaPrezziSimili}
   verificaPrezzoAnomalo={verificaPrezzoAnomalo}

@@ -3,7 +3,8 @@
 import { IconaApp } from '../design/IconaApp'
 import { useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { leggiPrezzarioSic24, type VocePrezzarioSic24 } from '../engines/price-import/prezzario-sic24'
+import { leggiRegionale } from '../engines/price-resolution/catalogo'
+import type { VocePrezzarioSic24 } from '../engines/price-import/prezzario-sic24'
 import { formattaManodopera } from '../engines/price-import/manodopera'
 import { aggiornaOverridePrezzario, caricaOverridePerOrigine, creaOverrideDaPrezzario, formPersonalizzazione, origineRegionaleValida, rimuoviOverridePrezzario, validaOriginePrezzario, type OverridePrezzario } from '../engines/price-import/override-prezzario'
 import type { FormListino } from '../engines/price-import/listino-manuale'
@@ -31,7 +32,7 @@ export default function PrezzarioSic24Panel({ supabase }: { supabase: SupabaseCl
   const operation = useRef(false)
   useEffect(() => {
     let active = true
-    leggiPrezzarioSic24(supabase).then(data => { if (active) setRows(data) })
+    leggiRegionale(supabase).then(data => { if (active) setRows(data) })
       .catch(e => { if (active) setError(e.message) })
       .finally(() => { if (active) setLoading(false) })
     return () => { active = false }

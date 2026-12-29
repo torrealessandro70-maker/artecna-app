@@ -57,3 +57,26 @@ test('Scelta disegni · il canale inoltra ID e revisione e blocca un ID non test
   await assert.rejects(out.eseguiRichiesta(c,{...dati,disegno:3},()=>true))
   assert.deepEqual(ricevute,[['modello','v1','originale']])
 })
+
+test('Scelta disegni · scarica solo la variante aperta, riutilizza la stessa revisione e ritenta dopo un errore',async()=>{
+  const {elencoIniziale,leggiVoce}=await lib
+  const {pacchetto}=await archivio
+  const indice={versione:'indice',disegni:['Rilievo','Progetto','Variante'].map((nome,i)=>({
+    versione:1,id:String(i),nome,revisione:'v'+i,aggiornato:'',
+  }))}
+  const lista=elencoIniziale(indice), c={utente:'u',nota:'n'}, richieste=[]
+  const richiesta=async r=>{
+    richieste.push(r)
+    if(r.disegno==='0')throw Error('Rete assente')
+    return pacchetto({name:lista[Number(r.disegno)].nome,items:[]})
+  }
+  assert.equal((await leggiVoce(lista[2],c,richiesta)).name,'Variante')
+  assert.equal((await leggiVoce(lista[2],c,richiesta)).name,'Variante')
+  assert.deepEqual(richieste,[{...c,azione:'apri3d',disegno:'2',base:'v2'}])
+  assert.equal(indice.disegni[2].json,undefined)
+  await assert.rejects(leggiVoce(lista[0],c,richiesta),/Rete assente/)
+  assert.equal(lista[0].json,undefined)
+  assert.equal((await leggiVoce(lista[0],c,async()=>pacchetto({name:'Rilievo',items:[]}))).name,'Rilievo')
+  assert.equal(lista[1].json,undefined)
+  assert.throws(()=>elencoIniziale({...indice,bloccato:true}))
+})

@@ -9,6 +9,7 @@ export type Collegamento3D = {
   cantiere?: { id: string; nome: string }
   db: SupabaseClient
   modello?: unknown
+  leggiDisegno?: (id: string, base: string) => Promise<string>
   salvaModello?: (json: string, base?: string, disegno?: string) => Promise<string>
   inserisci: (testo: string) => void
 }
@@ -18,6 +19,12 @@ export const chiaveVariante = (utente: string, cantiere: string) => 'artecna:com
 export async function eseguiRichiesta(c: Collegamento3D, r: Record<string, unknown>, attivo: () => boolean) {
   const {data} = await c.db.auth.getUser()
   if (!attivo() || data.user?.id !== c.utente) throw Error('Riapri il sopralluogo per continuare.')
+  if (r.azione === 'apri3d') {
+    if (!c.leggiDisegno || r.nota !== c.nota || r.utente !== c.utente ||
+        typeof r.disegno !== 'string' || typeof r.base !== 'string')
+      throw Error('Riapri il sopralluogo per leggere il disegno.')
+    return c.leggiDisegno(r.disegno, r.base)
+  }
   if (r.azione === 'salva3d') {
     if (typeof r.json !== 'string' || !c.salvaModello || r.nota !== c.nota || r.utente !== c.utente)
       throw Error('Riapri il sopralluogo per salvare.')

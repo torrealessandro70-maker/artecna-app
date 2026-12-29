@@ -6,6 +6,15 @@ const inAttesa = new Map<string, number>()
 let timer: number | undefined
 let ascolto = false
 
+// Misura effimera della singola scheda. Non risente degli invii intermedi
+// né della sincronizzazione dei totali del mese tra dispositivi.
+let inizio: number | undefined
+let byteAvvio = 0
+export function misuraApertura() {
+  if (inizio === undefined) return null
+  return { byte: byteAvvio, conclusa: Date.now() - inizio >= 30_000 }
+}
+
 async function trasmetti(authorization: string, corpo: string, riprova: boolean) {
   try {
     const esito = await fetch(new URL('/api/licenze', window.location.origin), {
@@ -36,6 +45,8 @@ function invia() {
 
 function aggiungi(authorization: string, byte: number) {
   if (!Number.isSafeInteger(byte) || byte <= 0) return
+  inizio ??= Date.now()
+  if (Date.now() - inizio < 30_000) byteAvvio += byte
   if (!ascolto) {
     document.addEventListener('visibilitychange', () => { if (document.hidden) invia() })
     window.addEventListener('pagehide', invia)

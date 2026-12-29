@@ -195,3 +195,69 @@ test('manual issued copies with changed customer labels cannot double-count the 
   const f=fonti([manuale(),manuale({id:'second',cliente:'Cliente con denominazione differente'})]);const p=calcola(f)
   assert.equal(p.totale.emesse.valore,null);assert.equal(p.totale.emesse.esclusi,2)
 })
+
+test('Home e registro: sintesi PostgreSQL in sola lettura, RLS e parità con gli originali', async t => {
+  const { PGlite } = require('@electric-sql/pglite')
+  const { quadroFornitori } = require('./pagamentiSemplici.ts')
+  const { tipoFiscaleDocumento } = require('../fatture/documento-fiscale.ts')
+  const db = new PGlite()
+  t.after(() => db.close())
+  await db.exec(`
+    create role anon; create role authenticated; create role service_role;
+    create table public.fatture_fornitori (
+      id text primary key, fornitore text, numero_fattura text, data_fattura date,
+      tipo_documento text, importo_totale numeric, nome_file text, stato text,
+      created_at timestamptz, xml_testo text, pdf_testo text, impresa text
+    );
+    alter table public.fatture_fornitori enable row level security;
+    create policy lettura on public.fatture_fornitori for select to authenticated
+      using (impresa = current_setting('app.impresa'));
+    grant select on public.fatture_fornitori to authenticated;
+    insert into public.fatture_fornitori(id, impresa) values ('altrui','B');
+  `)
+  const sql = fs.readFileSync(require('node:path').join(__dirname, '../../../supabase/traffico/fatture.sql'), 'utf8')
+  await db.exec(sql)
+  const pieno = xml().replace('<DatiBeniServizi>', '<DatiBeniServizi><DettaglioLinee><Descrizione>' + 'privato'.repeat(5000) + '</Descrizione></DettaglioLinee>')
+  const esempi = [
+    pieno, xml({tipo:'TD04'}), xml({tipo:'TD04',gruppi:gruppo({base:'-100',iva:'-22'})}),
+    xml({gruppi:gruppo({iva:'21.99'}) + gruppo({iva:'0',rate:'0',extra:'<Natura>N2.2</Natura>'})}),
+    xml({gruppi:gruppo({extra:'<EsigibilitaIVA>S</EsigibilitaIVA>'})}),
+    xml().replace(/<IdFiscaleIVA>.*<\/IdFiscaleIVA>/, '<CodiceFiscale>CF&amp;1</CodiceFiscale>'),
+    xml().replaceAll('TipoDocumento','p:TipoDocumento'), xml({tipo:'sconosciuto'}),
+    xml().replace('<Numero>','<Numero>1</Numero><Numero>'), xml().replace('<Imposta>', '<Imposta><n/>'),
+    xml().replace('<DatiGenerali>', '<DatiGeneraliDocumento/><DatiGenerali>'),
+    xml().replace('</FatturaElettronicaBody>', '</FatturaElettronicaBody><FatturaElettronicaBody/>'),
+    xml({valuta:'USD'}), xml({gruppi:''}), '<incompleto>', '<!DOCTYPE p:FatturaElettronica>' + xml(), '', null,
+  ]
+  for (const [i, raw] of esempi.entries()) {
+    await db.query("insert into public.fatture_fornitori(id, impresa, xml_testo, pdf_testo) values ($1,'A',$2,'privato')", [String(i), raw])
+  }
+  await db.exec("set role authenticated; set app.impresa = 'A'")
+  const vista = 'public.artecna_fornitori_sintesi_v1'
+  const { rows } = await db.query('select * from ' + vista)
+  assert.equal(rows.length, esempi.length)
+  assert.ok(!JSON.stringify(rows).includes('privato'))
+  assert.ok(!('xml_testo' in rows[0]) && !('pdf_testo' in rows[0]))
+  assert.ok(JSON.stringify(rows.find(r => r.id === '0')).length < pieno.length / 20)
+  const tipo = f => { try { return tipoFiscaleDocumento(f) } catch { return 'errore' } }
+  for (const { id, tipo_xml, estratto_iva } of rows) {
+    const dati = ricevuta({ id, tipo_documento: esempi[id] ? 'xml' : 'TD04', importo_totale: 122, xml_testo: undefined })
+    const intero = { ...dati, xml_testo: esempi[id] }, home = { ...dati, estratto_iva }
+    assert.deepEqual(doc(home), doc(intero), 'IVA ' + id)
+    assert.equal(tipo(home), tipo(intero), 'Home ' + id)
+    assert.equal(tipo({ ...dati, tipo_xml }), tipo(intero), 'Registro ' + id)
+    const debiti = [{ fattura_id: id, importo_totale: 122, importo_pagato: 22 }]
+    const pagamenti = f => {
+      const q = quadroFornitori([f], debiti)
+      return [q.pagato, q.residuo, q.daVerificare, q.righe[0].problema, q.righe[0].idonea]
+    }
+    assert.deepEqual(pagamenti(home), pagamenti(intero), 'Pagamenti ' + id)
+  }
+  assert.equal(rows.find(r => r.id === '1').tipo_xml, 'TD04')
+  assert.equal((await db.query("select is_updatable from information_schema.views where table_name='artecna_fornitori_sintesi_v1'")).rows[0].is_updatable, 'NO')
+  await assert.rejects(db.exec('delete from ' + vista))
+  await db.exec("set app.impresa = 'B'")
+  assert.deepEqual((await db.query('select id from ' + vista)).rows, [{id:'altrui'}])
+  await db.exec('set role anon')
+  await assert.rejects(db.exec('select * from ' + vista))
+})

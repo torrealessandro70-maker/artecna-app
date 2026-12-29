@@ -19,7 +19,7 @@ import { flushSync, createPortal } from "react-dom";
 import { MousePointer2, Move, Hand, Ruler, ScanLine, Scissors, FlipHorizontal, CopyPlus, MoveUpRight, Pentagon, Scale, Grid2x2, Magnet, Axis3D, Compass, CornerDownRight, ZoomIn, ZoomOut, Undo2, Redo2, Merge, Split } from 'lucide-react'
 import VistaQuaderno3D from './quaderno/VistaQuaderno3D'
 import { SceltaQuaderno, CambioQuaderno } from './quaderno/SceltaQuaderno'
-import { conModello, aggiornaRaccolta, leggiModello, verificaRaccolta, type Raccolta3D } from './quaderno/modelloSopralluogo3d'
+import { conModello, leggiModello, preparaInvio, type Invio3D } from './quaderno/modelloSopralluogo3d'
 import { geometria3d } from './quaderno/geometria3d'
 import { ComandiPro, DisegnoIcon, GruppiPro, VistaPro, useVistaPro } from './quaderno/QuadernoPro'
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -255,6 +255,7 @@ type Props = {
   progettoQuadernoId?: string;
   preventivo?: ContestoPreventivoQuaderno;
   importazioneFile?: QuadernoFile;
+  soloFile?: boolean;
   onProgettoSalvato?: () => void;
   onStatoProgettoChange?: (dirty: boolean, saving: boolean, fileBusy?: boolean) => void;
   supabase: SupabaseClient;
@@ -274,6 +275,9 @@ onChiudiFascicolo?: () => void;
 primaDiUscireRef?: { current: (() => Promise<boolean>) | null };
 };
 
+const firmaSuDisco = (doc: unknown, allegati: AllegatoNota[]) =>
+  JSON.stringify([doc, allegati.map(a => a.id)]);
+
 export default function SopralluogoAppunti({
   richiestaExportPdf,
   mostraAppuntiSopralluogo,
@@ -282,6 +286,7 @@ export default function SopralluogoAppunti({
   progettoQuadernoId,
   preventivo,
   importazioneFile,
+  soloFile = false,
   onProgettoSalvato,
   onStatoProgettoChange,
   primaDiUscireRef,
@@ -299,6 +304,8 @@ onChiudiFascicolo,
 
 }: Props) {
 
+if (soloFile && (!progettoQuadernoId || !importazioneFile || preventivo || sceltaQuadernoAperta))
+  throw Error('Apertura locale non valida')
 const contestoQuaderno = { tipo: progettoQuadernoId ? 'progetto' as const : 'sopralluogo' as const, id: progettoQuadernoId || sopralluogoAperto.id || '' };
 const inPreventivo = !!(progettoQuadernoId && preventivo);
 const passaggioPreventivoRef = useRef(false);
@@ -5826,6 +5833,8 @@ const esportaPdfQuaderno = async () => {
   };
 
   const [allegati, setAllegati] = useState<AllegatoNota[]>([]);
+  const allegatiLocaliRef = useRef(allegati);
+  allegatiLocaliRef.current = allegati;
   const fotoMemoria = allegati
     .map(allegatoToArtecnaPhoto)
     .filter((foto): foto is NonNullable<typeof foto> => foto !== null);
@@ -5850,7 +5859,7 @@ const panStartRef = useRef({
   const notaVisibile = integrato || mostraAppuntiSopralluogo;
   const [utenteQuaderno, setUtenteQuaderno] = useState('')
   const modelloNotaRef = useRef<unknown>(undefined)
-  const originale2DRef = useRef<{ titolo: string; disegni: PaginaQuadernoNota[] } | null>(null)
+  const originale2DRef = useRef(false)
   const [modelloIniziale, setModelloIniziale] = useState<unknown>(undefined)
   const riapri3DRef = useRef('')
   const bozzaInPausaRef = useRef(false)
@@ -6347,7 +6356,7 @@ useEffect(() => {
       setRichiamoAperto(false); setRichiamoIncerto(true); richiamoIncertoRef.current = true;
       versioneNotaRef.current = null;
       modelloNotaRef.current = undefined;
-      originale2DRef.current = null;
+      originale2DRef.current = false;
       setNotaId(null);
       firmaPersistitaRef.current = null;
       setStato("Caricamento nota…");
@@ -6396,7 +6405,10 @@ useEffect(() => {
         return;
       }
 
-      const { data, error } = importazioneFile ? { data: { ...structuredClone(importazioneFile.documento), id: documentoId }, error: null } : await supabase
+      const { data, error } = importazioneFile ? { data: { ...structuredClone(importazioneFile.documento), id: documentoId }, error: null }
+        : !progettoQuadernoId ? await supabase.rpc('quaderno_su_richiesta', {
+          p_sopralluogo: documentoId, p_azione: 'indice', p_versione: null, p_documento: null, p_voce: { utente: userData.user?.id },
+        }) : await supabase
         .from(destinazione.tabella)
         .select("*")
         .eq(destinazione.chiave, documentoId)
@@ -6426,10 +6438,10 @@ useEffect(() => {
             // Salvataggio solo 3D: conserva le pagine prima delle normalizzazioni
             // dell'editor e della risoluzione locale degli sfondi privati.
             if (Array.isArray(data.disegni[0]?.disegni))
-              originale2DRef.current = { titolo: data.titolo ?? '', disegni: structuredClone(data.disegni) }
+              originale2DRef.current = true
           }
         }
-        data.disegni = await risolviSorgentiPrivate(data.disegni, supabase, sorgentiPrivateRef.current);
+        if (!soloFile) data.disegni = await risolviSorgentiPrivate(data.disegni, supabase, sorgentiPrivateRef.current);
         if (!attivo) return;
         versioneNotaRef.current = data.updated_at || null;
         setNotaId(data.id);
@@ -6660,10 +6672,10 @@ setWorkspaceCadEntities([])
         const blocco = !!(pending.id || pending.locale?.conflitto);
         richiamoIncertoRef.current = blocco; setRichiamoIncerto(blocco); setRichiamoAperto(blocco);
       } else { richiamoIncertoRef.current = false; setRichiamoIncerto(false); }
-      setQuadernoDirty(!!importazioneFile);
+      setQuadernoDirty(!!importazioneFile && !soloFile);
       caricatoPdfRef.current = { id: provenienzaPdf?.id || documentoId, pronto: true, presente: provenienzaPdf?.presente ?? !!data };
       setPronto(true);
-      setStato(importazioneFile ? "File aperto come nuovo progetto: non ancora salvato nell’archivio" : "Nota pronta");
+      setStato(soloFile ? "Quaderno locale pronto" : importazioneFile ? "File aperto come nuovo progetto: non ancora salvato nell’archivio" : "Nota pronta");
     };
 
     void caricaNota().catch((error) => {
@@ -6706,23 +6718,22 @@ setWorkspaceCadEntities([])
   const firmaPersistitaRef = useRef<string | null>(null);
   useEffect(() => {
     if (!progettoQuadernoId || !pronto) return;
-    const firma = JSON.stringify(preparaContenuto());
+    const firma = soloFile ? firmaSuDisco(preparaContenuto(), allegati) : JSON.stringify(preparaContenuto());
     if (firmaPersistitaRef.current === null) {
-      firmaPersistitaRef.current = importazioneFile ? "__NUOVO_DA_FILE__" : firma;
-      setQuadernoDirty(!!importazioneFile);
+      firmaPersistitaRef.current = importazioneFile && !soloFile ? "__NUOVO_DA_FILE__" : firma;
+      setQuadernoDirty(!!importazioneFile && !soloFile);
     } else {
       setQuadernoDirty(firma !== firmaPersistitaRef.current);
     }
-  }, [progettoQuadernoId, pronto, titolo, testo, checklist, analisiAi, pagineQuaderno, paginaCorrenteIndex,
+  }, [progettoQuadernoId, pronto, soloFile, allegati, titolo, testo, checklist, analisiAi, pagineQuaderno, paginaCorrenteIndex,
     disegni, sfondoDisegno, zoomSfondo, oggettiGrafici, layers, backgroundTransform, scaleCalibration, pageLayout,
     workspaceCadEntities, workspacePosterImages, colonneWorkspace]);
   const contenutoCorrenteRef = useRef(preparaContenuto);
   contenutoCorrenteRef.current = preparaContenuto;
 
   const salvataggioPromiseRef = useRef<Promise<string | null> | null>(null);
-  type Invio3D = { raccolta: Raccolta3D; errore?: string }
   const eseguiSalvataggioNota = async (mostraConferma = true, invio?: Invio3D) => {
-    if (richiestaExportPdf || !documentoId || !pronto || salvataggioInCorsoRef.current || richiamoAperto || richiamoBusyRef.current || richiamoIncertoRef.current) return null;
+    if (soloFile || richiestaExportPdf || !documentoId || !pronto || salvataggioInCorsoRef.current || richiamoAperto || richiamoBusyRef.current || richiamoIncertoRef.current) return null;
     const contenuto = structuredClone(contenutoCorrenteRef.current());
     const versioneIniziale = versioneNotaRef.current
     salvataggioInCorsoRef.current = true;
@@ -6737,19 +6748,24 @@ setWorkspaceCadEntities([])
         if (utenteQuaderno !== userData.user.id || documentoAttivoRef.current !== documentoId ||
             !caricatoPdfRef.current.pronto || versioneIniziale !== versioneNotaRef.current)
           throw Error('Riapri il sopralluogo con lo stesso account.')
-        if (invio) contenuto.disegni = conModello(contenuto.disegni, invio.raccolta)
-        const originale = invio && !quadernoDirty ? originale2DRef.current : null
-        const documento = originale && invio
-          ? { ...contenuto, titolo: originale.titolo, disegni: conModello(originale.disegni, invio.raccolta) }
-          : contenuto
-        // Unico writer per la nota: crea se assente o aggiorna la versione esatta.
-        data = await rpcQuaderno(supabase, 'salva_nota_quaderno', { p_sopralluogo: documentoId, p_documento: documento, p_versione: versioneNotaRef.current });
+        // Il server mantiene le scene non aperte e verifica la nota intera sotto lock.
+        // Se è cambiato soltanto il 3D non inviamo neppure le pagine del Quaderno.
+        const documento = invio && !quadernoDirty && originale2DRef.current ? null
+          : { ...contenuto, disegni: conModello(contenuto.disegni, undefined) }
+        const conferma = await rpcQuaderno<typeof data & { user_id: string; sopralluogo_id: string; revisione?: string }>(
+          supabase, 'quaderno_su_richiesta', {
+            p_sopralluogo: documentoId, p_azione: 'salva', p_documento: documento, p_versione: versioneIniziale,
+            p_voce: { utente: utenteQuaderno, disegno: invio?.disegno, base: invio?.base },
+          })
         if (documentoAttivoRef.current !== documentoId || !caricatoPdfRef.current.pronto || versioneIniziale !== versioneNotaRef.current) return null
+        if (!conferma?.id || !conferma.updated_at || conferma.user_id !== utenteQuaderno || conferma.sopralluogo_id !== documentoId ||
+            (invio && conferma.revisione !== invio.disegno.revisione)) throw Error('Salvataggio non confermato. Riapri il sopralluogo.')
+        data = conferma
         if (invio) {
-          verificaRaccolta(data, utenteQuaderno, documentoId, invio.raccolta)
-          modelloNotaRef.current = invio.raccolta
+          modelloNotaRef.current = invio.indice
+          contenuto.disegni = conModello(contenuto.disegni, invio.indice)
         }
-        if (!originale) originale2DRef.current = null
+        originale2DRef.current = true
       } else if (inPreventivo) {
         // Il progetto esiste già. Non ricrearlo né sovrascrivere una versione più recente.
         if (!versioneNotaRef.current || documentoAttivoRef.current !== documentoId || importazioneFile) {
@@ -6829,6 +6845,10 @@ setWorkspaceCadEntities([])
   };
 
   const salvaNota = (mostraConferma = true, invio?: Invio3D) => {
+    if (soloFile) {
+      if (mostraConferma && pronto && !allegatiInCorsoRef.current) return salvaSuFile().then(() => null);
+      return Promise.resolve(null);
+    }
     if (salvataggioPromiseRef.current) return salvataggioPromiseRef.current;
     if (passaggioPreventivoRef.current && mostraConferma) return Promise.resolve(null);
     const promessa = eseguiSalvataggioNota(mostraConferma, invio);
@@ -6839,17 +6859,29 @@ setWorkspaceCadEntities([])
     void promessa.then(liberaSalvataggio, liberaSalvataggio);
     return promessa;
   };
+  const leggiDisegno = async (id: string, base: string) => {
+    if (salvataggioPromiseRef.current) await salvataggioPromiseRef.current
+    const versione = versioneNotaRef.current
+    const attivo = () => !progettoQuadernoId && sceltaQuadernoAperta && documentoAttivoRef.current === documentoId &&
+      caricatoPdfRef.current.pronto && versione && versione === versioneNotaRef.current
+    if (!attivo()) throw Error('Riapri il sopralluogo per leggere il disegno.')
+    const voce = await rpcQuaderno<{ id: string; revisione: string; json: string }>(supabase, 'quaderno_su_richiesta', {
+      p_sopralluogo: documentoId, p_azione: 'apri', p_documento: null, p_versione: versione,
+      p_voce: { utente: utenteQuaderno, id, base },
+    })
+    if (!attivo() || voce?.id !== id || voce.revisione !== base || typeof voce.json !== 'string')
+      throw Error('Disegno cambiato. Riapri il sopralluogo.')
+    return voce.json
+  }
   const salvaModello = async (json: string, base?: string, disegno?: string) => {
     if (!disegno) throw Error('Aggiorna la pagina per salvare questo disegno.')
     if (salvataggioPromiseRef.current) await salvataggioPromiseRef.current
-    const invio: Invio3D = { raccolta: aggiornaRaccolta(modelloNotaRef.current, json, disegno, base) }
-    const copia = invio.raccolta.disegni.find(d => d.id === disegno)
-    if (!copia) throw Error('Disegno non disponibile.')
+    const invio = preparaInvio(modelloNotaRef.current, json, disegno, base)
     if (progettoQuadernoId || !sceltaQuadernoAperta || documentoAttivoRef.current !== documentoId ||
         !caricatoPdfRef.current.pronto || salvataggioPromiseRef.current || !await salvaNota(false, invio) ||
-        modelloNotaRef.current !== invio.raccolta)
+        modelloNotaRef.current !== invio.indice)
       throw Error(invio.errore || 'Salvataggio sospeso. Controlla il sopralluogo e riprova.')
-    return copia.revisione
+    return invio.disegno.revisione
   }
   const vaiAlPreventivo = async () => {
     if (!inPreventivo || !preventivo?.onSviluppaPreventivo || !pronto || passaggioPreventivoRef.current ||
@@ -6944,13 +6976,25 @@ setWorkspaceCadEntities([])
     await archivioOperazioni.elimina(key);
     setOperazioneDaRiprendere(null); setRicaricaNota(n => n + 1);
   };
+  // Un file completo o una copia del Quaderno devono includere tutte le scene.
+  // Non usiamo mai un indice come se fosse il contenuto del documento.
+  const documentoIntero = async (doc: DocumentoFile): Promise<DocumentoFile> => {
+    const indice = leggiModello(doc.disegni) as { versione?: unknown } | undefined
+    if (progettoQuadernoId || indice?.versione !== 'indice') return doc
+    const raccolta = await rpcQuaderno<unknown>(supabase, 'quaderno_su_richiesta', {
+      p_sopralluogo: documentoId, p_azione: 'archivio', p_versione: versioneNotaRef.current, p_documento: null,
+      p_voce: { utente: utenteQuaderno, indice },
+    })
+    if (!raccolta || documentoAttivoRef.current !== documentoId) throw Error('Raccolta 3D non disponibile.')
+    return { ...doc, disegni: conModello(doc.disegni, raccolta) }
+  }
   const aggiungiDallArchivio = async (progettoId: string) => {
     if (richiamoBusyRef.current || salvataggioInCorsoRef.current || richiamoIncertoRef.current) return;
     const target = documentoId, iniziale = structuredClone(preparaContenuto());
     richiamoBusyRef.current = true; setRichiamoInCorso(true);
     try {
       const result = await richiamaProgetto({ supabase, progettoId, sopralluogoId: target,
-        attuale: iniziale, versioneNota: versioneNotaRef.current,
+        attuale: await documentoIntero(iniziale), versioneNota: versioneNotaRef.current,
         ancoraAttivo: () => documentoAttivoRef.current === target });
       if (documentoAttivoRef.current !== target) return;
       const corrente = structuredClone(preparaContenuto());
@@ -7013,6 +7057,7 @@ setWorkspaceCadEntities([])
   async function recuperaContenutoFile(uri: string): Promise<Blob> {
     const locale = risorseImportateRef.current.find(r => r.uri === uri || 'file:' + r.id === uri);
     if (locale) return new Blob([new Uint8Array(locale.bytes)], { type: locale.mime });
+    if (soloFile && !/^(data:|blob:)/.test(uri)) throw Error('Risorsa assente nel file locale');
     const privato = leggiRiferimentoPrivato(uri);
     if (privato) {
       const result = await supabase.storage.from(privato.bucket).download(privato.path);
@@ -7025,10 +7070,17 @@ setWorkspaceCadEntities([])
     const response = await fetch(uri); if (!response.ok) throw Error('Contenuto non recuperabile'); return response.blob();
   }
   const salvaSuFile = (bozza?: DocumentoFile) => fileAzione(async () => {
-    const documento = structuredClone(bozza || preparaContenuto());
+    if (soloFile && (!pronto || allegatiInCorsoRef.current)) throw Error('Attendi il completamento della lettura.');
+    const documento = await documentoIntero(structuredClone(bozza || preparaContenuto()));
     const files = allegati.map(a => ({ ...a, uri: a.storage_path.startsWith('file:') ? a.storage_path : a.storage_bucket === 'quaderno-sopralluoghi' ? riferimentoFileQuaderno(a.storage_path, a.storage_bucket) : progettoQuadernoId ? 'storage:' + a.storage_path : a.url }));
     const bytes = await esportaArteCna(documento, files, recuperaContenutoFile);
     scaricaFile(bytes, (titolo || 'Quaderno') + '.artecna', 'application/zip');
+    if (soloFile) {
+      firmaPersistitaRef.current = firmaSuDisco(documento, allegati);
+      setQuadernoDirty(firmaSuDisco(contenutoCorrenteRef.current(), allegatiLocaliRef.current) !== firmaPersistitaRef.current);
+      setStato('Scaricamento avviato. Verifica la copia sul dispositivo prima di uscire.');
+      return;
+    }
     setStato('File completo scaricato. Questo non salva le modifiche nell’archivio Supabase.');
   });
   const apriDaFile = (file?: File) => { if (!file) return; void fileAzione(async () => {
@@ -7093,7 +7145,7 @@ setWorkspaceCadEntities([])
           nuovi.push({ id: crypto.randomUUID(), nome_file: file.name, tipo, mime_type: file.type, storage_path: 'file:' + id, url: uri });
         }
         risorseImportateRef.current.push(...nuoveRisorse);
-        setAllegati(c => [...c, ...nuovi]); setQuadernoDirty(true); setStato('Allegati nella bozza locale: usa Salva per l’archivio o Salva su file'); return files;
+        setAllegati(c => [...c, ...nuovi]); setQuadernoDirty(true); setStato(soloFile ? 'Allegati aggiunti. Usa Salva su file per conservarli.' : 'Allegati nella bozza locale: usa Salva per l’archivio o Salva su file'); return files;
       } catch (error) { setStato(erroreQuaderno(error as Error)); return []; }
     }
 
@@ -7201,6 +7253,7 @@ setWorkspaceCadEntities([])
       risorseImportateRef.current = risorseImportateRef.current.filter(r => 'file:' + r.id !== allegato.storage_path);
       setAllegati(c => c.filter(a => a.id !== allegato.id)); setQuadernoDirty(true); return;
     }
+    if (soloFile) throw Error('Allegato non disponibile sul dispositivo');
     const { error: storageError } = await supabase.storage.from(allegato.storage_bucket || destinazione.bucket).remove([allegato.storage_path]);
     if (storageError) { setStato(erroreQuaderno(storageError)); return; }
     const { error } = await supabase
@@ -7322,6 +7375,7 @@ setWorkspaceCadEntities([])
     setStato(risultato.message);
   };
   const analizzaNota = async () => {
+    if (soloFile) return;
     if (progettoQuadernoId) { setStato('Analisi del sopralluogo disponibile soltanto nel fascicolo'); return; }
     setStato("L’AI osserva la nota…");
     osservaNotaConDecisionEngine();
@@ -7508,7 +7562,7 @@ return (<>
     passaAl2D={sceltaQuadernoAperta ? tornaAlFoglio : undefined}
     collegamento={sceltaQuadernoAperta && utenteQuaderno ? {
       utente: utenteQuaderno, nota: documentoId, nome: sopralluogoAperto.cliente || 'Sopralluogo',
-      cantiere: cantiereQuaderno, db: supabase, modello: modelloIniziale, salvaModello,
+      cantiere: cantiereQuaderno, db: supabase, modello: modelloIniziale, leggiDisegno, salvaModello,
       inserisci: riepilogo => {
         if (documentoAttivoRef.current !== documentoId || !pronto || richiamoAperto) throw Error('Sopralluogo non disponibile.')
         if (testo.includes(riepilogo)) throw Error('Questo computo è già negli appunti.')
@@ -7704,7 +7758,7 @@ return (<>
               disabled={!pronto || salvataggioInCorso || fileOccupato || passaggioPreventivo}
               style={buttonPrimary}
             >
-              {progettoQuadernoId ? 'Salva' : 'Salva ora'}
+              {soloFile ? 'Salva su file' : progettoQuadernoId ? 'Salva' : 'Salva ora'}
             </button>
             {inPreventivo && preventivo?.onSviluppaPreventivo && <button
               type="button" data-visual-action="primary" style={buttonPrimary}
@@ -7986,7 +8040,7 @@ const dimensioniNaturali =
                 data-guida={progettoQuadernoId ? 'qu-salva' : 'qu-salva-ora'} onClick={() => void salvaNota()}
                 style={buttonPrimary}
               >
-                <IconaApp nome="Save" /> Salva
+                <IconaApp nome="Save" /> {soloFile ? 'Salva su file' : 'Salva'}
               </button>
 
 <button
@@ -15394,7 +15448,7 @@ minWidth: 280,
               </div>
             )}
 
-<aside className="field-note-inspector"
+{!soloFile && <aside className="field-note-inspector"
   style={{
     width: "100%",
     flexBasis: "100%",
@@ -15545,7 +15599,7 @@ minWidth: 280,
                   </small>
                 </div>
               )}
-                            </aside>
+                            </aside>}
 
   </>
 )}

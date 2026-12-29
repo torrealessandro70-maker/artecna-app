@@ -31,10 +31,37 @@ const somma = (valori: number[]): number | null => {
   return totale
 }
 const elementi = (n: Document | Element, nome: string) => Array.from(n.getElementsByTagNameNS('*', nome))
-function campo(n: Document | Element, nome: string): string {
-  const e = elementi(n, nome)
-  if (e.length !== 1 || e[0].children.length) throw Error(`Campo XML ${nome} mancante, ripetuto o non valido`)
-  return e[0].textContent?.trim() || ''
+type Campi = Record<string, (string | null)[]>
+type EstrattoIva = {
+  errore?: string
+  generali: Campi
+  cedente: { IdFiscaleIVA: Campi } | Campi | null
+  gruppi: Campi[]
+}
+
+// L'originale e la proiezione della Home passano dagli stessi controlli.
+// La proiezione conserva campi ripetuti e nodi con figli (null).
+function campi(nodo: Element, nomi: string[]): Campi {
+  return Object.fromEntries(nomi.map(nome => [nome, elementi(nodo, nome).map(e => e.children.length ? null : e.textContent ?? '')]))
+}
+function estrattoDaXml(raw: string): EstrattoIva {
+  const xml = xmlFattura(raw)
+  const generali = elementi(xml, 'DatiGeneraliDocumento'), beni = elementi(xml, 'DatiBeniServizi')
+  if (generali.length !== 1 || beni.length !== 1) throw Error('Testata o riepilogo XML ambiguo')
+  const cedenti = elementi(xml, 'CedentePrestatore')
+  const partita = cedenti.length === 1 ? elementi(cedenti[0], 'IdFiscaleIVA') : []
+  return {
+    generali: campi(generali[0], ['TipoDocumento', 'Divisa', 'Numero', 'Data']),
+    cedente: cedenti.length !== 1 ? null : partita.length === 1
+      ? { IdFiscaleIVA: campi(partita[0], ['IdPaese', 'IdCodice']) }
+      : campi(cedenti[0], ['CodiceFiscale']),
+    gruppi: elementi(beni[0], 'DatiRiepilogo').map(g => campi(g, ['ImponibileImporto', 'Imposta', 'AliquotaIVA', 'Natura', 'EsigibilitaIVA'])),
+  }
+}
+function campo(n: Campi, nome: string): string {
+  const e = n[nome]
+  if (!Array.isArray(e) || e.length !== 1 || typeof e[0] !== 'string') throw Error(`Campo XML ${nome} mancante, ripetuto o non valido`)
+  return e[0].trim()
 }
 function importo(v: unknown): number {
   const n = centesimi(v)
@@ -67,29 +94,29 @@ function documento(r: Riga, fonte: FonteIva): DocumentoIva {
       return d
     }
     const raw = testo(r.xml_testo)
-    if (raw.trim()) {
-      const xml = xmlFattura(raw)
-      const generali = elementi(xml, 'DatiGeneraliDocumento')
-      const beni = elementi(xml, 'DatiBeniServizi')
-      if (generali.length !== 1 || beni.length !== 1) throw Error('Testata o riepilogo XML ambiguo')
-      const tipo = campo(generali[0], 'TipoDocumento')
+    const estratto = raw.trim() ? estrattoDaXml(raw) : fonte === 'fatture_fornitori' ? r.estratto_iva as EstrattoIva | null : null
+    if (estratto) {
+      if (estratto.errore === 'xml') throw Error('XML fattura non valido o con dichiarazioni esterne non ammesse.')
+      if (estratto.errore === 'corpi') throw Error('È richiesto un solo documento fiscale per XML.')
+      const { generali, cedente, gruppi } = estratto
+      if (estratto.errore || !generali || !Array.isArray(gruppi)) throw Error('Testata o riepilogo XML ambiguo')
+      const tipo = campo(generali, 'TipoDocumento')
       if (!['TD01', 'TD02', 'TD03', 'TD04', 'TD05', 'TD06', 'TD24', 'TD25'].includes(tipo)) throw Error('Tipo fiscale speciale/non supportato: nessuna IVA stimata')
-      if (campo(generali[0], 'Divisa') !== 'EUR') throw Error('Valuta diversa da EUR o mancante')
-      if (campo(generali[0], 'Numero') !== d.numero || campo(generali[0], 'Data') !== d.data) throw Error('Identità XML diversa dal documento registrato')
+      if (campo(generali, 'Divisa') !== 'EUR') throw Error('Valuta diversa da EUR o mancante')
+      if (campo(generali, 'Numero') !== d.numero || campo(generali, 'Data') !== d.data) throw Error('Identità XML diversa dal documento registrato')
       if (/^TD\d{2}$/.test(testo(r.tipo_documento)) && r.tipo_documento !== tipo) throw Error('Tipo fiscale registrato diverso da XML')
-      const cedenti = elementi(xml, 'CedentePrestatore')
-      if (cedenti.length !== 1) throw Error('Identità emittente XML mancante')
-      const partita = elementi(cedenti[0], 'IdFiscaleIVA')
-      const emittente = partita.length === 1 ? campo(partita[0], 'IdPaese') + ':' + campo(partita[0], 'IdCodice') : campo(cedenti[0], 'CodiceFiscale')
+      if (!cedente) throw Error('Identità emittente XML mancante')
+      const emittente = 'IdFiscaleIVA' in cedente
+        ? campo(cedente.IdFiscaleIVA as Campi, 'IdPaese') + ':' + campo(cedente.IdFiscaleIVA as Campi, 'IdCodice')
+        : campo(cedente, 'CodiceFiscale')
       if (!emittente) throw Error('Identità emittente XML mancante')
       d.identita = JSON.stringify([emittente, tipo, d.numero, d.data])
-      const gruppi = elementi(beni[0], 'DatiRiepilogo')
       if (!gruppi.length) throw Error('DatiRiepilogo XML assenti: nessuna imposta ricostruita dalle righe')
       const segni = new Set<number>()
       let baseXml = 0
       const imposte = gruppi.map(g => {
         const base = importo(campo(g, 'ImponibileImporto')), iva = importo(campo(g, 'Imposta')), rate = aliquota(campo(g, 'AliquotaIVA'))
-        const natura = elementi(g, 'Natura')
+        const natura = g.Natura ?? []
         if ((rate === 0 && (iva !== 0 || natura.length !== 1 || !/^N[1-7](?:\.\d)?$/.test(campo(g, 'Natura')))) || (rate > 0 && natura.length)) throw Error('Natura, aliquota e imposta XML incoerenti')
         // SdI 00421: tolleranza di un centesimo per riepilogo ricevuto.
         // Si conserva l'imposta documentale; nessuna stima o rettifica dell'XML.
@@ -97,7 +124,7 @@ function documento(r: Riga, fonte: FonteIva): DocumentoIva {
         if (Math.abs(impostaDaBase(base, rate) - iva) > tolleranza) throw Error('Base e imposta XML non riconciliabili al centesimo')
         baseXml += tipo === 'TD04' ? -Math.abs(base) : base
         for (const n of [base, iva]) if (n) segni.add(Math.sign(n))
-        const esigibilita = elementi(g, 'EsigibilitaIVA')
+        const esigibilita = g.EsigibilitaIVA ?? []
         if (esigibilita.length > 1) throw Error('Esigibilità XML ambigua')
         if (esigibilita.length && campo(g, 'EsigibilitaIVA') !== 'I') d.limitato = true
         return tipo === 'TD04' ? -Math.abs(iva) : iva

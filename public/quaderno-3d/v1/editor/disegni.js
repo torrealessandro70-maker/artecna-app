@@ -7,11 +7,23 @@ export function elencoIniziale(modello){
   if(modello===undefined)return []
   if(modello?.versione===1&&modello.revisione)
     return [{...modello,id:'originale',nome:leggiPacchetto(modello.json).name.trim(),aggiornato:''}]
-  if(modello?.versione!==2||!Array.isArray(modello.disegni)||
-    modello.disegni.some(d=>!d?.id||!d.revisione||typeof d.nome!=='string'||typeof d.json!=='string'))
+  const indice=modello?.versione==='indice'
+  if((!indice&&modello?.versione!==2)||modello.bloccato||!Array.isArray(modello.disegni)||
+    modello.disegni.some(d=>!d?.id||!d.revisione||typeof d.nome!=='string'||(!indice&&typeof d.json!=='string')))
     throw Error('Raccolta non leggibile.')
-  return [...modello.disegni]
+  return modello.disegni.map(d=>({...d}))
 }
+
+// Conserviamo in memoria solo le scene già aperte. Una lettura fallita si può
+// ritentare senza toccare né la scena corrente né le altre voci dell'elenco.
+export async function leggiVoce(voce,{utente,nota},richiesta){
+  const json=voce.json??await richiesta({azione:'apri3d',utente,nota,disegno:voce.id,base:voce.revisione})
+  const scena=leggiPacchetto(json)
+  if(scena.name.trim()!==voce.nome)throw Error('Nome del disegno non corrispondente. Riapri il sopralluogo.')
+  voce.json=json
+  return scena
+}
+
 export function nomeDisponibile(nome,disegni,id){
   const valore=nome.trim()
   if(!valore||valore.length>90)throw Error('Indica un nome di massimo 90 caratteri.')

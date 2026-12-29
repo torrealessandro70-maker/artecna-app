@@ -2,7 +2,9 @@
 
 import { approvazioneInCorso, numeroRevisione } from '../engines/preventivo/salvataggio'
 import { IconaApp } from '../design/IconaApp'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { leggiCatalogo } from '../engines/price-resolution/catalogo'
+import type { PriceKnowledgeItem } from '../engines/price-resolution/types'
 import { supabase } from '../../lib/supabaseClient'
 import PreventivoManualePanel, { type DocumentoManuale } from './PreventivoManualePanel'
 import PreventivoManualeFocus from './PreventivoManualeFocus'
@@ -15,6 +17,30 @@ import RegistroPagamentiOperaiPanel from './RegistroPagamentiOperaiPanel'
 import RegistroFattureFornitoriPanel from './RegistroFattureFornitoriPanel'
 import FattureEmessePanel from './FattureEmessePanel'
 import FattureEmessePopupLayer from './FattureEmessePopupLayer'
+
+function PrezziRevisione({ versione = 0, children }: {
+  versione?: number
+  children: (righe: PriceKnowledgeItem[], inAttesa: boolean) => ReactNode
+}) {
+  const [elenco, imposta] = useState<{ versione: number; righe: PriceKnowledgeItem[] }>()
+  const [errore, segnala] = useState<number>()
+  const [tentativo, riprova] = useState(0)
+  useEffect(() => {
+    let attivo = true
+    leggiCatalogo(supabase, 'descrizione').then(righe => {
+      if (attivo) imposta({ versione, righe })
+    }).catch(() => { if (attivo) segnala(versione) })
+    return () => { attivo = false }
+  }, [tentativo, versione])
+  // Durante la rilettura conserva la bozza, ma senza usare i vecchi prezzi.
+  const inAttesa = elenco?.versione !== versione
+  return <>
+    {inAttesa && (errore === versione
+      ? <p role="alert">Prezzario non disponibile. <button type="button" onClick={() => { segnala(undefined); riprova(n => n + 1) }}>Riprova</button></p>
+      : <p role="status">Caricamento riferimenti prezzi…</p>)}
+    {elenco && children(elenco.righe, inAttesa)}
+  </>
+}
 
 export default function RegistroPanel(props: any) {
   const [nuovo, setNuovo] = useState(false)
@@ -124,10 +150,11 @@ export default function RegistroPanel(props: any) {
       <PreventivoManualeFocus occupata={p.preventivoOccupato} titolo="Revisione AI" contesto={preventivoRevisione?.nome_file || 'Registro · Preventivi'} etichettaRitorno={ingresso ? "← Torna al preventivo" : "← Torna al Registro"} onChiudi={() => p.setMostraRevisionePreventivoAi(false)}>
       {revisione > 0 && <p>Revisione {revisione} nel Registro</p>}
       {bloccato && <p>Revisione bloccata. Puoi generare il file salvato dal Registro.</p>}
-      <fieldset data-guida-scope="pr-revisione" disabled={p.preventivoOccupato || bloccato} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+      <PrezziRevisione key={preventivoRevisione?.id} versione={p.versioneCatalogo}>{(prezzi, inAttesa) => (
+      <fieldset data-guida-scope="pr-revisione" disabled={inAttesa || p.preventivoOccupato || bloccato} style={{ border: 0, margin: 0, padding: 0, minWidth: 0 }}>
       {preventivoRevisione?.natura !== 'integrativo' && preventivoRevisione?.origine_ai && !preventivoRevisione.approvato && p.preventivoRegistroEdit === String(preventivoRevisione.id) && <button data-guida="pr-approva-salva" data-visual-action="primary" type="button" onClick={() => p.approvaPreventivoAiECreaCantiere(preventivoRevisione, true)} style={{ ...p.buttonPrimary, backgroundColor: 'var(--ao-emphasis)', marginBottom: 16 }}><IconaApp nome="CircleCheck" /> Salva, approva e crea cantiere</button>}
-      <RevisionePreventivoAiPanel confermaInCorso={p.preventivoOccupato || bloccato} key={preventivoRevisione?.id}
-    prezziRiferimento={p.prezziRiferimento}
+      <RevisionePreventivoAiPanel confermaInCorso={inAttesa || p.preventivoOccupato || bloccato} key={preventivoRevisione?.id}
+    prezziRiferimento={prezzi}
     memoriaRiferimento={p.memoriaRiferimento}
         messaggioAi={p.messaggioAi}
         descrizionePreventivoAi={p.descrizionePreventivoAi}
@@ -151,6 +178,7 @@ salvaRevisionePreventivoAi={p.salvaRevisionePreventivoAi}
         buttonSecondary={p.buttonSecondary}
       />
       </fieldset>
+      )}</PrezziRevisione>
       </PreventivoManualeFocus>
     ) : null}
     excelBox={p.excelBox}

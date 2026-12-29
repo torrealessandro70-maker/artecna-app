@@ -1,6 +1,6 @@
-import {archivio,ambito,apriVersione,leggiPacchetto,pacchetto} from './archivio.js'
+import {archivio,ambito,apriVersione,pacchetto} from './archivio.js'
 import {sincronizza} from './sync-sopralluogo.js'
-import {elencoIniziale,finestraDisegni} from './disegni.js'
+import {elencoIniziale,finestraDisegni,leggiVoce,suggerisciNome} from './disegni.js'
 import {unit,setUnit,parseLength,formatLength,lengthText} from '../units.js'
 import {q,qa,esc,save,toast,modal,dirty} from '../ui.js'
 import {viste,fasi,inVista,vistaFasi,coloriFasi,assegnaFase,nuoviElementi,puntoTratto,disegnaTratto} from './fasi.js'
@@ -231,7 +231,7 @@ export function studio({initial,preview,choose,validRoom}){
      importa:()=>q('#cadFile').click(),
      apri:async id=>{
        await primaDelCambio()
-       await carica(id,leggiPacchetto(cerca(id).json))
+       await carica(id,await leggiVoce(cerca(id),c,richiesta))
      },
      crea:async(modello,plan)=>{
        await primaDelCambio()
@@ -248,15 +248,13 @@ export function studio({initial,preview,choose,validRoom}){
    q('span',actEl('save')).setAttribute('aria-live','polite')
    let locale
    if(!disegni.length)locale=await carica('originale',{name:'Rilievo 3D',items:[]},true)
-   else{
-     // Un singolo sfondo illeggibile non deve impedire di aprire gli altri disegni.
-     for(const voce of [...disegni].sort((a,b)=>b.aggiornato.localeCompare(a.aggiornato))){
-       try{
-         locale=await carica(voce.id,leggiPacchetto(voce.json))
-         break
-       }catch{if(disegni.length===1)throw Error('Modello non leggibile.')}
-     }
-     if(!presente)throw Error('Nessun modello leggibile.')
+   else if(disegni.length===1){
+     const voce=disegni[0]
+     locale=await carica(voce.id,await leggiVoce(voce,c,richiesta))
+   }else{
+     // La scelta non scarica in anticipo il disegno più recente. Se l'utente
+     // chiude l'elenco, parte da un foglio vuoto con un'identità indipendente.
+     await carica(crypto.randomUUID(),{name:suggerisciNome('Nuovo disegno',disegni),items:[]},true)
    }
    window.addEventListener('online',()=>{if(remoto.pendente())void inviaModello()})
    document.addEventListener('visibilitychange',()=>{if(document.hidden&&remoto.pendente())void inviaModello()})

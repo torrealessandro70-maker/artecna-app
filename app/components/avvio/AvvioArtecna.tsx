@@ -152,6 +152,9 @@ function Percorso({children}:{children:ReactNode}) {
             <button type="button" className={css.online} onClick={()=>pagina('online')}>
               <Cloud size={24}/><span><b>Accedi ad azienda esistente</b><small>Ritrova i dati online con il tuo account.</small></span><ChevronRight size={20}/>
             </button>
+            <button type="button" onClick={()=>location.assign('/quaderno-locale')}>
+              <HardDrive size={24}/><span><b>Quaderno locale</b><small>Apri file e disegni 3D senza caricare i dati aziendali.</small></span><ChevronRight size={20}/>
+            </button>
             <button type="button" onClick={()=>pagina('nuova')}>
               <Building2 size={24}/><span><b>Configura nuova azienda</b><small>Inizia con un archivio vuoto su questo dispositivo.</small></span><Plus size={20}/>
             </button>

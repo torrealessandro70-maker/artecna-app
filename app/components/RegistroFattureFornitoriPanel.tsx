@@ -85,9 +85,9 @@ type Props = {
   salvaModificheFatturaAperta: (righeIds?: string[]) => Promise<void> | void
 }
 
-function notaCredito(xml?: string, tipo?: string) {
+function notaCredito(documento: Parameters<typeof tipoFiscaleDocumento>[0]) {
   try {
-    return tipoFiscaleDocumento({ xml_testo: xml, tipo_documento: tipo }) === 'TD04'
+    return tipoFiscaleDocumento(documento) === 'TD04'
   } catch {
     return false
   }
@@ -166,8 +166,8 @@ export default function RegistroFattureFornitoriPanel({
  }, [aggiornaRegistroFornitori])
 
  const noteCredito = useMemo(() => new Set(fattureFornitori
-   .filter(f => notaCredito(f.xml_testo, f.tipo_documento)).map(f => f.id)), [fattureFornitori])
- const notaInAnteprima = notaCredito(fatturaXmlOriginale)
+   .filter(notaCredito).map(f => f.id)), [fattureFornitori])
+ const notaInAnteprima = notaCredito({ xml_testo: fatturaXmlOriginale })
  const testataAperta = fattureFornitori.find(f => f.id === fatturaApertaId)
  const notaAperta = noteCredito.has(fatturaApertaId)
  const cerca = filtroFattureFornitore.trim().toLowerCase()

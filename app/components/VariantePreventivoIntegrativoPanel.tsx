@@ -20,6 +20,7 @@ import { leggiSnapshotIntegrativo } from '../engines/preventivo-generation/lettu
 import { contestoVariante, leggiRispostaIntegrativa, validaRevisione, type SnapshotIntegrativo, type VoceIntegrativa } from '../engines/preventivo-generation/contesto'
 import { leggiMemoriaPrezziPreventivo } from '../engines/preventivo-generation/memoria-prezzi'
 import { leggiStoricoPrezzi } from '../engines/price-resolution/storico-prezzi'
+import { leggiCatalogo } from '../engines/price-resolution/catalogo'
 import type { PriceKnowledgeItem } from '../engines/price-resolution/types'
 import { avvisoPrezzo, miglioraDescrizione } from '../engines/preventivo-generation/strumenti-revisione'
 
@@ -63,14 +64,15 @@ export default function VariantePreventivoIntegrativoPanel({ appuntiSalvati, sta
     return leggiSnapshotIntegrativo(r.data, varianteId)
   }
   async function riferimenti(tabella: 'prezzi_lavorazioni' | 'memoria_prezzi', percorsoManuale = false) {
-    if (percorsoManuale && tabella === 'memoria_prezzi') {
+    if (tabella === 'prezzi_lavorazioni') return leggiCatalogo(supabase, 'codice')
+    if (percorsoManuale) {
       const memoria = await leggiMemoriaPrezziPreventivo(supabase)
       if (mounted.current) setMemoriaRiservata(!memoria.autorizzata)
       return memoria.righe
     }
     const righe: PriceKnowledgeItem[] = []
     for (let da = 0; ; da += 500) {
-      const r = await supabase.from(tabella).select('*').order(tabella === 'prezzi_lavorazioni' ? 'codice' : 'creato_il').range(da, da + 499)
+      const r = await supabase.from(tabella).select('*').order('creato_il').range(da, da + 499)
       if (r.error) throw Error('Price Resolution non disponibile')
       righe.push(...r.data); if (r.data.length < 500) return righe
     }

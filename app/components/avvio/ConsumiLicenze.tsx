@@ -3,6 +3,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDownToLine, ChevronDown, HardDrive, Link2, RefreshCw, Save, TriangleAlert, Unlink } from 'lucide-react'
+import { misuraApertura } from '../../../lib/trafficoArtecna'
 import type { Persona } from './clientLicenze'
 import { associaConsumi, leggiConsumi, salvaLimiti, type Impresa, type Quadro } from './clientConsumi'
 import { campoMB, leggiMB, livello, quantita } from './indicatoriConsumi'
@@ -18,6 +19,23 @@ const spazio=(i:Impresa)=>i.account.length?i.file+i.dati:null
 const allerta=(i:Impresa)=>Math.max(livello(spazio(i),i.limiteSpazio),livello(i.traffico,i.limiteTraffico))
 const destinatario=(p:Persona)=>[p.ragioneSociale,nomeCompleto(p),p.email].filter(Boolean).join(' · ')
 const esatti=(b:number)=>b.toLocaleString('it-IT')+' byte'
+
+function MisuraAvvio(){
+  const [misura,aggiorna]=useState(misuraApertura)
+  useEffect(()=>{
+    if(misura?.conclusa)return
+    const id=window.setInterval(()=>aggiorna(misuraApertura()),1000)
+    return ()=>window.clearInterval(id)
+  },[misura?.conclusa])
+  if(!misura)return null
+  return <div className={css.misura}>
+    <div className={css.intestazione}>
+      <strong>Questa apertura · primi 30 s</strong>
+      <b>{quantita(misura.byte)}</b>
+    </div>
+    <small>{misura.conclusa?'Stima completata':'Misurazione in corso'} · {esatti(misura.byte)} in questa scheda dalla prima risposta. Per misurare solo la Home, attendi 30 secondi prima di usare i comandi.</small>
+  </div>
+}
 
 export default function ConsumiLicenze({db,utente,persone,impegna}:Props){
   const [quadro,mostra]=useState<Quadro>()
@@ -93,6 +111,7 @@ export default function ConsumiLicenze({db,utente,persone,impegna}:Props){
         <div><b>{misurate.length?quantita(misurate.reduce((t,i)=>t+(i.traffico??0),0)):'—'}</b>Traffico stimato</div>
         <div><b>{avvisi}</b>{avvisi===1?'Impresa in avviso':'Imprese in avviso'}</div>
       </div>
+      <MisuraAvvio/>
       <small>Le barre diventano arancioni all’80% e rosse al 95%. I limiti segnalano i consumi senza bloccare l’accesso.</small>
       {quadro.nonAttribuiti>0 && <p className={base.nota}>I totali escludono {quantita(quadro.nonAttribuiti)} di file senza un account identificato.</p>}
       <details className={css.guida}>

@@ -1,0 +1,6 @@
+.editor { background:var(--ao-bg,#f3f7fb); min-height:100dvh; padding:0 clamp(8px,2vw,28px) 25px; min-width:0 }
+.barra { display:flex; flex-wrap:wrap; align-items:center; gap:12px 20px; padding:14px 0; border-bottom:1px solid var(--ao-border,#cfdeea); color:var(--ao-text,#153654) }
+.barra span { display:inline-flex; gap:8px; align-items:center; font-size:17px; font-weight:650 }
+.barra button { --navy:#123554; --stroke:#cfdeea }
+.barra small { font-size:14px; color:var(--ao-muted,#415972) }
+@media print{.barra{display:none}.editor{padding:0}}

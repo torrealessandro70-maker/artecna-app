@@ -6,10 +6,12 @@ require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f
 const resolve=Module._resolveFilename;Module._resolveFilename=function(n,...args){return resolve.call(this,n.startsWith('@/')?p.join(root,n.slice(2)):n,...args)};
 global.FileReader=class{readAsDataURL(b){b.arrayBuffer().then(v=>{this.result='data:'+b.type+';base64,'+Buffer.from(v).toString('base64');this.onload()}).catch(()=>this.onerror())}};
 const {richiamaProgetto}=require(p.join(root,'app/engines/quaderno/richiamo.ts')),ops=require(p.join(root,'app/engines/quaderno/operazioni.ts'));
+const {conModello,leggiModello,preparaInvio}=require(p.join(root,'app/components/quaderno/modelloSopralluogo3d.ts'));
 const doc={titolo:'Nota esistente',testo:'BOZZA',checklist:[],disegni:[{id:'pagina-esistente',titolo:'Pagina',disegni:[],sfondoDisegno:null,oggettiGrafici:[],workspaceY:0}],analisi_ai:null};
 async function banco(){
  const db=new PGlite();await db.exec(`create schema auth;create schema storage;create role authenticated;create role anon;create table auth.users(id uuid primary key);insert into auth.users values('${u}'),('${other}');create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;create function storage.foldername(text) returns text[] language sql immutable as $$select (string_to_array($1,'/'))[1:array_length(string_to_array($1,'/'),1)-1]$$;create table storage.buckets(id text primary key,name text,public boolean);create table storage.objects(id uuid default gen_random_uuid(),bucket_id text,name text,owner_id text);create role storage_admin nologin bypassrls;grant usage on schema auth,storage to storage_admin;grant select,insert,update,delete on storage.objects to storage_admin;alter table storage.objects enable row level security;grant usage on schema auth,storage,public to authenticated,anon;grant select,insert,update,delete on storage.objects to authenticated,anon;create policy generale on storage.objects for all to public using(true) with check(true);create table public.sopralluoghi(id uuid primary key);insert into sopralluoghi values('${s1}'),('${s2}');grant select on sopralluoghi to authenticated;`);
  for(const file of ['20260618_note_sopralluogo.sql','20261022_quaderno_progetti.sql','20261023_quaderno_richiamo_sopralluogo.sql'])await db.exec(fs.readFileSync(p.join(root,'supabase/migrations',file),'utf8').replace('create extension if not exists pgcrypto;',''));
+ await db.exec(fs.readFileSync(p.join(root,'supabase/traffico/quaderno.sql'),'utf8'));
  await db.exec('grant select,insert,update,delete on note_sopralluogo,note_allegati to authenticated,anon');
  const user=(fn,uid=u,role='authenticated')=>db.transaction(async tx=>{await tx.exec('set local role '+role);await tx.query("select set_config('request.jwt.claim.sub',$1,true)",[uid]);return fn(tx)});
  const src={...doc,titolo:'Sorgente autentica',testo:'TESTO SORGENTE',disegni:[{...doc.disegni[0],id:'page-source',oggettiGrafici:[{id:'img',tipo:'immagine',sorgente:'quaderno-storage:'+encodeURIComponent('source/image'),transform:{x:0,y:0,width:10,height:10,rotation:0}}]}]};
@@ -18,7 +20,7 @@ async function banco(){
  await user(tx=>tx.query("insert into quaderno_allegati(id,nota_id,user_id,nome_file,tipo,mime_type,storage_bucket,storage_path) values(gen_random_uuid(),$1,$2,'prova.txt','allegato','text/plain','quaderno-privato','source/file')",[source,u]));
  const journal=new Map(),archivio={leggi:async k=>structuredClone(journal.get(k)),scrivi:async r=>{journal.set(r.chiave,structuredClone(r))},elimina:async k=>{journal.delete(k)}};
  const flags={},calls=[],removed=[];
- const functions={prepara_richiamo_quaderno:['p_id','p_sopralluogo','p_sorgente','p_sorgente_versione','p_documento','p_assets','p_versione'],completa_richiamo_quaderno:['p_richiamo'],esito_richiamo_quaderno:['p_id'],annulla_richiamo_quaderno:['p_id','p_sopralluogo'],conferma_richiamo_quaderno:['p_id','p_pulizia'],salva_nota_quaderno:['p_sopralluogo','p_documento','p_versione']};
+ const functions={quaderno_su_richiesta:['p_sopralluogo','p_azione','p_versione','p_documento','p_voce'],prepara_richiamo_quaderno:['p_id','p_sopralluogo','p_sorgente','p_sorgente_versione','p_documento','p_assets','p_versione'],completa_richiamo_quaderno:['p_richiamo'],esito_richiamo_quaderno:['p_id'],annulla_richiamo_quaderno:['p_id','p_sopralluogo'],conferma_richiamo_quaderno:['p_id','p_pulizia'],salva_nota_quaderno:['p_sopralluogo','p_documento','p_versione']};
  const rpc=async(name,args,uid=u)=>user(tx=>tx.query('select public.'+name+'('+functions[name].map((_,i)=>'$'+(i+1)).join(',')+') r',functions[name].map(k=>typeof args[k]==='object'&&args[k]!==null?JSON.stringify(args[k]):args[k]??null)),uid).then(r=>r.rows[0].r);
  const client={auth:{getUser:async()=>({data:{user:{id:u}},error:null})},from(table){const filters=[];const b={select(){return b},eq(k,v){filters.push([k,v]);return b},is(k,v){filters.push([k,v]);return b},single:()=>run(true),maybeSingle:()=>run(true),then:(yes,no)=>run(false).then(yes,no)};async function run(single){try{const rows=(await user(tx=>tx.query('select * from '+table))).rows.filter(r=>filters.every(([k,v])=>r[k]===v));return{data:single?rows[0]||null:rows,error:null}}catch(error){return{error,data:null}}}return b},rpc:async(name,args)=>{calls.push(name);try{const data=await rpc(name,args);if(flags.commitLost&&name==='completa_richiamo_quaderno')throw Error('risposta commit persa');return{data,error:null}}catch(error){return{error,data:null}}},storage:{from(bucket){return{download:async path=>({data:bytes.get(bucket+':'+path),error:bytes.has(bucket+':'+path)?null:Error('File assente')}),upload:async(path,blob)=>{try{await user(tx=>tx.query('insert into storage.objects(bucket_id,name,owner_id) values($1,$2,$3)',[bucket,path,u]));bytes.set(bucket+':'+path,blob);if(flags.uploadLost)throw Error('risposta upload persa');return{data:{path},error:null}}catch(error){return{error,data:null}}},remove:async paths=>{removed.push(...paths);await user(tx=>tx.query('delete from storage.objects where bucket_id=$1 and name=any($2::text[])',[bucket,paths]));paths.forEach(path=>bytes.delete(bucket+':'+path));return{error:null}}}}}};
  const start=(sop=s1,current=doc,version=null)=>richiamaProgetto({supabase:client,progettoId:source,sopralluogoId:sop,attuale:current,versioneNota:version,ancoraAttivo:()=>true,archivio});
@@ -75,14 +77,14 @@ test('protocollo recuperabile con runtime reale e SQL PGlite; SDK/Auth/Storage a
 test('handler reali editor: conflitto, Annulla, blocco salvataggio e riconciliazione senza sovrascrittura',async t=>{
  const h=await banco();t.after(()=>h.db.close());
  const server=await h.rpc('salva_nota_quaderno',{p_sopralluogo:s1,p_documento:{...doc,testo:'CONCORRENTE'},p_versione:null});
- let message='',reload=0;const ctx={documentoId:s1,pronto:true,progettoQuadernoId:undefined,richiamoAperto:false,
+ let message='',reload=0;const ctx={soloFile:false,documentoId:s1,pronto:true,progettoQuadernoId:undefined,richiamoAperto:false,
  salvataggioInCorsoRef:{current:false},richiamoBusyRef:{current:false},richiamoIncertoRef:{current:false},versioneNotaRef:{current:null},
  preparaContenuto:()=>structuredClone(doc),supabase:h.client,rpcQuaderno:ops.rpcQuaderno,archivioOperazioni:h.archivio,chiaveOperazione:ops.chiaveOperazione,
  setSalvataggioInCorso(){},setStato:v=>{message=v},setQuadernoDirty(){},setRichiamoIncerto(){},setRichiamoAperto(){},setBozzaSeparata(){},erroreQuaderno:e=>[e.code,e.message].join(' ')};
  Object.assign(ctx,{
    utenteQuaderno:u, documentoAttivoRef:{current:s1}, caricatoPdfRef:{current:{id:s1,pronto:true}},
    richiestaExportPdf:undefined, passaggioPreventivoRef:{current:false}, salvataggioPromiseRef:{current:null},
-   contenutoCorrenteRef:{current:ctx.preparaContenuto},
+   conModello,contenutoCorrenteRef:{current:ctx.preparaContenuto},
  });
  ctx.eseguiSalvataggioNota=bind('eseguiSalvataggioNota',ctx);
  const save=bind('salvaNota',ctx);a.equal(await save(),null);a(ctx.richiamoIncertoRef.current);a(message.includes('40001'));a((await h.archivio.leggi(ops.chiaveOperazione(u,s1))).conflitto);
@@ -113,6 +115,7 @@ test('handler reale copia: modifiche locali durante attesa non dichiarate salvat
  preparaContenuto:()=>current,supabase:h.client,setRichiamoInCorso(){},setRichiamoIncerto(){},setBozzaSeparata(){},setOperazioneDaRiprendere(){},setStato(){},
  richiamaProgetto:async args=>{const result=await h.start(s1,args.attuale);started();await wait;return result},applicaEsitoPersistito:()=>{applied++},archivioOperazioni:h.archivio,chiaveOperazione:ops.chiaveOperazione,
  trovaOperazione:(s,id)=>ops.trovaOperazione(s,id,h.archivio),EsitoRichiamoIncerto:require(p.join(root,'app/engines/quaderno/richiamo.ts')).EsitoRichiamoIncerto,erroreQuaderno:e=>e.message};
+ ctx.documentoIntero=bind('documentoIntero',{...ctx,leggiModello,progettoQuadernoId:undefined,soloFile:false});
  const pending=bind('aggiungiDallArchivio',ctx)(source);await ready;current={...current,testo:'MODIFICA DURANTE COPIA'};release();await a.rejects(pending);
  a.equal(applied,0);a(ctx.richiamoIncertoRef.current);a.equal((await h.archivio.leggi(ops.chiaveOperazione(u,s1))).bozza.testo,'MODIFICA DURANTE COPIA');
  a.equal((await h.db.query('select testo from note_sopralluogo')).rows[0].testo.includes('MODIFICA DURANTE COPIA'),false);
@@ -180,4 +183,85 @@ test('Storage interno UID nullo: owner esplicito, stato e manifesto; RLS autenti
    await a.rejects(insert(u),e=>e.code==='42501');
   }
  }
+});
+
+test('Quaderno su richiesta · il 2D legge solo i nomi, ogni apertura riceve una sola scena e ogni salvataggio una conferma',async t=>{
+  const h=await banco();t.after(()=>h.db.close());
+  const rpc=(azione,versione=null,voce={},documento=null,uid=u)=>h.rpc('quaderno_su_richiesta',{
+    p_sopralluogo:s1,p_azione:azione,p_versione:versione,p_documento:documento,p_voce:{utente:uid,...voce},
+  },uid);
+  a.equal(await rpc('indice'),null);
+  const scene=nome=>JSON.stringify({formato:'ARTECNA-MODELLO-3',scene:{name:nome,items:[],sfondo:nome.repeat(4000)}});
+  let indice,versione=null;
+  const varianti=new Map();
+  for(const nome of ['Originale','Progetto','Variante B','Demolizioni']){
+    const id=indice?crypto.randomUUID():'originale';
+    const x=preparaInvio(indice,scene(nome),id);
+    const ack=await rpc('salva',versione,{disegno:x.disegno},indice?null:doc);
+    a.equal(ack.revisione,x.disegno.revisione);
+    a(JSON.stringify(ack).length<500);
+    varianti.set(id,x.disegno);
+    indice=x.indice;versione=ack.updated_at;
+  }
+  const nota=await rpc('indice');
+  a.deepEqual(leggiModello(nota.disegni),indice);
+  a(JSON.stringify(nota).length<2000);
+  a.equal((await rpc('indice',null,{},null,other)),null);
+  await a.rejects(rpc('indice',null,{utente:u},null,other),{code:'42501'});
+  const [prima,seconda]=varianti.values();
+  const apri={id:seconda.id,base:seconda.revisione};
+  a.deepEqual(await rpc('apri',versione,apri),seconda);
+  await a.rejects(rpc('apri',versione,{...apri,base:prima.revisione}),{code:'40001'});
+  await a.rejects(rpc('apri',versione,apri,null,other),{code:'40001'});
+  await a.rejects(rpc('salva',versione,{},nota),{code:'22023'});
+  const modifica={...doc,testo:'Modifica 2D',disegni:[{...doc.disegni[0],titolo:'Cambiata'}]};
+  const due=await rpc('salva',versione,{},modifica);
+  a.equal(due.disegni,undefined);
+  a.deepEqual((await rpc('archivio',versione,{indice})).disegni,[...varianti.values()]);
+  const {disegno,base,indice:aggiornato}=preparaInvio(indice,scene('Rinominato'),apri.id,apri.base);
+  await a.rejects(rpc('salva',versione,{disegno,base}),{code:'40001'});
+  await a.rejects(rpc('salva',due.updated_at,{disegno}),{code:'40001'});
+  await a.rejects(rpc('salva',due.updated_at,{disegno:{...disegno,nome:prima.nome,json:prima.json},base}),{code:'40001'});
+  const tre=await rpc('salva',due.updated_at,{disegno,base});
+  varianti.set(disegno.id,disegno);
+  const attuale=await rpc('indice');
+  a.deepEqual(leggiModello(attuale.disegni),aggiornato);
+  a.deepEqual(conModello(attuale.disegni,undefined),modifica.disegni);
+  a.equal(attuale.testo,modifica.testo);
+  await a.rejects(rpc('archivio',tre.updated_at,{indice}),{code:'40001'});
+  const contesto={leggiModello,conModello,progettoQuadernoId:undefined,soloFile:false,rpcQuaderno:ops.rpcQuaderno,supabase:h.client,
+    documentoId:s1,utenteQuaderno:u,versioneNotaRef:{current:tre.updated_at},documentoAttivoRef:{current:s1}};
+  const intero=await bind('documentoIntero',contesto)(attuale);
+  a.deepEqual(leggiModello(intero.disegni),{versione:2,disegni:[...varianti.values()]});
+  const vecchioClient=(await h.db.query('select disegni from note_sopralluogo where id=$1',[tre.id])).rows[0];
+  a.deepEqual(vecchioClient.disegni,intero.disegni);
+});
+
+test('Quaderno su richiesta · compatibilità del disegno singolo e protezione dei dati non riconosciuti',async t=>{
+  const h=await banco();t.after(()=>h.db.close());
+  const rpc=(azione,versione=null,voce={},documento=null)=>h.rpc('quaderno_su_richiesta',{
+    p_sopralluogo:s1,p_azione:azione,p_versione:versione,p_documento:documento,p_voce:{utente:u,...voce},
+  });
+  const scene=nome=>JSON.stringify({formato:'ARTECNA-MODELLO-3',scene:{name:nome,items:[]}});
+  const legacy={versione:1,revisione:'prima',json:scene('Pianta')};
+  const salvaVecchio=(m,v)=>h.rpc('salva_nota_quaderno',{p_sopralluogo:s1,p_documento:{...doc,disegni:conModello(doc.disegni,m)},p_versione:v});
+  const prima=await salvaVecchio(legacy,null);
+  const indice=leggiModello((await rpc('indice')).disegni);
+  a.equal(indice.disegni[0].id,'originale');
+  a.equal(indice.disegni[0].nome,'Pianta');
+  const due=await rpc('salva',prima.updated_at,{},doc);
+  a.deepEqual(await rpc('archivio',due.updated_at,{indice}),legacy);
+  const {disegno,indice:aggiornato}=preparaInvio(indice,scene('Variante'),crypto.randomUUID());
+  const tre=await rpc('salva',due.updated_at,{disegno});
+  const entrambi=await rpc('archivio',tre.updated_at,{indice:aggiornato});
+  a.equal(entrambi.disegni[0].json,legacy.json);
+  a.deepEqual(entrambi.disegni[1],disegno);
+  const opaco={versione:3,formatoFuturo:'Conservare integralmente'};
+  const quattro=await salvaVecchio(opaco,tre.updated_at);
+  const protetto=leggiModello((await rpc('indice')).disegni);
+  a(protetto.bloccato);
+  a.throws(()=>preparaInvio(protetto,scene('A'),crypto.randomUUID()));
+  await a.rejects(rpc('salva',quattro.updated_at,{disegno}),{code:'22023'});
+  const cinque=await rpc('salva',quattro.updated_at,{},doc);
+  a.deepEqual(await rpc('archivio',cinque.updated_at,{indice:protetto}),opaco);
 });

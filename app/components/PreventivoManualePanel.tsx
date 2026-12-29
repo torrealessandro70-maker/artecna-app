@@ -14,6 +14,7 @@ import VariantePreventivoIntegrativoPanel from './VariantePreventivoIntegrativoP
 import RevisionePreventivoAiPanel from './RevisionePreventivoAiPanel'
 import { leggiMemoriaPrezziPreventivo } from '../engines/preventivo-generation/memoria-prezzi'
 import { leggiStoricoPrezzi } from '../engines/price-resolution/storico-prezzi'
+import { leggiCatalogo } from '../engines/price-resolution/catalogo'
 import type { PriceKnowledgeItem } from '../engines/price-resolution/types'
 import { numeroRevisione, salvaVersione } from '../engines/preventivo/salvataggio'
 import type { PreventivoCantiere } from '../types'
@@ -56,21 +57,8 @@ export default function PreventivoManualePanel({ db, cantieri, iniziale, cantier
   useEffect(() => { onOccupata?.(busy) }, [busy, onOccupata])
   useEffect(() => {
     let attivo = true
-    const pagine = async (tabella: string) => {
-      if (tabella === 'memoria_prezzi') {
-        const memoria = await leggiMemoriaPrezziPreventivo(db)
-        if (attivo) setMemoriaRiservata(!memoria.autorizzata)
-        return memoria.righe
-      }
-      const righe: PriceKnowledgeItem[] = []
-      for (let from = 0; ; from += 500) {
-        const r = await db.from(tabella).select('*').order(tabella === 'prezzi_lavorazioni' ? 'codice' : 'creato_il').range(from, from + 499)
-        if (r.error) throw Error('Riferimenti prezzi non disponibili')
-        righe.push(...r.data); if (r.data.length < 500) return righe
-      }
-    }
-    void Promise.all([pagine('prezzi_lavorazioni'), pagine('memoria_prezzi'), leggiStoricoPrezzi(db)]).then(([p, m, s]) => {
-      if (attivo) { setPrezzi(p); setMemoria(m); setStorico(s); setPronto(true) }
+    void Promise.all([leggiCatalogo(db, 'codice'), leggiMemoriaPrezziPreventivo(db), leggiStoricoPrezzi(db)]).then(([p, m, s]) => {
+      if (attivo) { setPrezzi(p); setMemoriaRiservata(!m.autorizzata); setMemoria(m.righe); setStorico(s); setPronto(true) }
     }).catch(() => { if (attivo) setErrore('Riferimenti prezzi non disponibili; chiudi e riprova prima di compilare.') })
     return () => { attivo = false }
   }, [db])

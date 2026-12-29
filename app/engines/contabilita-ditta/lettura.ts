@@ -4,18 +4,25 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { FONTI, type Fonti, type Fonte, type Lettura, type Riga } from './riepilogo'
 
 export type ClientLettura = Pick<SupabaseClient, 'from'> & Partial<Pick<SupabaseClient, 'rpc'>>
+type Profilo = 'completo' | 'home'
+const colonneHome: Partial<Record<Fonte, string>> = {
+  fatture_fornitori: 'id,fornitore,numero_fattura,data_fattura,tipo_documento,importo_totale,estratto_iva',
+  pagamenti_fornitori: 'id,fattura_id,fornitore_nome,descrizione,importo_totale,importo_pagato,data_documento,data_scadenza,annullato_at,dichiarazione_titolare,revisione_debito',
+}
 // Stesse tabelle dei loader desktop, stessa sessione autorizzata; nessun bypass,
 // fallback anonimo, RPC di scrittura o accesso ai materiali derivati.
-export async function leggiFonte(client: ClientLettura, fonte: Fonte): Promise<Lettura> {
+export async function leggiFonte(client: ClientLettura, fonte: Fonte, profilo: Profilo = 'completo'): Promise<Lettura> {
+  const origine = profilo === 'home' && fonte === 'fatture_fornitori' ? 'artecna_fornitori_sintesi_v1' : fonte
+  const colonne = profilo === 'home' ? colonneHome[fonte] ?? '*' : '*'
   const righe: Riga[] = [], ids = new Set<string>()
   let attese: number | null = null
   try {
     for (let offset = 0; ; offset += 500) {
-      const { data, count, error } = await client.from(fonte).select('*', { count: 'exact' }).order('id', { ascending: true }).range(offset, offset + 499)
+      const { data, count, error } = await client.from(origine).select(colonne, { count: 'exact' }).order('id', { ascending: true }).range(offset, offset + 499)
       if (error || !Array.isArray(data)) return { stato: righe.length ? 'parziale' : 'errore', righe, limite: 'Lettura non disponibile o non autorizzata. Nessun aggiramento dei permessi.' }
       if (!Number.isSafeInteger(count) || count === null || count < 0 || (attese !== null && attese !== count)) return { stato: 'parziale', righe, limite: 'Completezza della lettura non certificata o archivio cambiato: aggiorna le letture.' }
       attese = count
-      for (const r of data as Riga[]) {
+      for (const r of data as unknown as Riga[]) {
         const id = typeof r.id === 'string' && r.id.trim() ? r.id : typeof r.id === 'number' && Number.isSafeInteger(r.id) ? String(r.id) : ''
         if (!id || ids.has(id)) return { stato: 'parziale', righe, limite: 'Identità mancanti/ripetute durante la paginazione: rileggere la fonte.' }
         ids.add(id); righe.push(r)
@@ -24,8 +31,8 @@ export async function leggiFonte(client: ClientLettura, fonte: Fonte): Promise<L
     }
   } catch { return { stato: righe.length ? 'parziale' : 'errore', righe, limite: 'Errore di caricamento: nessuno zero sostitutivo.' } }
 }
-export async function leggiFontiDitta(client: ClientLettura): Promise<Fonti> {
-  const pairs = await Promise.all(FONTI.map(async fonte => [fonte, await leggiFonte(client, fonte)] as const))
+export async function leggiFontiDitta(client: ClientLettura, profilo: Profilo = 'completo'): Promise<Fonti> {
+  const pairs = await Promise.all(FONTI.map(async fonte => [fonte, await leggiFonte(client, fonte, profilo)] as const))
   const result = Object.fromEntries(pairs) as Fonti
   if (client.rpc && result.fatture_emesse.stato === 'pronta') {
     try {

@@ -36,9 +36,16 @@ export function leggiMetadatiFiscali(testoOriginale: string): MetadatiFiscali {
 
 // Il codice fiscale proviene dall'XML, mai dal segno o dal nome del file.
 // Per i record storici con tipo legacy l'XML rimane la fonte autorevole.
-export function tipoFiscaleDocumento(documento: { tipo_documento?: unknown; xml_testo?: unknown }): string | null {
+export function tipoFiscaleDocumento(documento: { tipo_documento?: unknown; xml_testo?: unknown; tipo_xml?: unknown; estratto_iva?: unknown }): string | null {
   if (typeof documento.xml_testo === 'string' && documento.xml_testo.trim()) {
     return leggiMetadatiFiscali(documento.xml_testo).tipoDocumento || null
+  }
+  // La vista distingue XML assente (null) da presente ma non valido ('').
+  // Un XML illeggibile non deve trasformarsi in una fattura ordinaria.
+  if (documento.tipo_xml != null || documento.estratto_iva != null) {
+    const valore = documento.tipo_xml ?? (documento.estratto_iva as { tipo?: unknown }).tipo
+    if (typeof valore !== 'string' || !/^TD\d{2}$/.test(valore.trim())) throw Error('TipoDocumento XML mancante o non valido.')
+    return valore.trim()
   }
   return typeof documento.tipo_documento === 'string' && /^TD\d{2}$/.test(documento.tipo_documento)
     ? documento.tipo_documento : null

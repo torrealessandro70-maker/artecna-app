@@ -4,11 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 
 // Per i documenti storici l'XML è la fonte del tipo fiscale (incluse le TD04).
-// I PDF e gli altri campi estranei alla lista non servono alla lettura del registro.
-const campi = 'id,fornitore,numero_fattura,data_fattura,tipo_documento,importo_totale,nome_file,stato,created_at,xml_testo'
+// La vista restituisce solo il tipo documento ricavato dal server, mai i file originali.
+const campi = 'id,fornitore,numero_fattura,data_fattura,tipo_documento,importo_totale,nome_file,stato,created_at,tipo_xml'
 
 async function leggiRegistro(controller: AbortController) {
-  const passo = 50
+  const passo = 500
   const ids = new Set<string>()
   const fatture = []
   let totale: number | null = null
@@ -16,7 +16,7 @@ async function leggiRegistro(controller: AbortController) {
     const da: number = fatture.length
     const limite = setTimeout(() => controller.abort(), 25000)
     try {
-      const { data, error, count } = await supabase.from('fatture_fornitori')
+      const { data, error, count } = await supabase.from('artecna_fornitori_sintesi_v1')
         .select(campi, da === 0 ? { count: 'exact' } : {})
         .order('created_at', { ascending: false }).order('id', { ascending: false })
         .range(da, da + passo - 1).abortSignal(controller.signal)
