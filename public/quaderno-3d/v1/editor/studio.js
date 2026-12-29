@@ -17,6 +17,7 @@ import {dividiFaccia,impostaDivisione} from './dividi-faccia.js'
 import {suFaccia,orientaLinea,guidaFaccia} from './linea-faccia.js'
 import {toWallButton,openingControls,tools,markup,properties,layers,extent,side,paletteMenu,action,hiddenList,guideCommands,wallSides,wallControls,orthoButton,measureControls,surfaceControls,info} from './panel.js'
 import {misuraFaccia} from './misura-faccia.js'
+import {puntoQuotato,creaQuota,aggiornaQuote,quoteVisibili,invertiAttacchi} from './quote-collegate.js'
 import {formatoMisura,disegnaMisura,trovaMisura} from './testo-misura.js'
 import {pianoMisura,posizioneMisura} from './posizione-misura.js'
 import {pianoFaccia} from './faccia.js'
@@ -93,7 +94,7 @@ function updateRoom(s,r){
  const before=classic(s)
  const floor=s.items.find(i=>i.kind==='floor')
  const x=Math.min(...floor.points.map(p=>p.x)),y=Math.min(...floor.points.map(p=>p.y))
- const next=fromRoom(r)
+ const next=fromRoom(r),reversedIds=new Set()
  transform(next.items,{x,y})
  for(const i of next.items){
    const old=i.kind==='floor'?floor:s.items.find(w=>w.kind==='wall'&&
@@ -113,10 +114,15 @@ function updateRoom(s,r){
    if(i.kind==='wall'){
      // La stanza classica rigenera i vani e misura dal filo interno del muro.
      const reversed=(i.b.x-i.a.x)*(old.b.x-old.a.x)+(i.b.y-i.a.y)*(old.b.y-old.a.y)<0
+     if(reversed)reversedIds.add(old.id)
      if(old.coatings)i.coatings=copyCoatings(old.coatings,reversed,dist(old.a,old.b))
      for(const o of i.openings){
        const prev=old.openings.find(p=>p.kind===o.kind&&
          Math.abs((reversed?dist(old.a,old.b)-p.at:p.at)-old.t/2-(o.at-i.t/2))<1e-6)
+       if(prev){
+         o.id=prev.id
+         if(reversed)reversedIds.add(prev.id)
+       }
        if(prev?.display)o.display={...prev.display}
        if(prev?.swing)o.swing=reversed?-prev.swing:prev.swing
        else if(prev?.kind==='window'&&reversed)o.swing=-1
@@ -127,7 +133,10 @@ function updateRoom(s,r){
      }
    }
  }
- if(s.meta)next.meta=copy(s.meta)
+ if(s.meta){
+   next.meta=copy(s.meta)
+   if(reversedIds.size)invertiAttacchi(next.meta.marks,reversedIds)
+ }
  if(s.underlay)next.underlay=s.underlay
  return next
 }
@@ -161,7 +170,7 @@ export function studio({initial,preview,choose,validRoom}){
  let levelPanel=null,phasePanel=null,phaseView='compare',phaseMode='existing',partial=null
  function visible(s,includeHidden=false,building=false){
    const state=allVisible(s,includeHidden,building)
-   return includeHidden?state:vistaFasi(state,phaseView)
+   return includeHidden?state:quoteVisibili(vistaFasi(state,phaseView))
  }
  const levelIDs=()=>[...new Set(keys.map(key=>owner(scene,key)?.id).filter(Boolean))]
  function levelButtons(){
@@ -171,7 +180,9 @@ export function studio({initial,preview,choose,validRoom}){
    }
  }
  const fingers=new Map()
- const sourcePoint=p=>tool==='line'?vertex(p):tool==='tape'?vertex(v.plan?point(p):p):tool==='wall'&&p.raised?{...point(p),raised:p.raised}:point(p)
+ const sourcePoint=p=>tool==='line'?vertex(p):tool==='tape'?vertex(v.plan?point(p):p):
+   ['dim','measure','angle'].includes(tool)?puntoQuotato(p,visible(scene)):
+   tool==='wall'&&p.raised?{...point(p),raised:p.raised}:point(p)
  const tracing=()=>tool==='line'&&draft.length>1
  const placing=()=>tool==='paste'||tool==='grip'||!!moving||!!parallel||!!guideOp
  const current=()=>keys.at(-1), active=()=>find(scene,current())
@@ -187,7 +198,7 @@ export function studio({initial,preview,choose,validRoom}){
    wallChoice={scope,manual,band}
    sync()
  }
- const drawScene=()=>coloriFasi(visible(stylePreview||ghost||scene),phaseView)
+ const drawScene=()=>coloriFasi(visible(stylePreview||(ghost?aggiornaQuote(ghost):scene)),phaseView)
  const drawingName=()=>{
    if(!scene.meta?.storeys)return scene.name
    const level=activeStorey(scene)
@@ -425,7 +436,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(tool==='surface'||selectedSurface){
      const measurement=pendingSurface||selectedSurface
      const values=measurement?'<p class="cadSurfaceValues">'+esc(formatoMisura(measurement))+'</p>':''
-     const help=selectedSurface?'Il testo conserva i valori al momento della misura.':pendingSurface?'Tocca un punto per incollare la misura sul disegno.':tools.surface[3]
+     const help=selectedSurface?(selectedSurface.source?'Misura collegata alla faccia. I valori seguono le modifiche della geometria.':'Misura fissa. Misura di nuovo la faccia per collegarla al disegno.'):pendingSurface?'Tocca un punto per posare il testo collegato alla faccia.':tools.surface[3]
      q('#cadProps').innerHTML='<h2>Area e perimetro</h2>'+values+'<p>'+help+'</p><p>Sulle pareti, l’area netta esclude i vani e il vuoto per pieno li comprende. Il perimetro segue il bordo esterno.</p>'
    }
    const selected=selectedItems()
@@ -673,6 +684,14 @@ export function studio({initial,preview,choose,validRoom}){
    next=syncStoreys(next)
    const issue=check(next)
    if(issue){toast(issue);draw();return false}
+   const before=next
+   next=aggiornaQuote(next)
+   if(next!==before){
+     const problem=check(next)
+     if(problem){toast(problem);draw();return false}
+     if(before.meta.marks.length>next.meta.marks.length)
+       toast('Rimosse le misure rimaste senza riferimento. Ctrl+Z ripristina anche gli elementi.')
+   }
    if(!sameScene(scene,next)){
      const old=new Set(scene.items.map(i=>i.id))
      if(next.items.some(i=>!old.has(i.id)&&!inVista(i,phaseView)))phaseView='compare'
@@ -692,6 +711,14 @@ export function studio({initial,preview,choose,validRoom}){
  }
  function replace(next,{modified=false,plan=false}={}){
    const msg=check(next);if(msg){toast(msg);return false}
+   const refreshed=aggiornaQuote(next)
+   if(refreshed!==next){
+     const problem=check(refreshed)
+     if(problem){toast(problem);return false}
+     if(refreshed.meta.marks.length!==next.meta.marks.length)toast('Alcune misure erano prive di riferimento. Verifica le quote del disegno.')
+     next=refreshed
+     modified=true
+   }
    clickedSides.clear();wallChoice={}
    cancel();history=[];future=[];keys=[];remainingWalls=[];face=null;edit=null;demo=false;axes=null;tab='info'
    phaseMode='existing';phaseView='compare'
@@ -905,7 +932,7 @@ export function studio({initial,preview,choose,validRoom}){
    else if(['angle','arc','rotated'].includes(tool)&&draft.length===1)draft.push(p)
    else if(['dim','guide','angle'].includes(tool)){
      const s=copy(scene)
-     meta(s).marks.push({id:id(),type:tool,points:[...draft,p],offset:tool==='guide'?defaults.distance:28})
+     meta(s).marks.push(tool==='guide'?{id:id(),type:tool,points:[...draft,p],offset:defaults.distance}:creaQuota(tool,[...draft,p]))
      if(commit(s,null))draft=[]
    }else{
      let i
@@ -1331,7 +1358,7 @@ export function studio({initial,preview,choose,validRoom}){
      return use&&a&&!target?.hint?alignLine(p,cam,pos,draft,state,axes,reference):pos
    }
    const state=visible(scene),enabled=opts.snap&&!e.altKey&&tool!=='free',ortho=opts.ortho||e.shiftKey
-   if(['wall','measure','dim','tape','guide'].includes(tool)&&enabled){
+   if(['wall','measure','dim','angle','tape','guide'].includes(tool)&&enabled){
      // Anche il ritorno al primo punto deve rispettare Orto e gli assi ruotati.
      const compatible=hit=>{
        if(!a||!lock&&!ortho)return true
@@ -1343,7 +1370,7 @@ export function studio({initial,preview,choose,validRoom}){
        const first=chain[0].from
        if(dist(p,cam.project(first.x,first.y))<11&&compatible(first))return {...first,hint:'Chiudi'}
      }
-     const hit=withGuides(p,wallTarget(p,cam,state,opts))
+     const hit=withGuides(p,wallTarget(p,cam,state,opts,['measure','dim','angle'].includes(tool)))
      if(hit&&compatible(hit))return hit
    }
    const raw=snap(p,cam,state,a,enabled,ortho,opts.step,axes,tool!=='free'&&!!gridStep(e))
@@ -1406,7 +1433,8 @@ export function studio({initial,preview,choose,validRoom}){
      const result=surfaceAt(p)
      if(!result)return toast('Punta una faccia del modello. Per un muro in sezione, scegli il fianco oppure disattiva Sezione.')
      const {area,perimeter,grossArea,points}=result,plane=pianoMisura(points)
-     pendingSurface={area,perimeter,grossArea,plane,anchor:posizioneMisura(cam,p,plane),level:activeStorey(scene).id}
+     pendingSurface={area,perimeter,grossArea,plane,anchor:posizioneMisura(cam,p,plane),level:activeStorey(scene).id,
+       source:{id:hover,face:hoverFace}}
      sync()
      return
    }
@@ -1419,7 +1447,7 @@ export function studio({initial,preview,choose,validRoom}){
      mark.points=[at]
    }else{
      if(marks.length>=512)return toast('Hai raggiunto il limite di 512 annotazioni. Elimina una quota, una guida o una misura.')
-     const note={id:id(),type:'surface',points:[at],area,perimeter}
+     const note={id:id(),type:'surface',points:[at],area,perimeter,source:pendingSurface.source}
      if(grossArea>area)note.grossArea=grossArea
      if(next.meta.storeys)note.storey=next.meta.activeStorey
      marks.push(note)
@@ -2226,8 +2254,10 @@ export function studio({initial,preview,choose,validRoom}){
      if(!state.items.length)fail('Inserisci prima un elemento visibile nel progetto.')
      if(k==='bill'){
        const {apriComputo}=await import('./computo.js')
-       return apriComputo(visible(scene,true),{prices:scene.meta?.prices||{},onPrices:(p,demoUnit)=>{
+       return apriComputo(visible(scene,true),{prices:scene.meta?.prices||{},onPrices:(p,demoUnit,measureRules)=>{
          const s=copy(scene);meta(s).prices={...p}
+         if(measureRules)s.meta.measureRules=measureRules
+         else delete s.meta.measureRules
          if(demoUnit==='m2')s.meta.demoUnit=demoUnit
          else delete s.meta.demoUnit
          return commit(s)
@@ -2294,7 +2324,7 @@ export function studio({initial,preview,choose,validRoom}){
    }
    if(k==='keepDim'&&ruler){
      const next=copy(scene)
-     meta(next).marks.push({id:id(),type:'dim',points:ruler.map(point),offset:28})
+     meta(next).marks.push(creaQuota('dim',ruler))
      if(commit(next,[]))done()
      return
    }

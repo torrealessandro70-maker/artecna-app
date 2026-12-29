@@ -1,5 +1,6 @@
 import {along,dist,id} from './geometry.js'
 import {check,copy,copyCoatings,fasciaUnica} from './project.js'
+import {attacchiDopoTaglio} from './quote-collegate.js'
 
 const eps=1e-8
 
@@ -97,6 +98,7 @@ function suddividi(scene,wallId,ascisse){
   if(m){
     const expand=(ids,parts)=>ids.flatMap(key=>key===wallId?parts.map(i=>i.id):[key])
     for(const entry of [...m.tags,...(m.storeys||[])])entry.ids=expand(entry.ids,pieces)
+    if(pieces.length>1)attacchiDopoTaglio(next,source,pieces,cuts)
     // Il tratto da demolire deve essere selezionabile indipendentemente.
     // L'istanza modificata si scollega, senza alterare la definizione e le altre copie.
     for(const group of m.groups)if(group.ids.includes(wallId)){

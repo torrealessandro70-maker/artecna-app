@@ -35,7 +35,7 @@ export const tools={
  measure:['Ruler','Metro','T','Misura fra due punti sul piano, poi scegli se lasciare una quota o una guida.'],
  surface:['VectorSquare','Area e perimetro','Maiusc + M','Punta una faccia. Tocca per misurarla, poi tocca dove vuoi posare il testo.'],
  tape:['PencilRuler','Metro guida','Maiusc + T','Indica il primo punto. Con Z o ↑ puoi misurare in altezza.'],
- dim:['AlignHorizontalJustifyCenter','Quota','N','Scegli due estremi per aggiungere una quota permanente sul piano.'],
+ dim:['AlignHorizontalJustifyCenter','Quota','N','Aggancia i due estremi agli oggetti per una quota che segue le modifiche. I punti liberi restano fissi.'],
  angle:['DraftingCompass','Goniometro','G','Indica il primo punto, il vertice e il punto finale dell’angolo.'],
  guide:['ScanLine','Guida','H','Due punti definiscono la retta guida. Inserisci l’eventuale distanza parallela.'],
  erase:['Eraser','Gomma','X','Tocca un elemento per rimuoverlo. Con Annulla lo puoi recuperare.'],
@@ -271,7 +271,7 @@ export function side(tab,s,ids,opts){
  '<h3>Componenti</h3>'+list(parts,'insert',[['insert','Plus','Inserisci copia collegata'],['dropPart','Trash2','Rimuovi dalla libreria e scollega']])+
  '<p>Seleziona un gruppo con la matita, modifica i singoli elementi e aggiorna tutte le istanze collegate.</p>'+
  '<h3>Categorie e piani</h3>'+cmd('levels','Layers','Livelli')+list(tags,'tag',g=>[['toggle',g.hidden?'EyeOff':'Eye',g.hidden?'Mostra':'Nascondi'],['assign','Plus','Aggiungi selezione'],['dropTag','Trash2','Elimina solo il tag']])+
- '<h3>Quote, guide e misure</h3>'+list(marks.map((a,j)=>({...a,name:({angle:'Angolo',dim:'Quota',guide:'Guida',surface:'Area e perimetro'})[a.type]+' '+(j+1)})),'mark',[['dropMark','Trash2','Rimuovi']])+
+ '<h3>Quote, guide e misure</h3>'+list(marks.map((a,j)=>({...a,name:({angle:'Angolo',dim:'Quota',guide:'Guida',surface:'Area e perimetro'})[a.type]+' '+(j+1)+(a.source?' · Collegata':a.anchors?' · '+a.anchors.filter(Boolean).length+'/'+a.points.length+' agganci':'')})),'mark',[['dropMark','Trash2','Rimuovi']])+
  '<p>Per aggiungere più elementi usa Maiusc oppure Multipla. I tag nascosti sono esclusi da rendering e computo.</p>'
 }
 export function paletteMenu(){

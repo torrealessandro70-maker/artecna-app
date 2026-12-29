@@ -7,8 +7,9 @@ import {lengthText} from '../units.js'
 
 const columns=[['before','Prima'],['demo','Demol.'],['new','Nuovo'],['after','Dopo']]
 const rows=[
-  ['length','Muri','m'],['net','Netto per lato','m²'],['volume','Muratura','m³'],
-  ['gross','Lordo per lato','m²'],['openings','Vani','m²'],['doors','Porte','cad'],
+  ['length','Muri in asse','m'],['net','Netto in asse','m²'],['volume','Muratura','m³'],
+  ['finishes','Finiture pareti','m²'],['jambs','Spallette','m²'],['heads','Intradossi architravi','m²'],
+  ['sills','Davanzali','m²'],['gross','Lordo in asse','m²'],['openings','Vani','m²'],['doors','Porte','cad'],
   ['windows','Finestre','cad'],['floors','Pavimenti','m²'],['paths','Percorsi','m'],
   ['faces','Superfici','m²'],['solids','Solidi','m³'],['objects','Oggetti','cad']
 ]
@@ -164,7 +165,7 @@ export function apriFasi(options){
     // Il filtro dei livelli può creare un nuovo array anche quando cambiano
     // soltanto la selezione o la vista. Le modifiche sostituiscono gli oggetti.
     q('#phaseStorey').textContent=activeStorey(scene)?.name||'Piano attivo'
-    if(previous&&previous.meta?.groups===scene.meta?.groups&&previous.items.length===scene.items.length&&
+    if(previous&&previous.meta?.groups===scene.meta?.groups&&previous.meta?.measureRules===scene.meta?.measureRules&&previous.items.length===scene.items.length&&
        previous.items.every((item,i)=>item===scene.items[i]))return
     q('#phaseMetrics').innerHTML=quantities(scene)
     previous=scene

@@ -126,10 +126,11 @@ export function targetAt(p,cam,scene,{exclude=[],only=[],faces=true,cut=false,se
 
 // Il muro poggia sul piano XY. Manteniamo il punto 3D separato per mostrare
 // l'aggancio esattamente sullo spigolo che l'utente ha indicato.
-export function wallTarget(p,cam,scene,opts){
+export function wallTarget(p,cam,scene,opts,withId=false){
   const hit=targetAt(p,cam,scene,{...opts,faces:false})
   if(!hit)return null
   const pos={x:hit.x,y:hit.y,hint:hit.hint}
+  if(withId)pos.id=hit.id
   if(!cam.plan&&Math.abs(hit.z)>epsilon)pos.raised=xyz(hit)
   return pos
 }

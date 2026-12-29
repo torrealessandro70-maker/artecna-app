@@ -172,6 +172,16 @@ function checkItems(s,ids){
  return ''
 }
 
+const index=k=>Number.isInteger(k)&&number(k,0,2047)
+function sourceOK(r){
+ return plain(r,['id','face'])&&key(r.id)&&
+   (index(r.face)||['side+','side-','a','b','top'].includes(r.face))
+}
+function anchorOK(r){
+ return r===null||plain(r,['id','i','j','t'])&&key(r.id)&&index(r.i)&&
+   (!('j'in r)&&!('t'in r)||index(r.j)&&r.i!==r.j&&number(r.t,0,1))
+}
+
 export function check(s){
  if(!plain(s,['name','items','meta','underlay'])||!text(s.name,90))return 'Il disegno deve avere un nome valido.'
  if('underlay'in s){
@@ -185,7 +195,12 @@ export function check(s){
  const ids=new Set(),issue=checkItems(s,ids)
  if(issue||!('meta'in s))return issue
  const m=s.meta
- if(!plain(m,['groups','tags','marks','scenes','parts','prices','storeys','activeStorey','demoUnit']))return 'Dati di progetto non supportati.'
+ if(!plain(m,['groups','tags','marks','scenes','parts','prices','storeys','activeStorey','demoUnit','measureRules']))return 'Dati di progetto non supportati.'
+ if('measureRules'in m){
+   const r=m.measureRules
+   if(!plain(r,['mode','limit','reveals'])||!['net','gross','limit'].includes(r.mode)||
+      !number(r.limit,.0001,10000)||!['deducted','all','none'].includes(r.reveals))return 'Criteri di misurazione non validi.'
+ }
  if('demoUnit'in m&&!['m2','m3'].includes(m.demoUnit))return 'Unità di demolizione non valida.'
  const primary=new Set(s.items.map(i=>i.id)),used=new Set()
  const invalid='Verifica gruppi, tag e componenti del disegno.'
@@ -225,7 +240,8 @@ export function check(s){
  const markIds=new Set(m.marks.filter(a=>a?.type!=='surface').map(a=>a?.id))
  for(const a of m.marks){
    if(a?.type==='surface'){
-     if(!plain(a,['id','type','points','area','perimeter','grossArea','storey'])||!key(a.id)||ids.has(a.id)||markIds.has(a.id)||
+     if(!plain(a,['id','type','points','area','perimeter','grossArea','storey','source'])||!key(a.id)||ids.has(a.id)||markIds.has(a.id)||
+        ('source'in a&&!sourceOK(a.source))||
         ('storey'in a&&!m.storeys?.some(l=>l.id===a.storey))||
         !list(a.points,1)||a.points.length!==1||!vec(a.points[0])||
         !number(a.area,0,1e6)||!a.area||!number(a.perimeter,0,2e6)||!a.perimeter||
@@ -234,8 +250,10 @@ export function check(s){
      markIds.add(a.id)
      continue
    }
-   if(!plain(a,['id','type','points','offset'])||!key(a.id)||!['guide','dim','angle'].includes(a.type)||
+   if(!plain(a,['id','type','points','offset','anchors'])||!key(a.id)||!['guide','dim','angle'].includes(a.type)||
       !list(a.points,3)||a.points.length!==(a.type==='angle'?3:2)||
+      ('anchors'in a&&(a.type==='guide'||!list(a.anchors,3)||a.points.length!==a.anchors.length||
+       !a.anchors.some(Boolean)||!a.anchors.every(anchorOK)))||
       !a.points.every(p=>pt(p)||a.type==='guide'&&vec(p))||
       a.type==='guide'&&distance3(...a.points)===0||!number(a.offset,-300,300))return 'Quota o guida non valida.'
  }

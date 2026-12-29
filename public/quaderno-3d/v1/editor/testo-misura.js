@@ -1,5 +1,5 @@
-// Le misure conservano il valore in metri e metri quadrati del momento
-// della copia. Cambiare l'unità dell'editor non modifica il testo incollato.
+// Le annotazioni collegate vengono ricalcolate nel modello. Le unità del
+// testo restano metri e metri quadrati anche cambiando l'unità dell'editor.
 const numero=new Intl.NumberFormat('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})
 const valore=n=>n>0&&n<.005?'< 0,01':numero.format(n)
 export function formatoMisura({area,grossArea,perimeter}){

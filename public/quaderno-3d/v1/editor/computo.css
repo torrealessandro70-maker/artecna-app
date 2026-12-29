@@ -89,6 +89,23 @@ dialog.q3dialog[open]{display:flex;flex-direction:column}
 .q3phase label{display:flex;gap:10px;align-items:center}
 .q3phase select{width:auto;margin:0;padding-block:7px}
 .q3scope{font-size:14px;color:#425b74;margin:8px 0 12px}
+.q3rules{display:flex;align-items:end;flex-wrap:wrap;gap:8px 14px;padding:12px 14px;background:#eff6ff;border:1px solid #c8dff8;border-radius:10px}
+.q3rules label{flex:1 1 235px;min-width:0;font-size:14px;color:#163e69}
+.q3rules label:has(input){flex:0 1 155px}
+.q3rules select,.q3rules input{margin-top:4px;padding-block:7px;border-color:#acc5df;font-size:15px}
+.q3rules input[aria-invalid=true]{border:2px solid #b64121}
+.q3rules p{flex-basis:100%;font-size:13px;color:#3d5977}
+.q3deductions{background:#e8f5f0;color:#125a4a;font-size:13px;border-radius:8px;margin-block:8px;padding:8px 12px}
+.q3compute .q3body .q3wallDetails{margin:9px 0;color:#13559e}
+.q3wallDetails div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,395px),1fr));gap:8px}
+.q3wallDetails section{border:1px solid #d5dfeb;border-radius:9px;padding:10px 12px;background:white;color:#234260}
+.q3wallDetails section p{display:flex;flex-wrap:wrap;justify-content:space-between;font-size:13px;gap:4px}
+.q3wallDetails strong{color:#115a9c}
+@media(max-width:700px){
+  .q3rules{padding:10px;gap:7px}
+  .q3rules label:has(input){flex:1 1 235px}
+  .q3rules select,.q3rules input{font-size:16px}
+}
 .q3breakdown{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,395px),1fr));gap:12px;margin-bottom:12px}
 .q3breakdown:empty{display:none}
 .q3breakdown section{background:#f3f7fb;border-radius:10px;padding:12px 14px;min-width:0}

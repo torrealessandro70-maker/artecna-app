@@ -119,7 +119,11 @@ test('Finiture · computo per formato e colore, con prezzi separati e compatibil
   assert.equal(old.id,'pavimento_pv_gres_sabbia')
   assert.match(old.description,/120 × 120/)
   const copies=Array.from({length:4},()=>project.fresh([floor])[0])
-  for(const copy of copies)copy.finish=finish()
+  // Quattro zone distinte. Le copie geometricamente sovrapposte sono detratte dal computo.
+  copies.forEach((copy,i)=>{
+    for(const point of copy.points)point.x+=4*(i+1)
+    copy.finish=finish()
+  })
   copies[1].color=copies[1].color.toUpperCase()
   copies[2].finish.width=.3
   copies[3].color='#bb2312'

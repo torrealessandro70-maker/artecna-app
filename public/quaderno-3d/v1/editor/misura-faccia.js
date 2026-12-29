@@ -1,9 +1,10 @@
 // Le misure usano i contorni del modello in metri, prima della proiezione,
 // della triangolazione per il disegno e degli eventuali tagli di vista.
 import {asMesh,planeArea} from './kernel.js'
-import {dist,wallCorners} from './geometry.js'
+import {dist} from './geometry.js'
 import {distance3,lineLength} from './project.js'
-import {wallJoins} from './render.js'
+import {preparaFianchi} from './fianchi.js'
+export {preparaFianchi}
 
 const EPS=1e-7
 const quota=({x,y},z)=>({x,y,z})
@@ -15,25 +16,24 @@ function misura(points){
   return {area,perimeter,points}
 }
 
-// wallCorners conosce i tagli espliciti. Per quelli automatici valgono gli
-// stessi limiti del disegno, accorciati in presenza di un vano vicino al nodo.
-function spigoli(w,scene,L){
-  if('cutA' in w||!scene?.items)return wallCorners(w)
-  const walls=scene.items.filter(i=>i.kind==='wall'&&i!==w&&(!w.id||i.id!==w.id))
-  const join=wallJoins([...walls,w])
-  const u={x:(w.b.x-w.a.x)/L,y:(w.b.y-w.a.y)/L},n={x:-u.y,y:u.x}
-  const cuts=[...(w.openings||[])].sort((a,b)=>a.at-b.at)
-  const first=cuts[0],last=cuts.at(-1)
-  const cutA=join(w,w.a,1,u,n,first?first.at-first.w/2:L/2)
-  const cutB=join(w,w.b,-1,u,n,last?L-last.at-last.w/2:L/2)
-  return wallCorners({...w,cutA,cutB})
+function contesto(w,scene){
+  const walls=(scene?.items||[]).filter(i=>i.kind==='wall')
+  const index=walls.findIndex(i=>i===w||w.id&&i.id===w.id)
+  if(index<0)walls.push(w)
+  else walls[index]=w
+  return preparaFianchi(walls)
 }
 
-function muro(w,fi,scene){
+export function spigoli(w,scene,L=dist(w.a,w.b),fianchi){
+  return L>EPS?(fianchi||contesto(w,scene)).spigoli(w):[]
+}
+
+function muro(w,fi,scene,fianchi){
   if(!['side+','side-','a','b','top'].includes(fi))return null
   const L=dist(w.a,w.b),base=w.z??0,top=base+w.h
   if(!(L>EPS))return null
-  const [ap,bp,bm,am]=spigoli(w,scene,L)
+  const flank=fianchi||contesto(w,scene)
+  const [ap,bp,bm,am]=flank.spigoli(w)
   const verticale=(a,b)=>[quota(a,base),quota(b,base),quota(b,top),quota(a,top)]
   let points
   if(fi==='top')points=[am,bm,bp,ap].map(p=>quota(p,top))
@@ -43,15 +43,17 @@ function muro(w,fi,scene){
 
   const result=misura(points)
   if(!result)return null
-  // Il perimetro segue il solo bordo esterno. Ogni vano incide sui fianchi
-  // e, se affiora, anche sul coronamento o sulla corrispondente testata.
+  // Il perimetro segue il bordo esterno. Le superfici dei fianchi, sia
+  // nette sia vuoto per pieno, escludono le parti coperte da altri muri.
+  if(fi==='side+'||fi==='side-'){
+    const {gross,net}=flank(w,fi)
+    return net>EPS*EPS?{...result,area:net,grossArea:gross,openingsArea:gross-net}:null
+  }
   let openingsArea=0
   for(const o of w.openings||[]){
     if(fi==='top'){
       if(o.sill+o.h>=w.h-EPS)openingsArea+=o.w*w.t
-    }else if(fi==='a'||fi==='b'){
-      if((fi==='a'?o.at:L-o.at)<=o.w/2+EPS)openingsArea+=o.h*w.t
-    }else openingsArea+=o.w*o.h
+    }else if((fi==='a'?o.at:L-o.at)<=o.w/2+EPS)openingsArea+=o.h*w.t
   }
   const grossArea=result.area,area=grossArea-openingsArea
   return area>EPS*EPS?{...result,area,grossArea,openingsArea}:null
@@ -59,9 +61,9 @@ function muro(w,fi,scene){
 
 // fi è pick.face(x,y). I cappelli di sezione e gli elementi privi di una
 // faccia del modello hanno indice nullo e non danno una misura.
-export function misuraFaccia(item,fi,scene){
+export function misuraFaccia(item,fi,scene,fianchi){
   if(!item||fi==null)return null
-  if(item.kind==='wall')return muro(item,fi,scene)
+  if(item.kind==='wall')return muro(item,fi,scene,fianchi)
   if(!Number.isInteger(fi)||fi<0)return null
   if(item.kind==='face')return fi===0?misura(item.points):null
   if(item.kind==='solid'&&item.h===0)
