@@ -4,7 +4,7 @@ import {esc,save,toast,modal,q} from '../ui.js'
 export const ambito=c=>c?.utente && c.nota ? JSON.stringify(['nota',c.utente,c.nota]) : 'questo-browser'
 const chiaveLocale='artecna.archivio3d.locale.v1'
 const locale=()=>{try{return localStorage.getItem(chiaveLocale)==='si'}catch{return false}}
-const errore='Archivio locale non disponibile. Scarica il modello con Salva.'
+const errore='Archivio locale non disponibile. Usa Modello JSON per una copia.'
 let connessione
 function database(){
   if(!connessione)connessione=new Promise((ok,no)=>{
@@ -53,7 +53,11 @@ export function pacchetto(scene){
 }
 export function apriVersione(r,scope){
   if(r.ambito!==scope)throw Error('Versione di un altro sopralluogo.')
-  const dati=JSON.parse(r.json)
+  return leggiPacchetto(r.json)
+}
+export function leggiPacchetto(json){
+  if(typeof json!=='string'||new Blob([json]).size>16e6)throw Error('Modello 3D non leggibile.')
+  const dati=JSON.parse(json)
   if(dati?.formato!=='ARTECNA-MODELLO-3'||!dati.scene)throw Error('Versione non valida.')
   const msg=check(dati.scene)
   if(msg)throw Error(msg)
@@ -66,7 +70,7 @@ export function archivio({leggi,ripristina}){
   const aggiorna=msg=>{
     stato=msg
     const node=q('#cadState')
-    if(node){node.title=msg;node.textContent=msg}
+    if(node&&!contesto?.sincronizza){node.title=msg;node.textContent=msg}
   }
   async function scrivi(s,titolo=''){
     const scope=ambito(contesto)
@@ -100,6 +104,7 @@ export function archivio({leggi,ripristina}){
     contesto=c;attivo=true
     try{
       const righe=await operazione(ambito(c))
+      if(c.sincronizza)return righe[0]
       if(righe.length)toast('Bozza disponibile in Organizza → Archivio 3D · '+data(righe[0]))
     }catch{toast(errore)}
   }
@@ -112,7 +117,8 @@ export function archivio({leggi,ripristina}){
     const s=leggi()
     const testata=contesto?[contesto.cantiere?.nome,contesto.nome].filter(Boolean).join(' · '):'Questo browser'
     const el=modal('Archivio 3D', '<p><strong>'+esc(testata)+'</strong></p>'+
-      '<p>Per passare da PC a tablet, trasferisci il file JSON e usa Apri sull’altro dispositivo. Le versioni restano in questo browser. Se ne cancelli i dati perderai le copie locali.</p>'+
+      (contesto?.sincronizza?'<p>Il sopralluogo contiene l’ultimo modello salvato. Aprilo con lo stesso account su PC, tablet o telefono. Le versioni qui sotto restano su questo dispositivo. Ripristina sostituisce anche il modello nel sopralluogo.</p>':
+      '<p>Le versioni restano in questo browser. Per trasferire il disegno usa Modello JSON. Se cancelli i dati del browser perderai le copie locali.</p>')+
       '<p>DXF e IFC includono tutti i piani e le fasi. Il JSON conserva le impostazioni del Quaderno.</p>'+
       '<p><button class="soft" data-file="json">Modello JSON</button> <button class="soft" data-file="dxf">Esporta DXF</button> <button class="soft" data-file="ifc">Esporta IFC</button></p>'+
       '<p role="status" id="archEsito"></p>'+
@@ -149,10 +155,15 @@ export function archivio({leggi,ripristina}){
     })
     for(const b of el.querySelectorAll('[data-riprendi]'))azione(b,async()=>{
       const row=rows[Number(b.dataset.riprendi)],next=apriVersione(row,scope)
-      if(!confirm('Ripristinare la versione del '+data(row)+'? Il modello corrente sarà conservato come bozza.'))return
+      if(!confirm('Ripristinare la versione del '+data(row)+'? Il modello corrente sarà conservato come bozza.'+(contesto?.sincronizza?' Sostituirai il modello nel sopralluogo.':'')))return
       if(leggi()!==s)throw Error('Il disegno è cambiato. Riapri l’archivio.')
       if(s.items.length||s.underlay||s.meta)await scrivi(s)
-      el.close();ripristina(next);toast('Versione ripristinata. Salva il file JSON per trasferirla.')
+      if(next.underlay){
+        const {pageImage}=await import('./base-pdf.js')
+        await pageImage(next.underlay.source)
+      }
+      if(leggi()!==s)throw Error('Il disegno è cambiato. Riapri l’archivio.')
+      el.close();ripristina(next);toast(contesto?.sincronizza?'Versione ripristinata. Attendi la conferma di salvataggio.':'Versione ripristinata.')
     })
   }
   return {apri,modifica,collega,invia}

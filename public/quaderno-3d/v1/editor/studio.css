@@ -223,6 +223,17 @@
 #studio .cadInput button:hover{background:#074989;color:white}
 #toast{pointer-events:none;bottom:72px}
 
+#studio .cadActions [data-sync] span{display:inline;font-size:12px}
+#studio .cadActions [data-sync=ok]{color:#87ebc6}
+#studio .cadActions [data-sync=errore]{background:#923017;color:white}
+@media(max-width:1180px){
+ #studio .cadActions [data-sync]{min-width:60px;justify-content:center;padding-inline:4px}
+ #studio .cadActions [data-sync] svg{display:none}
+}
+@media(max-width:375px){
+ #studio .cadActions:has([data-sync]) button{padding-inline:3px}
+}
+
 @media(max-height:700px) and (min-width:801px){
  #studio{--file-h:39px;--tools-h:61px}
  #cadTools{grid-auto-rows:minmax(42px,1fr);gap:1px}

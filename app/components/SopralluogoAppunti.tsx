@@ -19,6 +19,7 @@ import { flushSync, createPortal } from "react-dom";
 import { MousePointer2, Move, Hand, Ruler, ScanLine, Scissors, FlipHorizontal, CopyPlus, MoveUpRight, Pentagon, Scale, Grid2x2, Magnet, Axis3D, Compass, CornerDownRight, ZoomIn, ZoomOut, Undo2, Redo2, Merge, Split } from 'lucide-react'
 import VistaQuaderno3D from './quaderno/VistaQuaderno3D'
 import { SceltaQuaderno, CambioQuaderno } from './quaderno/SceltaQuaderno'
+import { conModello, creaModello, leggiModello, verificaModello, type Modello3D } from './quaderno/modelloSopralluogo3d'
 import { geometria3d } from './quaderno/geometria3d'
 import { ComandiPro, DisegnoIcon, GruppiPro, VistaPro, useVistaPro } from './quaderno/QuadernoPro'
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -5848,6 +5849,11 @@ const panStartRef = useRef({
   const checklistDaFocalizzareRef = useRef<string | null>(null);
   const notaVisibile = integrato || mostraAppuntiSopralluogo;
   const [utenteQuaderno, setUtenteQuaderno] = useState('')
+  const modelloNotaRef = useRef<unknown>(undefined)
+  const originale2DRef = useRef<{ titolo: string; disegni: PaginaQuadernoNota[] } | null>(null)
+  const [modelloIniziale, setModelloIniziale] = useState<unknown>(undefined)
+  const riapri3DRef = useRef('')
+  const bozzaInPausaRef = useRef(false)
   const [foglio3D, setFoglio3D] = useState<ReturnType<typeof geometria3d> | null>(null)
   const [modalita, setModalita] = useState<'scelta' | '2d' | '3d'>('scelta')
   const scegli = sceltaQuadernoAperta && modalita === 'scelta'
@@ -5859,17 +5865,60 @@ const panStartRef = useRef({
     setModalita('scelta')
   }
   function tornaAlFoglio(daSalvare: boolean) {
+    bozzaInPausaRef.current = daSalvare
     onPausa3D?.(daSalvare)
     setModalita('2d')
   }
-  function apriFoglio3D() {
+  async function apriFoglio3D() {
     if (sceltaQuadernoAperta !== undefined && (!sceltaQuadernoAperta || !pronto || caricatoPdfRef.current.id !== documentoId)) return
+    if (foglio3D && bozzaInPausaRef.current) { setModalita('3d'); return }
+    if (sceltaQuadernoAperta && !progettoQuadernoId) {
+      // Un altro dispositivo può aver salvato mentre il 2D era ancora aperto.
+      const versione = versioneNotaRef.current
+      const lettura = caricatoPdfRef.current
+      const prima = JSON.stringify(contenutoCorrenteRef.current())
+      try {
+        const { data, error } = await supabase.from('note_sopralluogo').select('updated_at')
+          .eq('sopralluogo_id', documentoId).eq('user_id', utenteQuaderno).maybeSingle()
+        if (documentoAttivoRef.current !== documentoId || caricatoPdfRef.current !== lettura || !lettura.pronto) return
+        if (error) throw error
+        if (versione === versioneNotaRef.current && (data?.updated_at ?? null) !== versione) {
+          if (quadernoDirty || salvataggioPromiseRef.current || prima !== JSON.stringify(contenutoCorrenteRef.current())) {
+            window.alert('Il sopralluogo è cambiato su un altro dispositivo. Controlla prima le modifiche in 2D.')
+            return
+          }
+          riapri3DRef.current = documentoId
+          setFoglio3D(null)
+          setPronto(false)
+          setRicaricaNota(n => n + 1)
+          return
+        }
+      } catch {
+        window.alert('Non riesco a verificare il modello. Controlla la connessione e riprova.')
+        return
+      }
+      if (foglio3D) { setModalita('3d'); return }
+      setModelloIniziale(modelloNotaRef.current)
+    }
     setModalita('3d')
-    if (foglio3D) return
     const pagine = paginePerSalvataggio(pagineQuaderno, paginaCorrenteIndex,
       { disegni, layers, scaleCalibration }, { workspaceCadEntities })
     setFoglio3D(geometria3d(pagine, paginaCorrenteIndex))
   }
+  useEffect(() => {
+    if (!sceltaQuadernoAperta || riapri3DRef.current !== documentoId) { riapri3DRef.current = ''; return }
+    if (!pronto || richiamoAperto || richiamoIncerto) return
+    const id = requestAnimationFrame(() => {
+      riapri3DRef.current = ''
+      const pagine = paginePerSalvataggio(pagineQuaderno, paginaCorrenteIndex,
+        { disegni, layers, scaleCalibration }, { workspaceCadEntities })
+      setModelloIniziale(modelloNotaRef.current)
+      setFoglio3D(geometria3d(pagine, paginaCorrenteIndex))
+      setModalita('3d')
+    })
+    return () => cancelAnimationFrame(id)
+  }, [pronto, sceltaQuadernoAperta, richiamoAperto, richiamoIncerto, documentoId, pagineQuaderno, paginaCorrenteIndex,
+    disegni, layers, scaleCalibration, workspaceCadEntities])
   const vistaPro = useVistaPro(quadernoContainerRef, notaVisibile && !richiestaExportPdf)
   const coordinatePro = useRef<HTMLSpanElement>(null)
   const pannelliPro = [toolbarEspansa, foglioPanelAperto, layerPanelAperto, proprietaPanelAperto]
@@ -6297,6 +6346,8 @@ useEffect(() => {
       caricatoPdfRef.current = { id: documentoId, pronto: false, presente: false };
       setRichiamoAperto(false); setRichiamoIncerto(true); richiamoIncertoRef.current = true;
       versioneNotaRef.current = null;
+      modelloNotaRef.current = undefined;
+      originale2DRef.current = null;
       setNotaId(null);
       firmaPersistitaRef.current = null;
       setStato("Caricamento nota…");
@@ -6319,7 +6370,12 @@ useEffect(() => {
       ]);
 
       setPaginaCorrenteIndex(0);
-            setBackgroundTransform(createDefaultBackgroundTransform());
+      setBackgroundTransform(createDefaultBackgroundTransform());
+      setWorkspacePosterImages([]);
+      setScaleCalibration(null);
+      setPageLayout(createQuadernoPageLayout());
+      setColonneWorkspace(2);
+      setLayers(DEFAULT_QUADERNO_LAYERS.map(layer => ({ ...layer })));
 
       setZoomSfondo(1);
       setSfondoX(0);
@@ -6363,6 +6419,16 @@ useEffect(() => {
         return;
       }
       if (data) {
+        if (!progettoQuadernoId) {
+          modelloNotaRef.current = leggiModello(data.disegni)
+          if (Array.isArray(data.disegni)) {
+            data.disegni = conModello(data.disegni, undefined)
+            // Salvataggio solo 3D: conserva le pagine prima delle normalizzazioni
+            // dell'editor e della risoluzione locale degli sfondi privati.
+            if (Array.isArray(data.disegni[0]?.disegni))
+              originale2DRef.current = { titolo: data.titolo ?? '', disegni: structuredClone(data.disegni) }
+          }
+        }
         data.disegni = await risolviSorgentiPrivate(data.disegni, supabase, sorgentiPrivateRef.current);
         if (!attivo) return;
         versioneNotaRef.current = data.updated_at || null;
@@ -6508,6 +6574,7 @@ setPageLayout(
 );
           setDisegni(primaPagina?.disegni || []);
           setSfondoDisegno(primaPagina?.sfondoDisegno || null);
+          setBackgroundTransform(primaPagina?.backgroundTransform ?? createDefaultBackgroundTransform());
           setZoomSfondo(primaPagina?.zoomSfondo ?? 1);
           setOggettiGrafici(primaPagina?.oggettiGrafici || []);
 setScaleCalibration(
@@ -6626,12 +6693,16 @@ setWorkspaceCadEntities([])
 
   ]);
 
-  const preparaContenuto = () => ripristinaSorgentiPrivate({
-    titolo: titolo.trim(), testo, checklist, analisi_ai: analisiAi,
-    disegni: paginePerSalvataggio(pagineQuaderno, paginaCorrenteIndex,
-      { disegni, sfondoDisegno, zoomSfondo, oggettiGrafici, layers, backgroundTransform, scaleCalibration, pageLayout },
-      { workspaceCadEntities, workspacePosterImages, workspaceColumns: colonneWorkspace }),
-  }, sorgentiPrivateRef.current);
+  const preparaContenuto = () => {
+    const nota = ripristinaSorgentiPrivate({
+      titolo: titolo.trim(), testo, checklist, analisi_ai: analisiAi,
+      disegni: paginePerSalvataggio(pagineQuaderno, paginaCorrenteIndex,
+        { disegni, sfondoDisegno, zoomSfondo, oggettiGrafici, layers, backgroundTransform, scaleCalibration, pageLayout },
+        { workspaceCadEntities, workspacePosterImages, workspaceColumns: colonneWorkspace }),
+    }, sorgentiPrivateRef.current)
+    if (!progettoQuadernoId) nota.disegni = conModello(nota.disegni, modelloNotaRef.current)
+    return nota
+  }
   const firmaPersistitaRef = useRef<string | null>(null);
   useEffect(() => {
     if (!progettoQuadernoId || !pronto) return;
@@ -6649,12 +6720,13 @@ setWorkspaceCadEntities([])
   contenutoCorrenteRef.current = preparaContenuto;
 
   const salvataggioPromiseRef = useRef<Promise<string | null> | null>(null);
-  const eseguiSalvataggioNota = async (mostraConferma = true) => {
+  type Invio3D = { modello: Modello3D; errore?: string }
+  const eseguiSalvataggioNota = async (mostraConferma = true, invio?: Invio3D) => {
     if (richiestaExportPdf || !documentoId || !pronto || salvataggioInCorsoRef.current || richiamoAperto || richiamoBusyRef.current || richiamoIncertoRef.current) return null;
+    const contenuto = structuredClone(contenutoCorrenteRef.current());
+    const versioneIniziale = versioneNotaRef.current
     salvataggioInCorsoRef.current = true;
     setSalvataggioInCorso(true);
-    const contenuto = structuredClone(contenutoCorrenteRef.current());
-    const firma = JSON.stringify(contenuto);
     setStato('Salvataggio…');
     try {
       const { data: userData, error: authError } = await supabase.auth.getUser();
@@ -6662,8 +6734,22 @@ setWorkspaceCadEntities([])
       if (!userData.user) throw new Error('Accedi per salvare il Quaderno');
       let data: { id: string; updated_at: string };
       if (!progettoQuadernoId) {
+        if (utenteQuaderno !== userData.user.id || documentoAttivoRef.current !== documentoId ||
+            !caricatoPdfRef.current.pronto || versioneIniziale !== versioneNotaRef.current)
+          throw Error('Riapri il sopralluogo con lo stesso account.')
+        if (invio) contenuto.disegni = conModello(contenuto.disegni, invio.modello)
+        const originale = invio && !quadernoDirty ? originale2DRef.current : null
+        const documento = originale && invio
+          ? { ...contenuto, titolo: originale.titolo, disegni: conModello(originale.disegni, invio.modello) }
+          : contenuto
         // Unico writer per la nota: crea se assente o aggiorna la versione esatta.
-        data = await rpcQuaderno(supabase, 'salva_nota_quaderno', { p_sopralluogo: documentoId, p_documento: contenuto, p_versione: versioneNotaRef.current });
+        data = await rpcQuaderno(supabase, 'salva_nota_quaderno', { p_sopralluogo: documentoId, p_documento: documento, p_versione: versioneNotaRef.current });
+        if (documentoAttivoRef.current !== documentoId || !caricatoPdfRef.current.pronto || versioneIniziale !== versioneNotaRef.current) return null
+        if (invio) {
+          verificaModello(data, utenteQuaderno, documentoId, invio.modello)
+          modelloNotaRef.current = invio.modello
+        }
+        if (!originale) originale2DRef.current = null
       } else if (inPreventivo) {
         // Il progetto esiste già. Non ricrearlo né sovrascrivere una versione più recente.
         if (!versioneNotaRef.current || documentoAttivoRef.current !== documentoId || importazioneFile) {
@@ -6710,12 +6796,20 @@ setWorkspaceCadEntities([])
       }
       setNotaId(data.id);
       firmaPersistitaRef.current = JSON.stringify(ripristinaSorgentiPrivate(contenuto, sorgentiPrivateRef.current));
-      const altreModifiche = JSON.stringify(contenutoCorrenteRef.current()) !== JSON.stringify(ripristinaSorgentiPrivate(contenuto, sorgentiPrivateRef.current));
+      const altreModifiche = JSON.stringify(contenutoCorrenteRef.current()) !== firmaPersistitaRef.current;
       setQuadernoDirty(altreModifiche);
       setStato(altreModifiche ? 'Salvato; restano modifiche pendenti' : progettoQuadernoId ? 'Progetto salvato' : mostraConferma ? 'Nota salvata' : 'Salvata automaticamente');
       if (progettoQuadernoId) onProgettoSalvato?.();
       return data.id as string;
     } catch (error) {
+      if (invio) {
+        const codice = (error as { code?: string })?.code
+        invio.errore = codice === '40001' ? 'Conflitto. Il sopralluogo è cambiato altrove. Chiudi e riaprilo per leggere la versione aggiornata.' :
+          codice === '22023' ? 'Sopralluogo troppo grande. Riduci il modello o gli sfondi.' :
+          'Salvataggio 3D non confermato. Verifica la connessione e riprova.'
+        setStato(invio.errore)
+        return null
+      }
       setQuadernoDirty(true);
       if (!progettoQuadernoId && (error as { code?: string }).code === '40001') {
         richiamoIncertoRef.current = true; setRichiamoIncerto(true); setRichiamoAperto(true);
@@ -6734,10 +6828,10 @@ setWorkspaceCadEntities([])
     }
   };
 
-  const salvaNota = (mostraConferma = true) => {
+  const salvaNota = (mostraConferma = true, invio?: Invio3D) => {
     if (salvataggioPromiseRef.current) return salvataggioPromiseRef.current;
     if (passaggioPreventivoRef.current && mostraConferma) return Promise.resolve(null);
-    const promessa = eseguiSalvataggioNota(mostraConferma);
+    const promessa = eseguiSalvataggioNota(mostraConferma, invio);
     salvataggioPromiseRef.current = promessa;
     const liberaSalvataggio = () => {
       if (salvataggioPromiseRef.current === promessa) salvataggioPromiseRef.current = null;
@@ -6745,6 +6839,17 @@ setWorkspaceCadEntities([])
     void promessa.then(liberaSalvataggio, liberaSalvataggio);
     return promessa;
   };
+  const salvaModello = async (json: string, base?: string) => {
+    const invio: Invio3D = { modello: creaModello(json) }
+    if (salvataggioPromiseRef.current) await salvataggioPromiseRef.current
+    if (base !== (modelloNotaRef.current as Modello3D | undefined)?.revisione)
+      throw Error('Conflitto. Riapri il sopralluogo per leggere il modello aggiornato.')
+    if (progettoQuadernoId || !sceltaQuadernoAperta || documentoAttivoRef.current !== documentoId ||
+        !caricatoPdfRef.current.pronto || salvataggioPromiseRef.current || !await salvaNota(false, invio) ||
+        modelloNotaRef.current !== invio.modello)
+      throw Error(invio.errore || 'Salvataggio sospeso. Controlla il sopralluogo e riprova.')
+    return invio.modello.revisione
+  }
   const vaiAlPreventivo = async () => {
     if (!inPreventivo || !preventivo?.onSviluppaPreventivo || !pronto || passaggioPreventivoRef.current ||
       fileOccupatoRef.current || allegatiInCorsoRef.current || richiamoIncertoRef.current || salvataggioInCorsoRef.current) return;
@@ -7402,7 +7507,7 @@ return (<>
     passaAl2D={sceltaQuadernoAperta ? tornaAlFoglio : undefined}
     collegamento={sceltaQuadernoAperta && utenteQuaderno ? {
       utente: utenteQuaderno, nota: documentoId, nome: sopralluogoAperto.cliente || 'Sopralluogo',
-      cantiere: cantiereQuaderno, db: supabase,
+      cantiere: cantiereQuaderno, db: supabase, modello: modelloIniziale, salvaModello,
       inserisci: riepilogo => {
         if (documentoAttivoRef.current !== documentoId || !pronto || richiamoAperto) throw Error('Sopralluogo non disponibile.')
         if (testo.includes(riepilogo)) throw Error('Questo computo è già negli appunti.')

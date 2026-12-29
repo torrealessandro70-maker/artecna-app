@@ -20,7 +20,7 @@ export function SceltaQuaderno({ pronto, stato, apri2D, apri3D }: Cambio & { sta
         <span>Modella muri e aperture, applica finiture e calcola le quantità.</span>
       </button>
     </div>
-    <p>Puoi cambiare in qualsiasi momento. In 3D puoi importare una copia delle stanze rettangolari calibrate del foglio attivo. Salva il modello 3D separatamente dagli appunti.</p>
+    <p>Puoi cambiare in qualsiasi momento. In 3D puoi importare una copia delle stanze rettangolari calibrate del foglio attivo. Il 3D si salva nel sopralluogo. Riaprilo con lo stesso account su PC, tablet o telefono.</p>
     {!pronto && <p role="status">{stato || 'Apertura del sopralluogo…'}</p>}
   </section>
 }

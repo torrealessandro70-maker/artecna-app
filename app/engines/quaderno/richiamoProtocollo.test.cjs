@@ -79,6 +79,12 @@ test('handler reali editor: conflitto, Annulla, blocco salvataggio e riconciliaz
  salvataggioInCorsoRef:{current:false},richiamoBusyRef:{current:false},richiamoIncertoRef:{current:false},versioneNotaRef:{current:null},
  preparaContenuto:()=>structuredClone(doc),supabase:h.client,rpcQuaderno:ops.rpcQuaderno,archivioOperazioni:h.archivio,chiaveOperazione:ops.chiaveOperazione,
  setSalvataggioInCorso(){},setStato:v=>{message=v},setQuadernoDirty(){},setRichiamoIncerto(){},setRichiamoAperto(){},setBozzaSeparata(){},erroreQuaderno:e=>[e.code,e.message].join(' ')};
+ Object.assign(ctx,{
+   utenteQuaderno:u, documentoAttivoRef:{current:s1}, caricatoPdfRef:{current:{id:s1,pronto:true}},
+   richiestaExportPdf:undefined, passaggioPreventivoRef:{current:false}, salvataggioPromiseRef:{current:null},
+   contenutoCorrenteRef:{current:ctx.preparaContenuto},
+ });
+ ctx.eseguiSalvataggioNota=bind('eseguiSalvataggioNota',ctx);
  const save=bind('salvaNota',ctx);a.equal(await save(),null);a(ctx.richiamoIncertoRef.current);a(message.includes('40001'));a((await h.archivio.leggi(ops.chiaveOperazione(u,s1))).conflitto);
  // Annulla del pannello cambia soltanto l'apertura; il ref conflitto resta vero.
  ctx.richiamoAperto=false;const calls=h.calls.length;a.equal(await bind('salvaNota',ctx)(),null);a.equal(h.calls.length,calls);

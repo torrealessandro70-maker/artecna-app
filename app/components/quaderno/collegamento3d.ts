@@ -8,6 +8,8 @@ export type Collegamento3D = {
   nome: string
   cantiere?: { id: string; nome: string }
   db: SupabaseClient
+  modello?: unknown
+  salvaModello?: (json: string, base?: string) => Promise<string>
   inserisci: (testo: string) => void
 }
 
@@ -16,6 +18,12 @@ export const chiaveVariante = (utente: string, cantiere: string) => 'artecna:com
 export async function eseguiRichiesta(c: Collegamento3D, r: Record<string, unknown>, attivo: () => boolean) {
   const {data} = await c.db.auth.getUser()
   if (!attivo() || data.user?.id !== c.utente) throw Error('Riapri il sopralluogo per continuare.')
+  if (r.azione === 'salva3d') {
+    if (typeof r.json !== 'string' || !c.salvaModello || r.nota !== c.nota || r.utente !== c.utente)
+      throw Error('Riapri il sopralluogo per salvare.')
+    if (r.base !== undefined && typeof r.base !== 'string') throw Error('Versione del modello non valida.')
+    return c.salvaModello(r.json, r.base)
+  }
   if (r.azione === 'prezzi' && typeof r.testo === 'string' && r.testo.length <= 180) {
     const termini = r.testo.toLowerCase().trim().split(/\s+/)
     const voci = r.fonte === 'SIC24' ? await leggiPrezzarioSic24(c.db) : await leggiListinoManuale(c.db)

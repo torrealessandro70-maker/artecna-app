@@ -6,11 +6,14 @@ import {studio} from './editor/studio.js'
 const integrato=window.parent!==window
 const avvisa=tipo=>{if(integrato)window.parent.postMessage({tipo},location.origin)}
 const termina=()=>{dirty.clear();avvisa('quaderno3d:chiuso')}
-function esci(){
+let collegato=false
+async function esci(){
   const dialog=q('dialog[open]:not(#cadLevels):not(#cadPhases)')
   if(dialog){if(dialog.dispatchEvent(new Event('cancel',{cancelable:true})))dialog.close();return}
   if(q('#lab').classList.contains('expanded')){q('#expand').click();return}
+  if(collegato)await editor.inviaModello()
   if(!dirty.size)return termina()
+  if(collegato)return modal('Chiudere il 3D?','<p>Alcune modifiche non sono salvate nel sopralluogo. Puoi tornare al disegno e riprovare o conservare una copia da Organizza → Archivio 3D.</p>','Esci senza salvare',termina)
   modal('Chiudere il 3D?','<p>Ci sono modifiche non salvate. Usa <strong>Salva</strong> per conservare il progetto sul dispositivo prima di uscire. Il Quaderno originale resterà invariato.</p>','Esci senza salvare',termina)
 }
 q('#esci').hidden=!integrato
@@ -19,7 +22,7 @@ q('#esci').onclick=esci
 q('#help').innerHTML=icon('circle-question-mark')
 q('#help').onclick=()=>modal('Quaderno 3D · Strumenti',
   '<h3>Dal rilievo al preventivo</h3><p>In Disegna importa la pianta PDF, calibrala e premi Riconosci muri. Verifica la proposta prima di inserirla. In Modifica trovi Modellazione per lavorare su muri e solidi. Per più materiali sulla stessa faccia usa Dividi faccia.</p>'+
-  '<p>In Organizza trovi Ambienti, Tavole, Preventivo e Archivio 3D. Rivedi le misure e i prezzi prima di trasferire il computo. Dal sopralluogo puoi consultare i listini. Apri dal cantiere per preparare una variante. Archivio conserva le bozze nel browser. Per passare a un altro dispositivo usa Salva e porta con te il file JSON.</p>'+
+  '<p>In Organizza trovi Ambienti, Tavole, Preventivo e Archivio 3D. Rivedi le misure e i prezzi prima di trasferire il computo. Dal sopralluogo puoi consultare i listini. Apri dal cantiere per preparare una variante. Il modello si salva automaticamente nel sopralluogo. Quando leggi Salvato, puoi riaprire lo stesso sopralluogo con il tuo account da PC, tablet o telefono. Archivio conserva la cronologia locale e permette di esportare una copia.</p>'+
   '<p>In Visualizza usa Foto e rilievo per ricostruire una stanza con misure note o confrontare le finiture. Rendering apre il visore con luci e materiali.</p>'+
   '<h3>Barra degli strumenti</h3><p>Apri Tutti → Personalizza barra. Seleziona i comandi da tenere a vista. Trascina le righe della lista o usa le frecce e premi Salva barra. Puoi anche trascinare i pulsanti direttamente sulla barra con il mouse. Tutti resta accessibile e Ripristina recupera la disposizione iniziale.</p>'+
   '<h3>Trasforma in muro</h3><p>In Pianta 2D usa Seleziona e trascina un riquadro, oppure attiva Multipla e tocca le pareti una per volta. In presenza di una linea sopra un solido, Alt permette di scegliere la linea. La conferma vale per tutta la selezione. I muri obliqui mantengono le estremità inclinate e i tratti di ritorno. Le aperture devono stare fra i due spigoli più interni del tratto. Le forme rosse restano invariate e puoi ritrovarle con Da verificare. Rettifica e trasforma corregge gli scarti entro 5 mm per vertice con una variazione massima del 2% di area. </p><p>Seleziona una o più linee, facce o pareti estruse e scegli Trasforma in muro nella barra di selezione o in Modifica. Controlla in anteprima i tratti e le misure. Gli elementi non riconosciuti restano invariati. In alternativa tocca la parete con Porta o Finestra e indica la distanza del centro del vano dal punto A. Con Ctrl+Z annulli tutta la trasformazione.</p><h3>Apertura della porta</h3><p>In Pianta 2D scegli Seleziona e tocca la porta o il suo arco. Nelle proprietà della porta scegli Anta per passare da Piena a Vetro trasparente o Vetro satinato. Puoi scegliere anche prima della posa. Nella barra o nelle proprietà usa Inverti direzione per cambiare il verso e Cerniere DX/SX per spostare il perno sull’altro stipite. Puoi combinare i due comandi. Il modello e la stampa conservano entrambe le scelte.</p><h3>Metro e guide</h3><p>Con Metro (T) misura fra due punti. Con Crea quota o Quota (N), aggancia i punti alla geometria per seguirne le modifiche. I punti liberi e le vecchie annotazioni senza riferimento restano fissi. In Struttura puoi verificare gli agganci. Con Metro guida (Maiusc + T) indica la partenza, punta nella direzione voluta e digita una distanza, ad esempio 60cm. Invio crea una guida perpendicolare alla fine del tratto. Scegli Lungo il tratto prima di confermare per prolungare invece la linea misurata. Entrambi gli strumenti mostrano Orto ON/OFF in alto a destra. Premi il pulsante o F8 anche fra il primo e il secondo punto. Le guide si salvano con il modello.</p>'+
@@ -74,12 +77,12 @@ q('#help').onclick=()=>modal('Quaderno 3D · Strumenti',
   '<h3>Livelli</h3><p>Apri Livelli accanto a Libreria. Puoi lasciarlo aperto mentre disegni. Trascina il titolo per spostarlo e l’angolo in basso a destra per ridimensionarlo. Chiudi con la X o premendo di nuovo Livelli. In Piani crea un piano e indica la quota rispetto allo zero. Attiva cambia il piano di lavoro. Seleziona lo attiva e seleziona i suoi elementi visibili. Premi Assegna su un altro piano per trasferirvi la selezione, compresi i gruppi e i vani dei muri. Le misure in verticale partono dalla quota del piano. Vista edificio riunisce i piani accesi in 3D. Le guide e le quote di riferimento sono condivise tra i piani. In Livelli → Pianta PDF scegli il piano e la categoria e premi Assegna PDF. Per visualizzarla ovunque scegli Tutti i piani e Nessuna categoria.</p>'+
   '<h3>Categorie</h3><p>In Livelli → Categorie premi Seleziona per scegliere gli elementi della categoria visibili sul piano attivo. Puoi cambiare scheda mantenendo la selezione. Assegna aggiunge gli elementi alla categoria senza togliere le altre assegnazioni. Rimuovi toglie solo il collegamento. Le categorie corrispondono ai tag di Struttura. Il computo considera tutti i piani accesi ed esclude le categorie nascoste.</p>'+
   '<h3>Nascondi e Mostra</h3><p>Seleziona gli elementi e premi Nascondi. Per recuperarli usa Mostra o Mostra tutto nel menu Visualizza. La visibilità manuale è salvata nel modello. Gli elementi nascosti manualmente restano nel computo.</p>'+
-  '<h3>Computo e salvataggio</h3><p>Le finiture seguono le facce dei muri e i relativi raccordi. In Computo scegli Netto dei vani, Vuoto per pieno o una soglia in m² per singolo vano. Nel Dettaglio delle facce confronti lordo, netto e quantità in computo. Gli imbotti sono calcolati una sola volta per lo spessore del muro. Puoi conteggiarli per i vani detratti, per tutti o escluderli. Le sovrapposizioni fra elementi dello stesso tipo e fase sullo stesso piano si detraggono automaticamente per le superfici piane, le murature e i solidi estrusi. Verifica gli incroci tra mesh importate. Premi Applica modifiche e salva il modello per conservare i criteri e i prezzi. Apri importa un modello JSON o una stanza rettangolare calibrata da un file .artecna. Salva scarica il modello con le quote, le scene del disegno e i prezzi sul dispositivo. Il Quaderno originale resta separato. Per le fotocamere del visore usa la sua esportazione.</p>'+
+  '<h3>Computo e salvataggio</h3><p>Le finiture seguono le facce dei muri e i relativi raccordi. In Computo scegli Netto dei vani, Vuoto per pieno o una soglia in m² per singolo vano. Nel Dettaglio delle facce confronti lordo, netto e quantità in computo. Gli imbotti sono calcolati una sola volta per lo spessore del muro. Puoi conteggiarli per i vani detratti, per tutti o escluderli. Le sovrapposizioni fra elementi dello stesso tipo e fase sullo stesso piano si detraggono automaticamente per le superfici piane, le murature e i solidi estrusi. Verifica gli incroci tra mesh importate. Premi Applica modifiche e salva il modello per conservare i criteri e i prezzi. Apri importa un modello JSON o una stanza rettangolare calibrata da un file .artecna. Salva aggiorna il sopralluogo con il modello, le quote, le scene e i prezzi. Fuori dal sopralluogo scarica il file sul dispositivo. Per le fotocamere del visore usa la sua esportazione.</p>'+
   '<h3>Tastiera</h3><p>V seleziona, L traccia, Q crea un rettangolo, E attiva Spingi/Tira, Esc interrompe. Usa le frecce destra e sinistra per bloccare X e Y. Con Linea e Sposta, la freccia su blocca Z. Freccia giù libera gli assi. Ctrl+Z annulla, Ctrl+Y ripete, Ctrl+D duplica e Ctrl+S salva. Il tasto Tutti mostra gli altri strumenti.</p>')
 let original=null,hasPage=false,loading=false
 function choose(data){
   scegliStanza(data,r=>{
-    try{editor.importRoom(r)}
+    try{return editor.importRoom(r)}
     catch(e){q('#importError').textContent=e.message;return false}
   })
 }
@@ -118,18 +121,36 @@ q('#torna').onclick=()=>{
 }
 const editor=studio({initial:defaultRoom(),preview,choose,validRoom})
 let ricevuto=false
-if(integrato)window.addEventListener('message',event=>{
+if(integrato)window.addEventListener('message',async event=>{
   if(event.origin!==location.origin||event.source!==window.parent)return
   const {tipo,fogli}=event.data||{}
   if(tipo==='quaderno3d:esci')return esci()
   if(tipo!=='quaderno3d:apri'||ricevuto)return
-  ricevuto=true;avvisa('quaderno3d:pronto')
+  ricevuto=true
+  let proposta=false
+  if(event.data.sopralluogo&&event.data.archivio){
+    collegato=!!event.data.archivio.sincronizza
+    try{proposta=await editor.collega(event.data.archivio)}
+    catch{
+      avvisa('quaderno3d:pronto')
+      modal('Impossibile aprire il modello','<p>Il 3D salvato non è leggibile con questa versione. Il salvataggio è bloccato per conservare l’originale. Aggiorna la pagina e riprova.</p>','Torna al 2D').addEventListener('close',termina,{once:true})
+      return
+    }
+  }
+  avvisa('quaderno3d:pronto')
   if(event.data.sopralluogo){
-    if(event.data.archivio)editor.collega(event.data.archivio)
     const pausa=document.createElement('button')
     pausa.id='passa2d';pausa.className='soft';pausa.textContent='Passa al 2D'
     pausa.title='Torna agli appunti mantenendo aperto il modello'
-    pausa.onclick=()=>window.parent.postMessage({tipo:'quaderno3d:pausa',daSalvare:dirty.size>0},location.origin)
+    pausa.onclick=async()=>{
+      if(event.data.archivio?.sincronizza){
+        pausa.disabled=true
+        const ok=await editor.inviaModello()
+        pausa.disabled=false
+        if(!ok)return
+      }
+      window.parent.postMessage({tipo:'quaderno3d:pausa',daSalvare:dirty.size>0},location.origin)
+    }
     q('#esci').before(pausa)
     let stanze=0;try{if(fogli?.length)stanze=stanzeDaFogli(fogli).stanze.length}catch{toast('Impossibile leggere il foglio. Puoi usare il disegno 3D.')}
     if(!stanze)return
@@ -142,7 +163,7 @@ if(integrato)window.addEventListener('message',event=>{
   hasPage=true
   q('#pagina').hidden=false
   q('#pagina').onclick=mostra
-  mostra()
+  if(!proposta&&!event.data.archivio?.modello)mostra()
 })
 // Il canale è pronto anche se l'immagine del marchio sta ancora caricando.
 avvisa('quaderno3d:disponibile')
