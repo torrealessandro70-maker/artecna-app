@@ -1,3 +1,4 @@
+import { osservaRisposta } from './trafficoArtecna'
 import { createClient } from '@supabase/supabase-js'
 
 export function configurazioneDesktop() {
@@ -29,8 +30,14 @@ const config = configurazioneDesktop()
 // i rinnovi e conserva la sessione se la rete si interrompe.
 const richiesta: typeof fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input, config.url)
-  if (url.origin !== new URL(config.url).origin || !url.pathname.startsWith('/auth/v1/'))
-    return fetch(input, init)
+  if (url.origin !== new URL(config.url).origin) return fetch(input, init)
+  if (!url.pathname.startsWith('/auth/v1/')) {
+    const risposta = await fetch(input, init)
+    if (process.env.NEXT_PUBLIC_ARTECNA_LAB_MODE !== 'true' &&
+        (url.pathname.startsWith('/rest/v1/') || url.pathname.startsWith('/storage/v1/')))
+      osservaRisposta(input, init, risposta)
+    return risposta
+  }
   const rinnovo = url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'refresh_token'
   const segnale = init?.signal ?? (input instanceof Request ? input.signal : undefined)
   const controller = new AbortController()

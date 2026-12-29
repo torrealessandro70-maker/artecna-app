@@ -46,6 +46,12 @@ function ambiente({servizio='ok',destinatario=email,identita=account,ora=Date.no
       if(params.headers.Authorization!==auth.authorization)return Response.json({}, {status:401})
       return Response.json({id:identita,user_metadata:{id:utente}})
     }
+    if(percorso==='/rest/v1/rpc/artecna_consumi_v1'){
+      assert.equal(params.headers.Authorization,'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY)
+      const {p}=JSON.parse(params.body)
+      chiamate.push(p)
+      return Response.json(p.azione==='traffico'||p.utente===account?{ok:true}:{ok:false,errore:'negato'})
+    }
     assert.equal(percorso,'/rest/v1/rpc/artecna_licenze_v2')
     assert.equal(params.headers.Authorization,'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY)
     const {p}=JSON.parse(params.body)
@@ -218,4 +224,35 @@ test('Prova email · stessa chiave di deduplicazione nel minuto, distinta per em
   assert.equal(await chiave(61000),await chiave(119999))
   assert.notEqual(await chiave(61000),await chiave(120000))
   assert.notEqual(await chiave(61000),await chiave(61000,'seconda@example.invalid'))
+})
+
+test('Consumi · identità dal server e parametri ammessi, nessuna scrittura anonima',async()=>{
+  const {invia,chiamate}=ambiente({identita:utente})
+  const misura={azione:'traffico',id:idPersona,byte:450}
+  for(const azione of ['consumi','limitiConsumi','associaConsumi','traffico']){
+    assert.equal((await invia({azione})).status,401)
+    assert.equal((await invia({azione},{...auth,origin:'https://altro.invalid'})).status,403)
+  }
+  assert.equal((await invia({azione:'consumi',utente:account},auth)).status,403)
+  assert.equal((await invia({...misura,utente:account,mese:'2020-01',account},auth)).status,200)
+  assert.deepEqual(chiamate.at(-1),{...misura,utente})
+  for(const byte of [null,0,1.1,-1,2**30+1,'17'])
+    assert.equal((await invia({...misura,byte},auth)).status,400)
+  assert.equal((await invia({...misura,id:'abc'},auth)).status,400)
+})
+
+test('Consumi · limiti facoltativi, versioni e collegamenti espliciti del titolare',async()=>{
+  const {invia,chiamate}=ambiente()
+  const limiti={azione:'limitiConsumi',chiave:'p:'+idPersona,traffico:1500,spazio:null,versione:0}
+  assert.equal((await invia({...limiti,utente,attiva:true},auth)).status,200)
+  assert.deepEqual(chiamate.at(-1),{...limiti,utente:account})
+  for(const invalido of [{traffico:0},{spazio:-1},{spazio:1e15+1},{spazio:'35'},{versione:-1},{chiave:'z:'+account},{traffico:undefined}]){
+    assert.equal((await invia({...limiti,...invalido},auth)).status,400)
+  }
+  const link={azione:'associaConsumi',account:utente,persona:idPersona,precedente:null}
+  assert.equal((await invia(link,auth)).status,200)
+  assert.deepEqual(chiamate.at(-1),{...link,utente:account})
+  for(const invalido of [{persona:null},{account:'test'},{precedente:idPersona},{precedente:undefined}])
+    assert.equal((await invia({...link,...invalido},auth)).status,400)
+  assert.equal((await invia({...link,persona:null,precedente:idPersona},auth)).status,200)
 })

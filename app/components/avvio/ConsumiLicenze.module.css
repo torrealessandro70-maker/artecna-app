@@ -1,0 +1,64 @@
+.sezioni.sezioni {grid-template-columns:repeat(3,minmax(0,1fr))}
+.contenuto,.scheda,.misura {
+  display:grid; grid-template-columns:minmax(0,1fr); gap:13px;
+  min-width:0; font-variant-numeric:tabular-nums;
+}
+.periodo::first-letter {text-transform:uppercase}
+.totali {
+  display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); padding:14px 0;
+  background:var(--navy); color:#e0eefa; border-radius:12px; font-size:14px; line-height:1.4;
+}
+.totali div {padding:0 15px}
+.totali div+div {border-left:1px solid #ffffff50}
+.totali b {display:block; color:white; font-size:23px; line-height:1.25; margin-bottom:4px}
+.guida {font-size:14px}
+.guida summary,.dettagli summary {font-weight:650; cursor:pointer; color:var(--accent)}
+.guida p {margin:7px 0 0; font-size:14px}
+.contenuto .filtri {grid-template-columns:minmax(0,1fr) minmax(0,205px); gap:12px}
+.filtri select,.account select {width:100%}
+.scheda {border:1px solid var(--stroke); border-radius:14px; padding:16px 16px 0; gap:12px}
+.scheda strong {min-width:0}
+.misure {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:14px}
+.misura {
+  gap:5px; align-content:start; padding:12px; border-radius:10px; background:#f3f7fa;
+  --tono:#156049; --linea:#18865e;
+}
+.misura[data-stato="1"],.avviso[data-stato="1"] {--tono:#8d4608; --linea:#dc730e; --fondo:#fff1dc}
+.misura[data-stato="2"],.misura[data-stato="3"],.avviso {--tono:#9e2926; --linea:#ca3732; --fondo:#ffebe8}
+.intestazione,.intestazione strong,.avviso,.dettagli summary {display:flex; align-items:center; gap:6px; flex-wrap:wrap}
+.intestazione,.dettagli summary {justify-content:space-between; font-size:14px}
+.intestazione b {color:var(--tono)}
+.avviso {font-size:13px; padding:4px 10px; border-radius:15px; color:var(--tono); background:var(--fondo)}
+.valore {font-size:14px; color:var(--text)}
+.valore b {font-size:18px; color:var(--ink)}
+.barra {height:7px; background:#d9e5ed; border-radius:5px; margin:3px 0}
+.barra>div {height:100%; border-radius:inherit; background:var(--linea)}
+.misura:not([data-stato="0"]) small {color:var(--tono); font-weight:550}
+.dettagli {border-top:1px solid var(--stroke)}
+.dettagli summary {padding:12px 0; list-style:none; min-height:44px}
+.dettagli summary::-webkit-details-marker {display:none}
+.dettagli[open] summary svg {transform:rotate(180deg)}
+.dettagli form,.dettagli fieldset {gap:10px}
+.dettagli form {padding:12px 0 16px}
+.dettagli button {justify-self:start; font-size:14px}
+.account {border-top:1px solid var(--stroke); font-size:14px}
+@media(max-width:600px){
+  .totali {font-size:12px; padding:11px 0}
+  .totali b {font-size:clamp(16px,4.2vw,20px)}
+  .totali div {padding:0 8px}
+  .scheda {padding:12px 12px 0; gap:10px}
+  .contenuto .filtri {grid-template-columns:minmax(0,1fr) minmax(0,45%); gap:8px}
+  .misure {gap:8px}
+}
+@media(max-width:520px){
+  .sezioni.sezioni button {padding:5px 2px; font-size:13px; flex-direction:column; gap:3px}
+  .misure {grid-template-columns:minmax(0,1fr)}
+  .misura {gap:3px; padding:10px 12px}
+  .dettagli button {justify-self:stretch}
+}
+@media(max-width:400px){
+  .totali {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .totali div:last-child {grid-column:1/-1; border:none; margin-top:5px}
+  .totali div:last-child b {display:inline; margin-right:5px}
+  .contenuto .filtri {grid-template-columns:minmax(0,1fr)}
+}

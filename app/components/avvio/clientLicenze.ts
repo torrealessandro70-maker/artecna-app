@@ -17,6 +17,7 @@ const messaggi:Record<string,string>={
   bloccata:'Licenza o dispositivo bloccato. Chiedi al titolare di riattivare l’accesso.',
   scaduta:'Licenza scaduta. Chiedi al titolare di rinnovarla.',
   codice:'Controlla il codice di attivazione e l’indirizzo email comunicato al titolare.',
+  conflittoConsumi:'I consumi o i collegamenti sono stati aggiornati da un altro dispositivo. Aggiorna i consumi e riprova.',
   duplicata:'Esiste già un licenziatario con questa email. Selezionalo dall’anagrafica.',
   anagrafica:'Chiedi al titolare di associare il tuo indirizzo email a questa licenza.',
   otp:'Il codice email non è corretto. Controlla le 8 cifre dell’ultimo messaggio.',

@@ -12,8 +12,9 @@ const cookie = '__Host-artecna-licenza'
 const idValido = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 const hash = (valore:string) => createHash('sha256').update(valore).digest('hex')
 const azioni = new Set(['titolare','elenco','crea','rinnova','statoLicenza','statoDispositivo','sostituisci','salvaPersona','associa','provaEmail'])
+const consumi = new Set(['consumi','limitiConsumi','associaConsumi','traffico'])
 const stati: Record<string,number> = {
-  duplicata:409, anagrafica:409, otp:400, scadutoOtp:410, frequenza:429, tentativi:429, posta:503, aggiorna:409,
+  conflittoConsumi:409, duplicata:409, anagrafica:409, otp:400, scadutoOtp:410, frequenza:429, tentativi:429, posta:503, aggiorna:409,
   dati:400, codice:400, negato:403, sessione:401, bloccata:403, scaduta:403,
   attivazione:403, cookie:409, limite:409, assente:404, rete:503,
   emailCambiata:409, mittente:503, provaIncerta:503,
@@ -33,8 +34,9 @@ function rispondi(r:Esito, nuovo?:string){
 }
 const errore=(nome:string)=>rispondi({ok:false,errore:nome})
 
-async function esegui(p:Record<string,unknown>, chiave:string):Promise<Esito>{
-  const r=await fetch(progetto+'/rest/v1/rpc/artecna_licenze_v2',{
+async function esegui(p:Record<string,unknown>, chiave:string, misure=false):Promise<Esito>{
+  const rpc=misure?'artecna_consumi_v1':'artecna_licenze_v2'
+  const r=await fetch(progetto+'/rest/v1/rpc/'+rpc,{
     method:'POST',headers:{apikey:chiave,Authorization:'Bearer '+chiave,'Content-Type':'application/json'},
     body:JSON.stringify({p}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000),
   })
@@ -172,7 +174,7 @@ export async function POST(req:NextRequest){
   const azione=corpo?.azione
   if(azione==='attiva')return errore('aggiorna')
   const locale=azione==='richiediOtp' || azione==='confermaOtp' || azione==='verifica'
-  if(!azioni.has(azione) && !locale)return errore('dati')
+  if(!azioni.has(azione) && !locale && !consumi.has(azione))return errore('dati')
   const chiave=process.env.SUPABASE_SERVICE_ROLE_KEY
   if(!chiave || process.env.NEXT_PUBLIC_ARTECNA_LAB_MODE==='true' ||
     (process.env.VERCEL_ENV && process.env.VERCEL_ENV!=='production'))return errore('rete')
@@ -198,6 +200,28 @@ export async function POST(req:NextRequest){
 
     const utente=await autenticato(req,chiave)
     if(!utente)return errore('sessione')
+    if(consumi.has(azione)){
+      // Le misure del client possono incrementare soltanto la stima dell'account verificato.
+      // Lettura, collegamenti e soglie richiedono anche il ruolo di titolare nel registro.
+      const p:Record<string,unknown>={azione,utente}
+      if(azione==='traffico'){
+        if(!uuid(corpo.id) || !Number.isSafeInteger(corpo.byte) || corpo.byte<1 || corpo.byte>2**30)
+          return errore('dati')
+        p.id=corpo.id
+        p.byte=corpo.byte
+      }else if(azione==='limitiConsumi'){
+        const limite=(n:unknown)=>n===null || (typeof n==='number' && Number.isSafeInteger(n) && n>0 && n<=1e15)
+        if(typeof corpo.chiave!=='string' || !/^[ap]:/.test(corpo.chiave) || !uuid(corpo.chiave.slice(2)) ||
+          !limite(corpo.spazio) || !limite(corpo.traffico) || !Number.isSafeInteger(corpo.versione) ||
+          corpo.versione<0 || corpo.versione>=2147483647)return errore('dati')
+        Object.assign(p,{chiave:corpo.chiave,spazio:corpo.spazio,traffico:corpo.traffico,versione:corpo.versione})
+      }else if(azione==='associaConsumi'){
+        if(!uuid(corpo.account) || !((corpo.precedente===null && uuid(corpo.persona)) ||
+            (uuid(corpo.precedente) && corpo.persona===null)))return errore('dati')
+        Object.assign(p,{account:corpo.account,persona:corpo.persona,precedente:corpo.precedente})
+      }
+      return rispondi(await esegui(p,chiave,true))
+    }
     if(azione==='provaEmail')return await provaEmail(corpo,utente,chiave)
     // Ricostruzione esplicita dei soli argomenti ammessi, incluse le azioni amministrative.
     const p:Record<string,unknown>={azione,utente}

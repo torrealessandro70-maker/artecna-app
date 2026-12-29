@@ -3,22 +3,29 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { Ban, CheckCircle2, ChevronDown, Copy, KeyRound, Plus, RefreshCw, X, Users, History, Mail } from 'lucide-react'
+import { ChartNoAxesColumn, Ban, CheckCircle2, ChevronDown, Copy, KeyRound, Plus, RefreshCw, X, Users, History, Mail } from 'lucide-react'
 import { richiediLicenza, type Licenza, type Persona, type Richiesta } from './clientLicenze'
 import { Durate, Modulo, OpzioniPersone, SchedaPersona, StatoEmail, corrisponde, data, nomeCompleto, type Modifica } from './AnagraficaLicenze'
+import ConsumiLicenze from './ConsumiLicenze'
+import consumi from './ConsumiLicenze.module.css'
 import base from './Avvio.module.css'
 import css from './Licenze.module.css'
 
 type Props = { db:SupabaseClient, utente:string }
 type Invito = { nome:string, codice:string }
-type Sezione = 'licenze'|'persone'
+type Sezione = 'licenze'|'persone'|'consumi'
 type Formulario = {perLicenza:boolean,persona?:Persona}
 type Registro = {licenze:Licenza[],persone:Persona[],richieste:Richiesta[]}
 const vuoto:Registro={licenze:[],persone:[],richieste:[]}
 const valida = (l:Licenza) => l.attiva && !l.scaduta
 const errore = (err:unknown) => err instanceof Error ? err.message : 'Operazione non riuscita. Riprova.'
 
-export default function GestioneLicenze({db,utente}:Props) {
+export default function GestioneLicenze(props:Props) {
+  // Un cambio di account smonta subito il dialogo e tutti i dati del titolare precedente.
+  return <GestionePersonale key={props.utente} {...props}/>
+}
+
+function GestionePersonale({db,utente}:Props) {
   const [abilitato,abilita] = useState(false)
   const [aperto,apri] = useState(false)
   useEffect(()=>{
@@ -137,7 +144,7 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
     <div className={base.riga}>
       <strong className={base.etichetta}>ARTECNA OS · Titolare</strong>
       <button type="button" aria-label="Chiudi gestione licenze" className={base.icona}
-        disabled={attesa && (!!lista.length || !!persone.length)} onClick={()=>termina(true)}><X size={20}/></button>
+        disabled={attesa && (sezione==='consumi' || !!lista.length || !!persone.length)} onClick={()=>termina(true)}><X size={20}/></button>
     </div>
     <h2 id={titolo}>Gestione licenze</h2>
     <div className={css.colonna}>
@@ -145,20 +152,25 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
       {invito ? <Codice invito={invito} copiato={()=>confermaCopia(true)} chiudi={()=>termina(false)} attesa={attesa}/> :
         modulo ? <Modulo {...modulo} persone={persone} attesa={attesa} modifica={modifica} annulla={()=>cambia(sezione)}/> :
         <>
+          <div className={css.sezioni+' '+consumi.sezioni} role="group" aria-label="Sezione">
+            <button type="button" disabled={attesa} aria-pressed={sezione==='licenze'} onClick={()=>cambia('licenze')}>
+              <KeyRound size={16} aria-hidden/> Licenze
+            </button>
+            <button type="button" disabled={attesa} aria-pressed={elencoPersone} onClick={()=>cambia('persone')}>
+              <Users size={16} aria-hidden/> Anagrafica
+            </button>
+            <button type="button" disabled={attesa} aria-pressed={sezione==='consumi'} onClick={()=>cambia('consumi')}>
+              <ChartNoAxesColumn size={16} aria-hidden/> Consumi
+            </button>
+          </div>
+          {sezione==='consumi' ? <ConsumiLicenze db={db} utente={utente} persone={persone}
+            impegna={valore=>{occupato.current=valore;attendi(valore)}}/> : <>
           <div className={css.numeri}>
             <div><b>{lista.length}</b>Licenze</div>
             <div><b>{dispositivi}</b>Attivazioni</div>
             <div><b>{autorizzati}</b>Dispositivi abilitati</div>
           </div>
           <small>Sono conteggiate le attivazioni delle licenze emesse. Ogni browser o profilo può occupare un posto.</small>
-          <div className={css.sezioni} role="group" aria-label="Sezione">
-            <button type="button" disabled={attesa} aria-pressed={!elencoPersone} onClick={()=>cambia('licenze')}>
-              <KeyRound size={16} aria-hidden/> Licenze
-            </button>
-            <button type="button" disabled={attesa} aria-pressed={elencoPersone} onClick={()=>cambia('persone')}>
-              <Users size={16} aria-hidden/> Anagrafica
-            </button>
-          </div>
           <div className={base.riga}>
             <button type="button" className={base.primario} disabled={attesa} onClick={()=>cambia(sezione,{perLicenza:!elencoPersone})}>
               <Plus size={17} aria-hidden/> {elencoPersone?'Nuovo licenziatario':'Nuova licenza'}
@@ -183,6 +195,7 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
             licenze.map(l=><Scheda key={l.id} licenza={l} attesa={attesa} modifica={modifica} persone={persone}
               persona={rubrica.get(l.personaId??'')} richieste={richieste.filter(r=>r.licenza===l.id)}/>)}
           {!!lista.length && !elencoPersone && <small>Orari italiani. Le modifiche all’accesso hanno effetto alla prossima verifica online. I dati locali restano sul dispositivo.</small>}
+          </>}
         </>}
     </div>
   </dialog>
