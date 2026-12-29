@@ -1,4 +1,5 @@
-import { preparaMondo } from './visore-mondo.js'
+import { preparaMondo,ingombro } from './visore-mondo.js'
+import {vistaFasi} from './fasi.js'
 
 const {max,min,abs,sqrt,sin,cos,floor,pow}=Math
 const TAU=Math.PI*2
@@ -60,9 +61,23 @@ function posa(material,x,y,z){
   else if(pattern==='ribbed')f*=.81+.22*sin(a/width*TAU)
   return [f*rgb[0],f*rgb[1],f*rgb[2]]
 }
+// Campionamento bilineare con ripetizione metrica. Si interpolano
+// intensità lineari, per non scurire i bordi ad alto contrasto.
+const linear=Float32Array.from({length:256},(_,i)=>pow(i/255,2.2))
+export function campionaFoto(f,x,y){
+  const u=fract((x*f.cos+y*f.sin)/f.larghezza)*f.w
+  const v=fract((x*f.sin-y*f.cos)/f.altezza)*f.h
+  const a=floor(u),b=floor(v),c=(a+1)%f.w,d=(b+1)%f.h
+  const colore=(x,y,j)=>linear[f.pixel[(x+y*f.w)*4+j]]
+  return [0,1,2].map(j=>mix(mix(colore(a,b,j),colore(c,b,j),u-a),mix(colore(a,d,j),colore(c,d,j),u-a),v-b))
+}
 function finish(material,x,y,z,n){
   const seam=material.seam
   if(seam&&abs(x*seam[0]+y*seam[1]+z*seam[2]-seam[3])<.0015)return material.rgb.map(v=>v*.55)
+  if(material.immagine){
+    const [u,v]=material.assi
+    return campionaFoto(material.immagine,x*u.x+y*u.y,x*v.x+y*v.y+z*v.z)
+  }
   if(material.axes)return posa(material,x,y,z)
   const {kind,rgb}=material
   const vertical=abs(n[2])<.7
@@ -170,7 +185,28 @@ function intersector(tree){
   }
 }
 
+// Stessa camera e stesso piano d'appoggio per le due metà, anche quando
+// un elemento estremo compare solo prima o solo dopo i lavori.
 export function creaMotore(scene,cfg){
+  const intero=scene.confronto||scene
+  if(!['before','after','split'].includes(cfg.fase))return motore(scene,cfg)
+  const base={...cfg,quadro:ingombro(intero)}
+  if(cfg.fase!=='split')return motore(vistaFasi(intero,cfg.fase),base)
+  const prima=motore(vistaFasi(intero,'before'),base)
+  const dopo=motore(vistaFasi(intero,'after'),base)
+  const soglia=cfg.separatore??.5
+  return {
+    pick:(x,y,r)=>(x<soglia?prima:dopo).pick(x,y,r),
+    rows(w,h,first,last,samples,mode=1){
+      const out=new Uint8ClampedArray((last-first)*w*4),k=Math.round(w*soglia)
+      prima.rows(w,h,first,last,samples,mode,0,k,out)
+      dopo.rows(w,h,first,last,samples,mode,k,w,out)
+      return out
+    }
+  }
+}
+
+function motore(scene,cfg){
   const world=preparaMondo(scene,cfg)
   if(!world)throw Error('Modello senza superfici da visualizzare.')
   const cast=intersector(hierarchy(world.triangles))
@@ -180,6 +216,10 @@ export function creaMotore(scene,cfg){
   const ca=cos(az),sa=sin(az),se=sin(el),ce=cos(el)
   const sx=sin(direction)*cos(altitude),sy=-cos(direction)*cos(altitude),sz=sin(altitude)
   const sun=[1,.78+.23*sz,.6+.33*sz]
+  const luci=(cfg.luci||[]).filter(l=>l.potenza>0).map(l=>{
+    const fredda=sat((l.kelvin-2700)/3800)
+    return {...l,rgb:[1,.46+.54*fredda,.16+.84*fredda]}
+  })
   const eye=ortho?target:origin
   const distance=world.box.radius*4+10
   let seed=1
@@ -190,7 +230,7 @@ export function creaMotore(scene,cfg){
   function atmosphere(dx,dy,dz){
     const t=pow(sat(dz),.55)
     const glow=pow(max(0,dx*sx+dy*sy+dz*sz),200)*2*light
-    return [1.01-.68*t+glow,1.09-.47*t+.9*glow,1.22-.19*t+.76*glow]
+    return [(1.01-.68*t)*sky+glow,(1.09-.47*t)*sky+.9*glow,(1.22-.19*t)*sky+.76*glow]
   }
   // Diffusione indiretta pesata sul coseno, riflessione e trasmissione dielettrica.
   function trace(x,y,z,dx,dy,dz,mode,depth=0){
@@ -225,13 +265,32 @@ export function creaMotore(scene,cfg){
     let lx=sx,ly=sy,lz=sz
     const quality=mode>1&&depth===0
     if(quality){
-      const r=.045*sqrt(rnd()),a=TAU*rnd()
+      const r=(cfg.morbidezza??.045)*sqrt(rnd()),a=TAU*rnd()
       lx+=r*cos(a)*cos(direction)+r*sin(a)*sin(direction)*sz
       ly+=r*cos(a)*sin(direction)-r*sin(a)*cos(direction)*sz
       lz-=r*sin(a)*cos(altitude)
     }
     let sunDot=max(0,nx*lx+ny*ly+nz*lz)
     if(shadows&&sunDot&&light&&cast(bx,by,bz,lx,ly,lz,1e5,true))sunDot=0
+    // Le sorgenti sferiche campionano una posizione diversa ad ogni
+    // raggio del render. La visibilità termina sulla lampada, evitando
+    // ombre da oggetti posti oltre la sorgente.
+    let red=0,green=0,blue=0
+    for(const l of luci){
+      let X=l.p[0]-bx,Y=l.p[1]-by,Z=l.p[2]-bz
+      if(quality&&l.raggio>0){
+        const phi=rnd()*TAU,r=l.raggio,h=2*rnd()-1,a=r*sqrt(1-h*h)
+        X+=a*cos(phi);Y+=a*sin(phi);Z+=r*h
+      }
+      const d2=X*X+Y*Y+Z*Z,d=sqrt(d2)
+      if(d<1e-5)continue
+      X/=d;Y/=d;Z/=d
+      const coseno=nx*X+ny*Y+nz*Z
+      if(coseno<=0||shadows&&cast(bx,by,bz,X,Y,Z,d,true))continue
+      const riflesso=pow(sat(rx*X+ry*Y+rz*Z),max(6,2/(mat.rough**3)))
+      const intensita=l.potenza*(coseno+riflesso*.45)/(d2+l.raggio*l.raggio+.02)
+      red+=intensita*l.rgb[0];green+=intensita*l.rgb[1];blue+=intensita*l.rgb[2]
+    }
     const diffuse=max(.1,.39+.17*nz-.092*nx+.058*ny)*sky
     const specAngle=sat(rx*lx+ry*ly+rz*lz)
     const spec=pow(specAngle,max(5,2/(mat.rough**3)))*min(3,.16/mat.rough)
@@ -247,7 +306,7 @@ export function creaMotore(scene,cfg){
       if(o&&o.item.mat.kind!=='vetro'){
         const ao=1/(1+o.t*3.5)
         ambient*=.74-.49*ao
-        const albedo=o.item.mat.rgb
+        const albedo=o.item.mat.immagine?finish(o.item.mat,bx+ux*o.t,by+uy*o.t,bz+uz*o.t,o.item.n):o.item.mat.rgb
         const nl=abs(o.item.n[0]*sx+o.item.n[1]*sy+o.item.n[2]*sz)
         const mx=bx+ux*o.t+sx*.0001,my=by+uy*o.t+sy*.0001,mz=bz+uz*o.t+sz*.0001
         const bounce=nl*light*.1*(!shadows||!cast(mx,my,mz,sx,sy,sz,1e5,true)?1:0)
@@ -257,17 +316,30 @@ export function creaMotore(scene,cfg){
     if(reflect>.012)reflection=mode&&depth===0?trace(bx,by,bz,rx,ry,rz,0,2):atmosphere(rx,ry,rz)
     return rgb.map((v,i)=>{
       const fill=ambient*(.955+i*.043)+(indirect?.[i]||0)
-      const lit=v*(fill+sunDot*light*sun[i])+spec*light*sunDot*sun[i]
+      const lit=v*(fill+sunDot*light*sun[i]+(i===0?red:i===1?green:blue))+spec*light*sunDot*sun[i]
       return reflection?mix(lit,reflection[i]*((1-mat.metal)+v*mat.metal),reflect):lit
     })
   }
   const tone=x=>255*pow(sat((x*(2.51*x+.03))/(x*(2.43*x+.59)+.14)),1/2.2)
-  function rows(w,h,first,last,samples,mode=1){
-    const bytes=new Uint8ClampedArray((last-first)*w*4)
+  function pick(x,y,ratio){
+    const t=ortho?span*.5:tan
+    const u=(2*x-1)*ratio*t,v=(1-2*y)*t
+    const X=u*ca-v*sa*se,Y=-u*sa-v*ca*se,Z=v*ce
+    const inv=1/sqrt(1+u*u+v*v)
+    const p=ortho?[eye[0]+X+distance*sa*ce,eye[1]+Y+distance*ca*ce,eye[2]+Z+distance*se]:eye
+    const dir=ortho?[-sa*ce,-ca*ce,-se]:[(X-sa*ce)*inv,(Y-ca*ce)*inv,(Z-se)*inv]
+    const hit=cast(...p,...dir)
+    if(!hit?.item.oggetto)return null
+    const {oggetto,faccia,mat,n}=hit.item
+    const s=n[0]*dir[0]+n[1]*dir[1]+n[2]*dir[2]>0?-1:1
+    return {oggetto,faccia,codice:mat.codice,vetro:mat.kind==='vetro',
+      p:p.map((x,j)=>x+dir[j]*hit.t),normale:n.map(x=>s*x)}
+  }
+  function rows(w,h,first,last,samples,mode=1,left=0,right=w,bytes=new Uint8ClampedArray((last-first)*w*4)){
     const edge=ortho?span*.5:tan
     const du=edge*2/h
-    let k=0
-    for(let y=first;y<last;y++)for(let x=0;x<w;x++){
+    for(let y=first;y<last;y++)for(let x=left;x<right;x++){
+      let k=4*((y-first)*w+x)
       seed=(Math.imul(y*w+x+1,0x85ebca6b)^0x9e3779b9)|0
       let r=0,g=0,b=0
       for(let s=0;s<samples;s++){
@@ -285,5 +357,5 @@ export function creaMotore(scene,cfg){
     }
     return bytes
   }
-  return {rows,cast}
+  return {rows,cast,pick}
 }

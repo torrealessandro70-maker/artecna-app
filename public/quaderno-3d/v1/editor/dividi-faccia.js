@@ -1,6 +1,6 @@
 import {dist} from './geometry.js'
 import {lengthText,formatLength,unit,parseLength} from '../units.js'
-import {divisione,contorni,nomiParti,orientaLinea} from './linea-faccia.js'
+import {divisione,contorni,nomiParti,orientaLinea,facciaCompleta,zonaDi,pianoDi} from './linea-faccia.js'
 import {campionePosa,disegnaFinitura} from './texture-superfici.js'
 import {finishes} from './project.js'
 import {proprietaMateriale,finituraDi} from './proprieta-materiale.js'
@@ -24,7 +24,14 @@ export function impostaDivisione(w,side,lower,upper,taglio){
 
 export function dividiFaccia(w,side,inizio,applica){
   const L=dist(w.a,w.b),H=w.h
-  const old=w.coatings?.[side]?.band
+  const current=w.coatings?.[side]
+  let base=null,region='upper',old=current?.band
+  if(old?.cuts){
+    base=structuredClone(current)
+    old=base.band.cuts.pop()
+    if(!base.band.cuts.length)delete base.band.cuts
+    region=old.region
+  }
   const dialog=document.createElement('dialog')
   dialog.className='q3dialog q3divisione'
   dialog.setAttribute('aria-labelledby','titoloDivisione')
@@ -37,9 +44,11 @@ export function dividiFaccia(w,side,inizio,applica){
         <div class="q3divMode" role="group" aria-label="Direzione della linea">
           <button data-dir="free">Libera</button><button data-dir="horizontal">Orizzontale</button><button data-dir="vertical">Verticale</button>
         </div>
+        <label hidden>Zona da dividere <select data-zone></select></label>
         <canvas aria-label="Prospetto della faccia da dividere" width="1000" height="680"></canvas>
         <p class="q3divHint"></p>
         <button class="soft" data-preset>Orizzontale a 120 cm</button>
+        <button class="primary" data-next>+ Altra divisione</button>
       </section>
       <section>
         <h3>Misure della linea · ${unit()}</h3>
@@ -58,7 +67,26 @@ export function dividiFaccia(w,side,inizio,applica){
       <button class="primary" data-save>Applica</button></footer>`
   const el=s=>dialog.querySelector(s),canvas=el('canvas'),ctx=canvas.getContext('2d')
   const form=el('.q3params'),ok=el('[data-save]'),hint=el('.q3divHint'),warn=el('.q3warn')
-  const finiture=finitureIniziali(w,side)
+  const finiture=base?[copiaFinitura(zonaDi(base,region)),copiaFinitura(old.upper)]:finitureIniziali(w,side)
+  const zone=el('[data-zone]'),next=el('[data-next]')
+  function aggiornaZone(){
+    zone.parentElement.hidden=!base
+    if(!base)return
+    zone.innerHTML=facciaCompleta(L,H,base).map(({key,finish},i)=>
+      '<option value="'+key+'">Zona '+(i+1)+' · '+nome(finish)+'</option>').join('')
+    zone.value=region
+  }
+  function composizione(active,unite){
+    if(!base)return {...finiture[unite||0],...(active?{band:{...active,upper:finiture[1]}}:{})}
+    const result=structuredClone(base)
+    if(unite!==undefined||active){
+      const dst=zonaDi(result,region)
+      delete dst.material;delete dst.finish
+      Object.assign(dst,copiaFinitura(finiture[unite||0]))
+    }
+    if(active)(result.band.cuts??=[]).push({...active,region,upper:copiaFinitura(finiture[1])})
+    return result
+  }
   const scale=Math.min(892/L,568/H)
   const x0=(canvas.width-L*scale)/2,z0=(canvas.height+H*scale)/2
   const pos=p=>[x0+p.x*scale,z0-p.z*scale]
@@ -87,7 +115,23 @@ export function dividiFaccia(w,side,inizio,applica){
       disegnaFinitura(ctx,scale,campionePosa(m.material,m.finish),0,L,0,H)
       ctx.restore()
     }
-    if(parts){riempi(parts.sotto,finiture[0]);riempi(parts.sopra,finiture[1])}
+    const labels=[]
+    if(base){
+      const result=composizione(preview)
+      for(const {points,finish,key} of facciaCompleta(L,H,result)){
+        riempi(points,finish)
+        ctx.lineWidth=(key===region?4:2)/scale
+        ctx.strokeStyle=key===region?'#0c5ead':'#42586e'
+        ctx.stroke()
+        const sum=points.reduce((a,p)=>({x:a.x+p.x,z:a.z+p.z}),{x:0,z:0})
+        labels.push(pos({x:sum.x/points.length,z:sum.z/points.length}))
+      }
+      if(preview&&parts){
+        const {nx,nz,d}=pianoDi(preview)
+        const polygon=facciaCompleta(L,H,result).find(p=>p.key===region)
+        parts.taglio=polygon?.points.filter(p=>Math.abs(p.x*nx+p.z*nz-d)<1e-8)||[]
+      }
+    }else if(parts){riempi(parts.sotto,finiture[0]);riempi(parts.sopra,finiture[1])}
     else riempi([{x:0,z:0},{x:L,z:0},{x:L,z:H},{x:0,z:H}],w.coatings?.[side]||w)
     ctx.lineWidth=2/scale;ctx.strokeStyle='#42586e';ctx.strokeRect(0,0,L,H)
     ctx.fillStyle='#f9fbfe'
@@ -100,6 +144,11 @@ export function dividiFaccia(w,side,inizio,applica){
     ctx.restore()
     ctx.fillStyle='#344e69';ctx.font='600 25px sans-serif';ctx.textBaseline='middle'
     ctx.textAlign='center'
+    for(const [i,[x,y]] of labels.entries()){
+      ctx.fillStyle='#135bb8';ctx.beginPath();ctx.arc(x,y,20,0,Math.PI*2);ctx.fill()
+      ctx.fillStyle='white';ctx.fillText(String(i+1),x,y)
+    }
+    ctx.fillStyle='#344e69'
     ctx.fillText('A',x0-23,z0);ctx.fillText('B',W-x0+23,z0)
     ctx.fillText(lengthText(L),W/2,z0+30);ctx.fillText('H '+lengthText(H),W/2,T-z0-28)
     if(parts?.taglio.length===2){
@@ -124,17 +173,19 @@ export function dividiFaccia(w,side,inizio,applica){
     form.innerHTML=!cut?'':horizontal?v('divQuota','Quota dalla base',cut.height):vertical?v('divDist','Distanza da A',points[0].x):
       points.map((p,j)=>v('divX'+j,'Punto '+(j+1)+' · da A',p.x)+v('divZ'+j,'Quota '+(j+1),p.z)).join('')
     form.classList.toggle('q3sola',!!(horizontal||vertical))
-    ok.disabled=!cut
+    ok.disabled=!cut;next.disabled=!cut||(base?.band?.cuts?.length||0)>=14
   }
   function set(a,b,numeric=false){
     try{
       const k=divisione(L,H,a,b)
+      if(base&&facciaCompleta(L,H,composizione(k)).length!==zone.options.length+1)
+        throw Error('La linea deve attraversare la zona selezionata.')
       cut=k;points=[a,b];ghost=start=drag=null
-      warn.textContent='';ok.disabled=false
+      warn.textContent='';ok.disabled=false;next.disabled=(base?.band?.cuts?.length||0)>=14
       if(!numeric)fields()
-      hint.textContent='La linea si estende fino ai bordi. Tracciane un’altra per sostituirla.'
+      hint.textContent='Per dividere ancora, premi Altra divisione e scegli la zona.'
       buttons();paint()
-    }catch(error){warn.textContent=error.message;ok.disabled=true;paint()}
+    }catch(error){warn.textContent=error.message;ok.disabled=next.disabled=true;paint()}
   }
   function parse(){
     const n=id=>parseLength(el('#'+id).value)
@@ -199,7 +250,26 @@ export function dividiFaccia(w,side,inizio,applica){
     })
   }
   el('[data-swap]').onclick=()=>{finiture.reverse();buttons();paint()}
+  function cambiaZona(){
+    region=zone.value
+    finiture[0]=copiaFinitura(zonaDi(base,region))
+    cut=start=drag=ghost=null;points=[]
+    hint.textContent='Traccia una linea nella zona '+(zone.selectedIndex+1)+'.'
+    warn.textContent=''
+    direzione('free');buttons();fields();paint()
+  }
+  zone.onchange=cambiaZona
+  next.onclick=()=>{
+    if(!cut||next.disabled)return
+    base=composizione(cut)
+    region=base.band.cuts?'r'+(base.band.cuts.length-1):'upper'
+    el('[data-unite]').hidden=true
+    el('.q3divKeep')?.remove()
+    aggiornaZone();cambiaZona()
+  }
+  aggiornaZone()
   el('[data-unite]').hidden=!old
+  if(base)el('[data-unite]').textContent='Rimuovi ultima linea'
   el('[data-unite]').onclick=()=>{
     const btn=el('[data-unite]')
     btn.hidden=true
@@ -216,7 +286,8 @@ export function dividiFaccia(w,side,inizio,applica){
   }
   function save(unite){
     try{
-      if(applica(unite===undefined?finiture[0]:finiture[unite],finiture[1],unite===undefined?cut:null)!==false)dialog.close()
+      const result=composizione(unite===undefined?cut:null,unite)
+      if(applica(copiaFinitura(result),result.band?.upper,result.band||null)!==false)dialog.close()
       else warn.textContent='Controlla la posizione della linea e le dimensioni della parete.'
     }catch(error){warn.textContent=error.message}
   }

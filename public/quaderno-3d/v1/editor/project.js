@@ -1,3 +1,6 @@
+import {preventivoValido} from './preventivo-dati.js'
+import {ambientiValidi} from './ambienti-dati.js'
+import {facciaCompleta} from './linea-faccia.js'
 import {tinte} from './texture-superfici.js'
 import {id,validate,toRoom,area,dist} from './geometry.js'
 import {checkBase} from './base-pdf.js'
@@ -77,7 +80,17 @@ function coatingIssue(w){
    if(!validCoating(face,flank))return invalid
    if(!Object.hasOwn(face,'band'))continue
    const b=face.band
-   if(!plain(b,['height','line','upper'])||!Object.hasOwn(b,'upper')||!validCoating(b.upper)||
+   if('cuts'in Object(b)){
+     if(!list(b.cuts,15)||!b.cuts.length||!pt(w.a)||!pt(w.b)||!Number.isFinite(w.h))return invalid
+     const ids=['lower','upper']
+     for(const [j,t] of b.cuts.entries()){
+       if(!plain(t,['height','line','upper','region'])||!ids.includes(t.region))return invalid
+       const {region,...taglio}=t
+       if(!region||coatingIssue({kind:'wall',a:w.a,b:w.b,h:w.h,coatings:{[side]:{color:face.color,band:taglio}}}))return invalid
+       ids.push('r'+j)
+     }
+   }
+   if(!plain(b,['height','line','upper','cuts'])||!Object.hasOwn(b,'upper')||!validCoating(b.upper)||
       Object.hasOwn(b,'line')===Object.hasOwn(b,'height'))return invalid
    if(Object.hasOwn(b,'line')){
      const line=b.line
@@ -86,11 +99,13 @@ function coatingIssue(w){
         !pt(w.a)||!pt(w.b)||!Number.isFinite(w.h))return invalid
      if(fasciaUnica(line,dist(w.a,w.b),w.h))
        return 'Sposta o rimuovi la linea di divisione. Lascia almeno 1 mm di muro da ogni lato.'
-     continue
-   }
-   // La linea è relativa alla base del muro, anche sui piani rialzati.
-   if(!Number.isFinite(w.h)||!number(b.height,.001,w.h-.001))
+   }else if(!Number.isFinite(w.h)||!number(b.height,.001,w.h-.001))
      return 'Sposta o rimuovi la linea di divisione. Lascia almeno 1 mm di muro sopra e sotto.'
+   if(b.cuts){
+     const zone=facciaCompleta(dist(w.a,w.b),w.h,face)
+     if(zone.length!==b.cuts.length+2||zone.some(z=>area(z.points.map(({x,z})=>({x,y:z})))<1e-7))
+       return 'La linea deve attraversare la zona selezionata.'
+   }
  }
  return ''
 }
@@ -100,18 +115,19 @@ export function copyCoatings(coatings,reversed=false,oldLength){
  const result=copy(coatings)
  if(!reversed)return result
  return Object.fromEntries(Object.entries(result).map(([k,v])=>{
-   const line=v.band?.line
-   if(!line)return [opposite[k],v]
-   // Lo stesso punto della faccia ha ascissa precedente L − x.
-   if(!Number.isFinite(oldLength))throw Error('Manca la lunghezza del muro da invertire.')
-   const {nx,nz,d}=line
-   const band={...v.band,line:{nx:-nx||0,nz,d:d-nx*oldLength}}
-   return [opposite[k],{...v,band}]
+   if(!v.band)return [opposite[k],v]
+   for(const t of [v.band,...(v.band.cuts||[])])if(t.line){
+     // Lo stesso punto della faccia ha ascissa precedente L − x.
+     if(!Number.isFinite(oldLength))throw Error('Manca la lunghezza del muro da invertire.')
+     const {nx,nz,d}=t.line
+     t.line={nx:-nx||0,nz,d:d-nx*oldLength}
+   }
+   return [opposite[k],v]
  }))
 }
 function base(i){
  const item={...i}
- for(const k of ['material','finish','coatings','z','label','display','hidden','phase'])delete item[k]
+ for(const k of ['material','finish','coatings','strata','z','label','display','hidden','phase'])delete item[k]
  // Il formato geometrico classico deve continuare a controllare ogni altro
  // campo dei vani. Lo stile, già verificato a parte, non cambia le misure.
  if(item.kind==='wall'&&list(item.openings,30)&&item.openings.some(o=>obj(o)&&'display'in o)){
@@ -139,6 +155,12 @@ function checkItems(s,ids){
    if(!obj(i)||!unique(i.id)||!color(i.color))return 'Nome, colore o identificativo non valido.'
    if(('label'in i&&!text(i.label,70))||!validMaterial(i))return 'Finitura non valida.'
    if('finish'in i&&(!['wall','floor','solid','face','mesh'].includes(i.kind)||!validFinish(i.finish)))return 'Formato, fuga o posa del materiale non validi.'
+   if('strata'in i){
+     const layers=i.strata
+     if(!['wall','floor'].includes(i.kind)||!list(layers,12)||!layers.length||
+       layers.some(l=>!plain(l,['ratio','color','material'])||!number(l.ratio,1e-6,1)||!color(l.color)||!l.material||!validMaterial(l))||
+       Math.abs(layers.reduce((n,l)=>n+l.ratio,0)-1)>1e-9)return 'Verifica gli strati e lo spessore totale.'
+   }
    if('coatings'in i){
      const issue=coatingIssue(i)
      if(issue)return issue
@@ -195,7 +217,7 @@ export function check(s){
  const ids=new Set(),issue=checkItems(s,ids)
  if(issue||!('meta'in s))return issue
  const m=s.meta
- if(!plain(m,['groups','tags','marks','scenes','parts','prices','storeys','activeStorey','demoUnit','measureRules']))return 'Dati di progetto non supportati.'
+ if(!plain(m,['groups','tags','marks','scenes','parts','prices','storeys','activeStorey','demoUnit','measureRules','rooms','estimate']))return 'Dati di progetto non supportati.'
  if('measureRules'in m){
    const r=m.measureRules
    if(!plain(r,['mode','limit','reveals'])||!['net','gross','limit'].includes(r.mode)||
@@ -264,6 +286,8 @@ export function check(s){
      !number(f.width,1,20000)||!number(f.height,1,20000)||!list(f.hidden,80)||!f.hidden.every(key)||[f.plan,f.cut].some(b=>typeof b!=='boolean')||
      !(f.section===null||number(f.section,-100,100))||!(f.sun===null||number(f.sun,-10,10)))return 'Parametri della vista non validi.'
  }
+ if('estimate'in m&&!preventivoValido(m.estimate))return 'Preventivo non valido.'
+ if('rooms'in m&&!ambientiValidi(m.rooms))return 'Dati degli ambienti non validi.'
  if(!obj(m.prices)||Object.keys(m.prices).length>512||Object.entries(m.prices).some(([k,p])=>!key(k)||!/^[a-z][a-z0-9_]{0,62}$/.test(k)||!number(p,0,9999999.99)))return 'Prezzi unitari non validi.'
  return ''
 }
@@ -363,9 +387,11 @@ export function transform(items,{x=0,y=0,z=0,angle=0,scale=1,origin=center(items
      if(scale!==1&&i.coatings){
        i.coatings={...i.coatings}
        for(const [side,face] of Object.entries(i.coatings))if(face.band){
-         const band={...face.band}
-         if(band.line)band.line={...band.line,d:band.line.d*scale}
-         else band.height*=scale
+         const band=copy(face.band)
+         for(const t of [band,...(band.cuts||[])]){
+           if(t.line)t.line.d*=scale
+           else t.height*=scale
+         }
          i.coatings[side]={...face,band}
        }
      }

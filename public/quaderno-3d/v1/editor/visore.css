@@ -76,3 +76,14 @@
  #visore3d .v-head{height:46px}
  #visore3d{grid-template-rows:46px minmax(0,1fr)}
 }
+#visore3d .v-campi {display:grid;min-width:0;gap:12px}
+#visore3d .v-coordinate {display:flex;gap:7px;min-width:0}
+#visore3d .v-coordinate label {flex:1}
+#visore3d .v-coordinate input {width:100%;padding:7px 5px}
+#visore3d .v-campi img {display:block;width:100%;max-height:120px;object-fit:contain;background:#f1f5f8;border-radius:6px}
+#visore3d [data-q=divisore] p {font-size:13px;margin-top:8px}
+#visore3d .v-confronto {position:absolute;inset:0 auto 0 50%;width:2px;background:#fff;box-shadow:0 0 4px #0007;pointer-events:none}
+#visore3d .v-confronto span {position:absolute;right:5px;bottom:28%;padding:4px 8px;background:#0d2f50e8;color:white;border-radius:5px;font-size:12px;font-weight:650}
+#visore3d .v-confronto span+span {left:5px;right:auto}
+#visore3d .v-azione {position:absolute;top:72px;left:50%;transform:translateX(-50%);background:#143853;color:white;width:max-content;max-width:95%}
+#visore3d .v-azione:hover:not(:disabled) {background:#123355;color:#fff}

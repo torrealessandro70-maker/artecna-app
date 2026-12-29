@@ -1,6 +1,6 @@
 import {latoInterno} from './lati-finitura.js'
 import {lengthText} from '../units.js'
-import {nomiParti} from './linea-faccia.js'
+import {nomiParti,zonaDi} from './linea-faccia.js'
 
 const fianchi=['side+','side-']
 const nomi={'side+':'Destra','side-':'Sinistra',top:'Sommità',a:'Testata A',b:'Testata B',reveal:'Spallette dei vani'}
@@ -26,7 +26,7 @@ export function facceMuro(d,id){
 }
 export function finituraLato(w,d){
   const coat=w.coatings?.[facceMuro(d,w.id)[0]]
-  return d.band==='upper'&&coat?.band?coat.band.upper:coat||w
+  return coat&&zonaDi(coat,d.band)||coat||w
 }
 function aggiorna(target,value){
   target.color=value.color
@@ -48,8 +48,13 @@ export function rivestiMuro(w,d,value){
   for(const key of faces){
     const src=w.coatings[key]||w
     if(src.band){
-      if(d.band!=='upper')aggiorna(src,value)
-      if(d.band!=='lower')aggiorna(src.band.upper,value)
+      if(d.band==='both'){
+        for(const region of [src,src.band.upper,...(src.band.cuts||[]).map(t=>t.upper)])aggiorna(region,value)
+      }else{
+        const region=zonaDi(src,d.band)
+        if(!region)throw Error('La zona scelta non esiste su questa faccia.')
+        aggiorna(region,value)
+      }
       continue
     }
     const dst={color:src.color}
@@ -112,6 +117,11 @@ export function controlloMuro(root,d,onChange,preview=false){
       const [prima,seconda]=nomiParti(b)
       band.innerHTML='<option value="lower">'+prima+(limit?' · fino a '+limit:'')+'</option>'+
         '<option value="upper">'+seconda+(limit?' · da '+limit:'')+'</option><option value="both">Entrambe le parti</option>'
+      const multiple=bands.find(t=>t.cuts)
+      if(multiple){
+        band.innerHTML=['lower','upper',...multiple.cuts.map((_,j)=>'r'+j)].map((key,j)=>
+          '<option value="'+key+'">Zona '+(j+1)+'</option>').join('')+'<option value="both">Tutte le zone</option>'
+      }else if(/^r/.test(d.band))d.band='lower'
       band.value=d.band
     }
     let help=''

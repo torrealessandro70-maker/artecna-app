@@ -1,3 +1,4 @@
+import {zonaDi} from './linea-faccia.js'
 import {dist} from './geometry.js'
 import {lineLength,finishes} from './project.js'
 import {rivestimenti} from './texture-superfici.js'
@@ -164,11 +165,18 @@ function measure(scene,{byMaterial=false,demoUnit='m3',phase,measureRules,retain
           dettaglio[side]=dati
           stats.finishes+=effective;stats.netFinishes+=net;stats.grossFinishes+=gross;stats.covered+=covered
           base+=skirting
-          add('pareti',criterio+(separate?'':', entrambe le facce'),'m²',lower,coating||i,!!coating)
-          if(band)add('pareti',criterio,'m²',effective-lower,band.upper,true)
+          if(dati.zones){
+            for(const [key,a] of Object.entries(dati.zones))
+              if(a>1e-8)add('pareti',criterio,'m²',a,zonaDi(coating,key),true)
+          }else{
+            add('pareti',criterio+(separate?'':', entrambe le facce'),'m²',lower,coating||i,!!coating)
+            if(band)add('pareti',criterio,'m²',effective-lower,band.upper,true)
+          }
         }
         wallDetails.push(dettaglio)
-        add('muratura','Volume di muratura al netto dei vani','m³',volume,i)
+        if(i.strata){
+          for(const layer of i.strata)add('strato_muro','Strato di muratura al netto dei vani','m³',volume*layer.ratio,layer,true)
+        }else add('muratura','Volume di muratura al netto dei vani','m³',volume,i)
         add('battiscopa',skirting,'m',base)
         const {jambs,heads,sills}=imbotti(i,walls,regole)
         stats.jambs+=jambs;stats.heads+=heads;stats.sills+=sills
@@ -191,7 +199,9 @@ function measure(scene,{byMaterial=false,demoUnit='m3',phase,measureRules,retain
     }else if(i.kind==='floor'){
       const a=calcolo.pavimento(i)
       stats.floors+=a
-      add('pavimento',demo?'Rimozione pavimentazione':'Pavimentazione in pianta','m²',a,i)
+      if(i.strata&&!demo){
+        for(const layer of i.strata)add('strato_solaio','Strato del solaio','m³',a*i.h*layer.ratio,layer,true)
+      }else add('pavimento',demo?'Rimozione pavimentazione':'Pavimentazione in pianta','m²',a,i)
     }else if(i.kind==='path'){
       const l=lineLength(i.points)
       stats.paths+=l

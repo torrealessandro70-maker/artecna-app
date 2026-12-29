@@ -1,0 +1,44 @@
+dialog.frDialog{width:min(1190px,97vw);height:min(930px,95dvh);max-height:95dvh;--fr-border:#d5dfeb}
+dialog.frDialog .frFile{display:flex;align-items:center;gap:14px;padding:12px 20px;font-size:13px;color:#425870;border-bottom:1px solid var(--fr-border)}
+.frDialog .frScegli{position:relative;display:inline-flex;flex-shrink:0;align-items:center;justify-content:center;min-height:44px;background:#1257ae;color:white;padding:8px 17px;border-radius:10px;overflow:hidden}
+.frDialog .frScegli:focus-within{outline:3px solid #e78a3b;outline-offset:3px}
+.frDialog .frScegli input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.frDialog .frIntro{display:grid;align-content:center;gap:10px;flex:1;margin:18px;padding:24px;text-align:center;border:2px dashed #b5cbe4;border-radius:14px;background:#f3f8fd}
+.frDialog .frIntro p{max-width:480px;margin:auto;color:#405976}
+.frDialog:has(.frBody[hidden]){height:min(490px,93dvh)}
+.frDialog .frBody{display:grid;grid-template-columns:minmax(0,1fr) minmax(320px,32%);min-height:0;flex:1}
+.frDialog .frFoto,.frDialog .frOptions{overflow:auto;min-width:0;overscroll-behavior:contain;padding:16px 18px;display:flex;flex-direction:column;gap:12px}
+.frDialog .frFoto{background:#f1f5fa;border-right:1px solid var(--fr-border)}
+.frDialog .frStage{display:grid;place-items:center;min-height:220px;flex:1;background:#192f4a;border-radius:10px;overflow:hidden}
+.frDialog [data-photo]{display:block;max-width:100%;max-height:min(425px,44dvh);width:auto;height:auto;touch-action:none;cursor:crosshair}
+.frDialog [data-preview]{width:100%;height:auto;border-radius:10px;flex-shrink:0}
+.frDialog .frTools,.frDialog .frSplit,.frDialog .frCheck{display:flex;align-items:center;gap:8px}
+.frDialog .frTools{flex-wrap:wrap}
+.frDialog .frTools button{min-height:40px;padding:7px 12px;font-size:13px;flex:1;white-space:nowrap}
+.frDialog .frTools button[aria-pressed=true]{color:white;background:#1257ae;border-color:#1257ae}
+.frDialog .frBody p,.frDialog .frBody label,.frDialog summary{font-size:13px;line-height:1.45;color:#354f6d}
+.frDialog summary{cursor:pointer;font-weight:650}
+.frDialog details[open] summary{margin-bottom:10px}
+.frDialog h3{margin-top:5px;border-top:1px solid var(--fr-border);padding-top:14px;font-size:16px}
+.frDialog .frGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;align-items:end}
+.frDialog .frGrid input[type=color]{height:42px;padding:3px}
+.frDialog input[type=range]{margin:0;padding:0;min-height:30px;accent-color:#1257ae}
+.frDialog input[type=checkbox]{width:19px;height:19px;flex-shrink:0;margin:0;accent-color:#1257ae}
+.frDialog .frBody :is([data-estimate],[data-nota]):not(:empty){padding:9px 11px;background:#fff2db;color:#79410b;border-radius:8px}
+.frDialog [data-estimate]:empty{display:none}
+.frDialog .q3warn:not(:empty){flex:0 0 auto;padding:10px 18px;background:#fff0eb}
+@media(max-width:810px),(max-height:620px){
+  dialog.frDialog{max-height:100dvh;height:100dvh;width:100vw;max-width:none;border-radius:0}
+  .frDialog .frBody{display:block;overflow:auto;overscroll-behavior:contain}
+  .frDialog .frFoto,.frDialog .frOptions{overflow:visible;padding:12px;gap:9px}
+  dialog.frDialog .frFile{padding:9px 12px;gap:10px;font-size:12px}
+  .frDialog .frTools button{padding:6px 9px}
+  .frDialog .frStage{min-height:140px}
+  .frDialog [data-photo]{max-height:54dvh}
+}
+@media(max-height:500px){
+  .frDialog .frIntro{padding:12px;margin:6px;overflow:auto}
+  .frDialog .frFile span,.frDialog header p{display:none}
+}
+.frDialog .frLearn{display:grid;gap:7px;padding:10px;border:1px solid #c9d8e6;border-radius:10px;background:#fff}
+.frDialog .frLearn .frTools button{white-space:normal}

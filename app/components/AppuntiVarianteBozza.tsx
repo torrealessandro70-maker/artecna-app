@@ -6,13 +6,14 @@ import { IconaApp } from '../design/IconaApp'
 import VistaOperativa from './VistaOperativa'
 
 type Props = {
+  cantiereId?: string
   supabase: SupabaseClient
   variante: { id: string; titolo: string | null; descrizione: string; stato: 'bozza' }
   disabilitato: boolean
   onSalvati: (testo: string) => void
 }
 
-export default function AppuntiVarianteBozza({ supabase, variante, disabilitato, onSalvati }: Props) {
+export default function AppuntiVarianteBozza({ cantiereId, supabase, variante, disabilitato, onSalvati }: Props) {
   const [iniziale, setIniziale] = useState<string | null>(null)
   const [testo, setTesto] = useState('')
   const [occupato, setOccupato] = useState(false)
@@ -21,6 +22,22 @@ export default function AppuntiVarianteBozza({ supabase, variante, disabilitato,
   const azione = useRef<HTMLButtonElement>(null)
   const invio = useRef(false)
   const attivo = useRef(false)
+  async function importaComputo() {
+    if (!cantiereId || occupato || invio.current) return
+    setOccupato(true)
+    setErrore('')
+    try {
+      const {chiaveVariante} = await import('./quaderno/collegamento3d')
+      const {data} = await supabase.auth.getUser()
+      const righe = data.user && sessionStorage.getItem(chiaveVariante(data.user.id,cantiereId))
+      if (!righe) throw Error('Apri il Quaderno 3D di questo cantiere e invia il computo a Variante nella stessa scheda.')
+      if (testo.includes(righe)) throw Error('Il computo è già negli appunti.')
+      const dopo = [testo,righe].filter(Boolean).join('\n\n')
+      if (dopo.length > 100000) throw Error('Gli appunti supererebbero 100.000 caratteri.')
+      if (attivo.current && window.confirm('Aggiungere il computo 3D alla bozza? Potrai verificarlo prima di salvare.')) setTesto(dopo)
+    } catch (e) { setErrore(e instanceof Error ? e.message : 'Importazione non riuscita.') }
+    finally { setOccupato(false) }
+  }
   const modificato = iniziale !== null && testo !== iniziale
 
   useEffect(() => {
@@ -80,6 +97,7 @@ export default function AppuntiVarianteBozza({ supabase, variante, disabilitato,
       contesto={variante.titolo || 'Variante in bozza'} etichettaRitorno="Torna alla variante"
       onChiudi={chiudi} occupata={occupato} ritornoFocusRef={azione}>
       <div data-guida-scope="va-appunti">
+      {cantiereId && <button type="button" disabled={occupato || disabilitato} onClick={() => void importaComputo()}>Importa da 3D</button>}
       <p>Qui modifichi solo gli appunti della variante. I Quaderni collegati, le lavorazioni e il preventivo restano invariati.</p>
       <label>Appunti per l’AI
         <textarea data-guida="va-testo" value={testo} maxLength={100000} rows={16} disabled={occupato}

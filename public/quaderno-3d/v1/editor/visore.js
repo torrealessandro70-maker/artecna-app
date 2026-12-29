@@ -1,5 +1,6 @@
 import { ingombro, direzioneInterna } from './visore-mondo.js'
 import { creaMotore } from './visore-ray.js'
+import {pannelloLuci,strumentiVisore,luciVista,parametriVisore} from './visore-strumenti.js'
 import { lengthText } from '../units.js'
 import { save, esc, toast } from '../ui.js'
 
@@ -15,6 +16,7 @@ export function inquadratura(box,options={}){
   const axis=section?(box.lo[2]+box.size[2]*.55):null
   const sun=Number.isFinite(options.sun)?options.sun:-124*rad
   return {
+    ...luciVista(),
     projection:walk?'walk':options.mode==='iso'?'iso':'perspective',
     az:(walk?box.walkAz:null)??options.az??.59,el:walk?.08:options.el??.56,
     target:[...box.center],origin:[box.interno[0],box.interno[1],box.interno[2]+1.6],
@@ -39,6 +41,7 @@ export function verificaVista(v){
     &&inRange('eye',.2,10)&&inRange('az',-1e4,1e4)&&inRange('el',-PI/2,PI/2)
     &&inRange('zoom',.3,8)&&inRange('light',0,4)&&inRange('sky',0,4)
     &&inRange('direction',-PI,PI)&&inRange('altitude',0,PI/2)
+    &&parametriVisore(v)
     &&(v.section===null||inRange('section',-500,500))&&typeof v.shadows==='boolean'&&typeof v.cut==='boolean'
 }
 
@@ -110,7 +113,13 @@ function coda(canvas,scene,progress){
     const n=max(1,Math.ceil((mode===2?15000:10000)/(width*samples)))
     const last=job.cursor=min(height,first+n)
     const data={first,last,width,height,id,mode,samples}
-    if(slot.id!==id){data.scene=scene;data.config=config;slot.id=id}
+    if(slot.id!==id){
+      data.scene=scene;slot.id=id
+      // I fotogrammi durante l'orbita condividono le stesse foto.
+      const {foto,...camera}=config
+      data.config=camera
+      if(slot.foto!==foto){data.foto=foto;slot.foto=foto}
+    }
     slot.busy=true
     if(slot.worker){slot.worker.postMessage(data);return}
     // Nei browser che non consentono worker, rilascia il controllo tra le strisce.
@@ -164,6 +173,7 @@ function markup(scene,box){
     '<section><h2>Sole e ambiente</h2>'+toggle('shadows','Ombre proiettate')+
     range('direction','Direzione',-180,180)+range('altitude','Elevazione',2,90)+
     range('light','Luce solare',0,250,5)+range('sky','Luce ambiente',0,220,5)+'</section>'+
+    pannelloLuci()+
     '<section><h2>Scene fotocamera</h2><p>Salva fino a 20 punti di vista. Scarica le scene per riaprirle dopo aver chiuso il Quaderno.</p>'+
     '<label>Nome vista<input type="text" maxlength="48" data-v="name" placeholder="Ingresso"></label>'+button('store','Memorizza vista')+
     '<div class="v-views"></div><div class="v-buttons">'+button('export','Scarica scene')+button('import','Apri scene')+'</div><input hidden type="file" accept=".json" data-v="file"></section></aside>'
@@ -172,6 +182,9 @@ function markup(scene,box){
 
 export function apriVisore(scene,options={}){
   const box=ingombro(scene)
+  // Passa al worker la sola geometria. Il PDF calibrato e gli appunti
+  // non servono al visore né al confronto fra fasi.
+  const modello={items:scene.items,confronto:{items:options.confronto?.items||scene.items}}
   if(!box){toast('Disegna prima un muro, un pavimento o un solido.');return}
   if(document.querySelector('#visore3d[open]'))return
   box.walkAz=direzioneInterna(scene,box.interno)
@@ -212,6 +225,7 @@ export function apriVisore(scene,options={}){
     btn('export').disabled=!views.length;btn('store').disabled=views.length>=20
   }
   function sync(){
+    strumenti.sync()
     for(const mode of Object.keys(modes))btn(mode).setAttribute('aria-pressed',String(mode===cfg.projection))
     const walk=cfg.projection==='walk'
     q('.v-hint').textContent=instruction()
@@ -229,7 +243,8 @@ export function apriVisore(scene,options={}){
     }
   }
 
-  const queue=coda(canvas,scene,(type,percent,job)=>{
+  const strumenti=strumentiVisore(dialog,key,modello,box,()=>cfg,r=>cameraView(cfg,box,r),redraw)
+  const queue=coda(canvas,modello,(type,percent,job)=>{
     if(!dialog.open)return
     if(type==='error'){
       coarse=false;settled=false;publishing(false)
@@ -262,7 +277,7 @@ export function apriVisore(scene,options={}){
       clearTimeout(wait)
       feedback('Rendering · 0%',0)
     }else if(mode===1)feedback('Affino l’anteprima…')
-    queue.run(cameraView(cfg,box,ratio),width,height,samples,mode)
+    queue.run({...cameraView(cfg,box,ratio),foto:strumenti.foto()},width,height,samples,mode)
   }
   function redraw(){
     if(!dialog.open)return
@@ -349,7 +364,7 @@ export function apriVisore(scene,options={}){
       if(data.views.length+views.length>20){feedback('Massimo 20 scene. Libera spazio prima di importare.');return}
       for(const saved of data.views){
         const view=Object.fromEntries(Object.keys(cfg).map(k=>[k,saved.view[k]]))
-        views.push({name:saved.name,view})
+        views.push({name:saved.name,view:{...view,...luciVista(saved.view)}})
       }
       updateViews();feedback('Scene importate · '+data.views.length)
     }catch{feedback('File non valido. Seleziona un JSON di scene fotocamera.')}
@@ -371,6 +386,7 @@ export function apriVisore(scene,options={}){
   })
   const gap=()=>{const [a,b]=Array.from(pointers.values());return Math.hypot(a.x-b.x,a.y-b.y)}
   const start=e=>{
+    if(strumenti.clic(e)){e.preventDefault();return}
     canvas.setPointerCapture(e.pointerId)
     pointers.set(e.pointerId,{x:e.clientX,y:e.clientY})
     rotation=!e.shiftKey&&e.button===0

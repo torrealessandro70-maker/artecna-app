@@ -2,7 +2,7 @@
 // del muro. Le estremità dei due fianchi non coincidono con quelle in asse.
 import {area,dist,wallCorners} from './geometry.js'
 import {wallJoins} from './render.js'
-import {pianoDi} from './linea-faccia.js'
+import {pianoDi,zoneFaccia} from './linea-faccia.js'
 
 const EPS=1e-8
 const dot=(u,v)=>u.x*v.x+u.y*v.y
@@ -115,7 +115,14 @@ function intervallo(events,left,right,rect){
 // Procedendo da A a B ordiniamo i tratti coperti in verticale e sommiamo
 // solo gli intervalli liberi. Più intersezioni sulla stessa zona, o un vano
 // in parte nascosto, non producono mai due detrazioni dello stesso tratto.
-function esposto(events,a,b,h,line){
+function esposto(events,a,b,h,line,coat){
+  const zones=coat?.band?.cuts?{}:null
+  function accumula(x,X,z,Z,sign){
+    for(const part of zoneFaccia([{x,z},{x:X,z},{x:X,z:Z},{x,z:Z}],coat)){
+      const n=area(part.points.map(({x,z})=>({x,y:z})))
+      zones[part.key]=(zones[part.key]||0)+sign*n
+    }
+  }
   events.sort((p,q)=>p.x-q.x)
   const active=new Set()
   let prev=a,gross=0,net=0,effective=0,lower=0,skirting=0,opening=null
@@ -128,6 +135,10 @@ function esposto(events,a,b,h,line){
     gross+=total
     net+=total-gap
     effective+=total-(opening?.keep?0:gap)
+    if(zones){
+      accumula(prev,end,low,high,1)
+      if(gap>0&&!opening.keep)accumula(prev,end,lo,hi,-1)
+    }
     if(line){
       lower+=sotto(line,prev,end,low,high)
       if(gap>0&&!opening.keep)lower-=sotto(line,prev,end,lo,hi)
@@ -153,7 +164,7 @@ function esposto(events,a,b,h,line){
     }else if(open)active.add(rect)
     else active.delete(rect)
   }
-  return {gross,net,effective,lower:line?Math.max(0,Math.min(effective,lower)):effective,
+  return {gross,net,effective,...(zones?{zones}:{}),lower:line?Math.max(0,Math.min(effective,lower)):effective,
     skirting,covered:Math.max(0,(b-a)*h-gross)}
 }
 
@@ -176,7 +187,7 @@ export function preparaFianchi(walls){
       if(right-left>EPS)intervallo(events,left,right,{vano:true,low:o.sill,high:o.sill+o.h,keep})
     }
     for(const other of profiles)ostacolo(events,own,other,p,normal,a,b)
-    return esposto(events,a,b,w.h,band&&pianoDi(band))
+    return esposto(events,a,b,w.h,band&&pianoDi(band),w.coatings?.[side])
   }
   misura.spigoli=w=>get(w).corners
   return misura

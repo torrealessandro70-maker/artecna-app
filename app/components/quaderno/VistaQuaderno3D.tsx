@@ -3,16 +3,18 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import type { geometria3d } from './geometria3d'
+import type { Collegamento3D } from './collegamento3d'
 import css from './VistaQuaderno3D.module.css'
 
 type Props = {
   fogli?: ReturnType<typeof geometria3d>
   chiudi: () => void
+  collegamento?: Collegamento3D
   sospesa?: boolean
   passaAl2D?: (daSalvare: boolean) => void
 }
 
-export default function VistaQuaderno3D({ fogli, chiudi, sospesa, passaAl2D }: Props) {
+export default function VistaQuaderno3D({ fogli, chiudi, sospesa, passaAl2D, collegamento }: Props) {
   const pannello = useRef<HTMLDialogElement>(null)
   const vista = useRef<HTMLIFrameElement>(null)
   const [stato, impostaStato] = useState<'avvio' | 'pronto' | 'errore'>('avvio')
@@ -22,9 +24,10 @@ export default function VistaQuaderno3D({ fogli, chiudi, sospesa, passaAl2D }: P
   const apri = useCallback(() => {
     const finestra = vista.current?.contentWindow
     if (!finestra || inviato.current) return
-    finestra.postMessage({ tipo: 'quaderno3d:apri', fogli, sopralluogo: !!passaAl2D }, location.origin)
+    finestra.postMessage({ tipo: 'quaderno3d:apri', fogli, sopralluogo: !!passaAl2D,
+      archivio: collegamento && {utente: collegamento.utente, nota: collegamento.nota, nome: collegamento.nome, cantiere: collegamento.cantiere} }, location.origin)
     inviato.current = true
-  }, [fogli, passaAl2D])
+  }, [fogli, passaAl2D, collegamento])
 
   // Il modulo 3D è locale e si carica solo quando richiesto. Ogni apertura
   // ha un proprio documento con i relativi canvas e risorse WebGL.
@@ -48,7 +51,15 @@ export default function VistaQuaderno3D({ fogli, chiudi, sospesa, passaAl2D }: P
   useLayoutEffect(() => {
     function ricevi(evento: MessageEvent) {
       if (!vista.current || evento.source !== vista.current.contentWindow || evento.origin !== location.origin) return
-      if (evento.data?.tipo === 'quaderno3d:disponibile') apri()
+      if (evento.data?.tipo === 'quaderno3d:richiesta' && collegamento && !sospesa) {
+        const figlio = vista.current.contentWindow
+        const attivo = () => !!figlio && figlio === vista.current?.contentWindow && !!pannello.current?.open
+        const rispondi = (valore: unknown, errore?: string) => {
+          if (attivo()) figlio?.postMessage({tipo:'quaderno3d:esito', id:evento.data.id, valore, errore}, location.origin)
+        }
+        void import('./collegamento3d').then(({eseguiRichiesta}) => eseguiRichiesta(collegamento, evento.data, attivo))
+          .then(v => rispondi(v)).catch(e => rispondi(null, e.message || 'Operazione non riuscita.'))
+      } else if (evento.data?.tipo === 'quaderno3d:disponibile') apri()
       else if (evento.data?.tipo === 'quaderno3d:pronto') {
         impostaStato('pronto')
         if (!sospesa) vista.current.focus()
@@ -58,7 +69,7 @@ export default function VistaQuaderno3D({ fogli, chiudi, sospesa, passaAl2D }: P
     }
     window.addEventListener('message', ricevi)
     return () => window.removeEventListener('message', ricevi)
-  }, [apri, chiudi, passaAl2D, sospesa])
+  }, [apri, chiudi, passaAl2D, sospesa, collegamento])
 
   return createPortal(
     <dialog ref={pannello} data-quaderno-3d="" className={css.pannello} aria-label="Quaderno 3D" onCancel={e => {

@@ -1,3 +1,4 @@
+import {tagliFaccia,zonaDi} from './linea-faccia.js'
 // Orthographic solid modelling on Canvas 2D. Geometry is in metres, picking in CSS pixels.
 import { convexParts, faceNormal } from './kernel.js'
 import {rivestimenti,disegnaFinitura,campionePosa,assiPosa} from './texture-superfici.js'
@@ -123,7 +124,7 @@ function split(face,n,d,front,back,on) {
   }
   front.push({...face,v:f});back.push({...face,v:b})
 }
-function painter(faces,paint) {
+export function painter(faces,paint) {
   let budget=18000
   function walk(list,depth) {
     if(list.length<2){if(list.length)paint(list[0]);return}
@@ -361,7 +362,18 @@ function build(c,scene,opts,styles) {
       const a=ps[i],b=ps[(i+1)%ps.length]
       faceIndex=i+2
       const direction=sign*cross(sub(b,a),view)
-      if(direction<0)vertical(a,b,z0,z1,id,col)
+      if(direction<0&&styles&&!style?.plain&&item.strata){
+        let high=base
+        for(const layer of item.strata){
+          const low=high-item.h*layer.ratio
+          if(low<z1-EPS){
+            const index=group.length
+            vertical(a,b,low,Math.min(high,z1),id,layer.color)
+            if(group.length>index)Object.assign(group.at(-1),{material:layer.material,custom:null})
+          }
+          high=low
+        }
+      }else if(direction<0)vertical(a,b,z0,z1,id,col)
       else if(style?.rear&&!c.plan&&!flat&&direction>EPS){
         const n=normal(vector(a,b))
         rearFace(style,id,[point(a.x,a.y,z0),point(b.x,b.y,z0),
@@ -434,32 +446,44 @@ function build(c,scene,opts,styles) {
     }
     function lid(i,j) {
       faceIndex=H>=w.h-EPS?'top':null
-      if(j-i>EPS)top([pt(i,-1,H),pt(j,-1,H),pt(j,1,H),pt(i,1,H)],id,cap)
+      if(j-i>EPS&&styles&&!style?.plain&&w.strata&&!w.coatings?.top){
+        let s=-1
+        for(const layer of w.strata){
+          const t=s+2*layer.ratio
+          top([pt(i,s,H),pt(j,s,H),pt(j,t,H),pt(i,t,H)],id,layer.color)
+          Object.assign(group.at(-1),{custom:null,material:layer.material,stratum:true})
+          s=t
+        }
+      }else if(j-i>EPS)top([pt(i,-1,H),pt(j,-1,H),pt(j,1,H),pt(i,1,H)],id,cap)
       faceIndex=null
     }
     const flank=front>0?'side+':'side-'
     // Suddividi solo il disegno dei fianchi. Le facce usate da Misura,
     // Stirare e dagli agganci mantengono il contorno del muro intero.
     const band=styles&&w.coatings?.[flank]?.band
-    const line=band&&(band.line||{nx:0,nz:1,d:band.height})
-    const plane=line&&{x:u.x*line.nx,y:u.y*line.nx,z:line.nz}
-    const offset=line&&line.d+dot(plane,a)+line.nz*wallBase
+    const faceCuts=tagliFaccia(band).map(({region,key,nx,nz,d})=>{
+      const plane={x:u.x*nx,y:u.y*nx,z:nz}
+      return {region,key,plane,offset:d+dot(plane,a)+nz*wallBase}
+    })
     function panel(i,j,z0,z1,left=true,right=true) {
       if(j-i<=EPS||z1-z0<=EPS||c.plan)return
       faceIndex=flank
       const index=faces.length
       wallVertical(pt(i,front),pt(j,front),z0,z1,id,col,[true,right,true,left],null,0,H)
       faceIndex=null
-      if(!plane||!faces[index])return
-      const lower=[],upper=[]
-      split(faces.pop(),plane,offset,upper,lower,lower)
-      for(const f of lower)faces.push({...f,band:'lower'})
-      for(const f of upper){
-        // Mostra la linea una volta sola e soltanto sulla parte piena.
-        // Il gradiente va separato da quello del poligono adiacente.
-        const v=f.v.map((p,k,all)=>!style?.plain&&!side(p,plane,offset)&&
-          !side(all[(k+1)%all.length],plane,offset)?{...p,edge:true}:p)
-        faces.push({...f,v,shade:{...f.shade},band:'upper'})
+      if(!faceCuts.length||!faces[index])return
+      faces[index].band='lower'
+      for(const {region,key,plane,offset} of faceCuts){
+        const j=faces.findLastIndex(f=>f.band===region)
+        if(j<index)continue
+        const lower=[],upper=[]
+        split(faces.splice(j,1)[0],plane,offset,upper,lower,lower)
+        for(const f of lower)faces.push({...f,band:region})
+        for(const f of upper){
+          const v=f.v.map((p,k,all)=>!style?.plain&&!side(p,plane,offset)&&
+            !side(all[(k+1)%all.length],plane,offset)?{...p,edge:true}:p)
+          faces.push({...f,v,shade:{...f.shade},band:key})
+        }
       }
     }
     for(const x of [0,L]){
@@ -583,7 +607,7 @@ function build(c,scene,opts,styles) {
       f.paintFace=role
       if(axis)f.paintAxis=axis
       if(!coatings)continue
-      const coating=f.band==='upper'?coatings[role].band.upper:coatings[role]
+      const coating=coatings[role]&&zonaDi(coatings[role],f.band)
       if(coating){
         const {color}=coating
         f.material=coating.material
@@ -593,7 +617,7 @@ function build(c,scene,opts,styles) {
           f.fill=tint(color,f.shade.light)
         }else f.fill=c.plan?tint(color,.64,26):tint(color,.56,112)
       }
-      if(axis&&(coatings['side-']||coatings['side+'])){
+      if(axis&&!f.stratum&&(coatings['side-']||coatings['side+'])){
         const [am,bm,bp,ap]=f.v
         f.bands={width:Math.min(7,w.t*c.unit*.5),edges:[
           [am,bm,coatings['side-']?.color],[bp,ap,coatings['side+']?.color]

@@ -25,6 +25,8 @@
 .cadTitle small{color:#c3d6e8;font-size:12px;white-space:nowrap}
 .cadActions{flex:0 1 32%;justify-content:flex-end}
 .cadActions button{padding:0 8px}
+@media(min-width:801px) and (max-width:1390px){#studio .cadActions [data-act=tavole] span{display:none}}
+@media(max-width:375px){#studio .cadActions [data-act=tavole]{display:none}}
 .cadDiv{flex:none;width:1px;height:20px;margin:0 5px;background:#486680}
 .cadMenus{align-self:stretch}
 #studio .cadMenus button{align-self:stretch;padding:0 13px;border-radius:0;font-weight:540}

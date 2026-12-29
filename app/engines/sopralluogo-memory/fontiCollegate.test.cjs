@@ -130,7 +130,7 @@ test('pannello reale: selezione multipla, preview, divergenza, apertura e scolle
   return{data:null,error:null}
  }}
  const exports={}
- vm.runInNewContext(code,{exports,require:n=>n==='react'?hooks:n==='./QuadernoProgettiPanel'?{default:'Archive'}:n==='./VarianteFontiVisivePanel'?{default:'VisualSources'}:n.includes('previewVariante')?{previewVariante,leggiFontiCollegate}:require(n)})
+ vm.runInNewContext(code,{exports,require:n=>n==='react'?hooks:n==='../design/IconaApp'?{IconaApp:'Icon'}:n==='./AppuntiVarianteBozza'?{default:'Appunti'}:n==='./QuadernoProgettiPanel'?{default:'Archive'}:n==='./VarianteFontiVisivePanel'?{default:'VisualSources'}:n.includes('previewVariante')?{previewVariante,leggiFontiCollegate}:require(n)})
  const props={supabase:client,cantiereId:c,variante:{...bozza,preventivo_contrattuale_id:'CONTRATTO-STRUTTURATO'}}
  const render=()=>{cursor=0;return exports.default(props)}
  const nodes=tree=>!tree?[]:Array.isArray(tree)?tree.flatMap(nodes):typeof tree==='object'?[tree,...nodes(tree.props?.children)]:[]
@@ -140,6 +140,7 @@ test('pannello reale: selezione multipla, preview, divergenza, apertura e scolle
  const tick=()=>new Promise(setImmediate)
  let tree=render();mounted=true;const cleanup=effects[0]();await tick();tree=render()
  a.equal(calls.length,1);a.equal(calls[0].name,'leggi_fonti_memory_variante')
+ a.equal(nodes(tree).find(n=>n.type==='Appunti').props.cantiereId,c)
  a(text(tree).includes('Descrizione Variante'))
  a.equal(nodes(tree).find(n=>n.type==='pre').props.children,'Titolo Variante\nDescrizione Variante')
  button(tree,'+ Collega Quaderno').props.onClick();tree=render()
@@ -149,7 +150,7 @@ test('pannello reale: selezione multipla, preview, divergenza, apertura e scolle
  const duplicateSnapshot=JSON.stringify(links);archive(tree).props.selezione.onSeleziona(projects.get(q1));await tick();tree=render();a(text(tree).includes('Questo Quaderno è già collegato alla Variante'));a.equal(JSON.stringify(links),duplicateSnapshot);a(text(tree).includes('Testo Due'))
  a(!nodes(tree).find(n=>n.type==='pre').props.children.includes('CONTRATTO'))
  const beforeOpen=calls.filter(x=>x.name==='modifica_fonte_memory_variante').length
- button(tree,'Apri').props.onClick();tree=render()
+ button(tree,' Apri Quaderno').props.onClick();tree=render()
  a(nodes(tree).some(n=>n.type==='Archive'&&n.props.progettoInizialeId===q1))
  nodes(tree).find(n=>n.type==='Archive'&&n.props.progettoInizialeId===q1).props.onChiudi();await tick();tree=render()
  a.equal(calls.filter(x=>x.name==='modifica_fonte_memory_variante').length,beforeOpen)

@@ -1,0 +1,47 @@
+.q3-rooms .q3-room-body{display:grid;grid-template-columns:30% minmax(0,1fr);flex:1;min-height:0}
+.q3-rooms aside,.q3-rooms #ambScheda{min-width:0;padding:20px;overflow:auto;overscroll-behavior:contain}
+.q3-rooms aside{background:#f2f6fb;border-right:1px solid #d5dfeb}
+.q3-rooms aside label{margin-bottom:14px}
+.q3-rooms p{font-size:13px;color:#516982;margin:10px 0}
+.q3-rooms p.warning{color:#82410d}
+.q3-rooms aside p strong{color:#1059ac;font-size:18px}
+.q3-rooms label{min-width:0;font-size:13px}
+.q3-rooms input,.q3-rooms select{padding:9px;font-size:15px;min-height:42px}
+.q3-rooms select{padding-right:34px;text-overflow:ellipsis}
+.q3-rooms svg{display:block;width:100%;height:auto;max-height:215px;border-radius:10px;background:white;border:1px solid #d5dfeb}
+.q3-rooms path{fill:#e2ebf5;stroke:#6f889e;stroke-width:1;cursor:pointer;fill-rule:evenodd}
+.q3-rooms path:hover{fill:#bfdbff}
+.q3-rooms path.attivo{fill:#a5dbf6;stroke:#0a599d;stroke-width:1.75}
+.q3-rooms text{font:700 14px Inter,Arial,sans-serif;pointer-events:none;fill:#123454;text-anchor:middle;dominant-baseline:central}
+.q3-rooms g{pointer-events:none}
+.q3-rooms g circle{fill:#1257ae;stroke:#fff;stroke-width:1}
+.q3-rooms g text{font-size:10px;fill:white}
+.q3-room-title{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(130px,1fr) auto;gap:12px;align-items:end}
+.q3-rooms dl{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:18px 0 12px;gap:8px}
+.q3-rooms dl div{background:#edf5ff;border-radius:8px;padding:10px 12px}
+.q3-rooms dt{font-size:12px;color:#425975}
+.q3-rooms dd{margin:3px 0 0;font-size:16px;font-weight:650;overflow-wrap:anywhere}
+.q3-rooms summary{padding:9px 0;cursor:pointer;color:#1257ae;font-weight:620;font-size:14px}
+.q3-room-table{overflow:auto}
+.q3-room-table table{font-variant-numeric:tabular-nums;width:100%;border-collapse:collapse;font-size:13px}
+.q3-room-table th,.q3-room-table td{text-align:right;border-bottom:1px solid #d5dfeb;padding:7px;white-space:nowrap}
+.q3-room-table th:first-child{text-align:left}
+.q3-rooms #ambScheda h3{margin:16px 0 6px}
+.q3-job{display:grid;grid-template-columns:1fr 1.65fr minmax(80px,.8fr) minmax(86px,1fr);align-items:end;gap:12px;padding:10px 0;border-bottom:1px solid #d5dfeb;font-size:14px}
+.q3-job label{font-size:12px;color:#495f77}
+.q3-job input{color:#142f4d}
+.q3-job output{padding-bottom:10px;overflow-wrap:anywhere;text-align:right;font-weight:600}
+.q3-room-total{margin-top:14px;text-align:right;font-weight:700;color:#1257ae}
+@media(max-width:780px){
+  .q3-rooms .q3-room-body{display:block;overflow:auto}
+  .q3-rooms aside,.q3-rooms #ambScheda{padding:14px;overflow:visible}
+  .q3-rooms aside{border:0;border-bottom:1px solid #d5dfeb}
+  .q3-rooms dl{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .q3-rooms input,.q3-rooms select{font-size:16px}
+  .q3-room-title{grid-template-columns:minmax(0,1fr) auto}
+  .q3-room-title label:first-child{grid-column:1/-1}
+  .q3-job{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+  .q3-job output{text-align:right;grid-column:2;grid-row:1}
+  .q3-rooms.q3dialog footer{gap:6px;padding:10px}
+  .q3-rooms.q3dialog footer button{font-size:13px;padding:8px}
+}

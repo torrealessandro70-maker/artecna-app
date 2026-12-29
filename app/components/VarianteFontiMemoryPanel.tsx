@@ -122,7 +122,7 @@ export default function VarianteFontiMemoryPanel({ supabase, cantiereId, variant
     <p>Preventivo contrattuale: {variante.preventivo_contrattuale_id || 'Non disponibile'}</p>
     <button data-guida="va-collega-quaderno" type="button" disabled={bloccato || fonti === null} aria-expanded={archivio} onClick={() => setArchivio(v => !v)}>+ Collega Quaderno</button>{' '}
     <button data-guida="va-aggiorna-fonti" type="button" disabled={bloccato} onClick={() => void carica()}>Aggiorna fonti</button>{' '}
-    <AppuntiVarianteBozza supabase={supabase} variante={variante} disabilitato={bloccato} onSalvati={onAppuntiSalvati} />
+    <AppuntiVarianteBozza cantiereId={cantiereId} supabase={supabase} variante={variante} disabilitato={bloccato} onSalvati={onAppuntiSalvati} />
     {errore && <p role="alert">{errore}</p>}
     {fonti === null && !errore && <p role="status">Caricamento fonti…</p>}
     {archivio && <div aria-label="Selezione dall’Archivio Quaderno">

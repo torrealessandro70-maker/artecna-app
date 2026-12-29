@@ -1,3 +1,4 @@
+import {zoneFaccia} from './linea-faccia.js'
 // Geometria in metri, z verso l'alto. Le sezioni del visore sono temporanee.
 import { ShapeUtils, Vector2 } from '../vendor/three.triangulation.min.js'
 import {rivestimenti,campionePosa,assiPosa} from './texture-superfici.js'
@@ -16,12 +17,13 @@ const coating={
   tegole:[.77,0],mattone:[.79,0],intonaco:[.88,0],erba:[.92,0],cemento:[.82,0]
 }
 function surface(kind,hex,finish) {
+  const codice=kind
   const custom=finish&&campionePosa(kind,finish)
   const sample=custom&&custom.layout!=='plain'?custom:rivestimenti.get(kind)
   if(sample?.layout)sample.jointRGB=color(sample.grout)
   if(sample)kind=sample.material
   const [rough,metal]=coating[kind]||[.68,0]
-  return {kind,rough,metal,rgb:color(hex),...(sample?{sample}:{})}
+  return {kind,codice,rough,metal,rgb:color(hex),...(sample?{sample}:{})}
 }
 
 // All'ingresso a piedi, privilegia una finestra della stanza in cui si parte.
@@ -108,9 +110,13 @@ function triangola(points){
 }
 
 export function preparaMondo(scene,settings={}){
-  const box=ingombro(scene)
+  const box=settings.quadro||ingombro(scene)
   if(!box)return null
   const triangles=[]
+  // Gli identificativi restano nel visore. La foto è associata alla faccia
+  // geometrica, mai all'indice di un triangolo generato dal ritaglio.
+  let oggetto=null,faccia=''
+  const foto=settings.foto||[]
   const cutZ=settings.section??Infinity
   const wood=surface('noce','#a9774d'),frame=surface('metallo','#e1e6e5')
   const glass=surface('vetro','#b0d7dc'),knob=surface('metallo','#d9ad62')
@@ -122,14 +128,20 @@ export function preparaMondo(scene,settings={}){
     const centroid=a.map((p,k)=>(lo[k]+hi[k])*.5)
     const normal=n.map(x=>x/length)
     if(mat.sample?.layout)mat={...mat,axes:assiPosa(...normal)}
-    triangles.push({a,u,v,n:normal,mat,lo,hi,centroid})
+    if(oggetto&&foto.length&&mat.kind!=='vetro'){
+      const immagine=foto.findLast(f=>f.ambito==='materiale'?f.codice===mat.codice:
+        f.oggetto===oggetto&&(f.ambito==='elemento'||f.faccia===faccia))
+      if(immagine)mat={...mat,immagine,rough:immagine.rough,metal:0,assi:assiPosa(...normal)}
+    }
+    triangles.push({a,u,v,n:normal,mat,lo,hi,centroid,oggetto,faccia})
   }
   function quad(a,b,c,d,mat){tri(a,b,c,mat);tri(a,c,d,mat)}
   function mesh(i,mat){
     // Il visore interseca i triangoli da entrambi i lati. Non duplicare la faccia.
     const open=i.kind==='face',vertices=(open?i.points:i.vertices).map(p=>xyz(p))
     const faces=open?[vertices.map((_,j)=>j)]:i.faces
-    for(const f of faces){
+    for(const [numero,f] of faces.entries()){
+      faccia=String(numero)
       const ps=f.map(k=>vertices[k])
       for(const indexes of triangola(ps)){
         const poly=indexes.map(j=>ps[j])
@@ -150,6 +162,7 @@ export function preparaMondo(scene,settings={}){
   function prism(poly,start,end,mat){
     const top=min(end,cutZ)
     if(end===start&&end<=cutZ){
+      faccia='sopra'
       const cap=poly.map(p=>xyz(p,end+.0001))
       for(const [a,b,c] of triangola(cap))tri(cap[a],cap[b],cap[c],mat)
       return
@@ -157,10 +170,12 @@ export function preparaMondo(scene,settings={}){
     if(top<=start+EPS||poly.length<3)return
     const base=poly.map(p=>xyz(p,start)),cap=poly.map(p=>xyz(p,top))
     for(const [a,b,c] of triangola(base)){
-      tri(base[a],base[b],base[c],mat);tri(cap[c],cap[b],cap[a],mat)
+      faccia='sotto';tri(base[a],base[b],base[c],mat)
+      faccia='sopra';tri(cap[c],cap[b],cap[a],mat)
     }
     for(let j=0;j<base.length;j++){
       const k=(j+1)%base.length
+      faccia='bordo'+j
       quad(base[j],base[k],cap[k],cap[j],mat)
     }
   }
@@ -187,7 +202,7 @@ export function preparaMondo(scene,settings={}){
     }
     // Ritaglia il solo fianco in coordinate reali, comprese le testate
     // oblique. I due poligoni condividono la linea, senza spessore aggiunto.
-    function divide(points,lower,upper){
+    function divide(points,lower,upper,ruolo){
       const [x,y,z,d]=lower.seam
       const distances=points.map(p=>x*p[0]+y*p[1]+z*p[2]-d)
       const below=[],above=[]
@@ -200,8 +215,10 @@ export function preparaMondo(scene,settings={}){
           below.push(mid);above.push(mid)
         }
       }
-      for(const poly of [below,above])for(let i=2;i<poly.length;i++)
-        tri(poly[0],poly[i-1],poly[i],poly===above?upper:lower)
+      for(const poly of [below,above]){
+        faccia=ruolo+(poly===above?'.upper':'.lower')
+        for(let i=2;i<poly.length;i++)tri(poly[0],poly[i-1],poly[i],poly===above?upper:lower)
+      }
     }
     function block(x,X,h,hh,y=-t,Y=t,m=mat){
       const high=min(H,hh)
@@ -212,19 +229,33 @@ export function preparaMondo(scene,settings={}){
       // Nei blocchi che circondano l'apertura le testate interne e
       // l'intradosso sono imbotti. Telaio, soglie e ante rimangono autonomi.
       const coat=key=>muro&&coatings[key]||m
+      faccia=muro?(h>EPS?'reveal':'base'):'infisso'
       quad(...p,h>EPS?coat('reveal'):m)
+      faccia=muro?(high>=H-EPS?'top':'reveal'):'infisso'
       quad(...q,coat(high>=H-EPS?'top':'reveal'))
       const roles=[x<=EPS?'a':'reveal','side+',X>=len-EPS?'b':'reveal','side-']
       for(let i=0;i<4;i++){
         const j=(i+1)%4,key=roles[i],band=muro&&bands[key]
-        if(band)divide([p[i],p[j],q[j],q[i]],coat(key),band)
+        faccia=muro?key:'infisso'
+        if(band&&w.coatings[key].band.cuts){
+          const poly=[p[i],p[j],q[j],q[i]].map(([X,Y,Z])=>({x:(X-a.x)*u+(Y-a.y)*v,z:Z-z}))
+          const dy=i===1?t:-t
+          for(const {points,finish,key:parte} of zoneFaccia(poly,w.coatings[key])){
+            faccia=key+'.'+parte
+            const m=surface(finish.material||'intonaco',finish.color,finish.finish)
+            const ps=points.map(o=>[a.x+u*o.x-v*dy,a.y+v*o.x+u*dy,z+o.z])
+            for(let k=2;k<ps.length;k++)tri(ps[0],ps[k-1],ps[k],m)
+          }
+        }else if(band)divide([p[i],p[j],q[j],q[i]],coat(key),band,key)
         else quad(p[i],p[j],q[j],q[i],coat(key))
       }
     }
     let from=0
     for(const o of [...w.openings].sort((a,b)=>a.at-b.at)){
       const x=o.at-o.w/2,X=x+o.w,low=o.sill,top=low+o.h
+      oggetto=w.id
       block(from,x,0,H);block(x,X,0,low);block(x,X,top,H)
+      oggetto=o.id
       from=X
       if(low>H||o.kind==='void')continue
       const s=min(.047,o.w*.11,o.h*.09),d=min(t,.04)
@@ -272,10 +303,12 @@ export function preparaMondo(scene,settings={}){
         block(x,X,max(0,low-.045),low+.002,-t-.035,t+.035,frame)
       }
     }
+    oggetto=w.id
     block(from,len,0,H)
   }
   for(const i of scene.items){
     if(i.kind==='path')continue
+    oggetto=i.id
     const floor=i.kind==='floor'
     const defaultFloor=i.color==='#956844'?'noce':i.color==='#c9c8c3'?'pietra':'rovere'
     const kind=i.material||(floor&&!i.finish?defaultFloor:'intonaco')
@@ -284,6 +317,7 @@ export function preparaMondo(scene,settings={}){
     else if(i.kind==='wall')wall(i,m)
     else if(floor||i.kind==='solid')prism(i.points,floor?z-i.h:z,floor?z:z+i.h,m)
   }
+  oggetto=null
   // Primo piano neutro per leggere anche le ombre esterne.
   const [x,y]=box.center,z=box.lo[2]-.003,r=max(20,box.radius*5)
   quad([x-r,y-r,z],[x+r,y-r,z],[x+r,y+r,z],[x-r,y+r,z],surface('base','#dce2e5'))

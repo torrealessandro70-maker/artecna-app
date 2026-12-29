@@ -1,0 +1,32 @@
+.q5-body{display:grid;grid-template-columns:37% minmax(0,1fr);flex:1;min-height:0}
+.q5-body>aside,.q5-body>.q5-costs{min-width:0;overflow:auto;padding:16px;overscroll-behavior:contain}
+.q5-body>aside{background:#f3f7fc;border-right:1px solid #d5dfeb}
+.q5-body label{min-width:0;font-size:13px;margin:6px 0}
+.q5-body input,.q5-body textarea,.q5-body select{margin-top:3px;padding:8px;font-size:15px;min-height:40px}
+.q5-body select{padding-right:34px;text-overflow:ellipsis}
+.q5-body p{margin:8px 0;font-size:13px;color:#425975}
+.q5-body #q5Plus input{height:18px;width:18px;min-height:0;vertical-align:middle}
+.q5-pair,.q5-search{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:8px}
+.q5-search{grid-template-columns:minmax(0,1fr) auto}
+.q5-body details,.q5-body #q5Form:not(:empty),.q5-body #q5Materials{margin-top:12px;padding-top:12px;border-top:1px solid #d5dfeb}
+.q5-body summary{font-weight:620;cursor:pointer;font-size:14px;color:#135bb8}
+.q5-body #q5Matches{font-size:13px;overflow:auto;max-height:210px}
+.q5-body #q5Matches button{display:block;width:100%;padding:10px 4px;text-align:left;font-size:13px;font-weight:450;border-bottom:1px solid #d5dfeb}
+.q5-body #q5Total{text-align:right}
+.q5-body #q5Total strong{display:block;font-size:18px;color:#1257ae}
+.q5-body #q5Info{border-left:3px solid #135bb8;background:#edf5ff;margin-top:18px;padding:10px}
+.q5-body #q5Changes:not(:empty){border-radius:8px;background:#fff2da;padding:12px;margin:12px 0}
+.q5-line,.q5-material{width:100%;display:grid;grid-template-columns:minmax(0,1fr) minmax(86px,22%) minmax(75px,20%);gap:8px;text-align:right;font-size:14px;font-weight:470;padding:12px 8px;border-bottom:1px solid #d5dfeb;border-radius:0;font-variant-numeric:tabular-nums}
+.q5-line small{display:block;font-size:12px;color:#546880}
+.q5-line span:first-child,.q5-material span:first-child{text-align:left}
+.q5-line[aria-pressed=true]{color:#114d94;background:#edf5ff;box-shadow:inset 3px 0 #1257ae}
+.q5-actions{flex:1;display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+.q5-actions button{white-space:normal}
+@media(max-width:820px){
+  .q5-body{display:block;overflow:auto}
+  .q5-body>aside,.q5-body>.q5-costs{overflow:visible;padding:12px}
+  .q5-body input,.q5-body textarea,.q5-body select{font-size:16px}
+  .q5-estimate.q3dialog footer{gap:4px;padding:8px}
+  .q5-estimate.q3dialog footer button{font-size:12px;padding:6px 7px;min-height:34px}
+  .q5-line,.q5-material{font-size:13px;gap:6px}
+}

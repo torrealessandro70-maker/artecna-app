@@ -261,6 +261,7 @@ type Props = {
   buttonSecondary: CSSProperties;
   integrato?: boolean;
   sceltaQuadernoAperta?: boolean;
+  cantiereQuaderno?: { id: string; nome: string };
   onPausa3D?: (daSalvare: boolean) => void;
   fotoGalleria?: FotoGalleriaNota[];
   onApriGalleria?: () => void;
@@ -288,6 +289,7 @@ export default function SopralluogoAppunti({
   buttonSecondary,
   integrato = false,
   sceltaQuadernoAperta,
+  cantiereQuaderno,
   onPausa3D,
   fotoGalleria = [],
   onApriGalleria,
@@ -5845,6 +5847,7 @@ const panStartRef = useRef({
 });
   const checklistDaFocalizzareRef = useRef<string | null>(null);
   const notaVisibile = integrato || mostraAppuntiSopralluogo;
+  const [utenteQuaderno, setUtenteQuaderno] = useState('')
   const [foglio3D, setFoglio3D] = useState<ReturnType<typeof geometria3d> | null>(null)
   const [modalita, setModalita] = useState<'scelta' | '2d' | '3d'>('scelta')
   const scegli = sceltaQuadernoAperta && modalita === 'scelta'
@@ -6329,6 +6332,8 @@ useEffect(() => {
       setRedoStack([]);
 
       const { data: userData } = importazioneFile ? { data: { user: null } } : await supabase.auth.getUser();
+      if (!attivo) return
+      setUtenteQuaderno(userData.user?.id || '')
       if (!userData.user && !importazioneFile) {
         setStato("Accedi per utilizzare le note");
         richiestaExportPdf?.onErrore(Error("Sessione Quaderno non disponibile"));
@@ -7395,6 +7400,16 @@ return (<>
     stato={stato} apri2D={() => setModalita('2d')} apri3D={apriFoglio3D} />}
   {foglio3D && <VistaQuaderno3D fogli={foglio3D} sospesa={modalita === '2d'}
     passaAl2D={sceltaQuadernoAperta ? tornaAlFoglio : undefined}
+    collegamento={sceltaQuadernoAperta && utenteQuaderno ? {
+      utente: utenteQuaderno, nota: documentoId, nome: sopralluogoAperto.cliente || 'Sopralluogo',
+      cantiere: cantiereQuaderno, db: supabase,
+      inserisci: riepilogo => {
+        if (documentoAttivoRef.current !== documentoId || !pronto || richiamoAperto) throw Error('Sopralluogo non disponibile.')
+        if (testo.includes(riepilogo)) throw Error('Questo computo è già negli appunti.')
+        setTesto(precedente => [precedente, riepilogo].filter(Boolean).join('\n\n'))
+        setQuadernoDirty(true)
+      },
+    } : undefined}
     chiudi={() => { setFoglio3D(null); tornaAlFoglio(false) }} />}
   <section className="field-drawing" data-guida-scope={richiestaExportPdf ? undefined : 'qu-editor'} data-export-sopralluogo-id={richiestaExportPdf ? documentoId : undefined} ref={exportRootRef} inert={!!richiestaExportPdf || richiamoAperto || richiamoInCorso || richiamoIncerto} style={{ marginTop: 16, display: scegli ? 'none' : undefined }}>
       <style>{`

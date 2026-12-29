@@ -21,6 +21,7 @@ export function coloriFasi(scene,view){
     delete i.material
     delete i.finish
     delete i.coatings
+    delete i.strata
     delete i.display
     return i
   })}

@@ -318,6 +318,7 @@ useEffect(() => {
                 buttonSecondary={buttonSecondary}
                 integrato
                 sceltaQuadernoAperta={quadernoAperto}
+                cantiereQuaderno={props.cantiereQuaderno}
                 onPausa3D={valore => { modifiche3D.current = valore }}
                 primaDiUscireRef={primaDiUscireRef}
                 fotoGalleria={props.fotoSopralluoghi}

@@ -1,3 +1,4 @@
+import {ritagliaZone} from './linea-faccia.js'
 import {along,dist,id} from './geometry.js'
 import {check,copy,copyCoatings,fasciaUnica} from './project.js'
 import {attacchiDopoTaglio} from './quote-collegate.js'
@@ -67,6 +68,7 @@ function suddividi(scene,wallId,ascisse){
       // L'ascissa locale ora parte dalla nuova estremità A. La finitura
       // rimane ferma sul muro anche se la linea attraversa più spezzoni.
       for(const [side,face] of Object.entries(part.coatings)){
+        if(face.band?.cuts){part.coatings[side]=ritagliaZone(face,left,right-left,wall.h);continue}
         if(!face.band?.line)continue
         const {nx,nz,d}=face.band.line
         const line={nx,nz,d:d-nx*left}

@@ -1,3 +1,4 @@
+import {archivio} from './archivio.js'
 import {unit,setUnit,parseLength,formatLength,lengthText} from '../units.js'
 import {q,qa,esc,save,toast,modal,dirty} from '../ui.js'
 import {viste,fasi,inVista,vistaFasi,coloriFasi,assegnaFase,nuoviElementi,puntoTratto,disegnaTratto} from './fasi.js'
@@ -108,6 +109,7 @@ function updateRoom(s,r){
      if(old.material)i.material=old.material
      if(old.finish)i.finish={...old.finish}
    }
+   if(old.strata&&i.kind==='floor')i.strata=copy(old.strata)
    if(old.label)i.label=old.label
    if(old.phase)i.phase=old.phase
    if(old.display)i.display={...old.display}
@@ -115,6 +117,7 @@ function updateRoom(s,r){
      // La stanza classica rigenera i vani e misura dal filo interno del muro.
      const reversed=(i.b.x-i.a.x)*(old.b.x-old.a.x)+(i.b.y-i.a.y)*(old.b.y-old.a.y)<0
      if(reversed)reversedIds.add(old.id)
+     if(old.strata)i.strata=reversed?copy(old.strata).reverse():copy(old.strata)
      if(old.coatings)i.coatings=copyCoatings(old.coatings,reversed,dist(old.a,old.b))
      for(const o of i.openings){
        const prev=old.openings.find(p=>p.kind===o.kind&&
@@ -156,6 +159,23 @@ export function studio({initial,preview,choose,validRoom}){
  const gridStep=e=>opts.gridSnap&&!e.altKey?opts.step:0
  let lastPointer=null
  let scene=fromRoom(initial),saved=scene,history=[],future=[],demo=true,keys=[],hover=null,face=null
+ const versioni=archivio({leggi:()=>scene,ripristina:next=>replace(next,{modified:true})})
+ let servizi={}
+ function richiesta(dati){
+   const id=crypto.randomUUID()
+   return new Promise((ok,no)=>{
+     const pulisci=()=>{clearTimeout(timer);window.removeEventListener('message',risposta)}
+     const timer=setTimeout(()=>{pulisci();no(Error('Risposta non ricevuta. Verifica gli appunti prima di riprovare.'))},60000)
+     function risposta(e){
+       if(e.origin!==location.origin||e.source!==window.parent||e.data?.tipo!=='quaderno3d:esito'||e.data.id!==id)return
+       pulisci()
+       if(e.data.errore)no(Error(e.data.errore))
+       else ok(e.data.valore)
+     }
+     window.addEventListener('message',risposta)
+     window.parent.postMessage({...dati,id,tipo:'quaderno3d:richiesta'},location.origin)
+   })
+ }
  let tool='select',draft=[],cursor=null,ruler=null,drag=null,ghost=null,reading='',pick=()=>null
  let lock=null,cam,frame=0,lastSize='',gesture=null,tab='info',sceneKey={},axes=null,edit=null,placeable=null,corner=null,faceRect=null,pathPreview=null
  let clipboard=null,batch=null,moving=null,marker=null,reference=null
@@ -408,6 +428,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(scene===saved&&draft.length<2)dirty.delete('cad');else dirty.add('cad')
    q('#cadName').textContent=scene.name
    q('#cadState').textContent=scene!==saved?'Modificato':demo?'Esempio':'Locale'
+   versioni.modifica(scene,scene!==saved)
    const base=scene.underlay
    const pdfBtn=actEl('pdf')
    pdfBtn.title=base?'Gestisci pianta PDF':'Importa pianta PDF'
@@ -2240,6 +2261,35 @@ export function studio({initial,preview,choose,validRoom}){
          }
        })
      }
+     if(k==='archivio')return await versioni.apri()
+     if(k==='preventivo'){
+       const {apriPreventivo}=await import('./preventivo.js')
+       return apriPreventivo(scene,{view:phaseView,onApply:next=>commit(next),...servizi})
+     }
+     if(k==='foto'){
+       const {apriFoto}=await import('./foto-rilievo.js')
+       return apriFoto(scene,{onApply:(next,ids)=>{
+         const ok=commit(next,ids)
+         if(ok)reframe()
+         return ok
+       }})
+     }
+     if(k==='leggiPianta'){
+       const {apriRiconoscimento}=await import('./riconosci-pianta.js')
+       return await apriRiconoscimento(scene,{onApply:(next,ids)=>commit(next,ids)})
+     }
+     if(k==='modelAdvanced'){
+       const {apriModelli}=await import('./q2-modelli.js')
+       return apriModelli({scene,keys,commit,toast})
+     }
+     if(k==='ambienti'){
+       const {apriAmbienti}=await import('./ambienti-ui.js')
+       return apriAmbienti(scene,{view:phaseView,onApply:next=>commit(next)})
+     }
+     if(k==='tavole'){
+       const {apriTavole}=await import('./tavole.js')
+       return apriTavole({...allVisible(scene,false,true),name:drawingName()},{fase:phaseView})
+     }
      if(k==='png'||k==='print'||k==='printScale'){
        const {apriStampa,downloadViewPNG}=await import('./stampa.js')
        if(root.hidden||q('#stampaPianta[open]'))return
@@ -2264,7 +2314,7 @@ export function studio({initial,preview,choose,validRoom}){
        }})
      }
      const {apriVisore}=await import('./visore.js')
-     apriVisore(visible(scene),{mode:k,sceneKey,sun:opts.sun,az:v.az,el:v.el,cut:opts.cut,section:opts.section})
+     apriVisore(visible(scene),{mode:k,confronto:allVisible(scene),sceneKey,sun:opts.sun,az:v.az,el:v.el,cut:opts.cut,section:opts.section})
    }catch(e){toast(e.message)}
  }
  function act(k){
@@ -2299,6 +2349,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='cancelOp')return escape()
    if(tracing()&&!['grid','gridSnap','snap','ortho','wide','in','out','fit','reset','sidebar','cut','plan','iso','palette'].includes(k)&&!finish())return
    if(placing()&&!['grid','gridSnap','snap','wide','in','out','fit','reset','sidebar','cut','plan','iso','ortho'].includes(k))done()
+   if(['modelAdvanced','ambienti','tavole','preventivo','archivio','foto','leggiPianta'].includes(k))return launch(k)
    if(k==='toWall')return convertWalls(openingSelection.length?openingSelection:keys)
    if(k==='splitWall')return startSplit()
    if(k==='divideFace')return startDivision()
@@ -2400,7 +2451,7 @@ export function studio({initial,preview,choose,validRoom}){
    if(k==='new')return modal('Nuovo disegno','<p>Inizia su una pianta vuota.'+(scene!==saved?' Le modifiche non salvate al disegno attuale andranno perse.':'')+'</p><label>Nome<input id="cadNewName" maxlength="90" value="Nuovo progetto"></label>','Crea disegno',()=>replace({name:q('#cadNewName').value.trim()||'Nuovo progetto',items:[]},{plan:true}))
    if(k==='save'){
      if(draft.length>1)return toast('Chiudi la forma o interrompi il tracciamento prima di salvare.')
-     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.phase||i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.finish||i.coatings||i.label||i.display||i.openings?.some(o=>o.kind==='void'||o.display||o.swing||o.hinge||o.glazing||o.windowType||o.doorType)||i.hidden||'z'in i||'cutA'in i)
+     const extended=scene.underlay||scene.meta||scene.items.some(i=>i.phase||i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.finish||i.strata||i.coatings||i.label||i.display||i.openings?.some(o=>o.kind==='void'||o.display||o.swing||o.hinge||o.glazing||o.windowType||o.doorType)||i.hidden||'z'in i||'cutA'in i)
      const file=new Blob([JSON.stringify({formato:extended?'ARTECNA-MODELLO-3':'ARTECNA-MODELLO-2',scene})],{type:'application/json'})
      if(file.size>16e6)fail('Modello oltre 16 MB. Riduci la complessità delle copie prima di esportare.')
      save(file,'ARTECNA-modello-3D.json')
@@ -2633,6 +2684,12 @@ export function studio({initial,preview,choose,validRoom}){
  setMenu('Disegna');sync()
  return {
    escape,
+   collega:c=>{
+     servizi={cercaPrezzi:(testo,fonte)=>richiesta({azione:'prezzi',testo,fonte}),
+       trasferisci:(destinazione,testo)=>richiesta({azione:'trasferisci',destinazione,testo})}
+     if(demo&&scene===saved)replace({name:'Rilievo 3D',items:[]},{plan:true})
+     void versioni.collega(c)
+   },
    importRoom:r=>replace(fromRoom(r),{modified:true}),
    applyRoom:r=>{const next=updateRoom(scene,r);const msg=check(next);if(msg)throw Error(msg);cancel();tool='select';commit(next,null);reframe()},
    resume:()=>{root.hidden=false;sync();reframe()}
