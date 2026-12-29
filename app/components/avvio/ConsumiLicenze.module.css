@@ -62,3 +62,50 @@
   .totali div:last-child b {display:inline; margin-right:5px}
   .contenuto .filtri {grid-template-columns:minmax(0,1fr)}
 }
+
+/* Regole di traffico e vendita dei pacchetti nel pannello del titolare. */
+.regole {border:none; padding:0; margin:4px 0; min-width:0}
+.regole legend {padding:0 0 7px; color:var(--ink); font-size:14px; font-weight:650}
+.opzioni {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px}
+.regole .opzioni label {
+  display:flex; align-items:center; gap:9px; padding:10px 11px; min-height:48px;
+  cursor:pointer; font-size:14px; line-height:1.26; border:1px solid var(--stroke); border-radius:10px
+}
+.regole .opzioni label:has(:checked) {background:#eaf5fe; border-color:var(--accent); color:#075281}
+.regole .opzioni label:has(:disabled) {opacity:.68; cursor:progress}
+.regole .opzioni input[type=radio] {
+  flex:none; appearance:auto; accent-color:var(--accent); margin:0; padding:0; min-height:0;
+  height:17px; width:17px; cursor:inherit
+}
+.regole small {margin-top:7px}
+.scheda .restrizione,.vendita .restrizione {color:#952e25; font-weight:650}
+.scheda .extra {color:#13604a; font-weight:600}
+.vendita {border:1px solid var(--stroke); background:white; border-radius:12px; min-width:0}
+.vendita>summary {
+  display:flex; align-items:center; gap:8px; min-height:50px; border-radius:inherit;
+  list-style:none; padding:11px 15px; font-weight:650; color:var(--accent); cursor:pointer
+}
+.vendita>summary::-webkit-details-marker {display:none}
+.vendita>summary:hover,.vendita[open]>summary {background:#f2f8fc}
+.vendita>summary svg:last-child {margin-left:auto}
+.vendita[open]>summary svg:last-child {transform:rotate(180deg)}
+.vendita .conteggio {padding:3px 9px; color:#8d4608; background:#fff1dc; font-size:13px; border-radius:15px}
+.corpoVendita {display:grid; grid-template-columns:minmax(0,1fr); gap:12px; min-width:0; padding:14px 16px}
+.corpoVendita h4 {font-size:15px; margin:0; color:var(--navy)}
+.corpoVendita .rigaVendita {
+  display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:9px;
+  padding-top:12px; border-top:1px solid var(--stroke); font-size:14px; min-width:0
+}
+.rigaVendita>div {min-width:0}
+.corpoVendita button {font-size:14px; padding:9px 12px}
+.corpoVendita .rifiuta {color:#932b25; border-color:#e4b7b2}
+.corpoVendita .rifiuta:hover {background:#fff3f1}
+.corpoVendita .conferma {color:#fff; background:#14664e}
+.corpoVendita .conferma:hover {background:#10503d}
+@media(max-width:600px){
+  .opzioni {grid-template-columns:minmax(0,1fr);gap:6px}
+  .corpoVendita {padding:12px}
+  .corpoVendita button {flex:1 1 140px}
+  .rigaVendita>div {width:100%}
+  .vendita>summary {padding:10px 11px; font-size:15px}
+}

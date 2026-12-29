@@ -3,6 +3,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDownToLine, ChevronDown, HardDrive, Link2, RefreshCw, Save, TriangleAlert, Unlink } from 'lucide-react'
+import { modalitaTraffico, type ModalitaTraffico } from '../../../lib/quoteTraffico'
+import PacchettiTraffico from './PacchettiTraffico'
 import { misuraApertura } from '../../../lib/trafficoArtecna'
 import type { Persona } from './clientLicenze'
 import { associaConsumi, leggiConsumi, salvaLimiti, type Impresa, type Quadro } from './clientConsumi'
@@ -16,7 +18,13 @@ type Modifica=(azione:()=>Promise<void>,messaggio:string)=>void
 const periodo=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'Europe/Rome'})
 const errore=(e:unknown)=>e instanceof Error?e.message:'Consumi non disponibili. Riprova.'
 const spazio=(i:Impresa)=>i.account.length?i.file+i.dati:null
-const allerta=(i:Impresa)=>Math.max(livello(spazio(i),i.limiteSpazio),livello(i.traffico,i.limiteTraffico))
+const allerta=(i:Impresa)=>Math.max(livello(spazio(i),i.limiteSpazio),livello(i.traffico,i.limiteEffettivo))
+const nomi:Record<ModalitaTraffico,string>={avviso:'Solo avviso',parziale:'Limitazione parziale',blocco:'Blocco automatico'}
+const effetti:Record<ModalitaTraffico,string>={
+  avviso:'L’impresa può continuare a lavorare online.',
+  parziale:'Si sospendono i nuovi download dall’archivio file, la lettura del prezzario online e l’apertura o esportazione completa dei modelli 3D del sopralluogo. I salvataggi restano disponibili.',
+  blocco:'Si sospende l’accesso online ai dati aziendali. L’impresa può ancora consultare i consumi e ordinare pacchetti.',
+}
 const destinatario=(p:Persona)=>[p.ragioneSociale,nomeCompleto(p),p.email].filter(Boolean).join(' · ')
 const esatti=(b:number)=>b.toLocaleString('it-IT')+' byte'
 
@@ -112,14 +120,16 @@ export default function ConsumiLicenze({db,utente,persone,impegna}:Props){
         <div><b>{avvisi}</b>{avvisi===1?'Impresa in avviso':'Imprese in avviso'}</div>
       </div>
       <MisuraAvvio/>
-      <small>Le barre diventano arancioni all’80% e rosse al 95%. I limiti segnalano i consumi senza bloccare l’accesso.</small>
+      <small>Avvisi all’80% e al 95%. Al 100% del traffico si applica la modalità scelta per l’impresa. Lo spazio genera solo avvisi.</small>
       {quadro.nonAttribuiti>0 && <p className={base.nota}>I totali escludono {quantita(quadro.nonAttribuiti)} di file senza un account identificato.</p>}
       <details className={css.guida}>
         <summary>Come leggere le stime</summary>
         <p>Lo spazio comprende i file online con proprietario e una stima di Agenda, note, Quaderno e analisi delle varianti associate agli account. Sono esclusi gli altri registri, gli indici e gli archivi locali.</p>
         <p>Il traffico stima le risposte del database e dei file ricevute dall’app online aggiornata. Esclude link diretti, notifiche in tempo reale e operazioni del server. I conteggi arrivano di norma entro 30 secondi e ripartono il primo del mese, ora italiana.</p>
+        <p>Le restrizioni riguardano tutti gli account dell’impresa, escluso il titolare di ARTECNA. Restano disponibili i file locali e i link già emessi. Per ripristinare l’accesso puoi aumentare il limite, accreditare traffico sufficiente o scegliere «Solo avviso».</p>
         <p>Usa queste stime per il controllo interno. Per la fatturazione valgono i conteggi del fornitore.</p>
       </details>
+      <PacchettiTraffico db={db} utente={utente} quadro={quadro} attesa={attesa} modifica={aggiorna}/>
       <div className={base.form+' '+css.filtri}>
         <label>Cerca impresa<input type="search" value={ricerca} disabled={attesa} placeholder="Nome o email" onChange={e=>cerca(e.target.value)}/></label>
         <label>Mostra<select disabled={attesa} value={filtro} onChange={e=>filtra(e.target.value)}>
@@ -159,12 +169,28 @@ function Misura({titolo,uso,limite,spazio:archivio}:MisuraProps){
   </div>
 }
 
+function SceltaModalita({iniziale}:{iniziale:ModalitaTraffico}){
+  const [selezionata,scegli]=useState(iniziale)
+  return <fieldset className={css.regole}>
+    <legend>Al raggiungimento del limite di traffico</legend>
+    <div className={css.opzioni}>
+      {modalitaTraffico.map(m=><label key={m}>
+        <input type="radio" name="modalita" value={m} checked={selezionata===m} onChange={()=>scegli(m)}/>
+        {nomi[m]}
+      </label>)}
+    </div>
+    <small aria-live="polite">{effetti[selezionata]}</small>
+  </fieldset>
+}
+
 type SchedaProps=Omit<Props,'impegna'>&{impresa:Impresa,attesa:boolean,modifica:Modifica}
 function Scheda({db,utente,impresa:i,persone,attesa,modifica}:SchedaProps){
   const [problema,avvisa]=useState('')
   const stato=allerta(i)
   const sopra=(i.limiteSpazio!==null && i.file+i.dati>i.limiteSpazio) ||
-    (i.limiteTraffico!==null && i.traffico!==null && i.traffico>i.limiteTraffico)
+    (i.limiteEffettivo!==null && i.traffico!==null && i.traffico>i.limiteEffettivo)
+  const titolare=i.account.some(a=>a.id===utente)
+  const applicata=i.modalita!=='avviso' && livello(i.traffico,i.limiteEffettivo)===3 && i.account.some(a=>a.id!==utente)
   const gruppo=!!i.persona
   function salva(e:FormEvent<HTMLFormElement>){
     e.preventDefault()
@@ -172,8 +198,17 @@ function Scheda({db,utente,impresa:i,persone,attesa,modifica}:SchedaProps){
     try{
       const spazio=leggiMB(String(campi.get('spazio')))
       const traffico=leggiMB(String(campi.get('traffico')))
+      const modalita=modalitaTraffico.find(m=>m===campi.get('modalita'))
+      if(!modalita)throw new Error('Scegli una modalità di traffico.')
+      if(modalita!=='avviso' && traffico===null)throw new Error('Indica il limite di traffico mensile oppure scegli «Solo avviso».')
       avvisa('')
-      modifica(()=>salvaLimiti(db,utente,i.chiave,spazio,traffico,i.versione),'Limiti salvati per '+i.nome+'.')
+      if(modalita!=='avviso' && traffico!==null && (modalita!==i.modalita || traffico!==i.limiteTraffico)){
+        const limite=traffico+i.extra
+        const superato=livello(i.traffico,limite)===3
+        const quando=superato?'Il limite è già raggiunto. La restrizione si applicherà al prossimo controllo.':'La restrizione si applicherà al raggiungimento del limite.'
+        if(!window.confirm('Impostare «'+nomi[modalita]+'» per '+i.nome+'? Il limite con gli extra di questo mese sarà '+quantita(limite)+'. '+quando+' '+effetti[modalita]+(titolare?' Il titolare di ARTECNA è esente.':'')))return
+      }
+      modifica(()=>salvaLimiti(db,utente,i.chiave,spazio,traffico,i.versione,modalita),'Limiti salvati per '+i.nome+'.')
     }catch(e){avvisa(errore(e))}
   }
   function collega(e:FormEvent<HTMLFormElement>,account:Impresa['account'][number]){
@@ -184,7 +219,7 @@ function Scheda({db,utente,impresa:i,persone,attesa,modifica}:SchedaProps){
     const nome=account.email || account.id
     const domanda=persona?'Collegare '+nome+' a '+destinatario(persona)+'? Si sommeranno i consumi del mese e si applicheranno i limiti del gruppo.':
       'Scollegare '+nome+' da '+i.nome+'? I suoi consumi torneranno separati da quelli del gruppo.'
-    if(window.confirm(domanda+' I dati e i permessi di accesso restano invariati.'))
+    if(window.confirm(domanda+' Le restrizioni sul traffico potranno cambiare. I dati aziendali restano invariati.'))
       modifica(()=>associaConsumi(db,utente,account.id,persona?.id??null,i.persona),nome+(persona?' collegato a '+destinatario(persona):' scollegato da '+i.nome)+'.')
   }
   return <article className={css.scheda} aria-label={i.nome}>
@@ -199,8 +234,17 @@ function Scheda({db,utente,impresa:i,persone,attesa,modifica}:SchedaProps){
     </div>
     {i.account.length?<div className={css.misure}>
       <Misura titolo="Spazio online" uso={spazio(i)} limite={i.limiteSpazio} spazio/>
-      <Misura titolo="Traffico del mese" uso={i.traffico} limite={i.limiteTraffico}/>
+      <Misura titolo="Traffico del mese" uso={i.traffico} limite={i.limiteEffettivo}/>
     </div>:<small>Collega un account per monitorarne i consumi online. Puoi già impostare i limiti.</small>}
+    <div>
+      <small className={applicata?css.restrizione:undefined}>
+        Traffico · <b>{nomi[i.modalita]}</b>{applicata?' · Limite raggiunto':''}
+      </small>
+      {i.extra>0 && <small className={css.extra}>
+        {i.limiteTraffico!==null?quantita(i.limiteTraffico)+' di base + ':''}{quantita(i.extra)} extra fino a fine mese.
+      </small>}
+      {titolare && <small>Il titolare di ARTECNA mantiene sempre l’accesso.</small>}
+    </div>
     <details className={css.dettagli}>
       <summary>Limiti e account <ChevronDown size={16} aria-hidden/></summary>
       {!!i.account.length && <div>
@@ -213,7 +257,8 @@ function Scheda({db,utente,impresa:i,persone,attesa,modifica}:SchedaProps){
             <label>Limite spazio (MB)<input name="spazio" inputMode="decimal" defaultValue={campoMB(i.limiteSpazio)} placeholder="Nessun limite"/></label>
             <label>Limite traffico mensile (MB)<input name="traffico" inputMode="decimal" defaultValue={campoMB(i.limiteTraffico)} placeholder="Nessun limite"/></label>
           </div>
-          <small>1 GB = 1000 MB. Lascia vuoto il campo per togliere il limite.</small>
+          <small>1 GB = 1000 MB. Inserisci il limite di base, senza gli extra. Per togliere il limite, lascia il campo vuoto.</small>
+          <SceltaModalita iniziale={i.modalita}/>
           {problema && <p role="alert">{problema}</p>}
           <button type="submit" className={base.primario}><Save size={16} aria-hidden/> Salva limiti</button>
         </fieldset>

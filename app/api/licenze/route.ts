@@ -12,8 +12,12 @@ const cookie = '__Host-artecna-licenza'
 const idValido = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
 const hash = (valore:string) => createHash('sha256').update(valore).digest('hex')
 const azioni = new Set(['titolare','elenco','crea','rinnova','statoLicenza','statoDispositivo','sostituisci','salvaPersona','associa','provaEmail'])
-const consumi = new Set(['consumi','limitiConsumi','associaConsumi','traffico'])
+const consumi = new Set([
+  'consumi','limitiConsumi','associaConsumi','traffico','quotaTraffico','offerteTraffico',
+  'ordinaTraffico','creaPacchetto','statoPacchetto','esitoOrdine',
+])
 const stati: Record<string,number> = {
+  ordineAperto:409, limiteAssente:409, extraAttivo:409,
   conflittoConsumi:409, duplicata:409, anagrafica:409, otp:400, scadutoOtp:410, frequenza:429, tentativi:429, posta:503, aggiorna:409,
   dati:400, codice:400, negato:403, sessione:401, bloccata:403, scaduta:403,
   attivazione:403, cookie:409, limite:409, assente:404, rete:503,
@@ -35,7 +39,7 @@ function rispondi(r:Esito, nuovo?:string){
 const errore=(nome:string)=>rispondi({ok:false,errore:nome})
 
 async function esegui(p:Record<string,unknown>, chiave:string, misure=false):Promise<Esito>{
-  const rpc=misure?'artecna_consumi_v1':'artecna_licenze_v2'
+  const rpc=misure?'artecna_consumi_v2':'artecna_licenze_v2'
   const r=await fetch(progetto+'/rest/v1/rpc/'+rpc,{
     method:'POST',headers:{apikey:chiave,Authorization:'Bearer '+chiave,'Content-Type':'application/json'},
     body:JSON.stringify({p}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000),
@@ -66,6 +70,55 @@ const nomeValido=(v:unknown):v is string=>typeof v==='string' && v.trim().length
   v.length<=80 && !/[\p{Cc}\p{Cf}]/u.test(v)
 
 const uuid=(v:unknown):v is string=>typeof v==='string' && idValido.test(v)
+const impresa=(v:unknown)=>typeof v==='string' && /^[ap]:/.test(v) && uuid(v.slice(2))
+const intero=(n:unknown,min:number,max:number)=>typeof n==='number' && Number.isSafeInteger(n) && n>=min && n<=max
+const limite=(n:unknown)=>n===null || intero(n,1,1e15)
+
+// L'identità proviene da GoTrue. Il registro controlla il ruolo, deriva il gruppo
+// dell'acquirente e recupera quantità e prezzo dall'offerta alla versione scelta.
+function parametriConsumi(azione:string,c:Record<string,unknown>){
+  switch(azione){
+    case 'consumi':
+    case 'quotaTraffico':
+    case 'offerteTraffico':
+      return {}
+    case 'traffico':
+      if(uuid(c.id) && intero(c.byte,1,2**30))return {id:c.id,byte:c.byte}
+      break
+    case 'limitiConsumi': {
+      if(!impresa(c.chiave) || !limite(c.spazio) || !limite(c.traffico) || !intero(c.versione,0,2147483646))break
+      const base={chiave:c.chiave,spazio:c.spazio,traffico:c.traffico,versione:c.versione}
+      // I client precedenti omettono la modalità. Il registro impedisce che
+      // la loro richiesta azzeri una restrizione configurata successivamente.
+      if(c.modalita===undefined)return base
+      if(c.modalita==='avviso' || (c.traffico!==null && (c.modalita==='parziale' || c.modalita==='blocco')))
+        return {...base,modalita:c.modalita}
+      break
+    }
+    case 'associaConsumi':
+      if(uuid(c.account) && ((c.precedente===null && uuid(c.persona)) || (uuid(c.precedente) && c.persona===null)))
+        return {account:c.account,persona:c.persona,precedente:c.precedente}
+      break
+    case 'ordinaTraffico':
+      if(uuid(c.id) && uuid(c.pacchetto) && impresa(c.chiave) && intero(c.versione,1,2147483647))
+        return {id:c.id,pacchetto:c.pacchetto,chiave:c.chiave,versione:c.versione}
+      break
+    case 'creaPacchetto':
+      if(uuid(c.id) && intero(c.byte,1,1e12) && intero(c.centesimi,1,100000000))
+        return {id:c.id,byte:c.byte,centesimi:c.centesimi}
+      break
+    case 'statoPacchetto':
+      if(uuid(c.id) && intero(c.versione,1,2147483646) && typeof c.attivo==='boolean')
+        return {id:c.id,versione:c.versione,attivo:c.attivo}
+      break
+    case 'esitoOrdine':
+      if(uuid(c.id) && impresa(c.chiave) && (c.stato==='accreditato' || c.stato==='annullato'))
+        return {id:c.id,chiave:c.chiave,stato:c.stato}
+      break
+  }
+  return null
+}
+
 function emailSingola(x:unknown){
   if(typeof x!=='string')return
   const email=x.trim().toLowerCase()
@@ -201,26 +254,9 @@ export async function POST(req:NextRequest){
     const utente=await autenticato(req,chiave)
     if(!utente)return errore('sessione')
     if(consumi.has(azione)){
-      // Le misure del client possono incrementare soltanto la stima dell'account verificato.
-      // Lettura, collegamenti e soglie richiedono anche il ruolo di titolare nel registro.
-      const p:Record<string,unknown>={azione,utente}
-      if(azione==='traffico'){
-        if(!uuid(corpo.id) || !Number.isSafeInteger(corpo.byte) || corpo.byte<1 || corpo.byte>2**30)
-          return errore('dati')
-        p.id=corpo.id
-        p.byte=corpo.byte
-      }else if(azione==='limitiConsumi'){
-        const limite=(n:unknown)=>n===null || (typeof n==='number' && Number.isSafeInteger(n) && n>0 && n<=1e15)
-        if(typeof corpo.chiave!=='string' || !/^[ap]:/.test(corpo.chiave) || !uuid(corpo.chiave.slice(2)) ||
-          !limite(corpo.spazio) || !limite(corpo.traffico) || !Number.isSafeInteger(corpo.versione) ||
-          corpo.versione<0 || corpo.versione>=2147483647)return errore('dati')
-        Object.assign(p,{chiave:corpo.chiave,spazio:corpo.spazio,traffico:corpo.traffico,versione:corpo.versione})
-      }else if(azione==='associaConsumi'){
-        if(!uuid(corpo.account) || !((corpo.precedente===null && uuid(corpo.persona)) ||
-            (uuid(corpo.precedente) && corpo.persona===null)))return errore('dati')
-        Object.assign(p,{account:corpo.account,persona:corpo.persona,precedente:corpo.precedente})
-      }
-      return rispondi(await esegui(p,chiave,true))
+      const dati=parametriConsumi(azione,corpo)
+      if(!dati)return errore('dati')
+      return rispondi(await esegui({azione,utente,...dati},chiave,true))
     }
     if(azione==='provaEmail')return await provaEmail(corpo,utente,chiave)
     // Ricostruzione esplicita dei soli argomenti ammessi, incluse le azioni amministrative.

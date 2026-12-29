@@ -23,6 +23,15 @@ async function trasmetti(authorization: string, corpo: string, riprova: boolean)
       referrerPolicy: 'no-referrer', cache: 'no-store', keepalive: true,
       body: corpo, signal: AbortSignal.timeout?.(20000),
     })
+    if (esito.ok) {
+      // Un avviso senza credenziali né dati di un eventuale utente precedente.
+      // Il pannello rilegge lo stato solo se l’impresa ha una quota configurata.
+      try {
+        const {quota} = await esito.json()
+        if (quota?.limiteTraffico != null) window.dispatchEvent(new Event('artecna:verifica-traffico'))
+      } catch { /* Il lotto è già stato ricevuto. */ }
+      return
+    }
     if (esito.status < 500 && esito.status !== 408) return
   } catch {
     // Anche se il server ha già ricevuto il lotto, è sicuro ritentare con lo stesso ID.

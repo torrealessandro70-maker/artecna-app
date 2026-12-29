@@ -3,6 +3,7 @@
 import type { User } from '@supabase/supabase-js'
 import AccessoArtecna, { ingressoDaLink } from './components/AccessoArtecna'
 import AvvioArtecna from './components/avvio/AvvioArtecna'
+import AccessoTraffico, { PulsanteTraffico } from './components/avvio/AccessoTraffico'
 import BackupOnline from './components/avvio/BackupOnline'
 import { useRegistroFornitori } from './hooks/useRegistroFornitori'
 import { IconaApp } from './design/IconaApp'
@@ -389,7 +390,9 @@ export default function Home() {
   return (
     <AvvioArtecna daLink={ingressoDaLink}>
       <AccessoArtecna>
-        {utente => <AppAutenticata key={utente.id} utente={utente} />}
+        {utente => <AccessoTraffico key={utente.id} db={supabase} utente={utente.id}>
+          <AppAutenticata key={utente.id} utente={utente} />
+        </AccessoTraffico>}
       </AccessoArtecna>
     </AvvioArtecna>
   )
@@ -10856,6 +10859,7 @@ textarea:not(.impostazioni-input) {
     <AppearanceLauncher />
     <button type="button" data-nav-leaf="true" style={buttonSecondary}
       onClick={() => window.dispatchEvent(new Event('artecna:preferenze-notifiche'))}>Notifiche</button>
+    <PulsanteTraffico />
     <BackupOnline db={supabase} utente={utente.id} nome={nomeApp} />
     <button type="button" style={buttonSecondary} onClick={() => setBackupFotoAperto(true)}>Backup foto</button>
 <label style={{ color: 'white' }}>
@@ -11255,6 +11259,7 @@ textarea:not(.impostazioni-input) {
     <AppearanceLauncher />
     <button type="button" data-nav-leaf="true" style={buttonSecondary}
       onClick={() => window.dispatchEvent(new Event('artecna:preferenze-notifiche'))}>Notifiche</button>
+    <PulsanteTraffico />
     <BackupOnline db={supabase} utente={utente.id} nome={nomeApp} />
     <button type="button" style={buttonSecondary} onClick={() => setBackupFotoAperto(true)}>Backup foto</button>
     <label style={{ color: '#f3f4f6', fontSize: 13 }}>

@@ -1,3 +1,4 @@
+import { rifiutaRichiesta } from './quoteTraffico'
 import { osservaRisposta } from './trafficoArtecna'
 import { createClient } from '@supabase/supabase-js'
 
@@ -32,10 +33,19 @@ const richiesta: typeof fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : input, config.url)
   if (url.origin !== new URL(config.url).origin) return fetch(input, init)
   if (!url.pathname.startsWith('/auth/v1/')) {
+    const misurata = process.env.NEXT_PUBLIC_ARTECNA_LAB_MODE !== 'true' &&
+      (url.pathname.startsWith('/rest/v1/') || url.pathname.startsWith('/storage/v1/'))
+    if (misurata && typeof window !== 'undefined') {
+      const metodo = init?.method ?? (input instanceof Request ? input.method : 'GET')
+      const rifiuto = rifiutaRichiesta(url, metodo, init?.body)
+      if (rifiuto) return rifiuto
+    }
     const risposta = await fetch(input, init)
-    if (process.env.NEXT_PUBLIC_ARTECNA_LAB_MODE !== 'true' &&
-        (url.pathname.startsWith('/rest/v1/') || url.pathname.startsWith('/storage/v1/')))
+    if (misurata) {
+      if (risposta.status === 429 && typeof window !== 'undefined')
+        window.dispatchEvent(new Event('artecna:verifica-traffico'))
       osservaRisposta(input, init, risposta)
+    }
     return risposta
   }
   const rinnovo = url.pathname === '/auth/v1/token' && url.searchParams.get('grant_type') === 'refresh_token'

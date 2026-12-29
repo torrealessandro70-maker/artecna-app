@@ -20,7 +20,7 @@ const richiesta={azione:'richiediOtp',nome:'PC',codice:'AR-'+'7'.repeat(32),emai
 const browser={cookie:'__Host-artecna-licenza='+'1'.repeat(64)}
 const idPersona='33333333-3333-4333-8333-333333333333'
 const prova={azione:'provaEmail',id:idPersona,email}
-function ambiente({servizio='ok',destinatario=email,identita=account,ora=Date.now()}={}){
+function ambiente({servizio='ok',destinatario=email,identita=account,ora=Date.now(),erroreConsumi}={}){
   const api={},chiamate=[],posta=[]
   const env={ARTECNA_LICENZE_GMAIL_KEY:'a'.repeat(64),ARTECNA_LICENZE_GMAIL_ID:'x'.repeat(60),SUPABASE_SERVICE_ROLE_KEY:'server-di-prova',VERCEL_ENV:'production'}
   const fetch=async(url,params)=>{
@@ -46,11 +46,16 @@ function ambiente({servizio='ok',destinatario=email,identita=account,ora=Date.no
       if(params.headers.Authorization!==auth.authorization)return Response.json({}, {status:401})
       return Response.json({id:identita,user_metadata:{id:utente}})
     }
-    if(percorso==='/rest/v1/rpc/artecna_consumi_v1'){
+    if(percorso==='/rest/v1/rpc/artecna_consumi_v2'){
       assert.equal(params.headers.Authorization,'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY)
       const {p}=JSON.parse(params.body)
       chiamate.push(p)
-      return Response.json(p.azione==='traffico'||p.utente===account?{ok:true}:{ok:false,errore:'negato'})
+      if(erroreConsumi)return Response.json({ok:false,errore:erroreConsumi})
+      const quota={chiave:'a:'+p.utente,stato:'blocco'}
+      if(['traffico','quotaTraffico'].includes(p.azione))return Response.json({ok:true,quota})
+      if(p.azione==='offerteTraffico')return Response.json({ok:true,quota,pacchetti:[],ordini:[]})
+      if(p.azione==='ordinaTraffico')return Response.json({ok:true,id:p.id})
+      return Response.json(p.utente===account?{ok:true}:{ok:false,errore:'negato'})
     }
     assert.equal(percorso,'/rest/v1/rpc/artecna_licenze_v2')
     assert.equal(params.headers.Authorization,'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY)
@@ -229,12 +234,16 @@ test('Prova email · stessa chiave di deduplicazione nel minuto, distinta per em
 test('Consumi · identità dal server e parametri ammessi, nessuna scrittura anonima',async()=>{
   const {invia,chiamate}=ambiente({identita:utente})
   const misura={azione:'traffico',id:idPersona,byte:450}
-  for(const azione of ['consumi','limitiConsumi','associaConsumi','traffico']){
+  for(const azione of ['consumi','limitiConsumi','associaConsumi','traffico','quotaTraffico','offerteTraffico',
+    'ordinaTraffico','creaPacchetto','statoPacchetto','esitoOrdine']){
     assert.equal((await invia({azione})).status,401)
     assert.equal((await invia({azione},{...auth,origin:'https://altro.invalid'})).status,403)
   }
   assert.equal((await invia({azione:'consumi',utente:account},auth)).status,403)
-  assert.equal((await invia({...misura,utente:account,mese:'2020-01',account},auth)).status,200)
+  const risposta=await invia({...misura,utente:account,mese:'2020-01',account},auth)
+  assert.equal(risposta.status,200)
+  assert.equal(risposta.dati.quota.chiave,'a:'+utente)
+  assert.equal(chiamate.at(-2),'/rest/v1/rpc/artecna_consumi_v2')
   assert.deepEqual(chiamate.at(-1),{...misura,utente})
   for(const byte of [null,0,1.1,-1,2**30+1,'17'])
     assert.equal((await invia({...misura,byte},auth)).status,400)
@@ -255,4 +264,88 @@ test('Consumi · limiti facoltativi, versioni e collegamenti espliciti del titol
   for(const invalido of [{persona:null},{account:'test'},{precedente:idPersona},{precedente:undefined}])
     assert.equal((await invia({...link,...invalido},auth)).status,400)
   assert.equal((await invia({...link,persona:null,precedente:idPersona},auth)).status,200)
+})
+
+test('Traffico · modalità restrittive solo con limite, compatibilità con il client precedente',async()=>{
+  const {invia,chiamate}=ambiente()
+  const limiti={azione:'limitiConsumi',chiave:'a:'+utente,spazio:null,traffico:5e9,versione:0}
+  for(const modalita of ['avviso','parziale','blocco']){
+    const r=await invia({...limiti,modalita,extra:4e9,limiteEffettivo:9e9,utente},auth)
+    assert.equal(r.status,200)
+    assert.deepEqual(chiamate.at(-1),{...limiti,modalita,utente:account})
+    assert.equal((await invia({...limiti,modalita,traffico:null},auth)).status,modalita==='avviso'?200:400)
+  }
+  for(const modalita of ['',null,false,'BLOCCO',['parziale'],'altro'])
+    assert.equal((await invia({...limiti,modalita},auth)).status,400)
+  assert.equal((await invia(limiti,auth)).status,200)
+  assert.deepEqual(chiamate.at(-1),{...limiti,utente:account})
+})
+
+const ordine={azione:'ordinaTraffico',id:account,pacchetto:idPersona,versione:1,chiave:'a:'+utente}
+const pacchetto={azione:'creaPacchetto',id:idPersona,byte:10**12,centesimi:100000000}
+const statoPacchetto={azione:'statoPacchetto',id:idPersona,attivo:false,versione:1}
+const esitoOrdine={azione:'esitoOrdine',id:account,chiave:'p:'+idPersona,stato:'accreditato'}
+
+test('Traffico · l’impresa vede la propria quota e può ordinare anche sotto blocco',async()=>{
+  const {invia,chiamate,posta}=ambiente({identita:utente})
+  const ignorati={utente:account,richiedente:account,persona:idPersona,titolare:true,stato:'accreditato',byte:5000,centesimi:1}
+  for(const azione of ['quotaTraffico','offerteTraffico']){
+    const r=await invia({...ignorati,azione,chiave:'p:'+idPersona},auth)
+    assert.equal(r.status,200)
+    assert.deepEqual(chiamate.at(-1),{azione,utente})
+    assert.deepEqual(r.dati.quota,{chiave:'a:'+utente,stato:'blocco'})
+    if(azione==='offerteTraffico'){
+      assert.deepEqual(r.dati.pacchetti,[])
+      assert.deepEqual(r.dati.ordini,[])
+    }
+  }
+  for(let n=0;n<2;n++){
+    const r=await invia({...ignorati,...ordine},auth)
+    assert.equal(r.status,200)
+    assert.deepEqual(chiamate.at(-1),{...ordine,utente})
+    assert.deepEqual(r.dati,{ok:true,id:ordine.id})
+  }
+  for(const richiesta of [pacchetto,statoPacchetto,esitoOrdine]){
+    const r=await invia({...richiesta,utente:account,titolare:true},auth)
+    assert.equal(r.status,403)
+    assert.deepEqual(chiamate.at(-1),{...richiesta,utente})
+  }
+  assert.equal(posta.length,0)
+})
+
+test('Traffico · il titolare gestisce il catalogo e l’esito senza poter alterare un ordine esistente',async()=>{
+  const {invia,chiamate}=ambiente()
+  for(const richiesta of [pacchetto,{...pacchetto,byte:1,centesimi:1},statoPacchetto,
+    {...statoPacchetto,attivo:true},esitoOrdine,{...esitoOrdine,stato:'annullato'}]){
+    const r=await invia({byte:99,centesimi:12,mese:'2026-01',richiedente:utente,...richiesta},auth)
+    assert.equal(r.status,200)
+    assert.deepEqual(chiamate.at(-1),{...richiesta,utente:account})
+  }
+})
+
+test('Traffico · con dati invalidi la richiesta si ferma prima della RPC',async()=>{
+  const {invia,chiamate}=ambiente()
+  const casi=[
+    [ordine,[{chiave:'a:12'},{pacchetto:'a'},{versione:0},{versione:1.5},{versione:2147483648}]],
+    [pacchetto,[{byte:'1'},{byte:0},{byte:1e12+1},{centesimi:0},{centesimi:100000001},{centesimi:2.5}]],
+    [statoPacchetto,[{versione:0},{versione:2147483647},{attivo:1},{attivo:undefined}]],
+    [esitoOrdine,[{chiave:'x:'+idPersona},{stato:'attesa'},{stato:null}]],
+  ]
+  for(const [dati,errori] of casi){
+    for(const invalido of [...errori,{id:'abc'},{id:null}]){
+      assert.equal((await invia({...dati,...invalido},auth)).status,400)
+      assert.equal(chiamate.at(-1),'/auth/v1/user')
+    }
+  }
+  assert.ok(chiamate.every(x=>x==='/auth/v1/user'))
+})
+
+test('Traffico · errori operativi distinti, nessuna ripetizione automatica dell’ordine',async()=>{
+  for(const errore of ['ordineAperto','limiteAssente','extraAttivo','conflittoConsumi']){
+    const {invia,chiamate}=ambiente({erroreConsumi:errore})
+    const r=await invia(ordine,auth)
+    assert.equal(r.status,409)
+    assert.deepEqual(r.dati,{ok:false,errore})
+    assert.equal(chiamate.filter(x=>typeof x==='object').length,1)
+  }
 })
