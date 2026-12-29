@@ -17,10 +17,10 @@ export function SceltaQuaderno({ pronto, stato, apri2D, apri3D }: Cambio & { sta
       <button type="button" onClick={apri3D} disabled={!pronto}>
         <Box aria-hidden="true" size={28} />
         <strong>Quaderno 3D <ArrowRight size={20} aria-hidden="true" /></strong>
-        <span>Modella muri e aperture, applica finiture e calcola le quantità.</span>
+        <span>Crea un disegno con nome o riapri uno dei disegni salvati nel sopralluogo.</span>
       </button>
     </div>
-    <p>Puoi cambiare in qualsiasi momento. In 3D puoi importare una copia delle stanze rettangolari calibrate del foglio attivo. Il 3D si salva nel sopralluogo. Riaprilo con lo stesso account su PC, tablet o telefono.</p>
+    <p>Puoi cambiare in qualsiasi momento. In 3D puoi importare una copia delle stanze rettangolari calibrate del foglio attivo. Usa «Disegni 3D» per passare da un disegno all’altro. Ritrovi tutti i disegni con lo stesso account su PC, tablet o telefono.</p>
     {!pronto && <p role="status">{stato || 'Apertura del sopralluogo…'}</p>}
   </section>
 }

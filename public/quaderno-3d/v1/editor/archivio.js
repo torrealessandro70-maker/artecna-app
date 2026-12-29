@@ -1,7 +1,13 @@
 import {check} from './project.js'
 import {esc,save,toast,modal,q} from '../ui.js'
 
-export const ambito=c=>c?.utente && c.nota ? JSON.stringify(['nota',c.utente,c.nota]) : 'questo-browser'
+export function ambito(c){
+  if(!c?.utente||!c.nota)return 'questo-browser'
+  const chiave=['nota',c.utente,c.nota]
+  // La cronologia precedente appartiene al disegno originale.
+  if(c.disegno&&c.disegno!=='originale')chiave.push(c.disegno)
+  return JSON.stringify(chiave)
+}
 const chiaveLocale='artecna.archivio3d.locale.v1'
 const locale=()=>{try{return localStorage.getItem(chiaveLocale)==='si'}catch{return false}}
 const errore='Archivio locale non disponibile. Usa Modello JSON per una copia.'
@@ -65,7 +71,7 @@ export function leggiPacchetto(json){
 }
 const data=r=>new Date(r.data).toLocaleString('it-IT')
 const nomeFile=s=>(s.name??s.nome).replace(/[^\p{L}0-9._ -]/gu,'_').trim()||'Modello'
-export function archivio({leggi,ripristina}){
+export function archivio({leggi,ripristina,comeNuovo}){
   let contesto=null,attivo=locale(),timer=null,precedente=null,attesa=null,stato='',avvisato=false
   const aggiorna=msg=>{
     stato=msg
@@ -101,7 +107,8 @@ export function archivio({leggi,ripristina}){
     clearTimeout(timer);timer=setTimeout(invia,1100)
   }
   async function collega(c){
-    contesto=c;attivo=true
+    await invia()
+    contesto=c;attivo=true;precedente=null;stato=''
     try{
       const righe=await operazione(ambito(c))
       if(c.sincronizza)return righe[0]
@@ -114,10 +121,11 @@ export function archivio({leggi,ripristina}){
     const scope=ambito(contesto)
     await invia()
     const rows=await operazione(scope).catch(()=>null)
+    if(ambito(contesto)!==scope)return
     const s=leggi()
-    const testata=contesto?[contesto.cantiere?.nome,contesto.nome].filter(Boolean).join(' · '):'Questo browser'
+    const testata=contesto?[contesto.cantiere?.nome,contesto.nome,contesto.sincronizza?s.name:''].filter(Boolean).join(' · '):'Questo browser'
     const el=modal('Archivio 3D', '<p><strong>'+esc(testata)+'</strong></p>'+
-      (contesto?.sincronizza?'<p>Il sopralluogo contiene l’ultimo modello salvato. Aprilo con lo stesso account su PC, tablet o telefono. Le versioni qui sotto restano su questo dispositivo. Ripristina sostituisce anche il modello nel sopralluogo.</p>':
+      (contesto?.sincronizza?'<p>Usa Disegni 3D per scegliere fra i disegni del sopralluogo. Qui trovi la cronologia locale del disegno aperto. Puoi usare una versione per creare un altro disegno.</p>':
       '<p>Le versioni restano in questo browser. Per trasferire il disegno usa Modello JSON. Se cancelli i dati del browser perderai le copie locali.</p>')+
       '<p>DXF e IFC includono tutti i piani e le fasi. Il JSON conserva le impostazioni del Quaderno.</p>'+
       '<p><button class="soft" data-file="json">Modello JSON</button> <button class="soft" data-file="dxf">Esporta DXF</button> <button class="soft" data-file="ifc">Esporta IFC</button></p>'+
@@ -125,7 +133,7 @@ export function archivio({leggi,ripristina}){
       (!rows?'<p>'+errore+'</p>':!attivo?'<p>La cronologia senza sopralluogo è condivisa da chi usa questo profilo del browser.</p><button class="primary" id="archAttiva">Attiva salvataggio locale</button>':
       '<p>Salvataggio automatico attivo · ultime 20 bozze e versioni con nome.'+(!contesto?' Archivio condiviso sul dispositivo. <button id="archStop" class="plain">Disattiva</button>':'')+'</p>'+
       '<label>Nome della versione<input id="archTitolo" maxlength="80" placeholder="Es. Stato di fatto"></label><button id="archSalva" class="primary">Salva versione</button>'+
-      '<h3>Versioni del disegno</h3>'+(rows.map((r,j)=>'<p><strong>'+esc(r.titolo||'Bozza automatica')+' · '+esc(r.nome)+'</strong><br>'+esc(data(r))+' · '+r.elementi+' elementi<br><button class="soft" data-riprendi="'+j+'">Ripristina</button> <button class="plain" data-scarica="'+j+'">Scarica JSON</button></p>').join('')||'<p>Nessuna versione disponibile.</p>')))
+      '<h3>Versioni del disegno</h3>'+(rows.map((r,j)=>'<p><strong>'+esc(r.titolo||'Bozza automatica')+' · '+esc(r.nome)+'</strong><br>'+esc(data(r))+' · '+r.elementi+' elementi<br><button class="soft" data-riprendi="'+j+'">Ripristina</button> '+(contesto?.sincronizza?'<button class="soft" data-nuovo="'+j+'">Apri come nuovo</button> ':'')+'<button class="plain" data-scarica="'+j+'">Scarica JSON</button></p>').join('')||'<p>Nessuna versione disponibile.</p>')))
     const esito=q('#archEsito',el)
     const azione=(button,fn)=>{if(button)button.onclick=async()=>{
       button.disabled=true
@@ -153,16 +161,25 @@ export function archivio({leggi,ripristina}){
       const row=rows[Number(b.dataset.scarica)]
       save(new Blob([row.json],{type:'application/json'}),nomeFile(row)+'.json')
     })
+    for(const b of el.querySelectorAll('[data-nuovo]'))azione(b,async()=>{
+      const next=apriVersione(rows[Number(b.dataset.nuovo)],scope)
+      if(next.underlay){
+        const {pageImage}=await import('./base-pdf.js')
+        await pageImage(next.underlay.source)
+      }
+      if(ambito(contesto)!==scope||leggi()!==s||!el.open||!b.isConnected)throw Error('Riapri l’archivio.')
+      comeNuovo(next)
+    })
     for(const b of el.querySelectorAll('[data-riprendi]'))azione(b,async()=>{
       const row=rows[Number(b.dataset.riprendi)],next=apriVersione(row,scope)
-      if(!confirm('Ripristinare la versione del '+data(row)+'? Il modello corrente sarà conservato come bozza.'+(contesto?.sincronizza?' Sostituirai il modello nel sopralluogo.':'')))return
+      if(!confirm('Ripristinare la versione del '+data(row)+'? Il modello corrente sarà conservato come bozza.'+(contesto?.sincronizza?' Aggiornerai solo il disegno aperto nel sopralluogo.':'')))return
       if(leggi()!==s)throw Error('Il disegno è cambiato. Riapri l’archivio.')
       if(s.items.length||s.underlay||s.meta)await scrivi(s)
       if(next.underlay){
         const {pageImage}=await import('./base-pdf.js')
         await pageImage(next.underlay.source)
       }
-      if(leggi()!==s)throw Error('Il disegno è cambiato. Riapri l’archivio.')
+      if(ambito(contesto)!==scope||leggi()!==s||!el.open||!b.isConnected)throw Error('Riapri l’archivio.')
       el.close();ripristina(next);toast(contesto?.sincronizza?'Versione ripristinata. Attendi la conferma di salvataggio.':'Versione ripristinata.')
     })
   }

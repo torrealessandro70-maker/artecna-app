@@ -223,6 +223,32 @@
 #studio .cadInput button:hover{background:#074989;color:white}
 #toast{pointer-events:none;bottom:72px}
 
+#top #disegni3D{font-weight:650;color:#0c4e98;background:#e6f1ff}
+#top #disegni3D:hover{background:#d2e7ff}
+body:has(#studio[hidden]) #disegni3D,body:has(#pagina[hidden]) #daStanza{display:none}
+.qAzioni{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.qAzioni button{flex:1 1 auto;padding-inline:12px}
+.qElenco{display:grid;gap:9px;overflow:auto;max-height:45dvh}
+.qElenco button{display:flex;justify-content:space-between;align-items:center;text-align:left;gap:12px;padding:13px;border:1px solid #d6e1eb;background:white;border-radius:12px;min-width:0;width:100%}
+.qElenco button:hover{border-color:#195dab;background:#f4f9ff}
+.qElenco button[aria-current]{background:#edf8f5;border-color:#76b6a8}
+.qElenco strong,.qElenco small{display:block;overflow-wrap:anywhere;white-space:normal}
+.qElenco small{color:#516579;font-size:13px;margin-top:3px}
+.qElenco b{color:#165ca9;font-size:14px}
+.qElenco button[aria-current] b{color:#126252}
+#erroreDisegni:not(:empty){margin-top:12px;color:#a52a21}
+#modal[aria-busy] #erroreDisegni{color:#244466}
+@media(max-width:980px){
+ #top:has(#disegni3D) .brand b{display:none}
+}
+@media(max-width:740px){
+ #top:has(#disegni3D) #pagina{display:none}
+}
+@media(max-width:400px){
+ #top:has(#disegni3D) .about{gap:3px}
+ #top:has(#disegni3D) button{padding-inline:5px}
+ .qAzioni button{font-size:14px}
+}
 #studio .cadActions [data-sync] span{display:inline;font-size:12px}
 #studio .cadActions [data-sync=ok]{color:#87ebc6}
 #studio .cadActions [data-sync=errore]{background:#923017;color:white}

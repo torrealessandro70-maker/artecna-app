@@ -194,11 +194,11 @@ async function readFile(file){
   scegliStanza(await leggiStanze(file))
  }catch(e){modal('File non aperto','<p>'+esc(e instanceof SyntaxError?'Verifica il formato del file selezionato.':e.message)+'</p>')}
 }
-export function scegliStanza({stanze,avvisi},onSelect) {
+export function scegliStanza({stanze,avvisi},onSelect,comeNuovo=false) {
   const warnings=avvisi.map(v=>'<p class="warn">'+esc(v)+'</p>').join('')
   if(!stanze.length){modal('Verifica la pianta',warnings);return}
   const choice=stanze.map((s,i)=>'<option value="'+i+'">'+esc(s.nome)+' · '+formatLength(s.L)+' × '+lengthText(s.P)+' · '+s.aperture.length+' aperture</option>').join('')
-  modal('Dal Quaderno al 3D','<p>Seleziona un ambiente. Il Quaderno originale resta invariato. La stanza scelta sostituirà il modello aperto.</p><label>Stanza<select id="roomChoice">'+choice+'</select></label><p class="muted" style="margin-top:14px">Altezze, spessore e davanzali sono valori proposti. Confermali o correggili. Potrai regolare i singoli vani dal disegno.</p><div class="measure">'+unit('iH','Altezza stanza',2.8)+unit('iS','Spessore muri',.15)+unit('iD','Altezza porte',2.1)+unit('iF','Altezza finestre',1.3)+unit('iA','Davanzali',.9)+'</div>'+warnings+'<p class="error" role="alert" id="importError"></p>','Conferma e apri',()=>{
+  modal('Dal Quaderno al 3D','<p>Seleziona un ambiente. Il Quaderno originale resta invariato. '+(comeNuovo?'La stanza diventerà un nuovo disegno nel sopralluogo.':'La stanza scelta sostituirà il modello aperto.')+'</p><label>Stanza<select id="roomChoice">'+choice+'</select></label><p class="muted" style="margin-top:14px">Altezze, spessore e davanzali sono valori proposti. Confermali o correggili. Potrai regolare i singoli vani dal disegno.</p><div class="measure">'+unit('iH','Altezza stanza',2.8)+unit('iS','Spessore muri',.15)+unit('iD','Altezza porte',2.1)+unit('iF','Altezza finestre',1.3)+unit('iA','Davanzali',.9)+'</div>'+warnings+'<p class="error" role="alert" id="importError"></p>','Conferma e apri',()=>{
     const v=k=>readLength('i'+k),s=stanze[+q('#roomChoice').value]
     const r={...defaultRoom(),...s,arredi:false,H:v('H'),S:v('S'),aperture:s.aperture.map(a=>({...a,altezza:a.tipo==='porta'?v('D'):v('F'),davanzale:a.tipo==='porta'?0:v('A')}))}
     const msg=error(r);if(msg){q('#importError').textContent=msg;return false}if(onSelect)return onSelect(r)

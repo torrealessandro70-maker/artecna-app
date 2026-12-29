@@ -9,7 +9,7 @@ export type Collegamento3D = {
   cantiere?: { id: string; nome: string }
   db: SupabaseClient
   modello?: unknown
-  salvaModello?: (json: string, base?: string) => Promise<string>
+  salvaModello?: (json: string, base?: string, disegno?: string) => Promise<string>
   inserisci: (testo: string) => void
 }
 
@@ -22,7 +22,8 @@ export async function eseguiRichiesta(c: Collegamento3D, r: Record<string, unkno
     if (typeof r.json !== 'string' || !c.salvaModello || r.nota !== c.nota || r.utente !== c.utente)
       throw Error('Riapri il sopralluogo per salvare.')
     if (r.base !== undefined && typeof r.base !== 'string') throw Error('Versione del modello non valida.')
-    return c.salvaModello(r.json, r.base)
+    if (r.disegno !== undefined && typeof r.disegno !== 'string') throw Error('Disegno non valido.')
+    return c.salvaModello(r.json, r.base, r.disegno)
   }
   if (r.azione === 'prezzi' && typeof r.testo === 'string' && r.testo.length <= 180) {
     const termini = r.testo.toLowerCase().trim().split(/\s+/)

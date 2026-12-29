@@ -26,7 +26,7 @@ export default function VistaQuaderno3D({ fogli, chiudi, sospesa, passaAl2D, col
     if (!finestra || inviato.current) return
     finestra.postMessage({ tipo: 'quaderno3d:apri', fogli, sopralluogo: !!passaAl2D,
       archivio: collegamento && {utente: collegamento.utente, nota: collegamento.nota, nome: collegamento.nome, cantiere: collegamento.cantiere,
-        sincronizza: !!collegamento.salvaModello, modello: collegamento.modello} }, location.origin)
+        sincronizza: !!collegamento.salvaModello, multi: true, modello: collegamento.modello} }, location.origin)
     inviato.current = true
   }, [fogli, passaAl2D, collegamento])
 

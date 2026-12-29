@@ -19,7 +19,7 @@ import { flushSync, createPortal } from "react-dom";
 import { MousePointer2, Move, Hand, Ruler, ScanLine, Scissors, FlipHorizontal, CopyPlus, MoveUpRight, Pentagon, Scale, Grid2x2, Magnet, Axis3D, Compass, CornerDownRight, ZoomIn, ZoomOut, Undo2, Redo2, Merge, Split } from 'lucide-react'
 import VistaQuaderno3D from './quaderno/VistaQuaderno3D'
 import { SceltaQuaderno, CambioQuaderno } from './quaderno/SceltaQuaderno'
-import { conModello, creaModello, leggiModello, verificaModello, type Modello3D } from './quaderno/modelloSopralluogo3d'
+import { conModello, aggiornaRaccolta, leggiModello, verificaRaccolta, type Raccolta3D } from './quaderno/modelloSopralluogo3d'
 import { geometria3d } from './quaderno/geometria3d'
 import { ComandiPro, DisegnoIcon, GruppiPro, VistaPro, useVistaPro } from './quaderno/QuadernoPro'
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -6720,7 +6720,7 @@ setWorkspaceCadEntities([])
   contenutoCorrenteRef.current = preparaContenuto;
 
   const salvataggioPromiseRef = useRef<Promise<string | null> | null>(null);
-  type Invio3D = { modello: Modello3D; errore?: string }
+  type Invio3D = { raccolta: Raccolta3D; errore?: string }
   const eseguiSalvataggioNota = async (mostraConferma = true, invio?: Invio3D) => {
     if (richiestaExportPdf || !documentoId || !pronto || salvataggioInCorsoRef.current || richiamoAperto || richiamoBusyRef.current || richiamoIncertoRef.current) return null;
     const contenuto = structuredClone(contenutoCorrenteRef.current());
@@ -6737,17 +6737,17 @@ setWorkspaceCadEntities([])
         if (utenteQuaderno !== userData.user.id || documentoAttivoRef.current !== documentoId ||
             !caricatoPdfRef.current.pronto || versioneIniziale !== versioneNotaRef.current)
           throw Error('Riapri il sopralluogo con lo stesso account.')
-        if (invio) contenuto.disegni = conModello(contenuto.disegni, invio.modello)
+        if (invio) contenuto.disegni = conModello(contenuto.disegni, invio.raccolta)
         const originale = invio && !quadernoDirty ? originale2DRef.current : null
         const documento = originale && invio
-          ? { ...contenuto, titolo: originale.titolo, disegni: conModello(originale.disegni, invio.modello) }
+          ? { ...contenuto, titolo: originale.titolo, disegni: conModello(originale.disegni, invio.raccolta) }
           : contenuto
         // Unico writer per la nota: crea se assente o aggiorna la versione esatta.
         data = await rpcQuaderno(supabase, 'salva_nota_quaderno', { p_sopralluogo: documentoId, p_documento: documento, p_versione: versioneNotaRef.current });
         if (documentoAttivoRef.current !== documentoId || !caricatoPdfRef.current.pronto || versioneIniziale !== versioneNotaRef.current) return null
         if (invio) {
-          verificaModello(data, utenteQuaderno, documentoId, invio.modello)
-          modelloNotaRef.current = invio.modello
+          verificaRaccolta(data, utenteQuaderno, documentoId, invio.raccolta)
+          modelloNotaRef.current = invio.raccolta
         }
         if (!originale) originale2DRef.current = null
       } else if (inPreventivo) {
@@ -6839,16 +6839,17 @@ setWorkspaceCadEntities([])
     void promessa.then(liberaSalvataggio, liberaSalvataggio);
     return promessa;
   };
-  const salvaModello = async (json: string, base?: string) => {
-    const invio: Invio3D = { modello: creaModello(json) }
+  const salvaModello = async (json: string, base?: string, disegno?: string) => {
+    if (!disegno) throw Error('Aggiorna la pagina per salvare questo disegno.')
     if (salvataggioPromiseRef.current) await salvataggioPromiseRef.current
-    if (base !== (modelloNotaRef.current as Modello3D | undefined)?.revisione)
-      throw Error('Conflitto. Riapri il sopralluogo per leggere il modello aggiornato.')
+    const invio: Invio3D = { raccolta: aggiornaRaccolta(modelloNotaRef.current, json, disegno, base) }
+    const copia = invio.raccolta.disegni.find(d => d.id === disegno)
+    if (!copia) throw Error('Disegno non disponibile.')
     if (progettoQuadernoId || !sceltaQuadernoAperta || documentoAttivoRef.current !== documentoId ||
         !caricatoPdfRef.current.pronto || salvataggioPromiseRef.current || !await salvaNota(false, invio) ||
-        modelloNotaRef.current !== invio.modello)
+        modelloNotaRef.current !== invio.raccolta)
       throw Error(invio.errore || 'Salvataggio sospeso. Controlla il sopralluogo e riprova.')
-    return invio.modello.revisione
+    return copia.revisione
   }
   const vaiAlPreventivo = async () => {
     if (!inPreventivo || !preventivo?.onSviluppaPreventivo || !pronto || passaggioPreventivoRef.current ||

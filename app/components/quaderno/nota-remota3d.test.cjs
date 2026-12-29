@@ -113,3 +113,61 @@ test('Sopralluogo 3D · PC, tablet e telefono condividono la nota con controllo 
   assert.deepEqual(finale.disegni[1],originale.disegni[1])
   assert.equal(await estraneo.apri(),undefined)
 })
+
+test('Sopralluogo 3D · il rilievo esistente e la variante restano indipendenti tra dispositivi', async t => {
+  const ts = require('typescript')
+  const sorgente = readFileSync(resolve(__dirname,'modelloSopralluogo3d.ts'),'utf8')
+  const js = ts.transpileModule(sorgente,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
+  const api = {}
+  new Function('exports','require',js)(api,require)
+  const {leggiModello,conModello,aggiornaRaccolta,verificaRaccolta} = api
+  const db = new PGlite()
+  t.after(() => db.close())
+  const utente = randomUUID(), altro = randomUUID(), sopralluogo = randomUUID()
+  await prepara(db,utente,altro,sopralluogo)
+  const pc = dispositivo(db,utente,sopralluogo), tablet = dispositivo(db,utente,sopralluogo)
+  const telefono = dispositivo(db,utente,sopralluogo), estraneo = dispositivo(db,altro,sopralluogo)
+  const pagine = [
+    {id:'p1',titolo:'Pianta',disegni:[],backgroundTransform:{x:10,y:15,width:500,height:300,rotation:0,locked:true}},
+    {id:'p2',titolo:'Dettaglio',disegni:[],workspaceY:1200},
+  ]
+  const rilievo = modello('Stato di fatto')
+  const originale = await pc.salva({
+    titolo:'Rilievo',testo:'Verificare il vano',checklist:[{id:'a',testo:'Porta'}],analisi_ai:null,
+    disegni:conModello(pagine,rilievo),
+  },null)
+  const copia = await tablet.apri()
+  const id = randomUUID(), variante = modello('Proposta A')
+  const raccolta = aggiornaRaccolta(leggiModello(copia.disegni),variante.json,id)
+  const salvata = await tablet.salva({...copia,disegni:conModello(copia.disegni,raccolta)},copia.updated_at)
+  verificaRaccolta(salvata,utente,sopralluogo,raccolta)
+  const daTelefono = await telefono.apri(), daPc = await pc.apri()
+  const elenco = leggiModello(daTelefono.disegni)
+  assert.equal(elenco.versione,2)
+  assert.equal(elenco.disegni.length,2)
+  const primo = elenco.disegni.find(d => d.id==='originale')
+  const secondo = elenco.disegni.find(d => d.id===id)
+  assert.equal(primo.json,rilievo.json)
+  assert.equal(primo.revisione,rilievo.revisione)
+  assert.equal(secondo.json,variante.json)
+
+  const modifica = JSON.parse(secondo.json)
+  modifica.scene.items[0].b.x = 5
+  const aggiornata = aggiornaRaccolta(elenco,JSON.stringify(modifica),id,secondo.revisione)
+  await telefono.salva({...daTelefono,disegni:conModello(daTelefono.disegni,aggiornata)},daTelefono.updated_at)
+  const obsoleta = aggiornaRaccolta(leggiModello(daPc.disegni),modello('Proposta precedente').json,id,secondo.revisione)
+  await assert.rejects(pc.salva({...daPc,disegni:conModello(daPc.disegni,obsoleta)},daPc.updated_at),{code:'40001'})
+  const finale = await tablet.apri()
+  verificaRaccolta(finale,utente,sopralluogo,aggiornata)
+  const disegni = leggiModello(finale.disegni).disegni
+  assert.equal(disegni.length,2)
+  assert.deepEqual(disegni.find(d => d.id==='originale'),primo)
+  const modificato = disegni.find(d => d.id===id)
+  assert.equal(modificato.nome,'Proposta A')
+  assert.notEqual(modificato.revisione,secondo.revisione)
+  assert.deepEqual(JSON.parse(modificato.json),modifica)
+  for (const campo of ['id','titolo','testo','checklist','analisi_ai'])
+    assert.deepEqual(finale[campo],originale[campo])
+  assert.deepEqual(conModello(finale.disegni,undefined),pagine)
+  assert.equal(await estraneo.apri(),undefined)
+})

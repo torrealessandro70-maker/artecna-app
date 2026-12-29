@@ -1,5 +1,6 @@
 import {archivio,ambito,apriVersione,leggiPacchetto,pacchetto} from './archivio.js'
 import {sincronizza} from './sync-sopralluogo.js'
+import {elencoIniziale,finestraDisegni} from './disegni.js'
 import {unit,setUnit,parseLength,formatLength,lengthText} from '../units.js'
 import {q,qa,esc,save,toast,modal,dirty} from '../ui.js'
 import {viste,fasi,inVista,vistaFasi,coloriFasi,assegnaFase,nuoviElementi,puntoTratto,disegnaTratto} from './fasi.js'
@@ -160,8 +161,12 @@ export function studio({initial,preview,choose,validRoom}){
  const gridStep=e=>opts.gridSnap&&!e.altKey?opts.step:0
  let lastPointer=null
  let scene=fromRoom(initial),saved=scene,history=[],future=[],demo=true,keys=[],hover=null,face=null
- const versioni=archivio({leggi:()=>scene,ripristina:next=>replace(next,{modified:true})})
- let servizi={},remoto=null,presente=false
+ let servizi={},remoto=null,presente=false,gestore=null,cambio=false,disegnoId=null
+ const versioni=archivio({
+   leggi:()=>scene,
+   ripristina:next=>replace(remoto?{...next,name:scene.name}:next,{modified:true}),
+   comeNuovo:next=>gestore.nuovo('importa',next)
+ })
  function indicatore(label,errore){
    const b=actEl('save'),stato=q('#cadState')
    const testo=errore|| (label==='Salvato'?'Salvato nel sopralluogo':label==='Invio…'?'Salvataggio nel sopralluogo…':'Salva nel sopralluogo')
@@ -182,48 +187,96 @@ export function studio({initial,preview,choose,validRoom}){
    return invio
  }
  async function collegaModello(c){
-   if(c.modello!==undefined){
-     if(c.modello?.versione!==1||!c.modello.revisione)throw Error('Versione non supportata.')
-     const modello=leggiPacchetto(c.modello.json)
-     if(modello.underlay)await pageImage(modello.underlay.source)
-     if(replace(modello)===false)throw Error('Modello non valido.')
-     presente=true
-   }else replace({name:'Rilievo 3D',items:[]},{plan:true})
-   saved=scene
-   dirty.delete('cad')
+   if(!c.multi)throw Error('Aggiorna il sopralluogo.')
    const {utente,nota}=c
-   let base=c.modello?.revisione
-   remoto=sincronizza({
-     iniziale:scene,
-     invia:async s=>{
-       const rev=await richiesta({azione:'salva3d',utente,nota,base,json:pacchetto(s)})
-       if(!rev)throw Error('Salvataggio non confermato. Riprova.')
-       base=rev
+   const disegni=elencoIniziale(c.modello)
+   const cerca=id=>disegni.find(d=>d.id===id)
+   async function scrivi(id,s){
+     const precedente=cerca(id)
+     const json=pacchetto(s)
+     const rev=await richiesta({azione:'salva3d',utente,nota,disegno:id,base:precedente?.revisione,json})
+     if(!rev)throw Error('Salvataggio non confermato. Riprova.')
+     const voce={id,nome:s.name.trim(),versione:1,revisione:rev,json,aggiornato:new Date().toISOString()}
+     if(precedente)disegni[disegni.indexOf(precedente)]=voce
+     else disegni.push(voce)
+   }
+   async function carica(id,modello,plan=false){
+     if(modello.underlay)await pageImage(modello.underlay.source)
+     cambio=true
+     try{
+       if(replace(modello,{plan})===false)throw Error('Modello non valido.')
+       disegnoId=id
+       presente=!!cerca(id)
+       saved=scene
+       dirty.delete('cad')
+       // Ogni coda conserva l'identità del proprio disegno anche dopo un cambio.
+       remoto=sincronizza({
+         iniziale:scene,
+         invia:s=>scrivi(id,s),
+         stato:(label,errore)=>indicatore(label==='Salvato'&&!presente?'Salva':label,errore),
+         conferma:s=>{saved=s;presente=true}
+       })
+       indicatore(presente?'Salvato':'Salva')
+       return await versioni.collega({...c,modello:undefined,disegno:id})
+     }finally{cambio=false}
+   }
+   async function primaDelCambio(){
+     if(cambio||draft.length>1)throw Error('Termina il tracciamento prima di cambiare disegno.')
+     const corrente=scene
+     if(!await inviaModello()||corrente!==scene||remoto.pendente())
+       throw Error('Il disegno aperto ha modifiche non salvate. Controlla il salvataggio prima di cambiare.')
+   }
+   gestore=finestraDisegni({
+     lista:()=>disegni,attivo:()=>presente?disegnoId:null,leggi:()=>scene,
+     importa:()=>q('#cadFile').click(),
+     apri:async id=>{
+       await primaDelCambio()
+       await carica(id,leggiPacchetto(cerca(id).json))
      },
-     stato:(label,errore)=>indicatore(label==='Salvato'&&!presente?'Salva':label,errore),
-     conferma:s=>{saved=s;presente=true}
+     crea:async(modello,plan)=>{
+       await primaDelCambio()
+       const id=disegni.length?crypto.randomUUID():'originale'
+       await scrivi(id,modello)
+       await carica(id,modello,plan)
+       toast('Nuovo disegno salvato nel sopralluogo.')
+     }
    })
+   const pulsante=document.createElement('button')
+   pulsante.id='disegni3D';pulsante.className='soft';pulsante.textContent='Disegni 3D'
+   pulsante.onclick=gestore.mostra
+   q('#help').before(pulsante)
    q('span',actEl('save')).setAttribute('aria-live','polite')
-   indicatore(presente?'Salvato':'Salva')
+   let locale
+   if(!disegni.length)locale=await carica('originale',{name:'Rilievo 3D',items:[]},true)
+   else{
+     // Un singolo sfondo illeggibile non deve impedire di aprire gli altri disegni.
+     for(const voce of [...disegni].sort((a,b)=>b.aggiornato.localeCompare(a.aggiornato))){
+       try{
+         locale=await carica(voce.id,leggiPacchetto(voce.json))
+         break
+       }catch{if(disegni.length===1)throw Error('Modello non leggibile.')}
+     }
+     if(!presente)throw Error('Nessun modello leggibile.')
+   }
    window.addEventListener('online',()=>{if(remoto.pendente())void inviaModello()})
    document.addEventListener('visibilitychange',()=>{if(document.hidden&&remoto.pendente())void inviaModello()})
-   const iniziale=scene
-   const locale=await versioni.collega({...c,modello:undefined})
-   if(!locale||scene!==iniziale)return false
-   if(presente){
-     if(locale.json!==c.modello.json)toast('Aperto dal sopralluogo. Altre versioni su questo dispositivo in Organizza → Archivio 3D.')
-     return false
+   if(!presente&&locale){
+     const iniziale=scene,inizio=disegnoId
+     const el=modal('Bozza su questo dispositivo','<p>Il sopralluogo non ha ancora un disegno 3D. Vuoi usare <strong>'+esc(locale.nome)+'</strong> del '+esc(new Date(locale.data).toLocaleString('it-IT'))+'? Trovi le altre versioni in Organizza → Archivio 3D.</p>','Apri e salva nel sopralluogo',async()=>{
+       try{
+         const azione=q('#modalAction',el)
+         const modello=apriVersione(locale,ambito({...c,disegno:inizio}))
+         if(modello.underlay)await pageImage(modello.underlay.source)
+         if(!el.open||!azione?.isConnected||scene!==iniziale||disegnoId!==inizio)return false
+         replace(modello,{modified:true})
+         void inviaModello()
+       }catch(e){toast(e.message);return false}
+     })
+     return true
    }
-   modal('Bozza su questo dispositivo','<p>Il sopralluogo non ha ancora un modello 3D. Vuoi usare <strong>'+esc(locale.nome)+'</strong> del '+esc(new Date(locale.data).toLocaleString('it-IT'))+'? Trovi le altre versioni in Organizza → Archivio 3D.</p>','Apri e salva nel sopralluogo',async()=>{
-     try{
-       const modello=apriVersione(locale,ambito(c))
-       if(modello.underlay)await pageImage(modello.underlay.source)
-       if(scene!==iniziale)throw Error('Disegno cambiato. Usa Archivio 3D.')
-       replace(modello,{modified:true})
-       void inviaModello()
-     }catch(e){toast(e.message);return false}
-   })
-   return true
+   if(disegni.length!==1){gestore.mostra();return true}
+   if(locale&&locale.json!==cerca(disegnoId).json)toast('Altre versioni su questo dispositivo in Organizza → Archivio 3D.')
+   return false
  }
  function richiesta(dati){
    const id=crypto.randomUUID()
@@ -489,12 +542,12 @@ export function studio({initial,preview,choose,validRoom}){
    keys=keys.filter(k=>find(state,k))
    if(partial&&(keys.length!==1||current()!==partial.id||(partial.facade?v.plan:!v.plan)))partial=null
    if(edit&&!scene.meta?.groups.some(g=>g.id===edit))edit=null
-   remoto?.modifica(scene)
+   if(!cambio)remoto?.modifica(scene)
    const pendente=scene!==saved||!!remoto?.pendente()
    if(!pendente&&draft.length<2)dirty.delete('cad');else dirty.add('cad')
    q('#cadName').textContent=scene.name
    if(!remoto)q('#cadState').textContent=scene!==saved?'Modificato':demo?'Esempio':'Locale'
-   versioni.modifica(scene,pendente)
+   if(!cambio)versioni.modifica(scene,pendente)
    const base=scene.underlay
    const pdfBtn=actEl('pdf')
    pdfBtn.title=base?'Gestisci pianta PDF':'Importa pianta PDF'
@@ -1874,7 +1927,8 @@ export function studio({initial,preview,choose,validRoom}){
        for(const face of mesh.faces)convexParts(face.map(k=>mesh.vertices[k]))
      }
    }
-   modal('Apri modello','<p>Aprire <strong>'+esc(next.name)+'</strong> al posto del disegno attuale?'+(remoto&&presente?' Sostituirai il modello nel sopralluogo.':'')+(scene!==saved?' Le modifiche non salvate andranno perse.':'')+'</p>','Apri',()=>replace(next,{modified}))
+   if(gestore)return gestore.nuovo('importa',next)
+   modal('Apri modello','<p>Aprire <strong>'+esc(next.name)+'</strong> al posto del disegno attuale?'+(scene!==saved?' Le modifiche non salvate andranno perse.':'')+'</p>','Apri',()=>replace(next,{modified}))
  }
  async function openPDF(file){
    if(!file&&!scene.underlay){q('#cadPdfFile').click();return}
@@ -2513,8 +2567,9 @@ export function studio({initial,preview,choose,validRoom}){
      delete next.underlay
      return commit(next)
    })
-   if(k==='rename')return nameBox('Rinomina disegno',scene.name,name=>commit({...scene,name}))
-   if(k==='new')return modal('Nuovo disegno','<p>Inizia su una pianta vuota.'+(remoto&&presente?' Sostituirai il modello nel sopralluogo.':'')+(scene!==saved?' Le modifiche non salvate al disegno attuale andranno perse.':'')+'</p><label>Nome<input id="cadNewName" maxlength="90" value="Nuovo progetto"></label>','Crea disegno',()=>replace({name:q('#cadNewName').value.trim()||'Nuovo progetto',items:[]},{plan:true}))
+   if(k==='rename')return nameBox('Rinomina disegno',scene.name,name=>commit({...scene,name:gestore?gestore.validaNome(name):name}))
+   if(k==='new'&&gestore)return gestore.nuovo()
+   if(k==='new')return modal('Nuovo disegno','<p>Inizia su una pianta vuota.'+(scene!==saved?' Le modifiche non salvate al disegno attuale andranno perse.':'')+'</p><label>Nome<input id="cadNewName" maxlength="90" value="Nuovo progetto"></label>','Crea disegno',()=>replace({name:q('#cadNewName').value.trim()||'Nuovo progetto',items:[]},{plan:true}))
    if(k==='save'){
      if(draft.length>1)return toast('Chiudi la forma o interrompi il tracciamento prima di salvare.')
      if(remoto){
@@ -2769,7 +2824,7 @@ export function studio({initial,preview,choose,validRoom}){
      void versioni.collega(c)
    },
    importRoom:r=>{
-     if(remoto&&presente&&!confirm('Sostituire il modello salvato nel sopralluogo con questa stanza?'))return false
+     if(gestore){gestore.nuovo('importa',fromRoom(r));return false}
      return replace(fromRoom(r),{modified:true})
    },
    applyRoom:r=>{const next=updateRoom(scene,r);const msg=check(next);if(msg)throw Error(msg);cancel();tool='select';commit(next,null);reframe()},
