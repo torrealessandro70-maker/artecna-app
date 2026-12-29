@@ -68,6 +68,8 @@
 #top .about{gap:7px}
 #top .plain,#top .soft{white-space:nowrap}
 #top #esci{gap:5px}
+@media(max-width:850px){#top:has(#passa2d) .brand b{display:none}}
+@media(max-width:560px){#top:has(#passa2d) .brand{display:none}#top:has(#passa2d) .about{width:100%;justify-content:flex-end}#top:has(#passa2d) #pagina{max-width:76px;white-space:normal;line-height:1.05}}
 #titleRoom{overflow-wrap:anywhere}
 body{overscroll-behavior:contain}
 @media(max-width:670px){

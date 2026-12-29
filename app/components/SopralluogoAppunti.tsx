@@ -18,6 +18,7 @@ import {
 import { flushSync, createPortal } from "react-dom";
 import { MousePointer2, Move, Hand, Ruler, ScanLine, Scissors, FlipHorizontal, CopyPlus, MoveUpRight, Pentagon, Scale, Grid2x2, Magnet, Axis3D, Compass, CornerDownRight, ZoomIn, ZoomOut, Undo2, Redo2, Merge, Split } from 'lucide-react'
 import VistaQuaderno3D from './quaderno/VistaQuaderno3D'
+import { SceltaQuaderno, CambioQuaderno } from './quaderno/SceltaQuaderno'
 import { geometria3d } from './quaderno/geometria3d'
 import { ComandiPro, DisegnoIcon, GruppiPro, VistaPro, useVistaPro } from './quaderno/QuadernoPro'
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -259,6 +260,8 @@ type Props = {
   buttonPrimary: CSSProperties;
   buttonSecondary: CSSProperties;
   integrato?: boolean;
+  sceltaQuadernoAperta?: boolean;
+  onPausa3D?: (daSalvare: boolean) => void;
   fotoGalleria?: FotoGalleriaNota[];
   onApriGalleria?: () => void;
   generaPreventivoAiDaSopralluogo?: (
@@ -284,6 +287,8 @@ export default function SopralluogoAppunti({
   buttonPrimary,
   buttonSecondary,
   integrato = false,
+  sceltaQuadernoAperta,
+  onPausa3D,
   fotoGalleria = [],
   onApriGalleria,
   generaPreventivoAiDaSopralluogo,
@@ -1288,7 +1293,7 @@ useEffect(() => {
 
 
 
-    if (!quadernoContainerRef.current?.getClientRects().length) return
+    if (!quadernoContainerRef.current?.getClientRects().length || document.querySelector('dialog[data-quaderno-3d][open]')) return
     const elementoAttivo =
       event.target as HTMLElement | null;
 
@@ -5841,7 +5846,23 @@ const panStartRef = useRef({
   const checklistDaFocalizzareRef = useRef<string | null>(null);
   const notaVisibile = integrato || mostraAppuntiSopralluogo;
   const [foglio3D, setFoglio3D] = useState<ReturnType<typeof geometria3d> | null>(null)
+  const [modalita, setModalita] = useState<'scelta' | '2d' | '3d'>('scelta')
+  const scegli = sceltaQuadernoAperta && modalita === 'scelta'
+  const sessione = sceltaQuadernoAperta === false ? null : documentoId
+  const [sessioneAttiva, setSessioneAttiva] = useState(sessione)
+  if (sessioneAttiva !== sessione) {
+    setSessioneAttiva(sessione)
+    setFoglio3D(null)
+    setModalita('scelta')
+  }
+  function tornaAlFoglio(daSalvare: boolean) {
+    onPausa3D?.(daSalvare)
+    setModalita('2d')
+  }
   function apriFoglio3D() {
+    if (sceltaQuadernoAperta !== undefined && (!sceltaQuadernoAperta || !pronto || caricatoPdfRef.current.id !== documentoId)) return
+    setModalita('3d')
+    if (foglio3D) return
     const pagine = paginePerSalvataggio(pagineQuaderno, paginaCorrenteIndex,
       { disegni, layers, scaleCalibration }, { workspaceCadEntities })
     setFoglio3D(geometria3d(pagine, paginaCorrenteIndex))
@@ -7369,8 +7390,13 @@ useEffect(() => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
 }, [richiestaExportPdf, pronto, documentoId]);
 
-return (
-  <section className="field-drawing" data-guida-scope={richiestaExportPdf ? undefined : 'qu-editor'} data-export-sopralluogo-id={richiestaExportPdf ? documentoId : undefined} ref={exportRootRef} inert={!!richiestaExportPdf || richiamoAperto || richiamoInCorso || richiamoIncerto} style={{ marginTop: 16 }}>
+return (<>
+  {scegli && <SceltaQuaderno pronto={pronto && !richiamoAperto}
+    stato={stato} apri2D={() => setModalita('2d')} apri3D={apriFoglio3D} />}
+  {foglio3D && <VistaQuaderno3D fogli={foglio3D} sospesa={modalita === '2d'}
+    passaAl2D={sceltaQuadernoAperta ? tornaAlFoglio : undefined}
+    chiudi={() => { setFoglio3D(null); tornaAlFoglio(false) }} />}
+  <section className="field-drawing" data-guida-scope={richiestaExportPdf ? undefined : 'qu-editor'} data-export-sopralluogo-id={richiestaExportPdf ? documentoId : undefined} ref={exportRootRef} inert={!!richiestaExportPdf || richiamoAperto || richiamoInCorso || richiamoIncerto} style={{ marginTop: 16, display: scegli ? 'none' : undefined }}>
       <style>{`
         .smart-note-print {
           display: none;
@@ -7470,6 +7496,7 @@ return (
           }}
         >
 {quadernoEspanso && !richiestaExportPdf && <PulsanteGuida area="quaderno" contesto="qu-disegno" />}
+{sceltaQuadernoAperta && <CambioQuaderno pronto={pronto} inPausa={!!foglio3D} apri3D={apriFoglio3D} />}
 {bozzaSeparata && !richiamoIncerto && <p>Bozza precedente conservata separatamente. <button type="button" data-guida="qu-scarica-bozza" onClick={() => void salvaSuFile(bozzaSeparata)}>Scarica bozza precedente</button></p>}
 {!progettoQuadernoId && <button type="button" disabled={!pronto || salvataggioInCorso || fileOccupato || richiamoInCorso || richiamoIncerto} data-guida="qu-richiamo" onClick={() => setRichiamoAperto(true)}>Richiama dall’archivio</button>}
 {richiamoAperto && typeof document !== 'undefined' && createPortal(<div data-guida-scope="qu-richiamo" className="field-owner field-recall" style={{ position: 'fixed', inset: '5vh 5vw', overflow: 'auto', zIndex: 12000, background: '#fff', padding: 16, boxShadow: '0 0 0 100vmax #0008' }}>
@@ -8263,7 +8290,6 @@ style={{
 
   </details>
   {vistaPro.value.visibile && !richiestaExportPdf && <Guida comando={comandoPro} aperta={aiuto} cambia={()=>guidaPro(v=>!v)} stato={esitoTasti}/>}
-  {foglio3D && <VistaQuaderno3D fogli={foglio3D} chiudi={() => setFoglio3D(null)} />}
   <ComandiPro apri3D={apriFoglio3D} vista={vistaPro} aperti={pannelliPro} attivo={comandoPro}
     cambia={i=>{
       const compatto = window.matchMedia('(max-width: 760px)').matches
@@ -15680,5 +15706,5 @@ polarTolerance={8}
         </article>
       )}
     </section>
-  );
+  </>);
 }

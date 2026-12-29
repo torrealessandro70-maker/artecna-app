@@ -45,11 +45,14 @@ export default function SopralluogoDettaglio(props: Props) {
   const [analisiDocumentoAperta, setAnalisiDocumentoAperta] = useState(false)
   const [quadernoAperto, setQuadernoAperto] = useState(diretto)
   const primaDiUscireRef = useRef<(() => Promise<boolean>) | null>(null)
+  const modifiche3D = useRef(false)
   const dopoSalvataggioQuaderno = async (azione: () => void) => {
+    if (modifiche3D.current && !window.confirm('Il modello 3D in pausa ha modifiche non salvate. Per salvarle, annulla e premi Riprendi 3D. Vuoi uscire senza salvarle?')) return false
     if (primaDiUscireRef.current && !await primaDiUscireRef.current()) {
       alert('Quaderno non salvato: completa il salvataggio prima di continuare.')
       return false
     }
+    modifiche3D.current = false
     azione()
     return true
   }
@@ -82,6 +85,7 @@ export default function SopralluogoDettaglio(props: Props) {
   }
 useEffect(() => {
   if (!sopralluogoAperto?.id) return
+  modifiche3D.current = false
   setQuadernoAperto(false)
   if (props.focusDaNotifica) {
     setSezioneAttiva('informazioni')
@@ -313,6 +317,8 @@ useEffect(() => {
                 buttonPrimary={buttonPrimary}
                 buttonSecondary={buttonSecondary}
                 integrato
+                sceltaQuadernoAperta={quadernoAperto}
+                onPausa3D={valore => { modifiche3D.current = valore }}
                 primaDiUscireRef={primaDiUscireRef}
                 fotoGalleria={props.fotoSopralluoghi}
                 onApriGalleria={() => { void dopoSalvataggioQuaderno(() => { setQuadernoAperto(false); setSezioneAttiva('galleria') }) }}

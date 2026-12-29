@@ -121,6 +121,15 @@ if(integrato)window.addEventListener('message',event=>{
   if(tipo==='quaderno3d:esci')return esci()
   if(tipo!=='quaderno3d:apri'||ricevuto)return
   ricevuto=true;avvisa('quaderno3d:pronto')
+  if(event.data.sopralluogo){
+    const pausa=document.createElement('button')
+    pausa.id='passa2d';pausa.className='soft';pausa.textContent='Passa al 2D'
+    pausa.title='Torna agli appunti mantenendo aperto il modello'
+    pausa.onclick=()=>window.parent.postMessage({tipo:'quaderno3d:pausa',daSalvare:dirty.size>0},location.origin)
+    q('#esci').before(pausa)
+    let stanze=0;try{if(fogli?.length)stanze=stanzeDaFogli(fogli).stanze.length}catch{toast('Impossibile leggere il foglio. Puoi usare il disegno 3D.')}
+    if(!stanze)return
+  }
   if(!Array.isArray(fogli))return
   const mostra=()=>{
     try{choose(stanzeDaFogli(fogli))}
