@@ -1,5 +1,6 @@
 'use client'
 
+import { useModulo } from './avvio/ModuliAbbonamento'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import PreventivoManualeFocus from './PreventivoManualeFocus'
@@ -27,6 +28,7 @@ import { avvisoPrezzo, miglioraDescrizione } from '../engines/preventivo-generat
 const euro = (v: number) => Number(v).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
 type Props = { appuntiSalvati?: string; stampa?: DatiStampaVariante; preventivoId?: string | null; righeSalvate?: readonly LavorazioneBozza[]; soloManuale?: boolean; metadatiManuali?: { cliente: string; titolo: string; data: string }; supabase: SupabaseClient; varianteId: string; onSalvato: () => void }
 export default function VariantePreventivoIntegrativoPanel({ appuntiSalvati, stampa, supabase, varianteId, onSalvato, metadatiManuali, soloManuale = false, righeSalvate, preventivoId }: Props) {
+  const incluso = useModulo()
   const modifica = !!righeSalvate?.length
   const [rielaborata, setRielaborata] = useState(false)
   const [documento, setDocumento] = useState<DocumentoBozza | null>(null)
@@ -272,6 +274,8 @@ export default function VariantePreventivoIntegrativoPanel({ appuntiSalvati, sta
     setRevisione(false)
     if (modifica) setPreparazioneAperta(false)
   }
+  if (!modifica && !preparazioneAperta && !revisione && !incluso('creaPreventivo'))
+    return <p role="status">La creazione di preventivi non è inclusa nell’abbonamento.</p>
   let stato = ''
   let numeroNarrative = snapshot ? snapshot.lettura.fonti.quaderni.length + 1 : 0
   if (snapshot && !modifica) { try { numeroNarrative = contestoVariante(snapshot).narrativa.fonti.length } catch (e) { stato = e instanceof Error ? e.message : 'Fonti non valide' } }

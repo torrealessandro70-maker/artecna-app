@@ -5,6 +5,8 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { createPortal } from 'react-dom'
 import { ArrowDownToLine, RefreshCw, X } from 'lucide-react'
 import { applicaQuota, rimuoviQuota, type Pacchetto, type ProfiloTraffico, type Quota } from '../../../lib/quoteTraffico'
+import { moduli, moduloValido, nomiPiano, type Abbonamento } from '../../../lib/abbonamenti'
+import ModuliAbbonamento from './ModuliAbbonamento'
 import { leggiQuota, offerte, ordina } from './clientTraffico'
 import { livello, quantita, campoMB } from './indicatoriConsumi'
 import base from './Avvio.module.css'
@@ -21,6 +23,35 @@ const dettagli='Sono sospesi i nuovi download del prezzario online, dei modelli 
 const taglio=(byte:number)=>byte%1e9===0?String(byte/1e9)+' GB':campoMB(byte)+' MB'
 const nome=(p:Pacchetto)=>'+'+taglio(p.byte)+' · '+euro.format(p.centesimi/100)
 const locale=<a className={css.link} href="/quaderno-locale" target="_blank" rel="noopener noreferrer">Apri Quaderno locale</a>
+
+const scaduto=(q:Quota)=>!q.titolare && !!q.abbonamento?.scaduto
+const sospeso=(q:Quota)=>scaduto(q) || q.stato==='blocco'
+const formatoGiorno=new Intl.DateTimeFormat('it-IT',{dateStyle:'long',timeZone:'UTC'})
+const finoAl=(iso:string)=>formatoGiorno.format(new Date(Date.parse(iso)-86400000))
+function imminente(a:Abbonamento){
+  const oraItaliana=new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/Rome'}).format(new Date())
+  const giorni=(Date.parse(a.scadenza)-Date.parse(oraItaliana))/86400000
+  return giorni<=7 && giorni>0
+}
+
+function PianoImpresa({piano:a}:{piano:Abbonamento}){
+  return <section className={css.piano} aria-label="Abbonamento dell’impresa">
+    <div className={css.riga}>
+      <h3>{nomiPiano[a.codice]}</h3>
+      <b>{euro.format(a.centesimi/100)} · {a.periodicita}</b>
+    </div>
+    <p>{a.scaduto?'Ultimo giorno di validità':'Valido fino al'} {finoAl(a.scadenza)}. Rinnovo manuale, senza addebiti automatici.</p>
+    <dl>
+      <div><dt>Spazio previsto</dt><dd>{a.spazio===null?'Senza limite':quantita(a.spazio)}</dd></div>
+      <div><dt>Traffico mensile</dt><dd>{a.traffico===null?'Senza limite':quantita(a.traffico)}</dd></div>
+    </dl>
+    <details>
+      <summary>Funzionalità incluse</summary>
+      <p>Home, sopralluoghi e cantieri</p>
+      {!!a.moduli.length && <ul>{a.moduli.map(id=><li key={id}>{moduli[id]}</li>)}</ul>}
+    </details>
+  </section>
+}
 
 export function PulsanteTraffico(){
   const apri=useContext(Contesto)
@@ -39,6 +70,11 @@ function Verifica({db,utente,children}:Props & {children:ReactNode}){
   const [quota,mostra]=useState<Quota>()
   const [avviata,avvia]=useState(false)
   const [aperto,apri]=useState(false)
+  const [escluso,indica]=useState('')
+  const segnalaModulo=useCallback((id:string)=>{
+    indica(moduloValido(id)?moduli[id]:'Questa funzionalità')
+    apri(true)
+  },[])
   const [errore,avvisa]=useState('')
   const [nascosto,nascondi]=useState('')
   const attivo=useRef(false)
@@ -48,9 +84,9 @@ function Verifica({db,utente,children}:Props & {children:ReactNode}){
   const ricevi=useCallback((q:Quota)=>{
     if(!attivo.current)return
     richiesta.current++
-    applicaQuota(utente,q.stato)
+    applicaQuota(utente,scaduto(q)?'blocco':q.stato)
     mostra(q)
-    if(q.stato!=='blocco')avvia(true)
+    if(!sospeso(q))avvia(true)
     avvisa('')
   },[utente])
   const controlla=useCallback(async()=>{
@@ -92,7 +128,7 @@ function Verifica({db,utente,children}:Props & {children:ReactNode}){
       window.removeEventListener('artecna:operazione-limitata',limitata)
     }
   },[utente,controlla])
-  const blocco=quota?.stato==='blocco'
+  const blocco=!!quota && sospeso(quota)
   useEffect(()=>{
     if(!blocco || !avviata)return
     // Mantieni montati gli editor già aperti. Il titolare può sbloccare
@@ -110,25 +146,28 @@ function Verifica({db,utente,children}:Props & {children:ReactNode}){
   </section></div>
 
   const soglia=livello(quota.traffico,quota.limiteEffettivo)
-  const firma=[quota.chiave,quota.mese,quota.limiteEffettivo,soglia,quota.stato].join('-')
+  const piano=quota.titolare?null:quota.abbonamento
+  const promemoria=piano && imminente(piano)?'Abbonamento '+nomiPiano[piano.codice]+' valido fino al '+finoAl(piano.scadenza)+'. Contatta il titolare per rinnovarlo.':''
+  const firma=[promemoria,quota.chiave,quota.mese,quota.limiteEffettivo,soglia,quota.stato].join('-')
   const percentuale=quota.limiteEffettivo?Math.floor(quota.traffico/quota.limiteEffettivo*100):0
   return <Contesto.Provider value={mostraPannello}>
-    {avviata && children}
-    {!blocco && !aperto && (soglia>0 || errore) && nascosto!==firma &&
+    {avviata && <ModuliAbbonamento abbonamento={piano} avvisa={segnalaModulo}>{children}</ModuliAbbonamento>}
+    {!blocco && !aperto && (soglia>0 || errore || promemoria) && nascosto!==firma &&
       <aside className={css.avviso} data-alto={soglia>=2} role="status">
-        <div><strong>{soglia?'Traffico mensile al '+percentuale+'%':'Verifica del traffico in sospeso'}</strong>
-          <p>{errore || (quota.stato==='parziale'?dettagli:quantita(quota.traffico)+' su '+quantita(quota.limiteEffettivo??0))}</p>
+        <div><strong>{soglia?'Traffico mensile al '+percentuale+'%':errore?'Verifica del traffico in sospeso':'Abbonamento in scadenza'}</strong>
+          {(errore || soglia>0) && <p>{errore || (quota.stato==='parziale'?dettagli:quantita(quota.traffico)+' su '+quantita(quota.limiteEffettivo??0))}</p>}
+          {promemoria && <p>{promemoria}</p>}
           <button type="button" className={css.link} onClick={mostraPannello}>Traffico e pacchetti</button>
         </div>
         <button type="button" className={css.icona} aria-label="Nascondi avviso" onClick={()=>nascondi(firma)}><X size={18}/></button>
       </aside>}
     {(blocco || aperto) && createPortal(<Pannello key={quota.chiave} quota={quota} db={db} utente={utente}
-      avviata={avviata} ricevi={ricevi} chiudi={()=>apri(false)}/>,document.body)}
+      avviata={avviata} ricevi={ricevi} escluso={escluso} chiudi={()=>{apri(false);indica('')}}/>,document.body)}
   </Contesto.Provider>
 }
 
-type PannelloProps=Props & {quota:Quota,avviata:boolean,ricevi:(q:Quota)=>void,chiudi:()=>void}
-function Pannello({quota:q,utente,db,ricevi,chiudi,avviata}:PannelloProps){
+type PannelloProps=Props & {quota:Quota,escluso:string,avviata:boolean,ricevi:(q:Quota)=>void,chiudi:()=>void}
+function Pannello({quota:q,utente,db,ricevi,chiudi,avviata,escluso}:PannelloProps){
   const dialogo=useRef<HTMLDialogElement>(null)
   const attivo=useRef(false)
   const occupato=useRef(false)
@@ -137,7 +176,8 @@ function Pannello({quota:q,utente,db,ricevi,chiudi,avviata}:PannelloProps){
   const [problema,avvisa]=useState('')
   const [esito,segnala]=useState('')
   const [scelta,scegli]=useState<{p:Pacchetto,id:string}>()
-  const bloccato=q.stato==='blocco'
+  const scadenza=scaduto(q)
+  const bloccato=sospeso(q)
   const aggiorna=useCallback(async(ordine?:{p:Pacchetto,id:string})=>{
     if(occupato.current)return
     occupato.current=true
@@ -194,12 +234,15 @@ function Pannello({quota:q,utente,db,ricevi,chiudi,avviata}:PannelloProps){
       </div>
       {!bloccato && <button className={css.icona} type="button" onClick={chiudi} aria-label="Chiudi traffico e pacchetti"><X size={20}/></button>}
     </div>
+    {!bloccato && escluso && <p role="status" className={css.ordine}>Il piano attuale non include «{escluso}». Contatta il titolare per cambiare piano.</p>}
     {bloccato && <div role="alert" className={css.stop}>
       <strong>Accesso online sospeso</strong>
-      <p>La quota è esaurita. L’accesso riprende a inizio mese o quando torna disponibile del traffico.</p>
+      {scadenza?<p>L’abbonamento è scaduto. Contatta il titolare per rinnovarlo e premi Aggiorna. I dati sono conservati.</p>:
+        <p>La quota è esaurita. L’accesso riprende a inizio mese o quando torna disponibile del traffico.</p>}
       {avviata && <p>Lascia aperta la pagina per conservare le modifiche in memoria. Dopo lo sblocco verifica il salvataggio prima di uscire.</p>}
     </div>}
-    {q.stato==='parziale' && <p role="status" className={css.stop}><strong>Limitazione parziale. </strong>{dettagli}</p>}
+    {q.abbonamento && !q.titolare && <PianoImpresa piano={q.abbonamento}/>}
+    {!scadenza && q.stato==='parziale' && <p role="status" className={css.stop}><strong>Limitazione parziale. </strong>{dettagli}</p>}
     <section className={css.totale} data-livello={soglia}>
       <div className={css.riga}><b>{quantita(q.traffico)} utilizzati</b>
         <span>{residuo===null?'Senza limite':quantita(residuo)+' disponibili'}</span></div>
@@ -225,11 +268,11 @@ function Pannello({quota:q,utente,db,ricevi,chiudi,avviata}:PannelloProps){
       {pendente && <section className={css.ordine}>
         <h3>In attesa di conferma</h3>
         <b>{taglio(pendente.byte)} · {euro.format(pendente.centesimi/100)}</b>
-        <p>Concorda il pagamento fuori dall’app con il titolare. I GB saranno attivati quando avrà verificato l’incasso.</p>
+        <p>{scadenza?'Contatta il titolare prima di pagare questo ordine. Il traffico aggiuntivo non rinnova l’abbonamento.':'Concorda il pagamento fuori dall’app con il titolare. I GB saranno attivati quando avrà verificato l’incasso.'}</p>
         <small>Riferimento ordine</small><code>{pendente.id}</code>
         <p>{durata}</p>
       </section>}
-      {!pendente && q.limiteEffettivo!==null && <section>
+      {!scadenza && !pendente && q.limiteEffettivo!==null && <section>
         <h3>Pacchetti aggiuntivi</h3>
         {dati.pacchetti.length===0?<p>Al momento il titolare non ha pubblicato pacchetti.</p>:<>
           <p>{durata}</p>
@@ -247,7 +290,7 @@ function Pannello({quota:q,utente,db,ricevi,chiudi,avviata}:PannelloProps){
           </div>)}
         </>}
       </section>}
-      {q.limiteEffettivo===null && !pendente && <p>La tua impresa non ha un limite di traffico. Puoi usare l’app senza acquistare pacchetti.</p>}
+      {!scadenza && q.limiteEffettivo===null && !pendente && <p>La tua impresa non ha un limite di traffico. Puoi usare l’app senza acquistare pacchetti.</p>}
       {dati.ordini.some(o=>o.stato!=='attesa') && <details>
         <summary>Storico ordini recenti</summary>
         {dati.ordini.filter(o=>o.stato!=='attesa').map(o=><div className={css.storico} key={o.id}>

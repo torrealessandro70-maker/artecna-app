@@ -28,6 +28,7 @@ function banco(){
   const dati=structuredClone(quadro)
   const richieste=[]
   const api=carica('clientConsumi',{
+    '../../../lib/abbonamenti':carica('../../../lib/abbonamenti'),
     '../../../lib/quoteTraffico':carica('../../../lib/quoteTraffico'),
     './clientLicenze':{async richiediLicenza(db,p,id){
       assert.equal(id,utente)
@@ -76,4 +77,33 @@ test('Titolare · variazioni catalogo e accredito usano gli identificativi corre
     await api.esitoOrdine({},utente,ordine,stato)
     assert.deepEqual(richieste.at(-1),{azione:'esitoOrdine',id:ordine.id,chiave,stato})
   }
+})
+const listino=['base','professional','premium'].map(codice=>({codice,attivo:true,mensile:3700,annuale:null,
+  versione:4,spazio:null,traffico:2e9,moduli:['rapportini','agenda']}))
+const abbonamento={codice:'base',versione:2,periodicita:'mensile',centesimi:3200,spazio:null,traffico:2e9,
+  dal:'2026-12-29',scadenza:'2027-01-29',scaduto:false,moduli:['agenda']}
+test('Abbonamenti · listino completo e contratto distinto, quote coerenti e scadenza valida',async()=>{
+  for(const modifica of [
+    q=>q.piani.pop(),q=>q.piani[2].codice='base',q=>q.piani[0].mensile=null,
+    q=>q.imprese[0].abbonamento.moduli=['creaPOS'],q=>q.imprese[0].abbonamento.scaduto=0,
+    q=>q.imprese[0].abbonamento.scadenza='2027-02-29',q=>q.imprese[0].abbonamento.scadenza='2026-12-29',
+    q=>q.imprese[0].abbonamento.traffico=1e9,q=>q.imprese[0].abbonamento.spazio=0,
+  ]){
+    const {dati,api}=banco()
+    dati.piani=structuredClone(listino)
+    dati.imprese[0].abbonamento=structuredClone(abbonamento)
+    assert.deepEqual((await api.leggiConsumi({},utente)).imprese[0].abbonamento,abbonamento)
+    modifica(dati)
+    await assert.rejects(api.leggiConsumi({},utente),/incompleti/)
+  }
+})
+test('Abbonamenti · assegna e rimuove indicando le versioni lette, senza inviare dati dell’impresa',async()=>{
+  const {api,richieste}=banco()
+  await api.salvaPiano({},utente,listino[0])
+  assert.deepEqual(richieste.at(-1),{azione:'salvaPiano',...listino[0]})
+  await api.assegnaPiano({},utente,impresa,listino[1],'mensile','avviso',false)
+  assert.deepEqual(richieste.at(-1),{azione:'assegnaPiano',chiave,versione:1,codice:'professional',
+    versionePiano:4,periodicita:'mensile',modalita:'avviso',rinnovo:false})
+  await api.rimuoviPiano({},utente,impresa)
+  assert.deepEqual(richieste.at(-1),{azione:'rimuoviPiano',chiave,versione:1})
 })

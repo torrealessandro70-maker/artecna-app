@@ -1,15 +1,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { modalitaTraffico, type Catalogo, type ModalitaTraffico, type Ordine, type Pacchetto } from '../../../lib/quoteTraffico'
+import { abbonamentoValido, listinoValido, type Abbonamento, type Periodicita, type Piano } from '../../../lib/abbonamenti'
 import { richiediLicenza } from './clientLicenze'
 
 export type Account={id:string,email:string}
 export type Impresa={
+  abbonamento?:Abbonamento|null,
   chiave:string,persona:string|null,nome:string,account:Account[],
   file:number,dati:number,traffico:number|null,dal:string|null,
   limiteSpazio:number|null,limiteTraffico:number|null,versione:number,
   modalita:ModalitaTraffico,extra:number,limiteEffettivo:number|null
 }
-export type Quadro=Catalogo & {al:string,mese:string,imprese:Impresa[],nonAttribuiti:number}
+export type Quadro=Catalogo & {piani?:Piano[],al:string,mese:string,imprese:Impresa[],nonAttribuiti:number}
 
 const intero=(n:unknown):n is number=>typeof n==='number' && Number.isSafeInteger(n) && n>=0
 const misura=(n:unknown)=>n===null || intero(n)
@@ -34,10 +36,12 @@ function quotaValida(i:Impresa){
 
 export async function leggiConsumi(db:SupabaseClient,utente:string):Promise<Quadro>{
   const {quadro:q}=await richiediLicenza(db,{azione:'consumi'},utente) as {quadro?:Quadro}
-  if(!q || !data(q.al) || !mese(q.mese) || !intero(q.nonAttribuiti) ||
+  if(!q || (q.piani!==undefined && !listinoValido(q.piani)) || !data(q.al) || !mese(q.mese) || !intero(q.nonAttribuiti) ||
     !Array.isArray(q.imprese) || !q.imprese.every(i=>i && chiave(i.chiave) && typeof i.nome==='string' &&
     (i.persona===null || uuid(i.persona)) && Array.isArray(i.account) &&
     i.account.every(a=>a && uuid(a.id) && typeof a.email==='string') &&
+    (i.abbonamento==null || (abbonamentoValido(i.abbonamento) &&
+      i.abbonamento.traffico===i.limiteTraffico && i.abbonamento.spazio===i.limiteSpazio)) &&
     intero(i.versione) && intero(i.file) && intero(i.dati) && misura(i.traffico) &&
     (i.traffico===null ? i.dal===null : data(i.dal)) && misura(i.limiteSpazio) && quotaValida(i)) ||
     !Array.isArray(q.pacchetti) || !q.pacchetti.every(p=>valido(p) && typeof p.attivo==='boolean' && intero(p.versione)) ||
@@ -70,4 +74,19 @@ export async function statoPacchetto(db:SupabaseClient,utente:string,p:Pacchetto
 }
 export async function esitoOrdine(db:SupabaseClient,utente:string,o:Ordine,stato:'accreditato'|'annullato'){
   await richiediLicenza(db,{azione:'esitoOrdine',id:o.id,chiave:o.chiave,stato},utente)
+}
+
+export async function salvaPiano(db:SupabaseClient,utente:string,p:Piano){
+  const {codice,versione,attivo,mensile,annuale,spazio,traffico,moduli}=p
+  await richiediLicenza(db,{azione:'salvaPiano',codice,versione,attivo,mensile,annuale,spazio,traffico,moduli},utente)
+}
+
+export async function assegnaPiano(db:SupabaseClient,utente:string,i:Impresa,p:Piano,
+  periodicita:Periodicita,modalita:ModalitaTraffico,rinnovo:boolean){
+  await richiediLicenza(db,{azione:'assegnaPiano',chiave:i.chiave,versione:i.versione,
+    codice:p.codice,versionePiano:p.versione,periodicita,modalita,rinnovo},utente)
+}
+
+export async function rimuoviPiano(db:SupabaseClient,utente:string,i:Impresa){
+  await richiediLicenza(db,{azione:'rimuoviPiano',chiave:i.chiave,versione:i.versione},utente)
 }

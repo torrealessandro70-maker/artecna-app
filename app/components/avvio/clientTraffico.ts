@@ -1,3 +1,4 @@
+import { abbonamentoValido } from '../../../lib/abbonamenti'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { modalitaTraffico, type Quota, type ProfiloTraffico, type Pacchetto } from '../../../lib/quoteTraffico'
 import { richiediLicenza } from './clientLicenze'
@@ -13,6 +14,8 @@ export function verificaQuota(q:Quota|undefined, utente:string):Quota{
     (q.limiteTraffico===null ? q.limiteEffettivo!==null || q.modalita!=='avviso' :
       !numero(q.limiteTraffico) || !q.limiteTraffico || q.limiteEffettivo!==q.limiteTraffico+q.extra))
     throw invalida()
+  if(q.abbonamento!=null && (!abbonamentoValido(q.abbonamento) ||
+    q.abbonamento.traffico!==q.limiteTraffico))throw invalida()
   const atteso = q.titolare || q.modalita==='avviso' || q.limiteEffettivo===null ||
     q.traffico<q.limiteEffettivo ? 'libero' : q.modalita
   if(q.stato!==atteso)throw invalida()

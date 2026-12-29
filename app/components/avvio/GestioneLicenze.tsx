@@ -3,17 +3,17 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { ChartNoAxesColumn, Ban, CheckCircle2, ChevronDown, Copy, KeyRound, Plus, RefreshCw, X, Users, History, Mail } from 'lucide-react'
+import { ChartNoAxesColumn, Ban, CheckCircle2, ChevronDown, Copy, KeyRound, Plus, RefreshCw, X, Users, History, Mail, Layers } from 'lucide-react'
 import { richiediLicenza, type Licenza, type Persona, type Richiesta } from './clientLicenze'
 import { Durate, Modulo, OpzioniPersone, SchedaPersona, StatoEmail, corrisponde, data, nomeCompleto, type Modifica } from './AnagraficaLicenze'
 import ConsumiLicenze from './ConsumiLicenze'
-import consumi from './ConsumiLicenze.module.css'
+import piani from './AbbonamentiLicenze.module.css'
 import base from './Avvio.module.css'
 import css from './Licenze.module.css'
 
 type Props = { db:SupabaseClient, utente:string }
 type Invito = { nome:string, codice:string }
-type Sezione = 'licenze'|'persone'|'consumi'
+type Sezione = 'licenze'|'persone'|'consumi'|'abbonamenti'
 type Formulario = {perLicenza:boolean,persona?:Persona}
 type Registro = {licenze:Licenza[],persone:Persona[],richieste:Richiesta[]}
 const vuoto:Registro={licenze:[],persone:[],richieste:[]}
@@ -54,6 +54,11 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
   const dialogo=useRef<HTMLDialogElement>(null)
   const titolo=useId()
   const occupato=useRef(false)
+  const pianoModificato=useRef(false)
+  const modifichePiano={
+    segnala:(valore:boolean)=>{pianoModificato.current=valore},
+    abbandona:()=>!pianoModificato.current || window.confirm('Scartare le modifiche al piano non ancora salvate?'),
+  }
   const [attesa,attendi]=useState(true)
   const [{licenze:lista,persone,richieste},imposta]=useState<Registro>(vuoto)
   const [sezione,seleziona]=useState<Sezione>('licenze')
@@ -75,13 +80,17 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
   function termina(esci:boolean){
     if(occupato.current)return
     if(invito && !copiato && !window.confirm('Hai conservato il codice? Chiudendo non potrai più visualizzarlo.'))return
-    if(esci){chiudi();return}
+    if(esci){if(modifichePiano.abbandona())chiudi();return}
     mostraInvito(null)
     confermaCopia(false)
     segnala('')
   }
   function cambia(destinazione:Sezione,scheda?:Formulario){
     if(occupato.current)return
+    if(destinazione!==sezione){
+      if(!modifichePiano.abbandona())return
+      modifichePiano.segnala(false)
+    }
     avvisa('')
     segnala('')
     cerca('')
@@ -133,6 +142,7 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
     }
   }
   const elencoPersone=sezione==='persone'
+  const gestioneOnline=sezione==='consumi' || sezione==='abbonamenti'
   const visibili=persone.filter(p=>corrisponde(p,ricerca))
   const rubrica=new Map(persone.map(p=>[p.id,p]))
   const licenze=lista.filter(l=>corrisponde(rubrica.get(l.personaId??''),ricerca,l.nome+' '+l.id+' '+l.tipo))
@@ -144,7 +154,7 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
     <div className={base.riga}>
       <strong className={base.etichetta}>ARTECNA OS · Titolare</strong>
       <button type="button" aria-label="Chiudi gestione licenze" className={base.icona}
-        disabled={attesa && (sezione==='consumi' || !!lista.length || !!persone.length)} onClick={()=>termina(true)}><X size={20}/></button>
+        disabled={attesa && (gestioneOnline || !!lista.length || !!persone.length)} onClick={()=>termina(true)}><X size={20}/></button>
     </div>
     <h2 id={titolo}>Gestione licenze</h2>
     <div className={css.colonna}>
@@ -152,7 +162,7 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
       {invito ? <Codice invito={invito} copiato={()=>confermaCopia(true)} chiudi={()=>termina(false)} attesa={attesa}/> :
         modulo ? <Modulo {...modulo} persone={persone} attesa={attesa} modifica={modifica} annulla={()=>cambia(sezione)}/> :
         <>
-          <div className={css.sezioni+' '+consumi.sezioni} role="group" aria-label="Sezione">
+          <div className={css.sezioni+' '+piani.sezioni} role="group" aria-label="Sezione">
             <button type="button" disabled={attesa} aria-pressed={sezione==='licenze'} onClick={()=>cambia('licenze')}>
               <KeyRound size={16} aria-hidden/> Licenze
             </button>
@@ -162,8 +172,11 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
             <button type="button" disabled={attesa} aria-pressed={sezione==='consumi'} onClick={()=>cambia('consumi')}>
               <ChartNoAxesColumn size={16} aria-hidden/> Consumi
             </button>
+            <button type="button" disabled={attesa} aria-pressed={sezione==='abbonamenti'} onClick={()=>cambia('abbonamenti')}>
+              <Layers size={16} aria-hidden/> Abbonamenti
+            </button>
           </div>
-          {sezione==='consumi' ? <ConsumiLicenze db={db} utente={utente} persone={persone}
+          {gestioneOnline ? <ConsumiLicenze db={db} utente={utente} persone={persone} abbonamenti={sezione==='abbonamenti'?modifichePiano:undefined}
             impegna={valore=>{occupato.current=valore;attendi(valore)}}/> : <>
           <div className={css.numeri}>
             <div><b>{lista.length}</b>Licenze</div>

@@ -4,6 +4,8 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ArrowDownToLine, ChevronDown, HardDrive, Link2, RefreshCw, Save, TriangleAlert, Unlink } from 'lucide-react'
 import { modalitaTraffico, type ModalitaTraffico } from '../../../lib/quoteTraffico'
+import { nomiPiano } from '../../../lib/abbonamenti'
+import AbbonamentiLicenze, { durataPiano, type ModifichePiano } from './AbbonamentiLicenze'
 import PacchettiTraffico from './PacchettiTraffico'
 import { misuraApertura } from '../../../lib/trafficoArtecna'
 import type { Persona } from './clientLicenze'
@@ -13,7 +15,7 @@ import { corrisponde, data, nomeCompleto } from './AnagraficaLicenze'
 import base from './Avvio.module.css'
 import css from './ConsumiLicenze.module.css'
 
-type Props={db:SupabaseClient,utente:string,persone:Persona[],impegna:(valore:boolean)=>void}
+type Props={db:SupabaseClient,utente:string,persone:Persona[],impegna:(valore:boolean)=>void,abbonamenti?:ModifichePiano}
 type Modifica=(azione:()=>Promise<void>,messaggio:string)=>void
 const periodo=new Intl.DateTimeFormat('it-IT',{month:'long',year:'numeric',timeZone:'Europe/Rome'})
 const errore=(e:unknown)=>e instanceof Error?e.message:'Consumi non disponibili. Riprova.'
@@ -45,7 +47,7 @@ function MisuraAvvio(){
   </div>
 }
 
-export default function ConsumiLicenze({db,utente,persone,impegna}:Props){
+export default function ConsumiLicenze({db,utente,persone,impegna,abbonamenti}:Props){
   const [quadro,mostra]=useState<Quadro>()
   const [problema,avvisa]=useState('')
   const [esito,segnala]=useState('')
@@ -67,6 +69,7 @@ export default function ConsumiLicenze({db,utente,persone,impegna}:Props){
 
   async function aggiorna(azione?:()=>Promise<void>,messaggio=''){
     if(occupato.current || attesa)return
+    if(!azione && abbonamenti && !abbonamenti.abbandona())return
     occupato.current=true
     impegna(true)
     attendi(true)
@@ -79,6 +82,7 @@ export default function ConsumiLicenze({db,utente,persone,impegna}:Props){
         salvato=true
       }
       mostra(await leggiConsumi(db,utente))
+      abbonamenti?.segnala(false)
       segnala(messaggio)
     }catch(e){
       if(salvato)mostra(undefined)
@@ -101,19 +105,22 @@ export default function ConsumiLicenze({db,utente,persone,impegna}:Props){
     if(filtro==='locali' && i.account.length)return false
     return corrisponde(rubrica.get(i.persona??''),ricerca,[i.nome,...i.account.map(a=>a.email)].join(' '))
   }).sort((a,b)=>allerta(b)-allerta(a) || Number(!a.account.length)-Number(!b.account.length) || a.nome.localeCompare(b.nome,'it'))
-  return <section className={css.contenuto} aria-label="Consumi per impresa" aria-busy={attesa}>
+  const titolo=abbonamenti?'Abbonamenti':'Consumi per impresa'
+  return <section className={css.contenuto} aria-label={titolo} aria-busy={attesa}>
     <div className={base.riga}>
       <div>
-        <h3>Consumi per impresa</h3>
+        <h3>{titolo}</h3>
         {quadro && <small className={css.periodo}>{periodo.format(new Date(quadro.mese+'-01T12:00:00Z'))} · aggiornati al {data(quadro.al)}</small>}
       </div>
       <button className={base.link} type="button" disabled={attesa} onClick={()=>aggiorna()}>
-        <RefreshCw size={15} aria-hidden/> {attesa?'Attendi…':'Aggiorna consumi'}
+        <RefreshCw size={15} aria-hidden/> {attesa?'Attendi…':abbonamenti?'Aggiorna piani':'Aggiorna consumi'}
       </button>
     </div>
     {problema && <p role="alert" ref={riscontro}>{problema}</p>}
     {esito && <p role="status" ref={riscontro}>{esito}</p>}
-    {quadro && <>
+    {quadro && abbonamenti && <AbbonamentiLicenze db={db} utente={utente} quadro={quadro} persone={persone} modifiche={abbonamenti}
+      attesa={attesa} modifica={aggiorna} nomi={nomi} effetti={effetti}/>}
+    {quadro && !abbonamenti && <>
       <div className={css.totali}>
         <div><b>{online.length?quantita(online.reduce((t,i)=>t+i.file+i.dati,0)):'—'}</b>Spazio stimato</div>
         <div><b>{misurate.length?quantita(misurate.reduce((t,i)=>t+(i.traffico??0),0)):'—'}</b>Traffico stimato</div>
@@ -141,7 +148,7 @@ export default function ConsumiLicenze({db,utente,persone,impegna}:Props){
       </div>
       {!visibili.length && <p className={base.nota}>{!imprese.length?'Nessun account o licenziatario da mostrare.':
         filtro==='avvisi' && !avvisi?'Nessuna impresa ha raggiunto la soglia di avviso.':'Nessuna corrispondenza. Prova a cambiare ricerca o filtro.'}</p>}
-      {visibili.map(i=><Scheda key={i.chiave} impresa={i} persone={persone} attesa={attesa}
+      {visibili.map(i=><Scheda key={i.chiave} impresa={i} imprese={imprese} persone={persone} attesa={attesa}
         modifica={aggiorna} db={db} utente={utente}/>)}
     </>}
   </section>
@@ -169,13 +176,13 @@ function Misura({titolo,uso,limite,spazio:archivio}:MisuraProps){
   </div>
 }
 
-function SceltaModalita({iniziale}:{iniziale:ModalitaTraffico}){
+function SceltaModalita({iniziale,soloAvviso}:{iniziale:ModalitaTraffico,soloAvviso:boolean}){
   const [selezionata,scegli]=useState(iniziale)
   return <fieldset className={css.regole}>
     <legend>Al raggiungimento del limite di traffico</legend>
     <div className={css.opzioni}>
       {modalitaTraffico.map(m=><label key={m}>
-        <input type="radio" name="modalita" value={m} checked={selezionata===m} onChange={()=>scegli(m)}/>
+        <input type="radio" name="modalita" value={m} checked={selezionata===m} disabled={soloAvviso && m!=='avviso'} onChange={()=>scegli(m)}/>
         {nomi[m]}
       </label>)}
     </div>
@@ -183,8 +190,8 @@ function SceltaModalita({iniziale}:{iniziale:ModalitaTraffico}){
   </fieldset>
 }
 
-type SchedaProps=Omit<Props,'impegna'>&{impresa:Impresa,attesa:boolean,modifica:Modifica}
-function Scheda({db,utente,impresa:i,persone,attesa,modifica}:SchedaProps){
+type SchedaProps=Omit<Props,'impegna'>&{impresa:Impresa,imprese:Impresa[],attesa:boolean,modifica:Modifica}
+function Scheda({db,utente,impresa:i,imprese,persone,attesa,modifica}:SchedaProps){
   const [problema,avvisa]=useState('')
   const stato=allerta(i)
   const sopra=(i.limiteSpazio!==null && i.file+i.dati>i.limiteSpazio) ||
@@ -192,6 +199,8 @@ function Scheda({db,utente,impresa:i,persone,attesa,modifica}:SchedaProps){
   const titolare=i.account.some(a=>a.id===utente)
   const applicata=i.modalita!=='avviso' && livello(i.traffico,i.limiteEffettivo)===3 && i.account.some(a=>a.id!==utente)
   const gruppo=!!i.persona
+  const piano=i.abbonamento
+  const bloccaCollegamento=!!piano && (!gruppo || i.account.length===1)
   function salva(e:FormEvent<HTMLFormElement>){
     e.preventDefault()
     const campi=new FormData(e.currentTarget)
@@ -217,7 +226,9 @@ function Scheda({db,utente,impresa:i,persone,attesa,modifica}:SchedaProps){
     const persona=persone.find(p=>p.id===richiesta)
     if(!gruppo && !persona)return
     const nome=account.email || account.id
-    const domanda=persona?'Collegare '+nome+' a '+destinatario(persona)+'? Si sommeranno i consumi del mese e si applicheranno i limiti del gruppo.':
+    const abbonamento=persona && imprese.find(g=>g.persona===persona.id)?.abbonamento
+    const condizioni=abbonamento?' Si applicherà il piano '+nomiPiano[abbonamento.codice]+', '+durataPiano(abbonamento)+'.':''
+    const domanda=persona?'Collegare '+nome+' a '+destinatario(persona)+'? Si sommeranno i consumi del mese e si applicheranno i limiti del gruppo.'+condizioni:
       'Scollegare '+nome+' da '+i.nome+'? I suoi consumi torneranno separati da quelli del gruppo.'
     if(window.confirm(domanda+' Le restrizioni sul traffico potranno cambiare. I dati aziendali restano invariati.'))
       modifica(()=>associaConsumi(db,utente,account.id,persona?.id??null,i.persona),nome+(persona?' collegato a '+destinatario(persona):' scollegato da '+i.nome)+'.')
@@ -227,6 +238,9 @@ function Scheda({db,utente,impresa:i,persone,attesa,modifica}:SchedaProps){
       <div>
         <strong>{i.nome}</strong>
         <small>{!i.account.length?'Senza account online':gruppo?i.account.length+' account online':'Account singolo'}</small>
+        {piano && <small className={piano.scaduto?css.restrizione:css.extra}>
+          {nomiPiano[piano.codice]} · {piano.periodicita} · {durataPiano(piano)}
+        </small>}
       </div>
       {stato>0 && <strong className={css.avviso} data-stato={stato}>
         <TriangleAlert size={14} aria-hidden/>{sopra?'Limite superato':stato===3?'Limite raggiunto':stato===2?'Soglia del 95%':'Soglia dell’80%'}
@@ -254,24 +268,26 @@ function Scheda({db,utente,impresa:i,persone,attesa,modifica}:SchedaProps){
       <form className={base.form} key={i.versione} onSubmit={salva} autoComplete="off">
         <fieldset className={base.form} disabled={attesa}>
           <div className={base.campi}>
-            <label>Limite spazio (MB)<input name="spazio" inputMode="decimal" defaultValue={campoMB(i.limiteSpazio)} placeholder="Nessun limite"/></label>
-            <label>Limite traffico mensile (MB)<input name="traffico" inputMode="decimal" defaultValue={campoMB(i.limiteTraffico)} placeholder="Nessun limite"/></label>
+            <label>Limite spazio (MB)<input name="spazio" readOnly={!!piano} inputMode="decimal" defaultValue={campoMB(i.limiteSpazio)} placeholder="Nessun limite"/></label>
+            <label>Limite traffico mensile (MB)<input name="traffico" readOnly={!!piano} inputMode="decimal" defaultValue={campoMB(i.limiteTraffico)} placeholder="Nessun limite"/></label>
           </div>
-          <small>1 GB = 1000 MB. Inserisci il limite di base, senza gli extra. Per togliere il limite, lascia il campo vuoto.</small>
-          <SceltaModalita iniziale={i.modalita}/>
+          <small>{piano?'I limiti dipendono dal piano. Per cambiarli vai in Abbonamenti. Qui puoi scegliere la modalità per il traffico.':
+            '1 GB = 1000 MB. Inserisci il limite di base, senza gli extra. Per togliere il limite, lascia il campo vuoto.'}</small>
+          <SceltaModalita iniziale={i.modalita} soloAvviso={!!piano && i.limiteTraffico===null}/>
           {problema && <p role="alert">{problema}</p>}
-          <button type="submit" className={base.primario}><Save size={16} aria-hidden/> Salva limiti</button>
+          <button type="submit" className={base.primario} disabled={!!piano && i.limiteTraffico===null}><Save size={16} aria-hidden/> {piano?'Salva modalità':'Salva limiti'}</button>
         </fieldset>
       </form>
       {i.account.map(a=><form key={a.id} onSubmit={e=>collega(e,a)} className={base.form+' '+css.account}>
         <strong>{a.email || a.id}</strong>
-        {!gruppo && (persone.length?<label>Raggruppa i consumi con un licenziatario
+        {bloccaCollegamento && <small>Prima di {gruppo?'scollegare l’ultimo account':'raggruppare questo account'}, rimuovi il piano in Abbonamenti.</small>}
+        {!bloccaCollegamento && !gruppo && (persone.length?<label>Raggruppa i consumi con un licenziatario
           <select name="persona" required defaultValue="" disabled={attesa}>
             <option value="">Scegli dall’anagrafica</option>
-            {persone.map(p=><option key={p.id} value={p.id}>{destinatario(p)}</option>)}
+            {persone.map(p=><option key={p.id} value={p.id} disabled={titolare && !!imprese.find(g=>g.persona===p.id)?.abbonamento}>{destinatario(p)}</option>)}
           </select>
         </label>:<small>Per raggruppare più account, aggiungi un licenziatario in Anagrafica.</small>)}
-        {(gruppo || !!persone.length) && <button className={base.secondario} type="submit" disabled={attesa}>
+        {!bloccaCollegamento && (gruppo || !!persone.length) && <button className={base.secondario} type="submit" disabled={attesa}>
           {gruppo?<><Unlink size={15} aria-hidden/> Scollega account</>:<><Link2 size={15} aria-hidden/> Collega account</>}
         </button>}
       </form>)}

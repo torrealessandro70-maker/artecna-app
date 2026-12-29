@@ -1,4 +1,5 @@
 "use client";
+import { useModulo, useAvvisoModulo } from './avvio/ModuliAbbonamento'
 import PulsanteGuida from '../guida/PulsanteGuida'
 import { IconaApp } from '../design/IconaApp'
 import "../field-workspace/field.css";
@@ -5861,6 +5862,9 @@ const panStartRef = useRef({
   const modelloNotaRef = useRef<unknown>(undefined)
   const originale2DRef = useRef(false)
   const [modelloIniziale, setModelloIniziale] = useState<unknown>(undefined)
+  const incluso = useModulo()
+  const avvisaModulo = useAvvisoModulo()
+  const abilitato3D = soloFile || incluso('quaderno3D')
   const riapri3DRef = useRef('')
   const bozzaInPausaRef = useRef(false)
   const [foglio3D, setFoglio3D] = useState<ReturnType<typeof geometria3d> | null>(null)
@@ -5879,6 +5883,8 @@ const panStartRef = useRef({
     setModalita('2d')
   }
   async function apriFoglio3D() {
+    // Conserva l'editor sospeso per poter finire o esportare una bozza.
+    if (!abilitato3D && !(foglio3D && bozzaInPausaRef.current)) { avvisaModulo('quaderno3D'); return }
     if (sceltaQuadernoAperta !== undefined && (!sceltaQuadernoAperta || !pronto || caricatoPdfRef.current.id !== documentoId)) return
     if (foglio3D && bozzaInPausaRef.current) { setModalita('3d'); return }
     if (sceltaQuadernoAperta && !progettoQuadernoId) {
@@ -5915,7 +5921,7 @@ const panStartRef = useRef({
     setFoglio3D(geometria3d(pagine, paginaCorrenteIndex))
   }
   useEffect(() => {
-    if (!sceltaQuadernoAperta || riapri3DRef.current !== documentoId) { riapri3DRef.current = ''; return }
+    if (!abilitato3D || !sceltaQuadernoAperta || riapri3DRef.current !== documentoId) { riapri3DRef.current = ''; return }
     if (!pronto || richiamoAperto || richiamoIncerto) return
     const id = requestAnimationFrame(() => {
       riapri3DRef.current = ''
@@ -5926,7 +5932,7 @@ const panStartRef = useRef({
       setModalita('3d')
     })
     return () => cancelAnimationFrame(id)
-  }, [pronto, sceltaQuadernoAperta, richiamoAperto, richiamoIncerto, documentoId, pagineQuaderno, paginaCorrenteIndex,
+  }, [abilitato3D, pronto, sceltaQuadernoAperta, richiamoAperto, richiamoIncerto, documentoId, pagineQuaderno, paginaCorrenteIndex,
     disegni, layers, scaleCalibration, workspaceCadEntities])
   const vistaPro = useVistaPro(quadernoContainerRef, notaVisibile && !richiestaExportPdf)
   const coordinatePro = useRef<HTMLSpanElement>(null)
@@ -7353,6 +7359,10 @@ setWorkspaceCadEntities([])
   };
 
   const eseguiPropostaDecisione = async (proposal: DecisionProposal) => {
+    if (proposal.type === 'create_estimate' && !inPreventivo && !incluso('creaPreventivo')) {
+      avvisaModulo('creaPreventivo')
+      return
+    }
     if (inPreventivo && proposal.type === "create_estimate") return vaiAlPreventivo();
     setStato(`Esecuzione: ${proposal.title}`);
 

@@ -1,5 +1,6 @@
 'use client'
 
+import { useModulo } from './avvio/ModuliAbbonamento'
 import { IconaApp } from '../design/IconaApp'
 import { useEffect, useRef, useState, type ComponentProps } from 'react'
 import type { Cantiere, Rapportino } from '../types'
@@ -20,6 +21,7 @@ export default function RapportiniCantierePanel({
   cantiere, rapportini, formProps, resetFormRapportino, preparaModificaRapportino,
   eliminaRapportino, generaPdfRapportinoFotografico,
 }: Props) {
+  const incluso = useModulo()
   const [mostraForm, setMostraForm] = useState(false)
   const formRef = useRef<HTMLDivElement>(null)
  const rapportiniCantiere = cantiere.id && cantiere.nome
@@ -38,18 +40,19 @@ export default function RapportiniCantierePanel({
     if (mostraForm) formRef.current?.focus()
   }, [mostraForm])
 
+  if (!incluso('rapportini') && !mostraForm) return <p role="status">Rapportini non inclusi nell’abbonamento.</p>
   return (
     <section aria-label="Rapportini del cantiere" style={{ border: '1px solid var(--ao-divider)', borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)', overflow: 'hidden' }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 12, padding: 18 }}>
         <h4 style={{ margin: 0, fontSize: 18, color: 'var(--ao-text)' }}>Rapportini del cantiere</h4>
-        <button data-guida="ca-nuovo-rapportino" data-visual-action="primary" type="button" style={{ ...formProps.buttonPrimary, minHeight: 44 }} onClick={() => {
+        {incluso('rapportini') && <button data-guida="ca-nuovo-rapportino" data-visual-action="primary" type="button" style={{ ...formProps.buttonPrimary, minHeight: 44 }} onClick={() => {
           if (formProps.onNuovoStrutturato) { formProps.onNuovoStrutturato(cantiere.id); return }
           resetFormRapportino()
           formProps.setCantiereRapporto(cantiere.nome)
           setMostraForm(true)
         }}>
           <IconaApp nome="Plus" /> Aggiungi rapportino
-        </button>
+        </button>}
       </div>
       {mostraForm && (
         <div ref={formRef} tabIndex={-1} style={{ padding: '0 18px 18px' }}>
@@ -62,7 +65,7 @@ export default function RapportiniCantierePanel({
           />
         </div>
       )}
-      {rapportiniCantiere.length === 0 ? (
+      {!incluso('rapportini') ? null : rapportiniCantiere.length === 0 ? (
         <p style={{ padding: '0 18px 18px', color: 'var(--ao-muted)' }}>Nessun rapportino registrato per questo cantiere.</p>
       ) : (
         <RapportiniTable

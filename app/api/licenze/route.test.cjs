@@ -20,6 +20,10 @@ const richiesta={azione:'richiediOtp',nome:'PC',codice:'AR-'+'7'.repeat(32),emai
 const browser={cookie:'__Host-artecna-licenza='+'1'.repeat(64)}
 const idPersona='33333333-3333-4333-8333-333333333333'
 const prova={azione:'provaEmail',id:idPersona,email}
+const contratti={}
+runInNewContext(ts.transpileModule(readFileSync(join(__dirname,'../../../lib/abbonamenti.ts'),'utf8'),{
+  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+}).outputText,{exports:contratti})
 function ambiente({servizio='ok',destinatario=email,identita=account,ora=Date.now(),erroreConsumi}={}){
   const api={},chiamate=[],posta=[]
   const env={ARTECNA_LICENZE_GMAIL_KEY:'a'.repeat(64),ARTECNA_LICENZE_GMAIL_ID:'x'.repeat(60),SUPABASE_SERVICE_ROLE_KEY:'server-di-prova',VERCEL_ENV:'production'}
@@ -68,7 +72,7 @@ function ambiente({servizio='ok',destinatario=email,identita=account,ora=Date.no
     if(p.azione==='titolare')return Response.json({ok:true,titolare:p.utente===account})
     return Response.json({ok:true,scadenza:null})
   }
-  runInNewContext(codice,{exports:api,require:x=>x==='server-only'?{}:require(x),fetch,process:{env},AbortSignal,URL,Date:{now:()=>ora}})
+  runInNewContext(codice,{exports:api,require:x=>x==='server-only'?{}:x==='../../../lib/abbonamenti'?contratti:require(x),fetch,process:{env},AbortSignal,URL,Date:{now:()=>ora}})
   const invia=async(corpo,headers={})=>{
     const risposta=await api.POST(new NextRequest(origin+'/api/licenze',{
       method:'POST',headers:{origin,'content-type':'application/json',...headers},body:JSON.stringify(corpo),
@@ -347,5 +351,44 @@ test('Traffico · errori operativi distinti, nessuna ripetizione automatica dell
     assert.equal(r.status,409)
     assert.deepEqual(r.dati,{ok:false,errore})
     assert.equal(chiamate.filter(x=>typeof x==='object').length,1)
+  }
+})
+
+const piano={azione:'salvaPiano',codice:'base',versione:1,attivo:true,mensile:2999,annuale:null,
+  spazio:1e9,traffico:2e9,moduli:['creaPreventivo','agenda']}
+const assegnazione={azione:'assegnaPiano',chiave:'p:'+idPersona,versione:0,codice:'professional',
+  versionePiano:2,periodicita:'annuale',modalita:'parziale',rinnovo:false}
+const rimozione={azione:'rimuoviPiano',chiave:'a:'+utente,versione:3}
+test('Abbonamenti · sessione obbligatoria e attore verificato sul server per tutte le modifiche',async()=>{
+  for(const dati of [piano,assegnazione,rimozione]){
+    const {invia,chiamate}=ambiente({identita:utente})
+    assert.equal((await invia(dati)).status,401)
+    assert.equal((await invia({...dati,utente:account,titolare:true},auth)).status,403)
+    assert.deepEqual(chiamate.at(-1),{...dati,utente})
+  }
+})
+test('Abbonamenti · listino, rinnovo e rimozione senza prezzi o scadenze suggerite dal chiamante',async()=>{
+  const {invia,chiamate,posta}=ambiente()
+  for(const dati of [piano,{...piano,attivo:false,mensile:null,moduli:[]},{...piano,codice:'premium',mensile:0,annuale:1e8},
+    assegnazione,{...assegnazione,rinnovo:true,versione:3,periodicita:'mensile'},rimozione]){
+    const r=await invia({scadenza:'2099-12-31',utente,centesimi:1,moduli:[],traffico:8,spazio:42,...dati},auth)
+    assert.equal(r.status,200)
+    assert.deepEqual(chiamate.at(-1),{...dati,utente:account})
+  }
+  assert.equal(posta.length,0)
+})
+test('Abbonamenti · scarta listini ambigui e variazioni non valide prima di contattare il registro',async()=>{
+  const {invia,chiamate}=ambiente()
+  for(const [dati,errori] of [
+    [piano,[{moduli:['creaPos','creaPos']},{moduli:['toString']},{moduli:['__proto__']},{moduli:[null]},
+      {codice:'altro'},{attivo:1},{mensile:null},{annuale:1e8+1},{mensile:123.45},{mensile:-1},
+      {moduli:undefined},{versione:0},{spazio:0},{traffico:1e15+1},{traffico:'5'},{annuale:undefined}]],
+    [assegnazione,[{rinnovo:'false'},{modalita:'si'},{codice:'Base'},{versionePiano:0},{periodicita:'illimitato'},{chiave:'a:12'}]],
+    [rimozione,[{versione:0},{chiave:'x:'+idPersona}]],
+  ]){
+    for(const invalido of [...errori,{versione:null},{versione:1.5}]){
+      assert.equal((await invia({...dati,...invalido},auth)).status,400)
+      assert.equal(chiamate.at(-1),'/auth/v1/user')
+    }
   }
 })

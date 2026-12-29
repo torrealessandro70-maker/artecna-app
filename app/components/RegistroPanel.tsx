@@ -1,5 +1,6 @@
 'use client'
 
+import { useModulo } from './avvio/ModuliAbbonamento'
 import { approvazioneInCorso, numeroRevisione } from '../engines/preventivo/salvataggio'
 import { IconaApp } from '../design/IconaApp'
 import { useEffect, useState, type ReactNode } from 'react'
@@ -43,6 +44,7 @@ function PrezziRevisione({ versione = 0, children }: {
 }
 
 export default function RegistroPanel(props: any) {
+  const incluso = useModulo()
   const [nuovo, setNuovo] = useState(false)
   const [fornitoriDa, setFornitoriDa] = useState('')
   const [fornitoriA, setFornitoriA] = useState('')
@@ -100,8 +102,8 @@ export default function RegistroPanel(props: any) {
 
    {p.registroTab === 'cantieri' && <button type="button" onClick={p.apriElencoCantieri} style={p.buttonSecondary}>Apri Registro cantieri</button>}
      {p.registroTab === 'preventivi' && <>
-       {!ingresso && <button type="button" data-guida="pr-nuovo" disabled={manuale !== undefined} onClick={() => setNuovo(v => !v)}><IconaApp nome="Plus" /> Nuovo preventivo</button>}
-       {nuovo && <div aria-label="Modalità nuovo preventivo"><button type="button" data-guida="pr-da-ai" onClick={() => { p.setSezioneAttiva('sopralluoghi'); setNuovo(false) }}>Genera con AI</button><button type="button" data-guida="pr-manuale" onClick={() => { setManuale(null); setNuovo(false) }}>Compila manualmente</button></div>}
+       {!ingresso && incluso('creaPreventivo') && <button type="button" data-guida="pr-nuovo" disabled={manuale !== undefined} onClick={() => setNuovo(v => !v)}><IconaApp nome="Plus" /> Nuovo preventivo</button>}
+       {nuovo && incluso('creaPreventivo') && <div aria-label="Modalità nuovo preventivo"><button type="button" data-guida="pr-da-ai" onClick={() => { p.setSezioneAttiva('sopralluoghi'); setNuovo(false) }}>Genera con AI</button><button type="button" data-guida="pr-manuale" onClick={() => { setManuale(null); setNuovo(false) }}>Compila manualmente</button></div>}
        {manuale !== undefined && <PreventivoManualeFocus titolo={manuale?.json_voci_ai[0]?.quaderno_preventivo_id ? 'Preventivo da Quaderno' : undefined} contesto="Registro · Preventivi" etichettaRitorno={ingresso ? "← Torna al preventivo" : "← Torna al Registro"} onChiudi={() => { if (window.confirm('Chiudere il preventivo? Le modifiche non salvate saranno perse.')) setManuale(undefined) }}><PreventivoManualePanel key={manuale?.id || 'nuovo'} db={supabase} cantieri={p.cantieri} iniziale={manuale || undefined} chiudi={() => setManuale(undefined)} salvato={async documento => {
          if (documento?.id && p.preventivoRegistroEdit === documento.id) {
            setPreventivoRegistroCantiere(documento.cantiere)

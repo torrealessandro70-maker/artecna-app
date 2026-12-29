@@ -1,0 +1,94 @@
+.sezioni.sezioni {grid-template-columns:repeat(4,minmax(0,1fr))}
+.listino,.piano,.quote,.corpo,.sintesi,.moduli>div {
+  display:grid; grid-template-columns:minmax(0,1fr); min-width:0; gap:12px;
+}
+.listino {grid-template-columns:repeat(3,minmax(0,1fr)); gap:10px}
+.piano,.impresa {
+  border:1px solid var(--stroke); border-radius:12px; min-width:0;
+  background:#fff; font-variant-numeric:tabular-nums;
+}
+.piano {
+  padding:13px; grid-template-rows:auto auto 1fr auto;
+  border-top:3px solid #5685a7; font-size:14px;
+}
+.piano:nth-child(2) {border-top-color:#123554}
+.piano:nth-child(3) {border-top-color:#ed8236}
+.testa,.quote small,.impresa summary,.apri {
+  display:flex; align-items:center; gap:6px; min-width:0;
+}
+.testa,.impresa summary {justify-content:space-between; flex-wrap:wrap}
+.testa strong {font-size:16px}
+.piano strong {display:block}
+.stato {
+  display:inline-block; padding:2px 8px; border-radius:12px; background:#edf2f7;
+  color:#415972; font-size:12px; font-weight:650;
+}
+.stato[data-attivo=true] {color:#145c46; background:#dcf4ea}
+.quote {align-content:start; gap:5px}
+.quote small {font-size:13px}
+.piano button {font-size:14px; padding:8px 6px; min-width:0}
+.editor,.corpo {padding:16px}
+.editor {background:#f4f8fc; border:1px solid var(--stroke); border-radius:12px}
+.editor h3 {outline:none}
+.editor fieldset,.corpo fieldset {gap:10px}
+.editor .moduli {border:0; min-width:0; margin:4px 0; padding:0}
+.moduli legend {padding:0 0 8px; font-size:15px; font-weight:660}
+.moduli>div {grid-template-columns:repeat(3,minmax(0,1fr)); gap:7px}
+.editor .moduli label,.editor .disponibile label {
+  display:flex; align-items:center; min-height:44px; cursor:pointer;
+  gap:9px; font-size:14px; line-height:1.28;
+}
+.editor .moduli label {
+  border-radius:9px; border:1px solid #c5d4de;
+  padding:9px 10px; background:#fff; font-weight:500;
+}
+.editor .moduli label:has(:checked) {background:#e5f3fc; border-color:#8bbddc; color:#124c72}
+.editor .moduli input[type=checkbox],.editor .disponibile input[type=checkbox] {
+  flex:none; margin:0; padding:0; appearance:auto; cursor:pointer;
+  width:18px; height:18px; min-height:0; accent-color:var(--accent);
+}
+.disponibile {border-top:1px solid var(--stroke); padding-bottom:6px}
+.filtri.filtri {grid-template-columns:minmax(0,1fr) minmax(0,205px)}
+.filtri select,.corpo select {width:100%}
+.impresa {font-size:15px}
+.impresa summary {
+  list-style:none; min-height:52px; border-radius:inherit;
+  cursor:pointer; padding:12px 15px;
+}
+.impresa summary::-webkit-details-marker {display:none}
+.impresa summary:hover,.impresa[open] summary {background:#f2f8fc}
+.impresa summary>div {flex:1 1 270px; min-width:0}
+.impresa[open] summary svg {transform:rotate(180deg)}
+.apri {font-size:14px; color:var(--accent)}
+.corpo button {font-size:14px; justify-self:start}
+.sintesi {gap:4px; background:#eef6fd; padding:12px; border-radius:10px}
+.corpo .rimuovi {color:#932b25; border-color:#e4b7b2}
+.corpo .critico {font-weight:600; color:#9e2926}
+@media(max-width:720px){
+  .sezioni.sezioni button {font-size:14px; gap:5px; padding:6px 3px}
+  .piano {padding:10px}
+  .piano button {font-size:13px; gap:4px}
+  .piano button svg {display:none}
+  .moduli>div {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:620px){
+  .sezioni.sezioni {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .listino {grid-template-columns:minmax(0,1fr)}
+  .piano {grid-template-columns:minmax(0,1fr) auto; grid-template-rows:auto; gap:8px}
+  .testa {justify-content:flex-start; grid-column:1/-1}
+  .quote {grid-column:1/-1; display:flex; gap:5px 12px; flex-wrap:wrap}
+  .piano>div:nth-child(2) {align-self:center; font-size:13px}
+  .piano button {grid-column:2; grid-row:2; max-width:32vw}
+  .editor,.corpo,.impresa summary {padding:12px}
+  .filtri.filtri {grid-template-columns:minmax(0,1fr) minmax(0,41%); gap:8px}
+  .corpo button {justify-self:stretch}
+  .editor .moduli label {padding:8px; gap:6px; font-size:13px}
+}
+@media(max-width:420px){
+  .filtri.filtri,.moduli>div {grid-template-columns:minmax(0,1fr)}
+  .sezioni.sezioni button {font-size:13px}
+  .editor .moduli label {font-size:14px}
+}
+@media(max-width:340px){
+  .sezioni.sezioni button svg {display:none}
+}

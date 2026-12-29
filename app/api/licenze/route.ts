@@ -1,4 +1,5 @@
 import 'server-only'
+import { codiceValido, pianoValido } from '../../../lib/abbonamenti'
 import { createHash, createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 
@@ -14,9 +15,11 @@ const hash = (valore:string) => createHash('sha256').update(valore).digest('hex'
 const azioni = new Set(['titolare','elenco','crea','rinnova','statoLicenza','statoDispositivo','sostituisci','salvaPersona','associa','provaEmail'])
 const consumi = new Set([
   'consumi','limitiConsumi','associaConsumi','traffico','quotaTraffico','offerteTraffico',
+  'salvaPiano','assegnaPiano','rimuoviPiano',
   'ordinaTraffico','creaPacchetto','statoPacchetto','esitoOrdine',
 ])
 const stati: Record<string,number> = {
+  pianoAttivo:409, pianoAssente:409, pianoScaduto:409,
   ordineAperto:409, limiteAssente:409, extraAttivo:409,
   conflittoConsumi:409, duplicata:409, anagrafica:409, otp:400, scadutoOtp:410, frequenza:429, tentativi:429, posta:503, aggiorna:409,
   dati:400, codice:400, negato:403, sessione:401, bloccata:403, scaduta:403,
@@ -95,6 +98,23 @@ function parametriConsumi(azione:string,c:Record<string,unknown>){
         return {...base,modalita:c.modalita}
       break
     }
+    case 'salvaPiano': {
+      if(!pianoValido(c) || c.versione===2147483647)break
+      const {codice,versione,attivo,mensile,annuale,spazio,traffico,moduli}=c
+      return {codice,versione,attivo,mensile,annuale,spazio,traffico,moduli}
+    }
+    case 'assegnaPiano': {
+      const {chiave,versione,codice,versionePiano,periodicita,modalita,rinnovo}=c
+      if(impresa(chiave) && intero(versione,0,2147483646) && codiceValido(codice) &&
+        intero(versionePiano,1,2147483647) && (periodicita==='mensile'||periodicita==='annuale') &&
+        (modalita==='avviso'||modalita==='parziale'||modalita==='blocco') && typeof rinnovo==='boolean')
+        return {chiave,versione,codice,versionePiano,periodicita,modalita,rinnovo}
+      break
+    }
+    case 'rimuoviPiano':
+      if(impresa(c.chiave) && intero(c.versione,1,2147483646))
+        return {chiave:c.chiave,versione:c.versione}
+      break
     case 'associaConsumi':
       if(uuid(c.account) && ((c.precedente===null && uuid(c.persona)) || (uuid(c.precedente) && c.persona===null)))
         return {account:c.account,persona:c.persona,precedente:c.precedente}

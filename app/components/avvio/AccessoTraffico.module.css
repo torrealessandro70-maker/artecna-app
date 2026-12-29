@@ -39,3 +39,12 @@
 .avviso[data-alto="true"] {background:#fff1ee;color:#9e271a;border-color:#b42318}
 @media (max-width:480px) {.pannello.pannello {padding:15px}.riga{gap:8px}.offerta{gap:6px}}
 @media print {.avviso {display:none}}
+.pannello .piano {padding:15px;border:1px solid #c9d6e1;border-radius:12px;gap:12px}
+.piano h3 {color:#075884}
+.piano dl {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:10px;margin:0}
+.piano dt {font-size:13px;color:#425870}
+.piano dd {font-size:16px;font-weight:650;margin:3px 0 0}
+.piano details {border-top:1px solid #dfe7ef;padding-top:10px}
+.piano summary {margin:0;font-size:14px;color:#075884}
+.piano details[open] summary {margin-bottom:7px}
+.piano ul {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(170px,100%),1fr));gap:5px 16px;padding-left:17px;font-size:14px;margin:6px 0 0}

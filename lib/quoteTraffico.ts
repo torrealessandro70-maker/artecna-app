@@ -1,3 +1,4 @@
+import type { Abbonamento } from './abbonamenti'
 export const modalitaTraffico = ['avviso', 'parziale', 'blocco'] as const
 export type ModalitaTraffico = typeof modalitaTraffico[number]
 export type Pacchetto = {
@@ -20,6 +21,7 @@ export type Ordine = {
   richiedente?:string
 }
 export type Quota = {
+  abbonamento?:Abbonamento|null
   mese:string
   chiave:string
   titolare:boolean

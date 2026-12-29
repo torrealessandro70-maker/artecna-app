@@ -5,6 +5,7 @@ import AccessoArtecna, { ingressoDaLink } from './components/AccessoArtecna'
 import AvvioArtecna from './components/avvio/AvvioArtecna'
 import AccessoTraffico, { PulsanteTraffico } from './components/avvio/AccessoTraffico'
 import BackupOnline from './components/avvio/BackupOnline'
+import { useNavigazionePiano } from './hooks/useNavigazionePiano'
 import { useRegistroFornitori } from './hooks/useRegistroFornitori'
 import { IconaApp } from './design/IconaApp'
 import ApplicationNavigation, { NavigationNotifications } from './navigation/ApplicationNavigation'
@@ -399,6 +400,8 @@ export default function Home() {
 }
 
 function AppAutenticata({ utente }: { utente: User }) {
+  const { consentita, richiedi, sezioneAttiva, setSezioneAttiva, registroTab, setRegistroTab,
+    pagineAperte, setPagineAperte } = useNavigazionePiano()
   const { scegliFogli, dialogoFogli } = useFogliComputo()
 const coloreUtile = (utile: number, preventivo: number) => {
   if (preventivo === 0) return '#111827'
@@ -702,7 +705,9 @@ const [mostraRiepilogoOperai, setMostraRiepilogoOperai] = useState(true)
     cantiereId?: string; data?: string; rapportinoId?: string
     daAttivita?: PropostaAttivita; utenteOrigine?: string
   } | null>(null)
-  const apriNuovoRapportinoStrutturato = (cantiereId?: string) => setEditorRapportinoDesktop({ cantiereId })
+  const apriNuovoRapportinoStrutturato = (cantiereId?: string) => {
+    if (richiedi('rapportini')) setEditorRapportinoDesktop({ cantiereId })
+  }
   const [rapportini, setRapportini] = useState<Rapportino[]>([])
 const [ordinaPreventiviCampo, setOrdinaPreventiviCampo] =
   useState('data')
@@ -773,21 +778,11 @@ const [fornitoreScadenza, setFornitoreScadenza] = useState('')
 const [fornitoreImportoTotale, setFornitoreImportoTotale] = useState('')
 const [fornitoreImportoPagato, setFornitoreImportoPagato] = useState('')
 const [altezzaTabellaFatture, setAltezzaTabellaFatture] = useState(450)
-const [pagineAperte, setPagineAperte] = useState<string[]>(() => {
-  if (typeof window !== 'undefined') {
-    const salvato = localStorage.getItem('artecna_pagine_aperte')
-    return salvato ? JSON.parse(salvato) : []
-  }
-  return ['home']
-})
 useEffect(() => {
   const apriFileQuaderno = (event: Event) => { window.setTimeout(() => { if (!event.defaultPrevented) { setContestoQuadernoCantiere(null); setSezioneAttiva('quaderno'); setMenuAperto(null) } }, 0) }
   window.addEventListener('artecna-quaderno-file', apriFileQuaderno)
   return () => window.removeEventListener('artecna-quaderno-file', apriFileQuaderno)
-}, [])
-useEffect(() => {
-  localStorage.setItem('artecna_pagine_aperte', JSON.stringify(pagineAperte))
-}, [pagineAperte])
+}, [setSezioneAttiva])
 
 useEffect(() => {
   const controllaMobile = () => {
@@ -914,7 +909,6 @@ const [fornitoreNota, setFornitoreNota] = useState('')
 const [apriChecklist, setApriChecklist] = useState(false)
 const [mostraAcconti, setMostraAcconti] = useState(false)
 
-const [registroTab, setRegistroTab] = useState('cantieri')
 const [registroCerca, setRegistroCerca] = useState('')
 const [registroFiltroCantiere, setRegistroFiltroCantiere] = useState('')
 const [registroFiltroNome, setRegistroFiltroNome] = useState('')
@@ -1309,6 +1303,7 @@ const generaVociAutomatiche = (
 
 
  const generaPreventivoAiDaSopralluogo = async (s: Sopralluogo) => {
+  if (!richiedi('creaPreventivo')) return false
   if (!s.id) {
     alert('Sopralluogo non valido')
     return false
@@ -1480,6 +1475,7 @@ const response = await fetch('/api/genera-preventivo-ai', {
 }
 
 const generaPreventivoDaDocumentoAnalizzato = async (s: Sopralluogo, onProgress?: (p: ProgressoGenerazioneDocumento) => void) => {
+  if (!richiedi('creaPreventivo')) return false
   if (!s.id) {
     alert('Sopralluogo non valido')
     return false
@@ -1831,6 +1827,7 @@ const scaricaExcelSalvato = async (p: PreventivoCantiere) => {
 }
 
 const generaPreventivoDaSopralluogo = async (s: Sopralluogo) => {
+  if (!richiedi('creaPreventivo')) return
   if (!s.id) {
     alert('Sopralluogo non valido')
     return
@@ -2961,7 +2958,7 @@ const approvaPreventivoAiECreaCantiere = async (p: PreventivoCantiere & { id: st
 }
 
 const apriPreventivoAiGeneratoInModifica = () => {
-  if (!preventivoAiGenerato) return
+  if (!preventivoAiGenerato || !richiedi('registro')) return
 
   setSezioneAttiva('registro')
   setRegistroTab('preventivi')
@@ -4222,7 +4219,6 @@ const [
   setVociPreventivoAiOriginali,
 ] = useState<any[]>([])
 const [vociAnalizzate, setVociAnalizzate] = useState<(VoceAnalizzata & { testoOrigine?: string })[]>([])
-const [sezioneAttiva, setSezioneAttiva] = useState('home')
 const [notificheMenu, setNotificheMenu] = useState<{ utente: string; scadenziario: number; agenda: number; sopralluoghi: number; rapportini: number; pagamentiFornitori: number } | null>(null)
 const [notificaAperta, setNotificaAperta] = useState<{ utente: string; id: string } | null>(null)
 const [sopralluogoDaNotifica, setSopralluogoDaNotifica] = useState<{ utente: string; id: string } | null>(null)
@@ -4245,37 +4241,37 @@ const aggiornaBadgeNotifiche = useCallback(({ scadenziario, agenda = 0, soprallu
 const [rapportinoDaNotifica, setRapportinoDaNotifica] = useState<(DestinazioneRapportino & { utente: string }) | null>(null)
 const filtroRapportinoNotifica = rapportinoDaNotifica?.utente === idUtenteImpostazioni ? rapportinoDaNotifica : null
 const apriRapportinoDaNotifica = useCallback((destinazione: DestinazioneRapportino) => {
-  if (!idUtenteImpostazioni) return
+  if (!idUtenteImpostazioni || !richiedi('rapportini')) return
   setRapportinoDaNotifica({ ...destinazione, utente: idUtenteImpostazioni })
   setSezioneAttiva('rapportini')
   setMenuAperto(null)
   if (destinazione.bozza_id) setEditorRapportinoDesktop({
     cantiereId: destinazione.cantiere_id, data: destinazione.giorno_lavoro, rapportinoId: destinazione.bozza_id,
   })
-}, [idUtenteImpostazioni])
+}, [idUtenteImpostazioni, richiedi, setSezioneAttiva, setMenuAperto, setRapportinoDaNotifica, setEditorRapportinoDesktop])
 const [debitoDaNotifica, setDebitoDaNotifica] = useState<{ utente: string; id: string; apertura: number } | null>(null)
 const badgeFornitori = notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.pagamentiFornitori ?? 0 : 0
 const apriDebitoDaNotifica = useCallback((id: string) => {
-  if (!idUtenteImpostazioni) return
+  if (!idUtenteImpostazioni || !richiedi('pagamenti')) return
   setDebitoDaNotifica(precedente => ({ utente: idUtenteImpostazioni, id, apertura: (precedente?.apertura ?? 0) + 1 }))
   setSezioneAttiva('pagamenti')
   setSottoSezionePagamenti('fornitori')
   setPagineAperte(correnti => correnti.includes('pagamenti-fornitori') ? correnti : [...correnti, 'pagamenti-fornitori'])
   setMenuAperto(null)
-}, [idUtenteImpostazioni])
+}, [idUtenteImpostazioni, richiedi, setSezioneAttiva, setPagineAperte, setMenuAperto, setSottoSezionePagamenti])
 const apriScadenzaDaNotifica = useCallback((id: string) => {
-  if (!idUtenteImpostazioni) return
+  if (!idUtenteImpostazioni || !richiedi('economia')) return
   setNotificaAperta({ utente: idUtenteImpostazioni, id })
   setSezioneAttiva('economia')
   setPagineAperte(correnti => correnti.includes('economia') ? correnti : [...correnti, 'economia'])
   setMenuAperto(null)
-}, [idUtenteImpostazioni])
+}, [idUtenteImpostazioni, richiedi, setSezioneAttiva, setPagineAperte, setMenuAperto, setNotificaAperta])
 const apriAgendaDaNotifica = useCallback((id: string) => {
-  if (!idUtenteImpostazioni) return
+  if (!idUtenteImpostazioni || !richiedi('agenda')) return
   setAgendaDaNotifica({ utente: idUtenteImpostazioni, id })
   setSezioneAttiva('agenda')
   setMenuAperto(null)
-}, [idUtenteImpostazioni])
+}, [idUtenteImpostazioni, richiedi, setSezioneAttiva, setMenuAperto, setAgendaDaNotifica])
 const chiudiScadenzaDaNotifica = useCallback(() => {
   setNotificaAperta(null)
   const url = new URL(window.location.href)
@@ -4295,7 +4291,7 @@ const apriSopralluogoDaNotifica = useCallback((id: string) => {
   setSopralluogoDaNotifica({ utente: idUtenteImpostazioni, id })
   setSezioneAttiva('sopralluoghi')
   setMenuAperto(null)
-}, [idUtenteImpostazioni])
+}, [idUtenteImpostazioni, setSezioneAttiva, setMenuAperto, setSopralluogoAperto, setContestoQuadernoCantiere, setSopralluogoDaNotifica])
 useEffect(() => {
   if (!sopralluogoDaNotifica || sopralluogoDaNotifica.utente !== idUtenteImpostazioni || sezioneAttiva !== 'sopralluoghi') return
   const controller = new AbortController()
@@ -7380,6 +7376,7 @@ fotoGiaInserite.add(chiaveFoto)
 
 
   const preparaModificaRapportino = (r: Rapportino, scorriInAlto = true) => {
+    if (!richiedi('rapportini')) return
     if ((r.versione_prestazioni ?? 0) >= 1) {
       if (!r.id || !r.cantiere_id || !r.data) { alert('Contesto Rapportino incompleto'); return }
       setEditorRapportinoDesktop({ cantiereId: r.cantiere_id, data: r.data, rapportinoId: r.id })
@@ -9703,6 +9700,7 @@ const storicoUtileCantieri = cantieri.map((c) => {
     border: stato === 'sospeso' ? '1px solid var(--ao-negative)' : '1px solid var(--ao-positive)',
   })
 const togglePaginaAperta = (pagina: string) => {
+  if (!pagineAperte.includes(pagina) && !richiedi(pagina)) return
   setPagineAperte((prev) =>
     prev.includes(pagina)
       ? prev.filter((p) => p !== pagina)
@@ -10969,7 +10967,7 @@ textarea:not(.impostazioni-input) {
       )}
     </div>
 
-    <div>
+    {consentita('operai') && <div>
       <button
         onClick={() => {
           setMenuAperto(menuAperto === 'operai' ? null : 'operai')
@@ -11015,9 +11013,9 @@ textarea:not(.impostazioni-input) {
  <NavIcon name="presenze"/><span className="ao-nav-text">Presenze / costi</span> </button>
         </div>
       )}
-    </div>
+    </div>}
 
-    <button
+    {consentita('rapportini') && <button
       onClick={() => {
         setSezioneAttiva('rapportini')
         setMenuAperto(null)
@@ -11026,10 +11024,10 @@ textarea:not(.impostazioni-input) {
      type="button" data-nav-item="rapportini" title="Rapportini" data-nav-leaf="true" aria-current={(sezioneAttiva === 'rapportini') ? 'page' : undefined}>
       
  <NavIcon name="rapportini"/><span className="ao-nav-text">Rapportini</span> <BadgeNotifiche count={notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.rapportini ?? 0 : 0} />
-    </button>
+    </button>}
 
-    <span className="ao-nav-area">Amministrazione</span>
-<div>
+    {['pagamenti', 'economia', 'registro'].some(consentita) && <span className="ao-nav-area">Amministrazione</span>}
+{consentita('pagamenti') && <div>
       <button
         onClick={() =>
           setMenuAperto(menuAperto === 'pagamenti' ? null : 'pagamenti')
@@ -11067,9 +11065,9 @@ textarea:not(.impostazioni-input) {
           </button>
         </div>
       )}
-    </div>
+    </div>}
 
-    <button
+    {consentita('economia') && <button
       onClick={() => {
         setSezioneAttiva('economia')
         setMenuAperto(null)
@@ -11079,8 +11077,8 @@ textarea:not(.impostazioni-input) {
  
     
  <NavIcon name="economia"/><span className="ao-nav-text">Economia generale</span> <BadgeNotifiche count={badgeScadenziario} />
-    </button>
-<button
+    </button>}
+{consentita('registro') && <button
   onClick={() => {
     setSezioneAttiva('registro')
     setMenuAperto(null)
@@ -11088,21 +11086,21 @@ textarea:not(.impostazioni-input) {
   style={menuButtonStyle(sezioneAttiva === 'registro')}
  type="button" data-nav-item="registro" title="Registro" data-nav-leaf="true" aria-current={(sezioneAttiva === 'registro') ? 'page' : undefined}>
   
- <NavIcon name="registro"/><span className="ao-nav-text">Registro</span> </button>
+ <NavIcon name="registro"/><span className="ao-nav-text">Registro</span> </button>}
 
 <span className="ao-nav-area">Strumenti e pianificazione</span>
 <button onClick={() => setMenuAperto(menuAperto === 'strumenti' ? null : 'strumenti')}
   style={menuButtonStyle(sezioneAttiva === 'quaderno' || sezioneAttiva === 'prezzari' || sezioneAttiva === 'creaPreventivo' || sezioneAttiva === 'creaPos' || sezioneAttiva === 'creaPimus')} type="button" data-nav-item="strumenti" title="Strumenti" data-nav-group="strumenti" aria-expanded={menuAperto === 'strumenti'} aria-controls="ao-group-strumenti" data-active={sezioneAttiva === 'quaderno' || sezioneAttiva === 'prezzari' || sezioneAttiva === 'creaPreventivo'}>
  <NavIcon name="strumenti"/><span className="ao-nav-text">Strumenti</span> <NavChevron/></button>
 <div id="ao-group-strumenti" className="ao-nav-submenu">
-{menuAperto === 'strumenti' && <button
+{menuAperto === 'strumenti' && consentita('creaPreventivo') && <button
   type="button" onClick={() => { setSezioneAttiva('creaPreventivo'); setMenuAperto(null) }}
   style={{ ...menuButtonStyle(sezioneAttiva === 'creaPreventivo'), paddingLeft: 28 }}
   data-nav-item="creaPreventivo" title="Crea preventivo" data-nav-leaf="true"
   aria-current={sezioneAttiva === 'creaPreventivo' ? 'page' : undefined}>
   <NavIcon name="creaPreventivo"/><span className="ao-nav-text">Crea preventivo</span>
 </button>}
-{menuAperto === 'strumenti' && (['creaPos', 'creaPimus'] as const).map(voce => (
+{menuAperto === 'strumenti' && (['creaPos', 'creaPimus'] as const).filter(consentita).map(voce => (
   <button key={voce} type="button" onClick={() => { setSezioneAttiva(voce); setMenuAperto(null) }}
     style={{ ...menuButtonStyle(sezioneAttiva === voce), paddingLeft: 28 }}
     data-nav-item={voce} title={voce === 'creaPos' ? 'Crea POS' : 'Crea PiMUS'} data-nav-leaf="true"
@@ -11114,13 +11112,13 @@ textarea:not(.impostazioni-input) {
  style={{ ...menuButtonStyle(sezioneAttiva === 'quaderno'), paddingLeft: 28 }} type="button" data-nav-item="quaderno" title="Quaderno" data-nav-leaf="true" aria-current={(sezioneAttiva === 'quaderno') ? 'page' : undefined}>
  <NavIcon name="quaderno"/><span className="ao-nav-text">Quaderno</span> </button>}
 
-{menuAperto === 'strumenti' && <button type="button" data-nav-item="quaderno3D" title="Quaderno 3D" data-nav-leaf="true"
-  onClick={() => { setMenuAperto(null); setMostraQuaderno3D(true) }}
+{menuAperto === 'strumenti' && consentita('quaderno3D') && <button type="button" data-nav-item="quaderno3D" title="Quaderno 3D" data-nav-leaf="true"
+  onClick={() => { if (!richiedi('quaderno3D')) return; setMenuAperto(null); setMostraQuaderno3D(true) }}
   style={{ ...menuButtonStyle(mostraQuaderno3D), paddingLeft: 28 }}>
   <NavIcon name="quaderno3D"/><span className="ao-nav-text">Quaderno 3D</span>
 </button>}
 
-{menuAperto === 'strumenti' && <button
+{menuAperto === 'strumenti' && consentita('prezzari') && <button
   onClick={() => {
     setSezioneAttiva('prezzari')
     setMenuAperto(null)
@@ -11130,7 +11128,7 @@ textarea:not(.impostazioni-input) {
   
  <NavIcon name="prezzari"/><span className="ao-nav-text">Prezzari</span> </button>}</div>
 
-    <button
+    {consentita('agenda') && <button
       onClick={() => {
         setAgendaDaNotifica(null)
         setSezioneAttiva('agenda')
@@ -11140,8 +11138,8 @@ textarea:not(.impostazioni-input) {
      type="button" data-nav-item="agenda" title="Agenda" data-nav-leaf="true" aria-current={(sezioneAttiva === 'agenda') ? 'page' : undefined}>
       
  <NavIcon name="agenda"/><span className="ao-nav-text">Agenda</span> <BadgeNotifiche count={notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.agenda ?? 0 : 0} />
-    </button>
-    <button
+    </button>}
+    {consentita('attivita') && <button
       onClick={() => {
         setFiltroAttivita(null)
         setSezioneAttiva('attivita')
@@ -11151,7 +11149,7 @@ textarea:not(.impostazioni-input) {
      type="button" data-nav-item="attivita" title="Attività" data-nav-leaf="true" aria-current={(sezioneAttiva === 'attivita') ? 'page' : undefined}>
 
       
- <NavIcon name="attivita"/><span className="ao-nav-text">Attività</span> </button>
+ <NavIcon name="attivita"/><span className="ao-nav-text">Attività</span> </button>}
 <div style={{ marginTop: 10, padding: 8, borderTop: '1px solid #334155' }}>
   <span className="ao-nav-area">Spazio di lavoro</span>
 <button
@@ -11188,7 +11186,7 @@ textarea:not(.impostazioni-input) {
       ['economia', 'Economia generale', 'economia'],
 ['prezzari', 'Prezzari', 'prezzari'],
       ['attivita', 'Attività', 'attivita'],
-    ] as const).map(([key, testo, icona]) => (
+    ] as const).filter(([id]) => consentita(id) || pagineAperte.includes(id)).map(([key, testo, icona]) => (
       <label
         key={key}
         style={{
@@ -11559,6 +11557,7 @@ WebkitOverflowScrolling: 'touch',
     operations={{oggi,totaleCantieri,totaleOperai,totaleRapportini,totaleRapportiniOggi,oreTotaliOggi,presenzeOggi:timbratureOggi.length,preventivi,sal:salLavorazioni,rapportini,sopralluoghi,badgeFornitori,badgeScadenziario,badgeAgenda:notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.agenda ?? 0 : 0,notificationsAvailable:Boolean(idUtenteImpostazioni)}}
     onScadenza={apriScadenzaDaNotifica}
     onNavigate={destination => {
+      if (!richiedi(destination)) return
       if(destination === 'notifiche') { if(idUtenteImpostazioni) document.querySelector<HTMLButtonElement>('.ao-nav-notifications>button:first-of-type')?.click(); return }
       if(destination === 'preventivi') { setRegistroTab('preventivi'); setSezioneAttiva('registro'); return }
       if(destination === 'pagamenti-operai' || destination === 'pagamenti-fornitori') { setSottoSezionePagamenti(destination === 'pagamenti-operai' ? 'operai' : 'fornitori'); setSezioneAttiva('pagamenti'); return }
@@ -11586,18 +11585,18 @@ WebkitOverflowScrolling: 'touch',
       setSottoSezioneCantieri('scheda')
       setSezioneAttiva('cantieri')
     }}
-    riepilogo={modalitaMulti && pagineAperte.includes('economia') ? undefined : riepilogoHomeEconomia}
+    riepilogo={!consentita('economia') || (modalitaMulti && pagineAperte.includes('economia')) ? undefined : riepilogoHomeEconomia}
   />
 )}
 
 {vistaCantieriAttiva === 'scheda' && cantiereSelezionatoDaId?.id && <section data-guida-contesto="ca-scheda">
-  <button data-guida="ca-attivita-scheda" type="button" onClick={()=>{
+  {consentita('attivita') && <button data-guida="ca-attivita-scheda" type="button" onClick={()=>{
     if(!idUtenteImpostazioni||!cantiereSelezionatoDaId.id)return
     setFiltroAttivita({user:idUtenteImpostazioni,site:cantiereSelezionatoDaId.id})
     if(modalitaMulti)setPagineAperte(prev=>prev.includes('attivita')?prev:[...prev,'attivita'])
     setSezioneAttiva('attivita')
-  }}>Attività del cantiere</button>
-  <button data-guida="ca-nuovo-preventivo" type="button" onClick={() => setMostraManualeCantiere(v => !v)}><IconaApp nome="Plus" /> Nuovo preventivo manuale per questo Cantiere</button>
+  }}>Attività del cantiere</button>}
+  {consentita('creaPreventivo') && <button data-guida="ca-nuovo-preventivo" type="button" onClick={() => setMostraManualeCantiere(v => !v)}><IconaApp nome="Plus" /> Nuovo preventivo manuale per questo Cantiere</button>}
   {mostraManualeCantiere && <PreventivoManualeFocus contesto={cantiereSelezionatoDaId.nome} onChiudi={() => setMostraManualeCantiere(false)}><PreventivoManualePanel key={cantiereSelezionatoDaId.id} db={supabase} cantieri={cantieri} cantiereId={cantiereSelezionatoDaId.id} chiudi={() => setMostraManualeCantiere(false)} salvato={caricaEconomia} excel={generaExcelDaPreventivoAi} /></PreventivoManualeFocus>}
 </section>}
 {/* ================= CANTIERI - ELENCO ================= */}
@@ -11669,7 +11668,7 @@ WebkitOverflowScrolling: 'touch',
 <>
 <CantieriSchedaPanel
   classificazioneCantiere={renderClassificazione(cantiereSelezionatoDaId)}
-  controlloRapportini={cantiereSelezionatoDaId?.id && <ControlloRapportini key={cantiereSelezionatoDaId.id}
+  controlloRapportini={consentita('rapportini') && cantiereSelezionatoDaId?.id && <ControlloRapportini key={cantiereSelezionatoDaId.id}
     client={supabase} cantiere={cantiereSelezionatoDaId.id} chiuso={Boolean(cantiereSelezionatoDaId.lavori_conclusi)} />}
   progressoAnalisiDocumento={progressoAnalisiDocumento}
   timelinePanelProps={{ foto: fotoCantiere, rapportini, preventivi, acconti: accontiCantiere,
@@ -12095,6 +12094,7 @@ onDocumentAction={gestisciAzioneDocumento}
   scomposizioneEconomiaApprovata={letturaContrattoEconomia?.stato === 'verificato' ? letturaContrattoEconomia.scomposizione : null}
   ritornoAttivita={leggiRitornoFascicolo}
   apriAttivita={idUtenteImpostazioni && cantiereSelezionatoDaId?.id ? (posizioneFascicolo: number) => {
+    if (!richiedi('attivita')) return
     setFiltroAttivita({ user: idUtenteImpostazioni, site: cantiereIdSelezionato, posizioneFascicolo })
     setSezioneAttiva('attivita')
   } : undefined}
@@ -12479,7 +12479,11 @@ onDocumentAction={gestisciAzioneDocumento}
 {sezioneAttiva === 'sopralluoghi' && (
   <SopralluoghiContainer
     onApriPdf={(id: string) => { if (sopralluoghi.some(s => String(s.id) === id)) setPdfSopralluogoId(id) }}
-    onApriPreventivo={(id: string) => { if (sopralluoghi.some(s => String(s.id) === id)) setPreventivoSopralluogoId(id) }}
+    onApriPreventivo={(id: string) => {
+      if (!sopralluoghi.some(s => String(s.id) === id)) return
+      const salvato = preventivi.some(p => p.id && String(p.sopralluogo_id) === id)
+      if (richiedi(salvato ? 'registro' : 'creaPreventivo')) setPreventivoSopralluogoId(id)
+    }}
     key={contestoQuadernoCantiere?.id || 'generale'}
     contestoCantiere={contestoNavigazioneSopralluogo}
     focusSopralluogoDaNotifica={focusSopralluogoDaNotifica}
@@ -12676,6 +12680,7 @@ onDocumentAction: gestisciAzioneDocumento,
 ) && (
   <EconomiaGeneralePanel
     onApriFattura={id => {
+      if (!richiedi('registro')) return
       setSezioneAttiva('registro')
       setRegistroTab('fatture-fornitori')
       if (fatturaApertaId) {
@@ -12689,6 +12694,7 @@ onDocumentAction: gestisciAzioneDocumento,
     onDestinazioneNotificaAssente={tornaAlCentroNotifiche}
     badgeScadenziario={badgeScadenziario}
     onApri={destinazione => {
+      if (!richiedi(destinazione === 'pagamenti-operai' ? 'pagamenti' : 'registro') || !richiedi(destinazione)) return
       if (destinazione === 'pagamenti-operai') {
         setSezioneAttiva('pagamenti')
         setSottoSezionePagamenti('operai')
@@ -12976,11 +12982,11 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
 
 {/* ================= AGENDA / TIME ENGINE ================= */}
 {idUtenteImpostazioni && sezioneAttiva === 'agenda' && (
-  <AgendaContainer onApriAttivita={id=>{
+  <AgendaContainer onApriAttivita={consentita('attivita') ? id=>{
     setFiltroAttivita({user:idUtenteImpostazioni,site:'',focus:id})
     if(modalitaMulti)setPagineAperte(prev=>prev.includes('attivita')?prev:[...prev,'attivita'])
     setSezioneAttiva('attivita')
-  }} key={idUtenteImpostazioni} user={idUtenteImpostazioni} operai={operaiAnagrafica}
+  } : undefined} key={idUtenteImpostazioni} user={idUtenteImpostazioni} operai={operaiAnagrafica}
     attivitaDaNotifica={agendaDaNotifica?.utente === idUtenteImpostazioni ? agendaDaNotifica?.id : undefined}
     sopralluoghi={sopralluoghi}
     cantieri={cantieri}
@@ -13013,7 +13019,7 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
   focusId={filtroAttivita?.user===idUtenteImpostazioni?filtroAttivita?.focus:undefined}
   initialSite={filtroAttivita?.user===idUtenteImpostazioni?filtroAttivita?.site:undefined}
   reportOpen={editorDaAttivita}
-  openReport={(task,daAttivita)=>{
+  openReport={consentita('rapportini') ? (task,daAttivita)=>{
     if(!idUtenteImpostazioni||editorRapportinoDesktop||rapportinoInModifica||task.absence)return false
     setRapportinoDaNotifica(null)
     setMenuAperto(null)
@@ -13023,8 +13029,8 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
     })
     setSezioneAttiva('rapportini')
     return true
-  }}
-  openAgenda={apriAgendaDaNotifica}
+  } : undefined}
+  openAgenda={consentita('agenda') ? apriAgendaDaNotifica : undefined}
   openSite={id=>{
     const c=cantieri.find(t=>t.id===id)
     if(!c)return
