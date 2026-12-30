@@ -157,14 +157,41 @@ export default function CentroNotifiche({ client, stile, utente, onApriScadenza,
     return () => { attivo = false }
   }, [client, filtro, pagina, rilettura, soloFatture, vista])
 
-  function cambiaVista(prossima: typeof vistaScelta) {
+  const cambiaVista = useCallback((prossima: typeof vistaScelta) => {
     setUnificataId(null)
     setFatturaDaCollegare(null)
     setRiconciliazione(null)
     setDestinazioneGestita(destinazioneAssente)
     setAcconto(null)
     setVista(prossima)
-  }
+  }, [destinazioneAssente])
+
+  // Il centro è montato nel menu ma copre l'area di lavoro tramite un portale.
+  // Anche scegliere di nuovo la pagina attiva deve togliere il portale.
+  const ritornoCentro = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (!vista || acconto || unificataId || fatturaDaCollegare) return
+    ritornoCentro.current = campanella.current
+    const menu = campanella.current?.closest('nav')
+    if (!menu) return
+    function scegliPagina(event: MouseEvent) {
+      if (event.defaultPrevented || !(event.target instanceof Element)) return
+      const voce = event.target.closest<HTMLButtonElement>('button[data-nav-item]')
+      if (!voce || voce.disabled) return
+      // Solo Cantieri e Operai aprono una pagina anche sul pulsante del gruppo.
+      const { navLeaf, navGroup } = voce.dataset
+      if (navLeaf !== 'true' && navGroup !== 'cantieri' && navGroup !== 'operai') return
+      if (occupata) {
+        event.preventDefault()
+        event.stopPropagation()
+        return
+      }
+      ritornoCentro.current = null
+      cambiaVista(null)
+    }
+    menu.addEventListener('click', scegliPagina)
+    return () => menu.removeEventListener('click', scegliPagina)
+  }, [vista, acconto, unificataId, fatturaDaCollegare, occupata, cambiaVista])
 
   function ricarica() {
     setErrore('')
@@ -326,7 +353,7 @@ export default function CentroNotifiche({ client, stile, utente, onApriScadenza,
         ricarica()
       }} />}
     {vista && !acconto && <VistaOperativa icona="Bell" titolo={vista === 'centro' ? 'Centro notifiche' : 'Impostazioni · Notifiche'} etichettaRitorno="← Chiudi"
-      occupata={occupata} ritornoFocusRef={campanella} onChiudi={() => cambiaVista(null)}>
+      occupata={occupata} ritornoFocusRef={ritornoCentro} onChiudi={() => cambiaVista(null)}>
       <div className={styles.pannello}>
         {errore && <p role="alert">{errore}</p>}
         {(respinta || avviso) && <p role="status">{respinta ? nonDisponibile : avviso}</p>}
