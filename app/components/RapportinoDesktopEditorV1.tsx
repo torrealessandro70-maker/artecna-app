@@ -6,7 +6,7 @@ import RapportinoStatoOperativo, { rapportinoConModificheLocali } from './Rappor
 import FotoRapportinoDesktopV1 from './FotoRapportinoDesktopV1'
 import { validaDataAllegato, validaUUIDAllegato } from '../engines/rapportini/contrattoAllegati'
 import { supabase } from '../../lib/supabaseClient'
-import RapportinoStrutturatoEditorV1 from './RapportinoStrutturatoEditorV1'
+import RapportinoStrutturatoEditorV1, { type CoordinatoreEditorRapportino } from './RapportinoStrutturatoEditorV1'
 import { creaTrasportoDesktopRapportinoV1 } from '../engines/rapportini/trasportoDesktopRapportinoV1'
 import { letturaMaterialiValida } from '../engines/rapportini/validaLetturaMateriali'
 import type { StatoRapportinoV2 } from '../engines/rapportini/contrattoMaterialiRapportino'
@@ -18,6 +18,8 @@ type Props = {
   daAttivita?: PropostaAttivita
   nomeCantiere?: string
   onCambiaContesto?: () => void
+  inScelta?: boolean
+  onNuovo?: (avviso: string) => void
   cantiereId: string; data: string; rapportinoId?: string
   operai: readonly { id: string; nome: string }[]
   onClose: () => void; onSaved: () => void; onLegacy: (id: string) => void
@@ -25,7 +27,7 @@ type Props = {
 
 /** JWT adapter only. No worker identity, portal authentication or photo queue. */
 export default function RapportinoDesktopEditorV1({ cantiereId, data, rapportinoId, operai,
-  onClose, onSaved, onLegacy, guida, daAttivita, nomeCantiere, onCambiaContesto }: Props) {
+  onClose, onSaved, onLegacy, guida, daAttivita, nomeCantiere, onCambiaContesto, inScelta, onNuovo }: Props) {
   const richiestaStato = useRef(0), controlloInCorso = useRef(false), salvataggioInCorso = useRef(false)
   const [statoRapportino, setStatoRapportino] = useState<StatoContestoRapportino | null>(null)
   const [statoInCorso, setStatoInCorso] = useState(true)
@@ -77,10 +79,29 @@ export default function RapportinoDesktopEditorV1({ cantiereId, data, rapportino
     if (daCompilare && !confirm('Cambiare cantiere o data? Perderai le modifiche apportate qui al rapportino. I dati dell’attività resteranno disponibili.'))return
     onCambiaContesto?.()
   }
-  return <section data-guida-scope="ra-editor" className={daAttivita?'staff-owner a42-rapporto':'staff-owner'} aria-label="Editor Rapportino Desktop" role="dialog" aria-modal="true"
-    style={{ position: 'fixed', inset: 20, zIndex: 2000, overflow: 'auto', background: 'var(--ao-surface)', padding: 24, border: '2px solid var(--ao-action)', borderRadius: 'var(--ao-radius)' }}>
+  const bloccato = occupato || fotoBusy || statoOperativoBusy || !!inScelta
+  const nuovo = (coordinatore?: CoordinatoreEditorRapportino) => onNuovo &&
+    <button type="button" className="ra-altro" data-guida="ra-altro" disabled={bloccato} onClick={e => {
+      if (bloccato || salvataggioInCorso.current || controlloInCorso.current || fotoBusyRef.current) return
+      const bozza = coordinatore?.bozzaV1
+      const iniziale = lettura?.dettaglio
+      const conversioneMateriali = iniziale?.versione_materiali === 0 && iniziale.revisione === bozza?.revisione_attesa
+        && bozza.materialiStrutturati?.versione_materiali === 1
+      const modificata = bozza && (bozza.baseline
+        ? rapportinoConModificheLocali(bozza) || conversioneMateriali
+        : bozza.prestazioni.nuove.length || bozza.materialiStrutturati?.righe.length || Object.values(bozza.documento).some(Boolean))
+      // La squadra in compilazione resta locale fino ad «Aggiungi prestazioni».
+      const squadra = e.currentTarget.closest('[data-rapportino-canale]')?.querySelector('[data-guida="ra-annulla-squadra"]')
+      if (coordinatore?.editorProps?.retryDisponibile) {
+        onNuovo('Il salvataggio non è confermato. Se prosegui perderai la possibilità di riprovare lo stesso invio. Vuoi continuare?')
+      } else if (mostraForm && (modificata || squadra || coordinatore?.conflittoV1)) {
+        onNuovo('Hai modifiche non salvate. Vuoi scartarle e aprire un altro rapportino? Annulla per tornare alla bozza.')
+      } else onNuovo('')
+    }}><span aria-hidden="true">+</span> Nuovo rapportino</button>
+  return <section hidden={inScelta} data-guida-scope="ra-editor" className={daAttivita?'staff-owner a42-rapporto':'staff-owner'} aria-label="Editor Rapportino Desktop" role="dialog" aria-modal="true"
+    style={{ display: inScelta ? 'none' : undefined, position: 'fixed', inset: 20, zIndex: 2000, overflow: 'auto', background: 'var(--ao-surface)', padding: 24, border: '2px solid var(--ao-action)', borderRadius: 'var(--ao-radius)' }}>
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
-      <h2>Rapportino — {daAttivita?data.split('-').reverse().join('/'):data}</h2>
+      <h2>Rapportino · {data.split('-').reverse().join('/')}{!daAttivita && nomeCantiere ? ' · ' + nomeCantiere : ''}</h2>
       {guida}
     </div>
     {daAttivita&&<div className="a42-riepilogo" data-guida="ra-attivita">
@@ -96,6 +117,9 @@ export default function RapportinoDesktopEditorV1({ cantiereId, data, rapportino
     {statoInCorso && <p role="status">Lettura autorevole del Rapportino…</p>}
     {errore && <p role="alert">{errore}</p>}
     {messaggio && <p role="status">{messaggio}</p>}
+    {!daAttivita && !rapportinoId && lettura?.versione_prestazioni === 1 && !messaggio &&
+      <p role="status">Per questo cantiere e giorno esiste già un rapportino. Stai visualizzando quello salvato.</p>}
+    {(!lettura || lettura.versione_prestazioni === 0 || attesaScelta) && nuovo()}
     {!attesaScelta && <>
     {lettura?.versione_prestazioni === 0 && <RapportinoStatoOperativo
       key={lettura.rapportino_id} id={lettura.rapportino_id} cantiereId={cantiereId}
@@ -108,9 +132,10 @@ export default function RapportinoDesktopEditorV1({ cantiereId, data, rapportino
       trasporto={trasporto} letturaIniziale={lettura} onClose={chiudi} onSaved={onSaved}
       contesto={{ daAttivita: !rapportinoId && !lettura.presente ? daAttivita : undefined, autorizzato: true, cantiereId, cantiereSelezionatoId: cantiereId, dataRapportino: data,
         operaiDisponibili: operai, statoRapportino, richiestaStato, controlloInCorso, salvataggioInCorso,
-        statoInCorso, salvataggioAttivo: salvataggioAttivo || fotoBusy || statoOperativoBusy, setStatoRapportino, setStatoInCorso, setSalvataggioAttivo,
+        statoInCorso, salvataggioAttivo: salvataggioAttivo || fotoBusy || statoOperativoBusy || !!inScelta, setStatoRapportino, setStatoInCorso, setSalvataggioAttivo,
         setMostraForm, setErrore, setMessaggioSalvataggio: setMessaggio }}>
       {({ coordinatore, editor }) => <>
+        {nuovo(coordinatore)}
         {statoRapportino?.rapportinoId && <RapportinoStatoOperativo
           key={statoRapportino.rapportinoId} id={statoRapportino.rapportinoId} cantiereId={cantiereId}
           revisioneDocumento={statoRapportino.revisione ?? null}

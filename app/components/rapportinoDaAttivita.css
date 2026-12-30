@@ -7,7 +7,14 @@
   box-shadow:0 10px 60px #08295336;
   color-scheme:var(--ao-scheme);
 }
+.ra-sfondo-scelta {
+  position:fixed;
+  inset:0;
+  z-index:2000;
+  background:rgb(8 41 83 / 32%);
+}
 .a42-scegli {
+  box-sizing:border-box;
   margin:auto;
   width:min(480px,calc(100vw - 32px));
   height:fit-content;
@@ -26,6 +33,22 @@
 .a42-riepilogo {background:var(--ao-soft);border-left:4px solid var(--ao-action);padding:12px;margin:12px 0}
 .a42-riepilogo button {margin:6px 6px 0 0;font-size:14px}
 .a42-rapporto>button {margin-bottom:10px}
+[data-guida-scope="ra-editor"] .ra-altro {
+  display:flex;
+  align-items:center;
+  gap:8px;
+  min-height:44px;
+  margin:12px 0;
+  padding:10px 16px;
+  background:var(--ao-emphasis);
+  color:var(--ao-on-emphasis);
+  border:1px solid var(--ao-emphasis-border);
+  border-radius:var(--ao-radius-small);
+  font:inherit;
+  font-weight:600;
+  cursor:pointer;
+}
+[data-guida-scope="ra-editor"] .ra-altro:disabled {opacity:.55;cursor:wait}
 .a42-rapporto :is(input,textarea,select,button) {color-scheme:var(--ao-scheme)}
 @media (max-width:600px){
   .a42-rapporto,.a42-scegli {inset:8px!important;padding:12px!important}

@@ -1,6 +1,7 @@
 export const aiutiRapportini: Record<string, readonly [string, string]> = {
   // Diario e storico
   'ra-nuovo': ['Aggiungi rapportino', 'Scegli il cantiere e la data di lavoro. Con «Apri editor» puoi compilare il nuovo rapportino o ritrovare quello della giornata.'],
+  'ra-altro': ['Nuovo rapportino', 'Salva il lavoro che vuoi conservare, poi cambia il cantiere o la data senza chiudere la finestra. Se esiste già un rapportino per la giornata scelta, lo ritrovi con «Apri editor».'],
   'ra-riepilogo': ['Riepilogo del diario', 'Mostra il numero dei rapportini, i cantieri distinti e le ore complessive. I filtri dello storico qui sotto agiscono solo sull’elenco.'],
   'ra-cerca': ['Cerca rapportino', 'Scrivi un nome o una parola delle note, dei materiali o del cantiere. Senza filtri il diario mostra i rapportini di oggi.'],
   'ra-filtro-cantiere': ['Cantiere nello storico', 'Seleziona un cantiere per ritrovare i suoi rapportini anche dei giorni precedenti. Puoi restringere il periodo con «Da» e «A».'],
@@ -17,8 +18,8 @@ export const aiutiRapportini: Record<string, readonly [string, string]> = {
   // Scelta del giorno, passaggio da Attività e gestione del documento
   'ra-cantiere': ['Cantiere', 'Seleziona il cantiere in cui si è svolto il lavoro. Insieme alla data identifica il rapportino della giornata.'],
   'ra-data': ['Data di lavoro', 'Indica il giorno in cui la squadra ha lavorato, anche se compili il rapporto in un altro giorno.'],
-  'ra-apri': ['Apri editor', 'Controlla se per quel cantiere e giorno esiste già un rapporto. Se il pulsante è disattivato, verifica cantiere e data.'],
-  'ra-annulla': ['Esci dalla scelta', 'Chiude la selezione senza creare il rapporto. Se arrivi da Attività torni alla scheda di partenza.'],
+  'ra-apri': ['Apri editor', 'Controlla se esiste già un rapporto per quel cantiere e giorno. Per passare a un altro rapportino, cambia almeno uno dei due campi.'],
+  'ra-annulla': ['Esci dalla scelta', 'Torna al rapportino che stavi compilando senza perdere le modifiche. Alla prima apertura torni alla pagina di partenza.'],
   'ra-attivita': ['Dati dell’attività', 'Verifica il cantiere e il lavoro di partenza. Nella nuova bozza puoi adattare le ore previste a quelle effettive. L’attività si salva a parte.'],
   'ra-esistente': ['Apri esistente', 'C’è già un rapporto per quel cantiere e giorno. Aprilo per verificare le righe. I dati dell’attività non vengono aggiunti automaticamente.'],
   'ra-cambia': ['Cambia cantiere o data', 'Riapre la scelta del giorno e del cantiere. Cambiando destinazione perdi le modifiche della bozza, mentre i dati dell’attività restano disponibili.'],

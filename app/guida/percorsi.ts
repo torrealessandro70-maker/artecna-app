@@ -67,7 +67,7 @@ export const passi: Record<string, string[]> = {
   'at-form': ['at-titolo', 'at-cantiere', 'at-stato', 'at-priorita', 'at-responsabile', 'at-data', 'at-intera', 'at-inizio', 'at-fine', 'at-durata', 'at-note', 'at-testo', 'at-salva', 'at-rapportino'],
   rapportini: ['ra-nuovo', 'ra-cerca', 'ra-filtro-cantiere', 'ra-modifica'],
   'ra-scelta': ['ra-cantiere', 'ra-data', 'ra-apri'],
-  'ra-editor': ['ra-esistente', 'ra-aggiungi', 'ra-operaio', 'ra-inizio', 'ra-fine', 'ra-pausa', 'ra-ore', 'ra-note', 'ra-salva'],
+  'ra-editor': ['ra-esistente', 'ra-aggiungi', 'ra-operaio', 'ra-inizio', 'ra-fine', 'ra-pausa', 'ra-ore', 'ra-note', 'ra-salva', 'ra-altro'],
 }
 
 export function presente(n: HTMLElement) {
