@@ -1,0 +1,56 @@
+.sezione,.gruppo,.tre,.due,.schede,.quadro,.periodo {display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
+.sezione {font-variant-numeric:tabular-nums}
+.inizio,.scorciatoie,.riga,.anno,.nome,.sezione summary,.sezione button {
+  display:flex;gap:6px;align-items:center;min-width:0;
+}
+.inizio,.riga,.anno,.nome {justify-content:space-between;flex-wrap:wrap}
+.inizio button,.sezione summary {border:0;background:transparent;color:var(--accent);font-weight:640;font-size:14px;cursor:pointer;min-height:36px;padding:3px 0}
+.sezione .avviso {font-size:14px;border-left:3px solid #ed8236;background:#fff6e9;color:#724112;padding:9px 11px;border-radius:6px}
+.scorciatoie {flex-wrap:wrap;margin-top:3px}
+.scorciatoie button,.periodo button {flex:1 1 92px;justify-content:center;min-height:38px;border:1px solid #b6ccdc;background:white;color:var(--ink);font-size:14px;font-weight:650;border-radius:9px;padding:7px}
+.sezione button:hover,.sezione summary:hover {background:#f1f8fd}
+.scorciatoie button[aria-pressed=true],.periodo button[aria-pressed=true] {border-color:#1774a9;background:#e8f5fe;color:#074b7c}
+.due,.periodo {grid-template-columns:repeat(2,minmax(0,1fr))}
+.tre,.schede {grid-template-columns:repeat(3,minmax(0,1fr))}
+.tre,.due {align-items:end}
+.sezione label {display:grid;min-width:0;gap:4px;font-size:14px;font-weight:600;line-height:1.3}
+.sezione input {min-height:42px;width:100%;min-width:0;font:inherit;font-size:16px;border:1px solid #b1c6d6!important;border-radius:8px;padding:8px 9px;margin:0;color:var(--ink)!important;background:white!important}
+.quadro {background:var(--navy);color:#eaf4fb;border-radius:12px;padding:14px 16px;font-size:14px}
+.testata {font-size:13px;color:#c7e1f4}
+.quadro b {display:block;font-size:clamp(17px,2.2vw,22px);color:white;line-height:1.35}
+.quadro b[data-perdita=false] {color:#8ce6cb}
+.quadro b[data-perdita=true] {color:#ffbc9b}
+.anno {border-top:1px solid #ffffff3d;padding-top:10px}
+.anno strong {font-size:16px}
+.schede {align-items:start}
+.schede article,.gruppo {border-radius:11px;border:1px solid var(--stroke);padding:12px;min-width:0}
+.schede article {border-top:3px solid #5685a7}
+.schede article:nth-child(2) {border-top-color:#123554}
+.schede article:nth-child(3) {border-top-color:#ed8236}
+.nome {font-size:16px;font-weight:680}
+.nome span {background:#edf4fa;padding:1px 6px;border-radius:7px;font-size:13px}
+.sezione .schede small {margin:6px 0 10px;font-size:13px}
+.riga {font-size:14px;gap:3px 7px;margin:6px 0}
+.schede .riga {font-size:13px}
+.margine {font-size:13px;color:#115e4e;background:#e6f7f0;border-radius:8px;margin:10px 0 3px;padding:8px 10px}
+.margine strong {display:block;font-size:19px}
+.margine[data-perdita=true] {color:#9e3523;background:#fff1ec}
+.sezione summary {list-style:none}
+.sezione summary::-webkit-details-marker {display:none}
+.sezione details[open]>summary svg {transform:rotate(180deg)}
+.schede details label {margin-top:7px}
+.gruppo {background:#f6f9fc}
+.gruppo summary {min-height:32px}
+.gruppo details[open] small {margin-top:9px}
+@media(max-width:660px){
+  .sezione .schede {grid-template-columns:minmax(0,1fr)}
+  .schede .riga {font-size:14px}
+  .margine {display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap}
+  .sezione .tre {gap:6px}
+  .tre label {font-size:13px}
+  .scorciatoie button {flex-basis:40%}
+  .quadro {padding:11px 12px}
+  .quadro .tre {grid-template-columns:minmax(0,1fr)}
+  .quadro .tre>div {display:flex;justify-content:space-between;align-items:center;gap:5px;flex-wrap:wrap}
+}
+@media(max-width:390px){.sezione .tre,.sezione .due{grid-template-columns:minmax(0,1fr)}.tre label{grid-template-columns:1fr minmax(0,.8fr);align-items:center;font-size:14px}}

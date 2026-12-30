@@ -1,19 +1,20 @@
 'use client'
 
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { lazy, Suspense, useEffect, useId, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { ChartNoAxesColumn, Ban, CheckCircle2, ChevronDown, Copy, KeyRound, Plus, RefreshCw, X, Users, History, Mail, Layers } from 'lucide-react'
+import { ChartNoAxesColumn, Ban, CheckCircle2, ChevronDown, Copy, KeyRound, Plus, RefreshCw, X, Users, History, Mail, Layers, TrendingUp } from 'lucide-react'
 import { richiediLicenza, type Licenza, type Persona, type Richiesta } from './clientLicenze'
 import { Durate, Modulo, OpzioniPersone, SchedaPersona, StatoEmail, corrisponde, data, nomeCompleto, type Modifica } from './AnagraficaLicenze'
 import ConsumiLicenze from './ConsumiLicenze'
-import piani from './AbbonamentiLicenze.module.css'
+import redditivita from './RedditivitaLicenze.module.css'
 import base from './Avvio.module.css'
 import css from './Licenze.module.css'
 
+const RedditivitaLicenze = lazy(()=>import('./RedditivitaLicenze'))
 type Props = { db:SupabaseClient, utente:string }
 type Invito = { nome:string, codice:string }
-type Sezione = 'licenze'|'persone'|'consumi'|'abbonamenti'
+type Sezione = 'licenze'|'persone'|'consumi'|'abbonamenti'|'redditivita'
 type Formulario = {perLicenza:boolean,persona?:Persona}
 type Registro = {licenze:Licenza[],persone:Persona[],richieste:Richiesta[]}
 const vuoto:Registro={licenze:[],persone:[],richieste:[]}
@@ -54,14 +55,15 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
   const dialogo=useRef<HTMLDialogElement>(null)
   const titolo=useId()
   const occupato=useRef(false)
-  const pianoModificato=useRef(false)
-  const modifichePiano={
-    segnala:(valore:boolean)=>{pianoModificato.current=valore},
-    abbandona:()=>!pianoModificato.current || window.confirm('Scartare le modifiche al piano non ancora salvate?'),
-  }
   const [attesa,attendi]=useState(true)
   const [{licenze:lista,persone,richieste},imposta]=useState<Registro>(vuoto)
   const [sezione,seleziona]=useState<Sezione>('licenze')
+  const modificato=useRef(false)
+  const modifiche={
+    segnala:(valore:boolean)=>{modificato.current=valore},
+    abbandona:()=>!modificato.current || window.confirm(sezione==='redditivita'
+      ? 'Scartare le modifiche ai costi non ancora salvate?' : 'Scartare le modifiche al piano non ancora salvate?'),
+  }
   const [modulo,mostraModulo]=useState<Formulario>()
   const [ricerca,cerca]=useState('')
   const [invito,mostraInvito]=useState<Invito|null>(null)
@@ -80,7 +82,7 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
   function termina(esci:boolean){
     if(occupato.current)return
     if(invito && !copiato && !window.confirm('Hai conservato il codice? Chiudendo non potrai più visualizzarlo.'))return
-    if(esci){if(modifichePiano.abbandona())chiudi();return}
+    if(esci){if(modifiche.abbandona())chiudi();return}
     mostraInvito(null)
     confermaCopia(false)
     segnala('')
@@ -88,8 +90,8 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
   function cambia(destinazione:Sezione,scheda?:Formulario){
     if(occupato.current)return
     if(destinazione!==sezione){
-      if(!modifichePiano.abbandona())return
-      modifichePiano.segnala(false)
+      if(!modifiche.abbandona())return
+      modifiche.segnala(false)
     }
     avvisa('')
     segnala('')
@@ -142,7 +144,8 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
     }
   }
   const elencoPersone=sezione==='persone'
-  const gestioneOnline=sezione==='consumi' || sezione==='abbonamenti'
+  const gestioneOnline=sezione==='consumi' || sezione==='abbonamenti' || sezione==='redditivita'
+  function impegna(valore:boolean){occupato.current=valore;attendi(valore)}
   const visibili=persone.filter(p=>corrisponde(p,ricerca))
   const rubrica=new Map(persone.map(p=>[p.id,p]))
   const licenze=lista.filter(l=>corrisponde(rubrica.get(l.personaId??''),ricerca,l.nome+' '+l.id+' '+l.tipo))
@@ -162,7 +165,7 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
       {invito ? <Codice invito={invito} copiato={()=>confermaCopia(true)} chiudi={()=>termina(false)} attesa={attesa}/> :
         modulo ? <Modulo {...modulo} persone={persone} attesa={attesa} modifica={modifica} annulla={()=>cambia(sezione)}/> :
         <>
-          <div className={css.sezioni+' '+piani.sezioni} role="group" aria-label="Sezione">
+          <div className={css.sezioni+' '+redditivita.sezioni} role="group" aria-label="Sezione">
             <button type="button" disabled={attesa} aria-pressed={sezione==='licenze'} onClick={()=>cambia('licenze')}>
               <KeyRound size={16} aria-hidden/> Licenze
             </button>
@@ -175,9 +178,14 @@ function Pannello({db,utente,chiudi}:Props & {chiudi:()=>void}){
             <button type="button" disabled={attesa} aria-pressed={sezione==='abbonamenti'} onClick={()=>cambia('abbonamenti')}>
               <Layers size={16} aria-hidden/> Abbonamenti
             </button>
+            <button type="button" disabled={attesa} aria-pressed={sezione==='redditivita'} onClick={()=>cambia('redditivita')}>
+              <TrendingUp size={16} aria-hidden/> Redditività
+            </button>
           </div>
-          {gestioneOnline ? <ConsumiLicenze db={db} utente={utente} persone={persone} abbonamenti={sezione==='abbonamenti'?modifichePiano:undefined}
-            impegna={valore=>{occupato.current=valore;attendi(valore)}}/> : <>
+          {sezione==='redditivita' ? <Suspense fallback={<p className={base.nota}>Caricamento redditività…</p>}>
+            <RedditivitaLicenze db={db} utente={utente} modifiche={modifiche} impegna={impegna}/>
+          </Suspense> : gestioneOnline ? <ConsumiLicenze db={db} utente={utente} persone={persone}
+            abbonamenti={sezione==='abbonamenti'?modifiche:undefined} impegna={impegna}/> : <>
           <div className={css.numeri}>
             <div><b>{lista.length}</b>Licenze</div>
             <div><b>{dispositivi}</b>Attivazioni</div>
