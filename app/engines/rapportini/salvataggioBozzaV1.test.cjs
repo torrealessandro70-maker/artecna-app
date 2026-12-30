@@ -1,3 +1,4 @@
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Test Node in formato CommonJS.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript')
 const load=name=>{const e={};new Function('exports','require',ts.transpileModule(fs.readFileSync(path.join(__dirname,name+'.ts'),'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(e,n=>n.includes('rapportinoOperai')?{calcolaOreNetteTimbratura:()=>4}:load(n.replace('./','')));return e}
 const model=load('salvataggioBozzaV1')
@@ -18,7 +19,9 @@ test('tentativo immutabile: genera UUID una volta e conserva payload/chiavi dopo
 })
 test('validazione completa: almeno una riga, UUID, contesto Variante, nessuna modifica persistente',()=>{
   assert(model.bozzaV1Salvabile(draft(),cache))
-  for(const change of [b=>b.prestazioni.nuove=[],b=>b.prestazioni.nuove[1].variante_id=null,b=>b.prestazioni.nuove[0].variante_id=V,b=>b.prestazioni.nuove[0].operaio_id='bad',b=>b.data='2026-02-30',b=>b.prestazioni.nuove[1].chiave_client='one',b=>b.prestazioni.rimosse=[R],b=>b.prestazioni.aggiornate=[row('old')],b=>b.prestazioni.nuove[0].ora_fine='07:00']){const b=draft();change(b);assert.equal(model.bozzaV1Salvabile(b,cache),false);assert.throws(()=>model.creaTentativoSalvataggioV1(b,cache,()=>R))}
+  const libera=draft();libera.prestazioni.nuove[1].variante_id=null
+  assert.equal(model.creaTentativoSalvataggioV1(libera,{...cache,stato:'errore',varianti:[]},()=>R).payload.prestazioni.nuove[1].variante_id,null)
+  for(const change of [b=>b.prestazioni.nuove=[],b=>b.prestazioni.nuove[1].variante_id='non-uuid',b=>b.prestazioni.nuove[0].variante_id=V,b=>b.prestazioni.nuove[0].operaio_id='bad',b=>b.data='2026-02-30',b=>b.prestazioni.nuove[1].chiave_client='one',b=>b.prestazioni.rimosse=[R],b=>b.prestazioni.aggiornate=[row('old')],b=>b.prestazioni.nuove[0].ora_fine='07:00']){const b=draft();change(b);assert.equal(model.bozzaV1Salvabile(b,cache),false);assert.throws(()=>model.creaTentativoSalvataggioV1(b,cache,()=>R))}
   for(const c of [{...cache,stato:'caricamento'},{...cache,stato:'errore'},{...cache,cantiere_id:O},{...cache,varianti:[{...cache.varianti[0],selezionabile:false}]}])assert.equal(model.bozzaV1Salvabile(draft(),c),false)
   const b=draft();b.prestazioni.nuove=[row('ordinary')];assert(model.bozzaV1Salvabile(b,{cantiere_id:'',stato:'errore',varianti:[]}))
 })
@@ -76,10 +79,10 @@ test('Variante storica: invariata e orari modificati preservano collegamento non
   b=bozzaModel.aggiungiPrestazioneBozza(b,'new-economy');b=bozzaModel.modificaPrestazioneBozza(b,'new-economy',{operaio_id:O,ora_inizio:'13:00',ora_fine:'17:00',lavoro_in_economia:true});b=bozzaModel.modificaPrestazioneBozza(b,'new-economy',{variante_id:V})
   assert.equal(model.bozzaV1Salvabile(b,historicalCache),false)
 })
-test('Economia storica NULL: invariata/documento preservati; modifica richiede Variante; nessuna conversione automatica',()=>{
+test('Economia storica senza variante, il cambio di orario conserva il valore nullo',()=>{
   let b=bozzaModel.ricostruisciBozzaRapportinoV1(baseline());b={...b,documento:{...b.documento,note:'Solo documento'}}
   assert(model.bozzaV1Salvabile(b,historicalCache));assert.equal(model.creaTentativoSalvataggioV1(b,historicalCache,()=>R).payload.prestazioni.aggiornate.length,0)
-  b=bozzaModel.modificaPrestazioneBozza(b,'three',{ora_fine:'07:00'});assert.equal(model.bozzaV1Salvabile(b,cache),false);assert.equal(b.prestazioni.aggiornate[0].variante_id,null)
+  b=bozzaModel.modificaPrestazioneBozza(b,'three',{ora_fine:'07:00'});assert.equal(model.bozzaV1Salvabile(b,cache),true);assert.equal(b.prestazioni.aggiornate[0].variante_id,null)
   b=bozzaModel.modificaPrestazioneBozza(b,'three',{variante_id:V});assert(model.bozzaV1Salvabile(b,cache));assert.equal(b.baseline.prestazioni[2].variante_id,null)
 })
 test('aggiornate non possono alterare identità, risuscitare righe, duplicare UUID o sovrapporsi a rimosse',()=>{

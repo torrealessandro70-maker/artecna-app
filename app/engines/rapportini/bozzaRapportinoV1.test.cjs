@@ -1,3 +1,4 @@
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- Test Node in formato CommonJS.
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),ts=require('typescript'),vm=require('node:vm')
 const load=(file,require)=>{const e={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2020}}).outputText,{exports:e,require,crypto:{randomUUID:()=> '00000000-0000-4000-8000-'+String(++sequence).padStart(12,'0')}});return e}
 let sequence=0
@@ -14,7 +15,7 @@ function harness(varianti={cantiere_id:'cantiere',stato:'pronte',varianti:list},
   set:(key,change)=>{bozza=model.modificaPrestazioneBozza(bozza,key,change)}
 }}
 test('editor: aggiunta/rimozione, tre righe stesso operaio, identità stabili e modalità',()=>{
-  const h=harness(),add=()=>h.all().find(n=>n.type==='button'&&n.props.children==='+ Aggiungi prestazione').props.onClick()
+  const h=harness(),add=()=>h.all().find(n=>n.type==='button'&&n.props['data-guida']==='ra-aggiungi').props.onClick()
   add();add();add();const keys=h.value.prestazioni.nuove.map(p=>p.chiave_client)
   assert.equal(new Set(keys).size,3)
   for(const key of keys)h.set(key,{operaio_id:'a',ora_inizio:'08:00',ora_fine:'12:00',pausa_minuti:30})
@@ -38,7 +39,7 @@ test('validazione: operaio, HH:mm, ordine orari, pausa intera e anteprima',()=>{
   const key=p.chiave_client;model.validaPrestazioneBozza(p);assert.equal(p.chiave_client,key)
 })
 test('editor: controlli operativi, documento e nessuna foto/Variante/salvataggio HTTP',()=>{
-  const h=harness();h.all().find(n=>n.type==='button'&&n.props.children==='+ Aggiungi prestazione').props.onClick()
+  const h=harness();h.all().find(n=>n.type==='button'&&n.props['data-guida']==='ra-aggiungi').props.onClick()
   h.all().find(n=>n.type==='select').props.onChange({target:{value:'a'}})
   const times=h.all().filter(n=>n.type==='input'&&n.props.type==='time');times[0].props.onChange({target:{value:'08:00'}})
   h.all().filter(n=>n.type==='input'&&n.props.type==='time')[1].props.onChange({target:{value:'12:00'}})
@@ -62,15 +63,16 @@ test('DTO Varianti: formato reale, proiezione minima e storiche conservate; risp
   assert.equal(variantiModel.etichettaVarianteBozza(result[2]),'Variante — Storica')
   for(const value of [null,{}, {varianti:{}}, {varianti:[{...list[0],id:'bad'}]}, {varianti:[{...list[0],numero:'1'}]}, {varianti:[{...list[0],selezionabile:1}]},{varianti:[list[0],list[0]]}])assert.throws(()=>variantiModel.validaRispostaVariantiBozza(value))
 })
-test('Economia obbliga Variante UUID selezionabile; Ordinario funziona senza elenco',()=>{
+test('Economia accetta solo varianti selezionabili oppure nessuna, Ordinario funziona senza elenco',()=>{
   const p={prestazione_id:null,chiave_client:'key',operaio_id:'a',ora_inizio:'08:00',ora_fine:'12:00',pausa_minuti:30,lavoro_in_economia:false,variante_id:null}
   assert.equal(model.validaPrestazioneBozza(p,[]).length,0)
-  for(const variante_id of [null,'non-uuid',V3,V2])assert(model.validaPrestazioneBozza({...p,lavoro_in_economia:true,variante_id},[list[0],list[2]]).length)
+  assert.equal(model.validaPrestazioneBozza({...p,lavoro_in_economia:true,variante_id:null},[]).length,0)
+  for(const variante_id of ['non-uuid',V3,V2])assert(model.validaPrestazioneBozza({...p,lavoro_in_economia:true,variante_id},[list[0],list[2]]).length)
   assert.equal(model.validaPrestazioneBozza({...p,lavoro_in_economia:true,variante_id:V1},list).length,0)
   assert.equal(model.oreAnteprimaPrestazione({...p,lavoro_in_economia:true}),3.5)
 })
 test('UI Economia: selezione indipendente, identità/orari preservati e cambi modalità azzerano Variante',()=>{
-  const h=harness(),add=()=>h.all().find(n=>n.props.children==='+ Aggiungi prestazione').props.onClick()
+  const h=harness(),add=()=>h.all().find(n=>n.props['data-guida']==='ra-aggiungi').props.onClick()
   add();add();add();const keys=h.value.prestazioni.nuove.map(p=>p.chiave_client)
   for(const key of keys)h.set(key,{operaio_id:'a',ora_inizio:'08:00',ora_fine:'12:00',pausa_minuti:30})
   assert(!h.all().some(n=>n.props['aria-label']?.startsWith('Variante prestazione')))
@@ -93,7 +95,7 @@ test('UI Economia: selezione indipendente, identità/orari preservati e cambi mo
 test('UI elenco vuoto/non selezionabile, caricamento e errore con retry',()=>{
   for(const stato of ['pronte','caricamento','errore']){
     let retries=0;const h=harness({cantiere_id:'cantiere',stato,varianti:[list[2]]},()=>retries++)
-    h.all().find(n=>n.props.children==='+ Aggiungi prestazione').props.onClick()
+    h.all().find(n=>n.props['data-guida']==='ra-aggiungi').props.onClick()
     h.set(h.value.prestazioni.nuove[0].chiave_client,{lavoro_in_economia:true})
     const select=h.all().find(n=>n.props['aria-label']==='Variante prestazione 1')
     assert.equal(select.props.disabled,stato!=='pronte')
@@ -113,7 +115,7 @@ test('editor: pulsante Salva, retry distinto e blocco controlli durante submit',
   retry.all().find(n=>n.props.children==='Salva rapportino').props.onClick();assert.equal(saves,1)
   retry.all().find(n=>n.props.children==='Riprova stesso salvataggio').props.onClick();assert.equal(retries,1)
   const busy=harness(cache,()=>{},{salvabile:true,disabled:true,salvataggioInCorso:true,onSalva:()=>saves++})
-  busy.all().find(n=>n.props.children==='+ Aggiungi prestazione').props.onClick();assert.equal(busy.value.prestazioni.nuove.length,0)
+  busy.all().find(n=>n.props['data-guida']==='ra-aggiungi').props.onClick();assert.equal(busy.value.prestazioni.nuove.length,0)
   busy.all().find(n=>n.props.children==='Salva rapportino').props.onClick();assert.equal(saves,1)
   assert(busy.all().some(n=>n.props.role==='status'&&n.props.children==='Salvataggio in corso...'))
   assert(busy.all().filter(n=>n.type==='textarea').every(n=>n.props.disabled))
@@ -134,13 +136,14 @@ test('editor persistente popolato: storico non selezionabile visibile, righe rim
   assert.equal(h.value.prestazioni.nuove[0].operaio_id,'b');assert.equal(h.value.baseline.prestazioni[0].operaio_id,'a')
   assert.equal(h.value.baseline.prestazioni[2].rimossa_at,'2026-09-29T08:00:00Z')
 })
-test('editor Economia storica NULL: leggibile senza errori finché invariata, modifica richiede Variante',()=>{
+test('editor Economia storica senza variante, modifica orari indipendente dal collegamento',()=>{
   const d=historicalEditor().baseline;const initial=model.ricostruisciBozzaRapportinoV1({...d,prestazioni:[{...d.prestazioni[1],variante_id:null}]})
   const h=harness(undefined,undefined,{},initial)
   assert(!h.all().some(n=>n.props['aria-label']==='Errori prestazione 1'))
-  assert(h.all().some(n=>n.type==='p'&&typeof n.props.children==='string'&&n.props.children.includes('Economia storica senza Variante')))
+  assert(h.all().some(n=>n.type==='p'&&typeof n.props.children==='string'&&n.props.children.includes('Economia senza variante collegata')))
   h.all().filter(n=>n.type==='input'&&n.props.type==='time')[1].props.onChange({target:{value:'18:00'}})
-  assert(h.all().some(n=>n.props['aria-label']==='Errori prestazione 1'))
+  assert(!h.all().some(n=>n.props['aria-label']==='Errori prestazione 1'))
+  assert.equal(h.value.prestazioni.aggiornate[0].variante_id,null)
   h.all().find(n=>n.props['aria-label']==='Variante prestazione 1').props.onChange({target:{value:V1}})
   assert(!h.all().some(n=>n.props['aria-label']==='Errori prestazione 1'))
   assert.equal(h.value.prestazioni.aggiornate[0].variante_id,V1);assert.equal(h.value.baseline.prestazioni[0].variante_id,null)
