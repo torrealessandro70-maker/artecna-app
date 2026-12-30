@@ -2,12 +2,12 @@
 
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useRef, useState } from 'react'
-import { Calculator, ChartNoAxesColumn, ChevronDown, RefreshCw, SlidersHorizontal } from 'lucide-react'
+import { Calculator, ChartNoAxesColumn, ChevronDown, RefreshCw, Save, SlidersHorizontal } from 'lucide-react'
 import { nomiPiano } from '../../../lib/abbonamenti'
 import { costiIniziali, etichetteCosti, ricalcola, type Costi, type ImpresaReddito, type Redditivita } from '../../../lib/redditivita'
 import { data } from './AnagraficaLicenze'
 import { ErroreLicenza } from './clientLicenze'
-import { leggiRedditivita } from './clientRedditivita'
+import { leggiRedditivita, salvaCosti } from './clientRedditivita'
 import { quantita } from './indicatoriConsumi'
 import SimulazioneRedditivita, { ProvaConsumoAI } from './SimulazioneRedditivita'
 import base from './Avvio.module.css'
@@ -57,6 +57,7 @@ export default function RedditivitaLicenze({db,utente,impegna,modifiche}:Props){
   const [scelta,scegli]=useState<Vista>()
   const [attesa,attendi]=useState(true)
   const [problema,avvisa]=useState('')
+  const [esito,segnala]=useState('')
   const occupato=useRef(false)
   const riscontro=useRef<HTMLParagraphElement>(null)
   useEffect(()=>{
@@ -67,30 +68,39 @@ export default function RedditivitaLicenze({db,utente,impegna,modifiche}:Props){
     return ()=>{attivo=false}
   },[db,utente])
   useEffect(()=>{
-    if(problema)riscontro.current?.scrollIntoView?.({block:'nearest'})
-  },[problema])
+    if(problema || esito)riscontro.current?.scrollIntoView?.({block:'nearest'})
+  },[problema,esito])
 
   function modifica(campi?:Campi){
     scrivi(campi)
     modifiche.segnala(variati(quadro,campi))
+    segnala('')
   }
-  async function aggiorna(){
+  async function aggiorna(costi?:Costi){
     if(occupato.current || attesa)return
-    if(!modifiche.abbandona())return
+    if(!costi && !modifiche.abbandona())return
+    if(costi && (!quadro || quadro.soloSimulazione))return
     occupato.current=true
     impegna(true)
     attendi(true)
     avvisa('')
+    segnala('')
+    let salvato=false
     try{
+      if(costi && quadro){
+        await salvaCosti(db,utente,quadro.versione,costi)
+        salvato=true
+      }
       const q=await leggiRedditivita(db,utente)
       modifica()
       mostra(q)
+      segnala(salvato?'Parametri salvati e margini aggiornati.':'')
     }catch(e){
-      if(e instanceof ErroreLicenza && ['negato','sessione'].includes(e.motivo)){
+      if(salvato || e instanceof ErroreLicenza && ['negato','sessione'].includes(e.motivo)){
         modifica()
         mostra(undefined)
       }
-      avvisa(errore(e))
+      avvisa((salvato?'Parametri salvati. Aggiorna i dati. ':'')+errore(e))
     }finally{
       occupato.current=false
       impegna(false)
@@ -113,6 +123,7 @@ export default function RedditivitaLicenze({db,utente,impegna,modifiche}:Props){
       </button>
     </div>
     {problema && <p role="alert" ref={riscontro}>{problema}</p>}
+    {esito && <p role="status" ref={riscontro}>{esito}</p>}
     {quadro && valori && <>
       <div role="group" aria-label="Origine dei dati" className={css.viste}>
         <button type="button" aria-pressed={simulazione} onClick={()=>scegli('simulazione')}>
@@ -129,7 +140,7 @@ export default function RedditivitaLicenze({db,utente,impegna,modifiche}:Props){
           <small>{diversi?'In anteprima':quadro.versione?'Salvati':'Valori iniziali'}</small>
           <ChevronDown size={17} aria-hidden/>
         </summary>
-        <form className={base.form} onSubmit={e=>e.preventDefault()}>
+        <form className={base.form} onSubmit={e=>{e.preventDefault();if(costi && diversi && !quadro.soloSimulazione)void aggiorna(costi)}}>
           <small>Inserisci i costi della piattaforma per tutte le imprese. Usa la virgola o il punto, fino a sei decimali, senza separatori delle migliaia. I valori iniziali sono ipotesi modificabili.</small>
           {gruppi.map(g=><fieldset key={g.titolo} disabled={attesa}>
             <legend>{g.titolo}</legend>
@@ -145,8 +156,11 @@ export default function RedditivitaLicenze({db,utente,impegna,modifiche}:Props){
               })}
             </div>
           </fieldset>)}
-          <small>Le ipotesi sono locali e si azzerano alla chiusura o quando aggiorni i dati. Nessuna modifica alle offerte dei clienti.</small>
+          <small>{quadro.soloSimulazione?'I valori restano in questa vista fino alla chiusura o all’aggiornamento.':'Il salvataggio aggiorna i conteggi del titolare su tutti i dispositivi. Le tariffe dei clienti restano invariate.'}</small>
           <div className={base.pulsanti}>
+            {!quadro.soloSimulazione && <button type="submit" className={base.primario} disabled={attesa || !costi || !diversi}>
+              <Save size={16} aria-hidden/> Salva parametri
+            </button>}
             <button type="button" className={base.secondario} disabled={attesa || !bozza} onClick={()=>modifica()}>Annulla modifiche</button>
             <button type="button" className={base.link} disabled={attesa} onClick={()=>{
               modifica(chiavi.some(k=>costiIniziali[k]!==quadro.parametri[k])?testi(costiIniziali):undefined)
@@ -154,7 +168,7 @@ export default function RedditivitaLicenze({db,utente,impegna,modifiche}:Props){
           </div>
         </form>
       </details>
-      {diversi && <p className={css.avviso}>{costi?'Costi modificati solo per questa prova.':'Correggi i parametri evidenziati. I risultati usano gli ultimi valori confermati.'}</p>}
+      {diversi && <p className={css.avviso}>{costi?quadro.soloSimulazione?'Costi modificati solo per questa prova.':'Anteprima con parametri non ancora salvati.':'Correggi i parametri evidenziati. I risultati usano gli ultimi valori confermati.'}</p>}
       <div hidden={!simulazione}>
         <SimulazioneRedditivita parametri={valori.parametri} piani={quadro.piani}/>
       </div>
@@ -181,8 +195,14 @@ function Registrati({quadro:q}:{quadro:Redditivita}){
         {t.ricavi>0 && <small>{percentuale(t)} sui ricavi</small>}
       </div>
     </div>
-    {!ai && <p className={css.avviso}>I costi applicano il budget commerciale ai consumi rilevati. Non indicano gli addebiti attuali. Il conteggio automatico AI è disattivato. Apri una scheda e inserisci i consumi AI per simularne il costo a parte.</p>}
-    <small>IVA esclusa. I ricavi sommano i canoni attivi, con l’annuale diviso per 12, e i pacchetti accreditati nel mese tra gli ultimi 100 ordini conclusi. Gli incassi degli abbonamenti si verificano separatamente.</small>
+    {ai ? <div className={base.nota}>
+      <b>AI del mese · {numero.format(t.richieste)} {t.richieste===1?'richiesta':'richieste'} · {cifra(t.costoAI)} stimati</b>
+      <div>Conteggio attivo dal {data(q.dal)}, anche durante le prove. Ogni risposta AI conta una volta.</div>
+      <small>Gli account collegati in «Consumi» si sommano per impresa. Se usi lo stesso account per più prove, vedrai un solo totale. Le richieste senza account verificabile appaiono in «AI non attribuita».</small>
+    </div> : <p className={css.avviso}>Misurazione AI per impresa non attiva. I costi AI dei dati registrati sono esclusi.</p>}
+    {ai && t.incomplete>0 && <p className={css.avviso}>Misurazione AI parziale per {numero.format(t.incomplete)} richieste. Il margine potrebbe essere sovrastimato.</p>}
+    <small>I costi sono stime calcolate con i parametri del budget commerciale. Puoi confrontarli con le fatture dei fornitori.</small>
+    <small>IVA esclusa. I ricavi sommano i canoni attivi, con l’annuale diviso per 12, e i pacchetti accreditati nel mese. Gli incassi degli abbonamenti si verificano separatamente.</small>
     {t.ricavi===0 && <p className={base.nota}>Nessun ricavo da abbonamenti o pacchetti questo mese. Le licenze di prova e i piani in bozza non generano ricavi.</p>}
     {q.nonRipartiti>0 && <small>I costi totali includono {cifra(q.nonRipartiti)} non attribuiti alle singole imprese.</small>}
     <details className={css.riquadro}>
@@ -194,8 +214,6 @@ function Registrati({quadro:q}:{quadro:Redditivita}){
         <small>I costi fissi si dividono tra le imprese con canone positivo. Traffico e archivio oltre le soglie incluse si ripartiscono in base ai consumi. I dati dell’app sono stime e possono differire dalle fatture dei fornitori.</small>
       </div>
     </details>
-    {ai && <small>Monitoraggio AI dal {data(q.dal)}. {numero.format(t.richieste)} richieste per {cifra(t.costoAI)} nel mese corrente.</small>}
-    {ai && t.incomplete>0 && <p className={css.avviso}>Misurazione AI parziale per {numero.format(t.incomplete)} richieste. Il margine potrebbe essere sovrastimato.</p>}
     <h3>Imprese</h3>
     {!q.imprese.length?<p className={base.nota}>Nessuna impresa collegata. Puoi collegare gli account dalla sezione «Consumi».</p>:<>
       <div className={base.form+' '+css.filtri}>
@@ -273,7 +291,14 @@ function Scheda({impresa:i,ai,tariffe}:{impresa:ImpresaReddito,ai:boolean,tariff
           <summary><b>{m.modello}</b><span>{cifra(m.costo)}</span><ChevronDown size={15} aria-hidden/></summary>
           <Consumi dati={m}/>
         </details>)}
-      </>:<ProvaConsumoAI tariffe={tariffe} margine={i.margine} nome={i.nome}/>}
+      </>:<small>Misurazione non attiva.</small>}
+      {i.chiave!=='non-attribuita' && <details className={css.modello}>
+        <summary><b>Simula altri consumi AI</b><ChevronDown size={15} aria-hidden/></summary>
+        <div className={css.dettaglio}>
+          <small>Per questa simulazione il costo ipotizzato sostituisce quello misurato.</small>
+          <ProvaConsumoAI tariffe={tariffe} margine={i.margine+i.costoAI} nome={i.nome}/>
+        </div>
+      </details>}
     </div>
   </details>
 }

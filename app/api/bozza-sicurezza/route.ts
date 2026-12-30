@@ -1,3 +1,4 @@
+import { misuraAI } from '../../../lib/misuraAI.server'
 import OpenAI from 'openai'
 import type { ResponseInputContent } from 'openai/resources/responses/responses'
 import { createClient } from '@supabase/supabase-js'
@@ -149,6 +150,7 @@ export async function POST(req: Request) {
   if (!dati) return errore(400, 'Verifica cantiere, piano e testo (massimo 16.000 caratteri) o conferma fino a 3 foto JPEG da 1 MiB ciascuna.')
   const { tipo, cantiere_id, testo, foto } = dati
 
+  let account: string | null = null
   try {
     const { url, key } = configurazioneDesktop()
     const client = createClient(url, key, {
@@ -157,6 +159,7 @@ export async function POST(req: Request) {
     })
     const utente = await client.auth.getUser(token)
     if (utente.error || !utente.data.user?.id) return errore(401, 'Sessione non valida. Accedi di nuovo.')
+    if (!utente.data.user.is_anonymous) account = utente.data.user.id
     const negato = () => errore(403, 'Accesso al cantiere non autorizzato per questa funzione.')
     const sito = await client.from('cantieri').select('id').eq('id', cantiere_id).maybeSingle()
     if (sito.error || sito.data?.id !== cantiere_id) return negato()
@@ -179,6 +182,7 @@ export async function POST(req: Request) {
       instructions: istruzioni(tipo, foto), input: inputPiano(testo, foto),
       text: { format: { type: 'json_schema', name: 'bozza_sicurezza', strict: true, schema } },
     })
+    misuraAI(account)(risposta)
     if (risposta.status === 'completed' && risposta.output_text) {
       const bozza = leggiBozzaAI(JSON.parse(risposta.output_text))
       return Response.json({ tipo, cantiere_id, bozza }, { headers })

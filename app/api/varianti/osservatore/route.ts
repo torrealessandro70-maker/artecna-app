@@ -1,3 +1,4 @@
+import { misuraAI } from '../../../../lib/misuraAI.server'
 import OpenAI from 'openai'
 import { createClient } from '@supabase/supabase-js'
 import { analizzaNotaOsservatore } from '../../../engines/osservatore/analizza'
@@ -13,16 +14,16 @@ export const POST = creaServizioOsservatoreVariante({
     const client = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { headers: { Authorization: `Bearer ${token}` } } })
     const { data, error } = await client.auth.getUser(token)
     if (error || !data.user) throw new ErroreOsservatore(401, 'Accesso richiesto')
-    return { userId: data.user.id, async read(variante) {
+    return { userId: data.user.id, anonimo: data.user.is_anonymous, async read(variante) {
       const r = await client.rpc('leggi_osservatore_variante', { p_variante_id: variante })
       if (r.error) throw r.error
       return r.data
     } }
   },
   photo: leggiFotoOsservatore,
-  async analyze(input) {
+  async analyze(input, utente) {
     if (!process.env.OPENAI_API_KEY) throw new ErroreOsservatore(503, 'Osservatore non configurato')
-    return analizzaNotaOsservatore(input, new OpenAI({ apiKey: process.env.OPENAI_API_KEY }))
+    return analizzaNotaOsservatore(input, new OpenAI({ apiKey: process.env.OPENAI_API_KEY }), fetch, misuraAI(utente))
   },
   save: salvaOsservatoreVariantePostgres,
 })

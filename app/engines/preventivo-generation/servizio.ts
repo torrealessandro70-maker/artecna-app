@@ -118,12 +118,12 @@ export function parseJsonPreventivo(testo: string): unknown {
   if (start >= 0 && end >= 0) testo = testo.slice(start, end + 1)
   return JSON.parse(testo)
 }
-type Session = { read(id: string): Promise<unknown>; prices(): Promise<unknown[]> }
+type Session = { utente?: string | null; read(id: string): Promise<unknown>; prices(): Promise<unknown[]> }
 const risposta = (data: unknown, status = 200) => Response.json(data, { status, headers: { 'Cache-Control': 'private, no-store', Vary: 'Authorization' } })
 export type DipendenzeGenerazione = {
   authorize(token: string): Promise<Session>
   photo(foto: FotoFonte, token: string): Promise<{ immagine_base64: string; sha256?: string }>
-  generate(input: ResponseCreateParamsNonStreaming): Promise<{ output_text?: string | null }>
+  generate(input: ResponseCreateParamsNonStreaming, utente: string | null): Promise<{ output_text?: string | null }>
 }
 export function creaGeneratoreIntegrativo(dep: DipendenzeGenerazione) {
   return async (req: Request, body: unknown): Promise<Response> => {
@@ -160,7 +160,7 @@ export function creaGeneratoreIntegrativo(dep: DipendenzeGenerazione) {
       const extra = elencoExtra(s, body.tipo)
       const request = richiestaIntegrativa(s, foto, extra ? [] : await session.prices(), body.tipo, rielabora)
       fase = 'generate'
-      const output = await dep.generate(request)
+      const output = await dep.generate(request, session.utente ?? null)
       if (rielabora) {
         // Durante la chiamata AI la bozza può essere stata aggiornata da un altro dispositivo.
         fase = 'read'

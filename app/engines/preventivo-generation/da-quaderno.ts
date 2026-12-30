@@ -1,3 +1,4 @@
+import { richiestaAI } from '../../../lib/richiestaAI'
 import { verificaRipetizioni } from '../price-resolution/scelta-prezzo'
 import type { PriceKnowledgeItem } from '../price-resolution/types'
 import { voceLibera } from './manuale'
@@ -44,7 +45,7 @@ export async function generaDaQuaderno(fonte: { titolo: string; testo: string },
   }
   let risposta: unknown
   try {
-    const r = await fetch('/api/genera-preventivo-ai', {
+    const r = await richiestaAI('/api/genera-preventivo-ai', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(richiesta), signal,
     })
     if (!r.ok) throw Error()

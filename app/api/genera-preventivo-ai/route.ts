@@ -1,3 +1,4 @@
+import { misuraAI } from '../../../lib/misuraAI.server'
 import { preparaMisureQuaderno } from '../../engines/preventivo-generation/servizio'
 import { creaRichiestaPreventivoAi } from '../../engines/preventivo-generation/richiesta'
 import { generaIntegrativo } from '../../engines/preventivo-generation/server'
@@ -36,6 +37,7 @@ export async function POST(req: Request) {
     const misure = sopralluogo?.origine === 'quaderno' && typeof sopralluogo.note === 'string' &&
       Array.isArray(foto) && !foto.length ? preparaMisureQuaderno(sopralluogo.note) : undefined
     const response = await openai.responses.create(misure?.richiesta ?? creaRichiestaPreventivoAi({ sopralluogo, foto, prezzi_riferimento }))
+    misuraAI(req)(response)
     if (misure) {
       try {
         return NextResponse.json(misure.verifica(JSON.parse(response.output_text || '{}')))

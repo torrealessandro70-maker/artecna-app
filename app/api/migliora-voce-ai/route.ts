@@ -1,3 +1,4 @@
+import { misuraAI } from '../../../lib/misuraAI.server'
 import OpenAI from 'openai'
 import { NextResponse } from 'next/server'
 import { estraiVincoliMiglioraTesto, preservaPerimetroMiglioraTesto, messaggioPerimetro } from '../../utils/perimetroMiglioraTesto'
@@ -65,6 +66,7 @@ Nessun prezzo e nessun altro campo.
 `,
       })
 
+    misuraAI(req)(response)
     const testo = (
       response.output_text || '{}'
     )

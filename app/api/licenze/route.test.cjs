@@ -21,6 +21,10 @@ const browser={cookie:'__Host-artecna-licenza='+'1'.repeat(64)}
 const idPersona='33333333-3333-4333-8333-333333333333'
 const prova={azione:'provaEmail',id:idPersona,email}
 const contratti={}
+const costi={}
+runInNewContext(ts.transpileModule(readFileSync(join(__dirname,'../../../lib/redditivita.ts'),'utf8'),{
+  compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
+}).outputText,{exports:costi})
 runInNewContext(ts.transpileModule(readFileSync(join(__dirname,'../../../lib/abbonamenti.ts'),'utf8'),{
   compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}
 }).outputText,{exports:contratti})
@@ -50,6 +54,13 @@ function ambiente({servizio='ok',destinatario=email,identita=account,ora=Date.no
       if(params.headers.Authorization!==auth.authorization)return Response.json({}, {status:401})
       return Response.json({id:identita,user_metadata:{id:utente}})
     }
+    if(percorso==='/rest/v1/rpc/artecna_redditivita_v1'){
+      const {p}=JSON.parse(params.body)
+      chiamate.push(p)
+      assert.equal(params.headers.Authorization,'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY)
+      return Response.json(erroreConsumi?{ok:false,errore:erroreConsumi}:
+        p.azione==='salvaCosti'?{ok:true,versione:p.versione+1}:{ok:true,redditivita:{mese:'2026-12'}})
+    }
     if(percorso==='/rest/v1/rpc/artecna_consumi_v2'){
       assert.equal(params.headers.Authorization,'Bearer '+env.SUPABASE_SERVICE_ROLE_KEY)
       const {p}=JSON.parse(params.body)
@@ -72,7 +83,7 @@ function ambiente({servizio='ok',destinatario=email,identita=account,ora=Date.no
     if(p.azione==='titolare')return Response.json({ok:true,titolare:p.utente===account})
     return Response.json({ok:true,scadenza:null})
   }
-  runInNewContext(codice,{exports:api,require:x=>x==='server-only'?{}:x==='../../../lib/abbonamenti'?contratti:require(x),fetch,process:{env},AbortSignal,URL,Date:{now:()=>ora}})
+  runInNewContext(codice,{exports:api,require:x=>x==='server-only'?{}:x==='../../../lib/abbonamenti'?contratti:x==='../../../lib/redditivita'?costi:require(x),fetch,process:{env},AbortSignal,URL,Date:{now:()=>ora}})
   const invia=async(corpo,headers={})=>{
     const risposta=await api.POST(new NextRequest(origin+'/api/licenze',{
       method:'POST',headers:{origin,'content-type':'application/json',...headers},body:JSON.stringify(corpo),
@@ -97,6 +108,31 @@ test('Licenze · azioni amministrative con identità verificata e origine vincol
   const r=await invia({azione:'elenco',utente,id:utente,altro:'campo ignorato'},auth)
   assert.equal(r.status,200)
   assert.deepEqual(chiamate.at(-1),{azione:'elenco',utente:account})
+})
+
+test('Redditività · lettura e tariffe solo al titolare verificato, mai conteggi dal browser',async()=>{
+  const salva={azione:'salvaCosti',utente:account,versione:0,parametri:{...costi.costiIniziali}}
+  for(const corpo of [salva,{azione:'redditivita',utente:account}]){
+    const {invia,chiamate}=ambiente({identita:utente})
+    assert.equal((await invia(corpo)).status,401)
+    assert.equal((await invia(corpo,{...auth,origin:'https://altro.invalid'})).status,403)
+    assert.equal((await invia(corpo,auth)).status,403)
+    assert.deepEqual(chiamate.at(-1),{azione:'titolare',utente})
+    assert(!chiamate.includes('/rest/v1/rpc/artecna_redditivita_v1'))
+  }
+  const {invia,chiamate,env}=ambiente()
+  assert.equal((await invia({azione:'registraAi'},auth)).status,400)
+  assert.equal((await invia({azione:'redditivita',utente,chiave:'falsa'},auth)).status,200)
+  assert.deepEqual(chiamate.at(-1),{azione:'redditivita',utente:account})
+  assert.equal((await invia({...salva,utente,extra:1},auth)).status,200)
+  assert.deepEqual(chiamate.at(-1),salva)
+  for(const modifica of [{cambio:0},{fileGB:-1},{webMille:1e10},{vercel:'2'},{chiave:'falsa'},{solIn:null},{discoGB:0.0000001}]){
+    assert.equal((await invia({...salva,parametri:{...salva.parametri,...modifica}},auth)).status,400)
+  }
+  assert.equal((await invia({...salva,versione:-1},auth)).status,400)
+  assert.equal((await ambiente({erroreConsumi:'conflittoConsumi'}).invia(salva,auth)).status,409)
+  env.VERCEL_ENV='preview'
+  assert.equal((await invia(salva,auth)).status,503)
 })
 
 test('Licenze · attivazione legata al cookie sicuro, solo impronte in archivio',async()=>{

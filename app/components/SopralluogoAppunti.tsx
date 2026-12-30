@@ -1,4 +1,5 @@
 "use client";
+import { richiestaAI } from '../../lib/richiestaAI'
 import { useModulo, useAvvisoModulo } from './avvio/ModuliAbbonamento'
 import PulsanteGuida from '../guida/PulsanteGuida'
 import { IconaApp } from '../design/IconaApp'
@@ -7401,7 +7402,7 @@ setWorkspaceCadEntities([])
         nome: allegato.nome_file,
       }));
 
-    const response = await fetch("/api/analizza-nota-ai", {
+    const response = await richiestaAI("/api/analizza-nota-ai", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({

@@ -1,3 +1,4 @@
+import { misuraAI } from '../../../../lib/misuraAI.server'
 import OpenAI from 'openai'
 import { supabase } from '../../../../lib/supabaseClient'
 import { cercaWebProgressivo, validaRichiestaWeb, type FonteWeb } from '../../../engines/price-resolution/web-fallback'
@@ -13,10 +14,13 @@ export async function POST(req: Request) {
   const reply=(data:unknown,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}})
   const bearer=req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)
   if(!bearer)return reply({codice:'identita_non_valida'},401)
+  let account: string | null = null
   try {
     const auth=await supabase.auth.getUser(bearer[1])
     if(auth.error||!auth.data.user)return reply({codice:'identita_non_valida'},401)
+    if (!auth.data.user.is_anonymous) account = auth.data.user.id
   } catch {return reply({codice:'verifica_identita_fallita'},503)}
+  const misura = misuraAI(account)
   let input
   try { const text=await req.text();if(text.length>4000)throw Error();input=validaRichiestaWeb(JSON.parse(text)) }
   catch {return reply({codice:'richiesta_non_valida'},400)}
@@ -32,6 +36,7 @@ export async function POST(req: Request) {
       input:criteriRicercaWeb(input,area).query,
       text:{format:{type:'json_schema',name:'riferimenti_prezzo_web',strict:true,schema:schemaOutputWeb}},
     })
+    misura(response)
     if(response.status!=='completed')throw Error('risposta_incompleta')
     const urls:FonteWeb[]=[]
     let searches=0

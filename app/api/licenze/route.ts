@@ -1,5 +1,6 @@
 import 'server-only'
 import { codiceValido, pianoValido } from '../../../lib/abbonamenti'
+import { costiValidi } from '../../../lib/redditivita'
 import { createHash, createHmac, randomBytes, randomInt, randomUUID } from 'node:crypto'
 import { NextRequest, NextResponse } from 'next/server'
 
@@ -41,8 +42,8 @@ function rispondi(r:Esito, nuovo?:string){
 }
 const errore=(nome:string)=>rispondi({ok:false,errore:nome})
 
-async function esegui(p:Record<string,unknown>, chiave:string, misure=false):Promise<Esito>{
-  const rpc=misure?'artecna_consumi_v2':'artecna_licenze_v2'
+async function esegui(p:Record<string,unknown>, chiave:string, misure:boolean|'redditivita'=false):Promise<Esito>{
+  const rpc=misure==='redditivita'?'artecna_redditivita_v1':misure?'artecna_consumi_v2':'artecna_licenze_v2'
   const r=await fetch(progetto+'/rest/v1/rpc/'+rpc,{
     method:'POST',headers:{apikey:chiave,Authorization:'Bearer '+chiave,'Content-Type':'application/json'},
     body:JSON.stringify({p}),cache:'no-store',redirect:'error',signal:AbortSignal.timeout(8000),
@@ -247,7 +248,8 @@ export async function POST(req:NextRequest){
   const azione=corpo?.azione
   if(azione==='attiva')return errore('aggiorna')
   const locale=azione==='richiediOtp' || azione==='confermaOtp' || azione==='verifica'
-  if(!azioni.has(azione) && !locale && !consumi.has(azione))return errore('dati')
+  const redditivita=azione==='redditivita'||azione==='salvaCosti'
+  if(!azioni.has(azione) && !locale && !consumi.has(azione) && !redditivita)return errore('dati')
   const chiave=process.env.SUPABASE_SERVICE_ROLE_KEY
   if(!chiave || process.env.NEXT_PUBLIC_ARTECNA_LAB_MODE==='true' ||
     (process.env.VERCEL_ENV && process.env.VERCEL_ENV!=='production'))return errore('rete')
@@ -273,6 +275,15 @@ export async function POST(req:NextRequest){
 
     const utente=await autenticato(req,chiave)
     if(!utente)return errore('sessione')
+    if(redditivita){
+      // La scrittura delle misure AI non è un'azione del client.
+      const controllo=await esegui({azione:'titolare',utente},chiave)
+      if(!controllo.ok || controllo.titolare!==true)return errore('negato')
+      if(azione==='redditivita')return rispondi(await esegui({azione,utente},chiave,'redditivita'))
+      const {versione,parametri}=corpo
+      if(!intero(versione,0,2147483646) || !costiValidi(parametri))return errore('dati')
+      return rispondi(await esegui({azione,utente,versione,parametri},chiave,'redditivita'))
+    }
     if(consumi.has(azione)){
       const dati=parametriConsumi(azione,corpo)
       if(!dati)return errore('dati')

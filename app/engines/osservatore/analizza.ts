@@ -5,7 +5,7 @@ export type AllegatoAudio = { url: string; nome: string }
 export type InputOsservatore = { titolo?: string; testo?: string; checklist?: unknown[]; immagini?: string[]; audio?: AllegatoAudio[]; disegni?: Array<{ strumento?: string }>; contesto?: { cliente?: string; indirizzo?: string; tipo_lavoro?: string } }
 
 /** Shared existing observer: same prompt, model, caps, transcription and JSON parser. */
-export async function analizzaNotaOsservatore(input: InputOsservatore, openai: Pick<OpenAI, 'audio' | 'responses'>, fetcher: typeof fetch = fetch): Promise<unknown> {
+export async function analizzaNotaOsservatore(input: InputOsservatore, openai: Pick<OpenAI, 'audio' | 'responses'>, fetcher: typeof fetch = fetch, misura?: (risposta: unknown, audio?: boolean) => void): Promise<unknown> {
     const {
       titolo,
       testo,
@@ -33,7 +33,9 @@ export async function analizzaNotaOsservatore(input: InputOsservatore, openai: P
           file,
           model: 'whisper-1',
           language: 'it',
+          response_format: 'verbose_json',
         })
+        misura?.(trascrizione, true)
 
         if (trascrizione.text) trascrizioni.push(trascrizione.text)
       } catch {
@@ -98,6 +100,7 @@ Rispondi esclusivamente con JSON valido in italiano:
       ],
     })
 
+    misura?.(response)
     const testoRisposta = response.output_text
       .replace(/```json/g, '')
       .replace(/```/g, '')

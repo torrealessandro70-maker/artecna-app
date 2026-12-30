@@ -1,3 +1,4 @@
+import { misuraAI } from '../../../../lib/misuraAI.server'
 import OpenAI from 'openai'
 import { supabase } from '../../../../lib/supabaseClient'
 import { daVerificare, eseguiAnalisiPrezzo, schemaAnalisiPrezzo, validaInputAnalisi } from '../../../engines/price-resolution/ai-price-analyst'
@@ -11,10 +12,13 @@ export async function POST(req: Request) {
   const reply = (result: unknown, status = 200) => Response.json(result, {status, headers:{'Cache-Control':'no-store'}})
   const token = req.headers.get('authorization')?.match(/^Bearer (\S+)$/i)?.[1]
   if (!token) return reply(daVerificare('Sessione autenticata richiesta.'),401)
+  let account: string | null = null
   try {
     const auth = await supabase.auth.getUser(token)
     if (auth.error || !auth.data.user) return reply(daVerificare('Sessione non valida.'),401)
+    if (!auth.data.user.is_anonymous) account = auth.data.user.id
   } catch { return reply(daVerificare('Verifica sessione non disponibile.'),503) }
+  const misura = misuraAI(account)
   let input
   try {
     const raw = await req.text()
@@ -30,6 +34,7 @@ export async function POST(req: Request) {
           instructions: istruzioniStimeDocumento, input: JSON.stringify(context),
           text: { format: { type: 'json_schema', name: 'stime_documento', strict: true, schema: schemaStimeDocumentoPerInput(context) } },
         })
+        misura(response)
         if (response.status !== 'completed') throw Error('Stime incomplete')
         return response.output_text
       })
@@ -47,6 +52,7 @@ export async function POST(req: Request) {
       input:JSON.stringify(context),
       text:{format:{type:'json_schema',name:'analisi_prezzo',strict:true,schema:schemaAnalisiPrezzo}},
     })
+    misura(response)
     if (response.status !== 'completed') throw Error('Analisi incompleta')
     return response.output_text
   })

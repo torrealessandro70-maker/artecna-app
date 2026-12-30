@@ -55,6 +55,7 @@ import PianiSicurezza from './components/PianiSicurezza'
 import PreventivoManualePanel from './components/PreventivoManualePanel'
 import PreventivoManualeFocus from './components/PreventivoManualeFocus'
 import { supabase } from '../lib/supabaseClient'
+import { richiestaAI } from '../lib/richiestaAI'
 import BackupFoto from './components/BackupFoto'
 import { useFotoCantiere } from './hooks/useFotoCantiere'
 import { StatoElencoFoto } from './components/FotoCantiereDifferita'
@@ -1378,7 +1379,7 @@ const payloadPreventivoAi = {
   prezzi_riferimento: prezziRiferimento || [],
 }
 
-const response = await fetch('/api/genera-preventivo-ai', {
+const response = await richiestaAI('/api/genera-preventivo-ai', {
   method: 'POST',
   headers: {
     'Content-Type': 'application/json',
@@ -1653,7 +1654,7 @@ console.log('CLICK AI', index)
   if (vociPreventivoAi.filter(riga => identita(riga) === identitaRichiesta).length !== 1) return
 
   try {
-    const response = await fetch('/api/migliora-voce-ai', {
+    const response = await richiestaAI('/api/migliora-voce-ai', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -5388,7 +5389,7 @@ const compilaRapportinoConAI = async () => {
     return
   }
 
-  const res = await fetch('/api/analizza-rapportino', {
+  const res = await richiestaAI('/api/analizza-rapportino', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',

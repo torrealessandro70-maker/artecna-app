@@ -3,9 +3,9 @@ import type { InputOsservatore } from '../osservatore/analizza'
 
 export type FotoLettaOsservatore = { dataUrl: string; sha256: string }
 export type DipendenzeOsservatore = {
-  authorize(token: string): Promise<{ userId: string; read(variante: string): Promise<unknown> }>
+  authorize(token: string): Promise<{ userId: string; anonimo?: boolean; read(variante: string): Promise<unknown> }>
   photo(foto: FotoFonte, token: string): Promise<FotoLettaOsservatore>
-  analyze(input: InputOsservatore): Promise<unknown>
+  analyze(input: InputOsservatore, utente: string | null): Promise<unknown>
   save(user: string, variante: string, id: string, fonti: { manifesto: PacchettoOsservatore['manifesto']; foto_bytes: { source_id: string; source_type: string; sha256: string }[] }, risultato: unknown): Promise<void>
 }
 export class ErroreOsservatore extends Error { constructor(readonly status: number, message: string) { super(message) } }
@@ -53,7 +53,7 @@ export function creaServizioOsservatoreVariante(deps: DipendenzeOsservatore) {
         fotoBytes.push({ source_id: f.source_id, source_type: f.source_type, sha256: image.sha256 })
       }
       const payload = payloadOsservatoreVariante(lettura.fonti, immagini)
-      const risultato = leggiAnalisiNota(await deps.analyze(payload))
+      const risultato = leggiAnalisiNota(await deps.analyze(payload, user.anonimo ? null : user.userId))
       await deps.save(user.userId, body.variante_id, body.richiesta_id, { manifesto: lettura.fonti.manifesto, foto_bytes: fotoBytes }, risultato)
       return Response.json(leggiOsservatore(await user.read(body.variante_id), body.variante_id), { headers })
     } catch (error) {

@@ -1,3 +1,4 @@
+import { misuraAI } from '../../../lib/misuraAI.server'
 import OpenAI from 'openai'
 import { NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
@@ -49,6 +50,8 @@ ${operai.join(', ')}
       ],
       temperature: 0.2,
     })
+
+    misuraAI(req)(completion)
 
     const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
     const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY

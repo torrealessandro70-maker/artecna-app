@@ -1,25 +1,38 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { calcolaRedditivita, type Redditivita } from '../../../lib/redditivita'
-import { leggiConsumi, type Quadro } from './clientConsumi'
+import { abbonamentoValido, listinoValido } from '../../../lib/abbonamenti'
+import { calcolaRedditivita, costiValidi, type Costi, type Redditivita, type RegistroReddito, type UsoAI } from '../../../lib/redditivita'
+import { richiediLicenza } from './clientLicenze'
 
-// L'elenco amministrativo è autorizzato nel registro dei consumi di produzione.
-// Nel pannello non occorrono email, identificativi dei dispositivi o nominativi degli acquirenti.
-export function quadroProve(q:Quadro,utente:string):Redditivita{
-  const ordini=q.ordini.filter(o=>o.stato==='accreditato' && o.mese===q.mese)
-  const imprese=q.imprese.map((i,n)=>{
-    const titolare=i.account.some(a=>a.id===utente)
-    const acquisti=ordini.filter(o=>o.chiave===i.chiave)
-    return {
-      chiave:i.chiave,titolare,account:i.account.length,
-      nome:titolare?'ARTECNA · Titolare':i.persona?i.nome:'Account online '+(n+1),
-      file:i.file,dati:i.dati,traffico:i.traffico,dal:i.dal,
-      abbonamento:i.abbonamento??null,ordini:acquisti.length,
-      pacchetti:acquisti.reduce((s,o)=>s+o.centesimi,0),ai:[],
-    }
-  })
-  return calcolaRedditivita({mese:q.mese,al:q.al,dal:q.al,piani:q.piani??[],versione:0,
-    nonAttribuiti:q.nonAttribuiti,imprese,parametri:null,soloSimulazione:true})
+const intero=(v:unknown):v is number=>typeof v==='number' && Number.isSafeInteger(v) && v>=0
+const data=(v:unknown)=>typeof v==='string' && Number.isFinite(Date.parse(v))
+const chiave=(s:unknown)=>typeof s==='string' && (s==='non-attribuita' ||
+  /^[ap]:[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(s))
+function misura(a:UsoAI){
+  return a && ['gpt-4.1-mini','gpt-6.1-sol','whisper-1','altro'].includes(a.modello) &&
+    [a.richieste,a.ingresso,a.cache,a.uscita,a.web,a.incomplete].every(intero) &&
+    a.richieste>0 && a.incomplete<=a.richieste && a.cache<=a.ingresso &&
+    Number.isFinite(a.secondi) && a.secondi>=0 && (a.modello!=='altro'||a.incomplete===a.richieste)
 }
+function valido(q:RegistroReddito){
+  return data(q.al) && data(q.dal) && /^\d{4}-(0[1-9]|1[0-2])$/.test(q.mese) &&
+    intero(q.versione) && (q.parametri===null ? q.versione===0 : costiValidi(q.parametri)) &&
+    listinoValido(q.piani) && intero(q.nonAttribuiti) &&
+    Array.isArray(q.imprese) && q.imprese.every(i=>i && chiave(i.chiave) && typeof i.nome==='string' &&
+      typeof i.titolare==='boolean' && intero(i.account) && intero(i.file) && intero(i.dati) &&
+      (i.traffico===null ? i.dal===null : intero(i.traffico) && data(i.dal)) &&
+      (i.abbonamento===null || abbonamentoValido(i.abbonamento)) &&
+      intero(i.ordini) && intero(i.pacchetti) && Array.isArray(i.ai) && i.ai.every(misura) &&
+      new Set(i.ai.map(a=>a.modello)).size===i.ai.length) &&
+    new Set(q.imprese.map(i=>i.chiave)).size===q.imprese.length
+}
+
 export async function leggiRedditivita(db:SupabaseClient,utente:string):Promise<Redditivita>{
-  return quadroProve(await leggiConsumi(db,utente),utente)
+  const {redditivita:q}=await richiediLicenza(db,{azione:'redditivita'},utente) as {redditivita?:RegistroReddito}
+  if(!q || !valido(q))throw new Error('Dati di redditività incompleti. Aggiorna il pannello.')
+  return calcolaRedditivita(q)
+}
+export async function salvaCosti(db:SupabaseClient,utente:string,versione:number,parametri:Costi):Promise<void>{
+  if(!intero(versione) || !costiValidi(parametri))throw new Error('Controlla il cambio e le tariffe.')
+  const r=await richiediLicenza(db,{azione:'salvaCosti',versione,parametri},utente) as {versione?:number}
+  if(r.versione!==versione+1)throw new Error('Salvataggio da verificare. Rileggi i parametri.')
 }
