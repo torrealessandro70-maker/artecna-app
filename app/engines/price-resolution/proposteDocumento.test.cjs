@@ -2,7 +2,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript')
-const { execFileSync } = require('node:child_process')
+const { versione, verificaOggi, primaDelRegistro } = require('./perimetro-contatori.cjs')
 const React = require('react'), { renderToStaticMarkup } = require('react-dom/server')
 const app = path.resolve(__dirname, '../..'), cache = new Map()
 const quiet = { log() {}, table() {}, group() {}, groupEnd() {}, warn() {} }
@@ -171,15 +171,18 @@ test('UI: prezzo proposto nella colonna esistente, totale e contatori separati, 
   assert(!html.includes('Risolte automaticamente'))
 })
 test('perimetro: resolver, soglie, parser, analisi singola/Web, SQL e salvataggio revisione invariati', () => {
-  const root = path.resolve(app, '..'), base = '66b845903c98f0fe3e2f9cb037daf58d026972ec'
+  const proposte = '3789271d74f9cdf9ee7ea7faca4186814fac3d66'
+  const base = '66b845903c98f0fe3e2f9cb037daf58d026972ec'
   for (const file of ['app/engines/price-resolution/resolver.ts','app/engines/price-resolution/normalizer.ts','app/engines/price-resolution/diagnostica-voce.ts',
     'app/engines/price-resolution/revisione-ai.ts','app/engines/price-resolution/descrizione-semantica.ts','app/engines/price-resolution/ai-price-analyst.ts',
     'app/engines/price-resolution/web-fallback.ts','app/engines/confidence/confidence.ts',
     'app/engines/document-intelligence/pdf-ocr.ts','app/api/prezzi/web/route.ts']) {
-    assert.equal(fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n'),execFileSync('git',['show',`${base}:${file}`],{cwd:root,encoding:'utf8'}).replace(/\r\n/g,'\n'),file)
+    assert.equal(versione(proposte, file), versione(base, file), file)
+    verificaOggi(file)
   }
   const section = text => text.slice(text.indexOf('const salvaRevisionePreventivoAi ='), text.indexOf('const generaExcelDefinitivoPreventivoAi =')).replace(/\r\n/g,'\n')
-  assert.equal(section(fs.readFileSync(path.join(app,'page.tsx'),'utf8')), section(execFileSync('git',['show',`${base}:app/page.tsx`],{cwd:root,encoding:'utf8'})))
+  assert.equal(section(versione(proposte, 'app/page.tsx')), section(versione(base, 'app/page.tsx')))
+  assert.equal(section(fs.readFileSync(path.join(app,'page.tsx'),'utf8')), section(versione(primaDelRegistro, 'app/page.tsx')))
 })
 test('computo reale e snapshot storico: conteggi, proposte e subtotale riproducibili', { skip: !process.env.ARTECNA_LOCAL_PRICE_SNAPSHOT }, async () => {
   const XLSX = require('xlsx'), crypto = require('node:crypto'), bytes = fs.readFileSync(process.env.ARTECNA_LOCAL_PRICE_SNAPSHOT)

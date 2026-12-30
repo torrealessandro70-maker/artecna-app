@@ -21,6 +21,7 @@ const route = ts.transpileModule(readFileSync(require.resolve('../../api/bozza-s
 // Il modulo della route vede soltanto variabili fittizie e dipendenze in memoria.
 function simulazione(opzioni = {}) {
   const chiamate = []
+  const misure = []
   const env = {
     OPENAI_API_KEY: opzioni.senzaChiave ? '' : 'chiave-riservata',
   }
@@ -31,7 +32,7 @@ function simulazione(opzioni = {}) {
         async getUser(jwt) {
           chiamate.push(['getUser', jwt])
           if (opzioni.guasto) throw new Error('dettagli privati')
-          return { data: { user: opzioni.scaduto ? null : { id: 'utente' } } }
+          return { data: { user: opzioni.scaduto ? null : { id: 'utente', is_anonymous: !!opzioni.anonimo } } }
         },
       },
       from: table => ({ select: fields => ({ eq: (field, id) => ({
@@ -53,11 +54,15 @@ function simulazione(opzioni = {}) {
       async create(input) {
         chiamate.push(['AI', input])
         if (opzioni.erroreAI) throw new Error(env.OPENAI_API_KEY)
-        return { status: opzioni.stato ?? 'completed', output_text: opzioni.output ?? JSON.stringify(bozza) }
+        return { model: input.model, usage: { input_tokens: 350, output_tokens: 28 },
+          status: opzioni.stato ?? 'completed', output_text: opzioni.output ?? JSON.stringify(bozza) }
       },
     }
   }
   const dipendenze = {
+    '../../../lib/misuraAI.server': { misuraAI: utente => risposta => {
+      misure.push({ utente, modello: risposta.model, ingresso: risposta.usage.input_tokens, uscita: risposta.usage.output_tokens })
+    } },
     openai: OpenAI, '@supabase/supabase-js': { createClient }, '../../engines/piani-sicurezza/genera': genera,
     '../../../lib/supabaseClient': { configurazioneDesktop: () => ({ url: 'https://test.invalid', key: 'anon' }) },
   }
@@ -77,8 +82,20 @@ function simulazione(opzioni = {}) {
     }
     return { stato: risposta.status, json }
   }
-  return { invia, chiamate }
+  return { invia, chiamate, misure }
 }
+
+test('POS e PiMUS contano solo le risposte AI, attribuite alla sessione verificata', async () => {
+  for (const tipo of ['pos', 'pimus']) {
+    for (const opzioni of [{}, { anonimo: true }, { stato: 'incomplete' }, { output: '{}' }, { negato: true }, { erroreAI: true }]) {
+      const { invia, misure } = simulazione(opzioni)
+      await invia({ ...dati, tipo })
+      assert.deepEqual(misure, opzioni.negato || opzioni.erroreAI ? [] : [
+        { utente: opzioni.anonimo ? null : 'utente', modello: 'gpt-4.1-mini', ingresso: 350, uscita: 28 },
+      ])
+    }
+  }
+})
 
 test('il validatore condiviso controlla campi, tipi e dimensioni anche dopo la richiesta', () => {
   assert.deepEqual(genera.leggiBozzaAI(bozza), bozza)

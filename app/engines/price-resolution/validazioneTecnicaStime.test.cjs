@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline deterministic validation; provider/DB imports forbidden. */
 const { test } = require('node:test'), assert = require('node:assert/strict')
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript')
-const { execFileSync } = require('node:child_process')
-const cache = new Map(), app = path.resolve(__dirname, '../..')
+const { versione, verificaOggi } = require('./perimetro-contatori.cjs')
+const cache = new Map()
 const quiet = { log() {}, table() {}, group() {}, groupEnd() {}, warn() {} }
 function load(file) {
   file = path.resolve(file); if (cache.has(file)) return cache.get(file)
@@ -204,16 +204,22 @@ for(const [q,other,code] of [
 })
 
 test('perimetro protetto: parser, resolver, writer e route invariati salvo il selettore batch',()=>{
-  const root=path.dirname(app),base='ca7c71cca5d4abadd9e9953f9d66e6110548f756'
+  const validazione = 'a22f39f0e5016d5baf242e108365ec54e399b3b9'
+  const selettore = '0aedde250e21a856880433012848544ea2406447'
+  const base='ca7c71cca5d4abadd9e9953f9d66e6110548f756'
   for(const file of ['app/api/prezzi/analisi-ai/route.ts','app/engines/price-resolution/resolver.ts','app/engines/price-resolution/normalizer.ts',
     'app/engines/price-resolution/riferimenti-locali.ts','app/engines/document-parser/header-detector.ts',
     'app/engines/document-intelligence/pdf-ocr.ts','app/api/prezzi/web/route.ts']){
-    let atteso=execFileSync('git',['show',`${base}:${file}`],{cwd:root,encoding:'utf8'}).replace(/\r\n/g,'\n')
-    if(file==='app/api/prezzi/analisi-ai/route.ts') atteso=atteso
-      .replace('istruzioniStimeDocumento, modelloStimeDocumento,','istruzioniStimeDocumento,')
-      .replace("from '../../../engines/price-resolution/stima-documento-ai'", "from '../../../engines/price-resolution/stima-documento-ai'\nimport { headerModelloAi, normalizzaModelloAi } from '../../../lib/modelloAi'")
-      .replace('model: modelloStimeDocumento,','model: normalizzaModelloAi(req.headers.get(headerModelloAi)),')
-    assert.equal(fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n'),atteso,file)
+    const prima = versione(base, file)
+    assert.equal(versione(validazione, file), prima, file)
+    if(file==='app/api/prezzi/analisi-ai/route.ts') {
+      const atteso = prima
+        .replace('istruzioniStimeDocumento, modelloStimeDocumento,','istruzioniStimeDocumento,')
+        .replace("from '../../../engines/price-resolution/stima-documento-ai'", "from '../../../engines/price-resolution/stima-documento-ai'\nimport { headerModelloAi, normalizzaModelloAi } from '../../../lib/modelloAi'")
+        .replace('model: modelloStimeDocumento,','model: normalizzaModelloAi(req.headers.get(headerModelloAi)),')
+      assert.equal(versione(selettore, file), atteso, file)
+    }
+    verificaOggi(file)
   }
   assert.equal(api.modelloStimeDocumento,'gpt-4.1-mini')
 })

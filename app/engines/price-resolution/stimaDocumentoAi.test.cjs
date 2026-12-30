@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline injected-provider tests: no API, DB or network. */
 const { test } = require('node:test'), assert = require('node:assert/strict')
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript')
-const { execFileSync } = require('node:child_process')
+const { versione, verificaOggi } = require('./perimetro-contatori.cjs')
 const React = require('react'), { renderToStaticMarkup } = require('react-dom/server')
 const cache = new Map(), app = path.resolve(__dirname, '../..')
 function load(file) {
@@ -184,9 +184,9 @@ test('UI distingue stima arancione, supporto economico e contatori senza certifi
 })
 test('perimetro: vecchio percorso singolo e modello conservati, nessun Web/writer nel batch', () => {
   const route = fs.readFileSync(path.join(app, 'api/prezzi/analisi-ai/route.ts'), 'utf8')
-  const oldRoute = execFileSync('git', ['show', '3789271d74f9cdf9ee7ea7faca4186814fac3d66:app/api/prezzi/analisi-ai/route.ts'], { cwd: path.dirname(app), encoding: 'utf8' })
+  const oldRoute = versione('3789271d74f9cdf9ee7ea7faca4186814fac3d66', 'app/api/prezzi/analisi-ai/route.ts')
   const suffix = s => s.slice(s.indexOf('  const result = await eseguiAnalisiPrezzo')).replace(/\r\n/g, '\n')
-  assert.equal(suffix(route), suffix(oldRoute)); assert.equal(api.modelloStimeDocumento, 'gpt-4.1-mini')
+  assert.equal(suffix(route), suffix(oldRoute).replace("    if (response.status", "    misura(response)\n    if (response.status")); assert.equal(api.modelloStimeDocumento, 'gpt-4.1-mini')
   assert(route.includes('maxRetries: 0')); assert(route.indexOf('supabase.auth.getUser') < route.indexOf("parsed?.tipo === 'stima_documento_batch'"))
   const engine = fs.readFileSync(path.join(__dirname, 'stima-documento-ai.ts'), 'utf8')
   assert(!/supabase|fetch\(|\.insert\(|\.update\(|web_search/.test(engine))
@@ -270,6 +270,7 @@ test('menu Modello predefinito: salva, ripristina e normalizza con il reader e i
 
 test('Preventivo da Documento: dal callback dei chunk al provider cambia solo model', async () => {
   const source = fs.readFileSync(path.join(app, 'api/prezzi/analisi-ai/route.ts'), 'utf8')
+  const misure = []
   const calls = { provider: 0, auth: 0 }, richieste = [], batch = api.preparaInputStimeDocumento([voce()], [])
   class Provider {
     constructor(options) { assert.equal(options.maxRetries, 0); assert.equal(options.timeout,150000) }
@@ -286,6 +287,9 @@ test('Preventivo da Documento: dal callback dei chunk al provider cambia solo mo
   const m = { exports: {} }, env = { OPENAI_API_KEY: 'test-only-not-a-real-key' }
   const req = id => {
     if (id === 'openai') return { default: Provider }
+    if (id === '../../../../lib/misuraAI.server') return {
+      misuraAI: utente => risposta => misure.push([utente, risposta.status]),
+    }
     if (id.endsWith('supabaseClient')) return { supabase: { auth: { getUser: async token => { calls.auth++; return { data: { user: token === 'valid' ? { id: 'test-user' } : null }, error: null } } } } }
     if (id.endsWith('stima-documento-ai')) return api
     if (id.endsWith('lib/modelloAi')) return modelli
@@ -321,10 +325,12 @@ test('Preventivo da Documento: dal callback dei chunk al provider cambia solo mo
   delete env.OPENAI_API_KEY
   const failed = await (await m.exports.POST(request('valid'))).json()
   assert(failed.errore); assert.equal(failed.stime.length, 0); assert.equal(calls.provider, 4)
+  assert.deepEqual(misure, Array.from({ length: 4 }, () => ['test-user', 'completed']))
 })
 
 test('selettore: orchestrazione, validator e altri percorsi AI restano quelli del candidato A/B', () => {
-  const parent = 'ab49e7b0e9290cd670b5284a6cc693810d8ed7df', root = path.dirname(app)
+  const parent = 'ab49e7b0e9290cd670b5284a6cc693810d8ed7df'
+  const selettore = '0aedde250e21a856880433012848544ea2406447'
   for (const f of [
     'api/analizza-rapportino/route.ts', 'api/analizza-nota-ai/route.ts', 'api/varianti/osservatore/route.ts',
     'api/genera-preventivo-ai/route.ts', 'api/migliora-voce-ai/route.ts', 'api/prezzi/web/route.ts',
@@ -333,8 +339,9 @@ test('selettore: orchestrazione, validator e altri percorsi AI restano quelli de
     'engines/price-resolution/perimetro-prestazione.ts', 'engines/price-resolution/negazioni-prestazione.ts',
     'engines/price-resolution/coerenza-semantica.ts',
   ]) {
-    const prima = execFileSync('git', ['show', parent + ':app/' + f], {cwd:root,encoding:'utf8'})
-    assert.equal(fs.readFileSync(path.join(app, f), 'utf8').replace(/\r\n/g,'\n'), prima.replace(/\r\n/g,'\n'), f)
+    const file = 'app/' + f
+    assert.equal(versione(selettore, file), versione(parent, file), file)
+    verificaOggi(file)
   }
 })
 
