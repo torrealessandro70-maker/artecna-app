@@ -5,6 +5,7 @@ import { CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, MousePointer2, 
 import type { Area } from './PulsanteGuida'
 import { esempiG3 } from './esempiG3'
 import { esempiG4, maturatoEsempio, avanzamento } from './esempiG4'
+import { esempiPiani } from './esempiPiani'
 import './esercitazione.css'
 
 type Props = { area: Area; automatico: boolean; onFine: () => void }
@@ -40,6 +41,7 @@ const salva: Passaggio = {
 const percorsi: Record<Area, Passaggio[]> = {
   ...esempiG3,
   ...esempiG4,
+  ...esempiPiani,
   agenda: [
     { schermata: 'Agenda', titolo: 'Apri la scheda completa', comando: 'Apri in Attività',
       dati: [['Attività', lavoro], ['Cantiere', cantiere], ['Responsabile', 'Luca'], ['Orario', turno]],
@@ -133,6 +135,8 @@ const risultati: Record<Area, string> = {
   varianti: 'La variante Battiscopa è in bozza. Il contratto e il SAL restano invariati.',
   sal: 'SAL maturato di esempio · '+maturatoEsempio(avanzamento)+' per 12 m² di pavimento. Gli incassi si verificano a parte.',
   preventivi: 'Il preventivo di esempio per i 24 m² del terrazzo ammonta a 600,00 €.',
+  pos: 'Hai provato a descrivere una fase e a ritrovare i controlli aperti. Il POS di esempio resta una bozza da verificare.',
+  pimus: 'Hai provato a confrontare i riferimenti del ponteggio e del disegno. Il PiMUS di esempio resta una bozza da verificare.',
 }
 
 function Simulazione({ area, automatico, onFine }: Props) {
@@ -263,7 +267,8 @@ function Simulazione({ area, automatico, onFine }: Props) {
       </span>}
     </div>
     {errore && <p className="ges-errore" role="alert">Per questa prova usa «{passo.risposta}»{passo.campo === 'durata' ? ' h' : passo.campo === 'pausa' ? ' minuti' : ''}.</p>}
-    <div className="ges-nota">Simulazione con dati di esempio. Nessun salvataggio reale.</div>
+    <div className="ges-nota">Simulazione con dati di esempio. Nessun salvataggio reale.
+      {(area === 'pos' || area === 'pimus') && ' Nessun invio all’AI.'}</div>
     <div className="ges-nav">
       <button type="button" disabled={!indice} onClick={() => vai(indice - 1)}><ChevronLeft size={16} aria-hidden="true" />Indietro</button>
       {auto && <button type="button" onClick={() => setFermo(!fermo)}>{fermo

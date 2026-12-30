@@ -93,7 +93,7 @@ export default function SullaPagina({ partenza, fine }: Props) {
       if(!nuovo){
         // Durante il passaggio da Agenda ad Attività la scheda può essere in caricamento.
         const area=document.querySelector<HTMLElement>('[data-nav-item][aria-current="page"]')?.dataset.navItem
-        if(area && !['agenda','attivita','rapportini','sopralluoghi','quaderno','creaPreventivo','registro','elenco','scheda','economia','analisi','fascicolo'].includes(area))fine()
+        if(area && !['agenda','attivita','rapportini','sopralluoghi','quaderno','creaPreventivo','creaPos','creaPimus','registro','elenco','scheda','economia','analisi','fascicolo'].includes(area))fine()
         else if(!attesa)attesa=window.setTimeout(fine,5000)
         return
       }
@@ -109,7 +109,10 @@ export default function SullaPagina({ partenza, fine }: Props) {
         if (origine && attuale.passo) {
           const qui=prossimi.indexOf(origine)
           if (qui>=0) {
-            const indice=attuale.passo==='prossimo'?seguente(prossimi,qui):qui
+            // Il selettore del piano resta montato mentre vengono lette le fonti.
+            const pianoCaricato = (nuovo.dataset.guidaScope==='pos' || nuovo.dataset.guidaScope==='pimus')
+              && qui===0 && attuale.nodi.length===1 && prossimi.length>1
+            const indice=attuale.passo==='prossimo'||pianoCaricato?seguente(prossimi,qui):qui
             return {ambito:nuovo,nodi:prossimi,indice,origine,passo:indice===qui?'campo':'prossimo'}
           }
         }

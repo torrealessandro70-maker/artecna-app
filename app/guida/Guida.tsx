@@ -46,6 +46,10 @@ function Pannello({area,contesto,origine,chiudi}:Props){
   const [esplora,impostaEsplora]=useState(inizio)
   const [sezione,cambia]=useState<Area>(corrente??'agenda')
   const qui=corrente===sezione && ambito?.isConnected ? ambito : null
+  const piano=sezione==='pos'||sezione==='pimus'
+  // Senza una scheda caricata c'è solo il selettore del cantiere. La
+  // dimostrazione completa può partire subito con il cantiere di esempio.
+  const soloEsempio=piano && qui && !qui.querySelector('[data-guida="po-fonti"],[data-guida="pi-fonti"]')
   const superficie=esplora ? home : qui
   const diretta=modo==='diretta' && superficie
   const inFinestra=modo!=='pagina' && modo!=='esplora'
@@ -108,8 +112,10 @@ function Pannello({area,contesto,origine,chiudi}:Props){
             testo={qui?istruzioni:'Consulta l’elenco dei comandi della sezione.'}/>
           <Opzione icona={<Route/>} nome="Guidami" apri={()=>apri(qui?'scegli':'prova')}
             testo={qui?'Compila i campi della pagina con i suggerimenti della guida o esercitati con un esempio.':'Esercitati passo per passo con dati di esempio.'}/>
-          <Opzione icona={<CirclePlay/>} nome="Mostrami" apri={()=>apri(qui?'diretta':'mostra')}
-            testo={qui?'Segui il cursore sulla pagina aperta. I campi mostrano dati di esempio senza modifiche né salvataggi.':'Segui il cursore in una dimostrazione con dati di esempio.'}/>
+          <Opzione icona={<CirclePlay/>} nome="Mostrami" apri={()=>apri(qui && !soloEsempio?'diretta':'mostra')}
+            testo={soloEsempio?'Guarda l’esempio completo. Per seguire il cursore sulla tua scheda, seleziona prima il cantiere.':
+              qui && piano?'Segui il cursore sulla scheda aperta o scegli «Esempio completo». Nessun salvataggio o invio all’AI.':
+              qui?'Segui il cursore sulla pagina aperta. I campi mostrano dati di esempio senza modifiche né salvataggi.':'Segui il cursore in una dimostrazione con dati di esempio.'}/>
         </div>
         {!qui&&<p className="g-nota">Per il supporto sui comandi reali apri «{percorsoMenu(sezione)}» e premi «? Guida».</p>}
         </>}

@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type ComponentType } from 'react'
 import { createPortal } from 'react-dom'
 import { CircleHelp } from 'lucide-react'
 
-export type Area = 'agenda' | 'attivita' | 'rapportini' | 'sopralluoghi' | 'quaderno' | 'preventivi' | 'cantieri' | 'varianti' | 'sal'
+export type Area = 'agenda' | 'attivita' | 'rapportini' | 'sopralluoghi' | 'quaderno' | 'preventivi' | 'cantieri' | 'varianti' | 'sal' | 'pos' | 'pimus'
 export type Origine = { area?: Area; contesto?: string }
 export type Richiesta = Origine & { origine: HTMLButtonElement }
 type Props = Richiesta & { chiudi: () => void }
@@ -12,6 +12,7 @@ type Props = Richiesta & { chiudi: () => void }
 const areaPerTitolo: Record<string, Area | undefined> = {
   Agenda: 'agenda', Attività: 'attivita', Rapportini: 'rapportini',
   Sopralluoghi: 'sopralluoghi', Quaderno: 'quaderno', 'Crea preventivo': 'preventivi',
+  'Crea POS': 'pos', 'Crea PiMUS': 'pimus',
 }
 const evento = 'artecna-apri-guida'
 

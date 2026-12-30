@@ -23,6 +23,7 @@ type Props = {
 
 export default function AssistentePiani({ tipo, utenteId, dati, proposte, occupato, aggiorna, esegui }: Props) {
   const [avvio, leggo] = useState('')
+  const guida = tipo === 'pos' ? 'po-' : 'pi-'
   const [esiti, mostra] = useState<string[]>([])
   const [passo, vai] = useState('')
   const [risposta, scrivi] = useState('')
@@ -113,10 +114,12 @@ export default function AssistentePiani({ tipo, utenteId, dati, proposte, occupa
       <span className={css.stato}>{voci.length - vuoti.length} campi compilati · {proposti.length} con suggerimenti</span>
     </div>
     <ModelloPiani tipo={tipo} utenteId={utenteId} dati={dati} occupato={occupato} esegui={esegui} aggiorna={aggiorna} />
-    <FileDropZone title="Importa documenti" accept=".pdf,.docx,.txt,.jpg,.jpeg,.png,.webp" disabled={occupato}
-      onFiles={files => void esegui(() => importa(files), 'Non ho potuto leggere i documenti. Riprova.')}>
-      <p className={css.nota}>Per i documenti di questo cantiere, come PSC, nomine, libretto, POS o PiMUS. PDF, Word DOCX, TXT e immagini JPG, PNG e WebP fino a 15 MB ciascuno. I file vengono letti sul dispositivo e restano fuori dall’AI.</p>
-    </FileDropZone>
+    <div data-guida={guida + 'documenti'}>
+      <FileDropZone title="Importa documenti" accept=".pdf,.docx,.txt,.jpg,.jpeg,.png,.webp" disabled={occupato}
+        onFiles={files => void esegui(() => importa(files), 'Non ho potuto leggere i documenti. Riprova.')}>
+        <p className={css.nota}>Per i documenti di questo cantiere, come PSC, nomine, libretto, POS o PiMUS. PDF, Word DOCX, TXT e immagini JPG, PNG e WebP fino a 15 MB ciascuno. I file vengono letti sul dispositivo e restano fuori dall’AI.</p>
+      </FileDropZone>
+    </div>
     <div role="status">{avvio || esiti.map((n, i) => <p className={css.avvisi} key={i}>{n}</p>)}</div>
     {letture.map((d, i) => <div key={i} className={css.documento}>
       <div className={css.riga}>
@@ -130,7 +133,7 @@ export default function AssistentePiani({ tipo, utenteId, dati, proposte, occupa
     </div>)}
     <p>Nei campi vuoti fai doppio clic sul testo grigio o premi <strong>Usa</strong>. Solo i dati confermati entrano nel documento. Verifica le proposte sulle fonti originali.</p>
     {proposti.length > 0 && <details open={letture.length > 0}>
-      <summary>Suggerimenti da confermare ({proposti.length})</summary>
+      <summary data-guida={guida + 'suggerimenti'}>Suggerimenti da confermare ({proposti.length})</summary>
       {multiplo && <p>Controlla i valori sui documenti e togli la spunta a quelli che vuoi lasciare in sospeso. I campi già compilati e i valori discordanti sono esclusi.</p>}
       {proposti.map(v => <div key={v.k} className={css.voce}>
         {multiplo && insieme[v.k] ? <label className={css.spunta}>
@@ -140,10 +143,10 @@ export default function AssistentePiani({ tipo, utenteId, dati, proposte, occupa
         </label> : <strong>{v.nome}</strong>}
         {proposte[v.k].map((p, i) => <div key={i} className={css.riga}>
           <div className={css.estratto}><span className={css.nota}>{p.fonte}</span><p className={css.testo}>{p.valore}</p></div>
-          <button type="button" disabled={occupato} aria-label={'Usa per ' + v.nome} onClick={() => inserisci(v.k, p.valore)}>Usa</button>
+          <button data-guida={guida + 'usa'} type="button" disabled={occupato} aria-label={'Usa per ' + v.nome} onClick={() => inserisci(v.k, p.valore)}>Usa</button>
         </div>)}
       </div>)}
-      {multiplo && <button type="button" className={css.primario} disabled={occupato || !numero} onClick={() => {
+      {multiplo && <button data-guida={guida + 'selezionati'} type="button" className={css.primario} disabled={occupato || !numero} onClick={() => {
         aggiorna({ campi: { ...dati.campi, ...inseribili } })
         escludi([])
         inizia()
@@ -151,35 +154,35 @@ export default function AssistentePiani({ tipo, utenteId, dati, proposte, occupa
       }}>Inserisci dati selezionati ({numero})</button>}
     </details>}
     {diversi.length > 0 && <details className={css.avvisi}>
-      <summary>Dati diversi da quelli compilati ({diversi.length})</summary>
+      <summary data-guida={guida + 'diversi'}>Dati diversi da quelli compilati ({diversi.length})</summary>
       {diversi.map(v => <div key={v.k} className={css.voce}>
         <strong>{v.nome}</strong>
         <p className={css.testo}>Nel piano · {v.valore}</p>
         {proposte[v.k].map((p, i) => <div key={i} className={css.riga}>
           <div className={css.estratto}><span className={css.nota}>{p.fonte}</span><p className={css.testo}>{p.valore}</p></div>
-          <button type="button" disabled={occupato} onClick={() => inserisci(v.k, p.valore)}>Sostituisci</button>
+          <button data-guida={guida + 'sostituisci'} type="button" disabled={occupato} onClick={() => inserisci(v.k, p.valore)}>Sostituisci</button>
         </div>)}
       </div>)}
     </details>}
     {!attuale && vuoti.length > 0 && <div className={css.azioni}>
-      <button type="button" disabled={occupato} onClick={() => inizia(vuoti[0].id)}><ListChecks />Completa i campi</button>
+      <button data-guida={guida + 'completa'} type="button" disabled={occupato} onClick={() => inizia(vuoti[0].id)}><ListChecks />Completa i campi</button>
       <span className={css.nota}>Rispondi a una domanda per volta. Puoi saltare quelle non pertinenti.</span>
     </div>}
     {attuale && <div className={css.proposta}>
       <div className={css.riga}><strong>{attuale.titolo}</strong><span>{vuoti.length} campi vuoti</span></div>
       <label>{domanda(attuale.k, attuale.nome)}
-        <textarea rows={3} value={risposta} disabled={occupato}
+        <textarea data-guida={guida + 'risposta'} rows={3} value={risposta} disabled={occupato}
           placeholder={suggerite.length === 1 ? suggerite[0].valore : 'Scrivi la risposta o salta la domanda'}
           onDoubleClick={() => { if (!risposta && suggerite.length === 1) avanti(suggerite[0].valore) }}
           onChange={e => scrivi(e.target.value)} />
       </label>
       {suggerite.map((p, i) => <div key={i} className={css.riga}>
         <div className={css.estratto}><span className={css.nota}>{p.fonte}</span><p className={css.testo}>{p.valore}</p></div>
-        <button type="button" disabled={occupato} onClick={() => avanti(p.valore)}>Usa e continua</button>
+        <button data-guida={guida + 'usa-continua'} type="button" disabled={occupato} onClick={() => avanti(p.valore)}>Usa e continua</button>
       </div>)}
       <div className={css.azioni}>
-        <button type="button" disabled={occupato} onClick={() => avanti(risposta)}>{risposta.trim() ? 'Conferma e continua' : 'Salta'}<ChevronRight /></button>
-        <button type="button" disabled={occupato} onClick={() => inizia()}>Chiudi domande</button>
+        <button data-guida={guida + 'continua'} type="button" disabled={occupato} onClick={() => avanti(risposta)}>{risposta.trim() ? 'Conferma e continua' : 'Salta'}<ChevronRight /></button>
+        <button data-guida={guida + 'chiudi-domande'} type="button" disabled={occupato} onClick={() => inizia()}>Chiudi domande</button>
       </div>
     </div>}
   </section>

@@ -48,6 +48,7 @@ function Piano({ attivo, utenteId, tipo, cantieri, db, chiudi, altro, comunica }
   const [occupato, occupa] = useState(false)
   const attiva = attivo === tipo
   const sigla = tipo === 'pos' ? 'POS' : 'PiMUS'
+  const guida = tipo === 'pos' ? 'po-' : 'pi-'
   const elenco = cantieri.filter(c => c.id && c.destinazione_amministrativa !== 'archivio_acquisti_personali')
     .sort((a, b) => a.nome.localeCompare(b.nome, 'it'))
   const sito = elenco.find(c => c.id === id)
@@ -64,11 +65,11 @@ function Piano({ attivo, utenteId, tipo, cantieri, db, chiudi, altro, comunica }
   if (!attiva && !sito) return null
   return <VistaOperativa visibile={attiva} titolo={'Crea ' + sigla} contesto={titoli[tipo]}
     icona="ClipboardList" onChiudi={chiudi} etichettaRitorno="Torna alla Home">
-    <div className={css.piano}>
+    <div className={css.piano} data-guida-scope={tipo}>
       <div className={css.carta}>
         <div className={css.azioni}>
           <label className={css.selettore}>Seleziona il cantiere
-            <select aria-label="Seleziona il cantiere" value={sito ? id : ''} disabled={occupato} onChange={e => {
+            <select data-guida={guida + 'cantiere'} aria-label="Seleziona il cantiere" value={sito ? id : ''} disabled={occupato} onChange={e => {
               if (sostituisci()) { seleziona(e.target.value); modifica(false); proteggi(false) }
             }}>
               <option value="">Scegli dall’elenco…</option>
@@ -77,7 +78,7 @@ function Piano({ attivo, utenteId, tipo, cantieri, db, chiudi, altro, comunica }
               </option>)}
             </select>
           </label>
-          {sito && <button type="button" disabled={occupato} onClick={() => {
+          {sito && <button data-guida={guida + 'ricarica'} type="button" disabled={occupato} onClick={() => {
             if (sostituisci()) { modifica(false); proteggi(false); aggiorna(n => n + 1) }
           }}><RefreshCw />Ricarica dati</button>}
         </div>
@@ -101,6 +102,7 @@ function Editor({ db, tipo, proteggi, attiva, utenteId, sito, id, sigla, modific
   // Il componente è legato alla chiave utente, tipo e cantiere. Un aggiornamento
   // dell'elenco generale non deve sovrascrivere una bozza in lavorazione.
   const origine = useRef(sito)
+  const guida = tipo === 'pos' ? 'po-' : 'pi-'
   const [fonti, impostaFonti] = useState<FontiPiano | null>(null)
   const [bozza, impostaBozza] = useState<Bozza | null>(null)
   const [errore, segnala] = useState('')
@@ -226,15 +228,15 @@ function Editor({ db, tipo, proteggi, attiva, utenteId, sito, id, sigla, modific
   return <>
     <div className={css.carta}>
       <div className={css.riga}>
-        <h3>{copia ? 'Copia locale' : 'Dati raccolti'} · {fonti.fonti.length} fonti</h3>
+        <h3 data-guida={guida + 'fonti'}>{copia ? 'Copia locale' : 'Dati raccolti'} · {fonti.fonti.length} fonti</h3>
         <span className={css.stato}>{esame.pronto ? 'Piano pronto per la verifica del tecnico' : 'In preparazione · ' + controlliAperti + ' controlli aperti'}</span>
-        <button type="button" onClick={() => document.getElementById('controlli-' + tipo)?.focus()}>
+        <button data-guida={guida + 'vai-controlli'} type="button" onClick={() => document.getElementById('controlli-' + tipo)?.focus()}>
           {esame.pronto ? 'Rivedi i riscontri' : 'Vai ai controlli'}
         </button>
       </div>
       <p>{fonti.fonti.join(' · ')}</p>
       {fonti.avvisi.length > 0 && <details className={css.avvisi} open={!esame.pronto}>
-        <summary>{esame.pronto ? 'Avvisi esaminati' : 'Punti da verificare'} ({fonti.avvisi.length})</summary>
+        <summary data-guida={guida + 'avvisi'}>{esame.pronto ? 'Avvisi esaminati' : 'Punti da verificare'} ({fonti.avvisi.length})</summary>
         <ul>{fonti.avvisi.map((a, i) => <li key={i}>{a}</li>)}</ul>
       </details>}
       <p className={css.nota}>{tipo === 'pos'
@@ -263,19 +265,19 @@ function Editor({ db, tipo, proteggi, attiva, utenteId, sito, id, sigla, modific
       {aggiunta && !dati.proposta && <div className={css.proposta}>
         <p>{aggiunta}</p>
         <div className={css.azioni}>
-          <button type="button" disabled={occupato || testoIntegrato.length > 16000}
+          <button data-guida={guida + 'integra'} type="button" disabled={occupato || testoIntegrato.length > 16000}
             onClick={() => aggiorna({ tecnico: testoIntegrato })}>Aggiungi al testo tecnico</button>
         </div>
       </div>}
       <label>Testo tecnico per l’AI
-        <textarea rows={5} maxLength={16000} disabled={occupato || !!dati.proposta} value={dati.tecnico}
+        <textarea data-guida={guida + 'tecnico'} rows={5} maxLength={16000} disabled={occupato || !!dati.proposta} value={dati.tecnico}
           placeholder={tipo === 'pos' ? 'Indica attività, fasi, macchine e interferenze note…' : 'Indica le caratteristiche documentate del ponteggio e dell’area…'}
           onChange={e => aggiorna({ tecnico: e.target.value })} />
       </label>
-      <FotoPiani db={db} id={id} utenteId={utenteId} foto={foto} cambia={cambiaFoto} conferma={conferma}
+      <FotoPiani guida={guida} db={db} id={id} utenteId={utenteId} foto={foto} cambia={cambiaFoto} conferma={conferma}
         confermaInvio={confermaInvio} occupato={occupato || !!dati.proposta} esegui={esegui} />
       <div className={css.riga}>
-        <button type="button" className={css.primario} disabled={occupato || !!dati.proposta || (foto.length ? !conferma : !dati.tecnico.trim()) || dati.tecnico.length > 16000}
+        <button data-guida={guida + 'genera'} type="button" className={css.primario} disabled={occupato || !!dati.proposta || (foto.length ? !conferma : !dati.tecnico.trim()) || dati.tecnico.length > 16000}
           onClick={() => esegui(prepara, 'Generazione non riuscita. La scheda è intatta. Riprova o prosegui a mano.')}>
           <Sparkles />{generando ? 'Preparo la bozza…' : 'Prepara bozza con AI'}
         </button>
@@ -285,19 +287,19 @@ function Editor({ db, tipo, proteggi, attiva, utenteId, sito, id, sigla, modific
         <h4>Proposta AI da rivedere</h4>
         <p className={css.testo}>{dati.proposta}</p>
         <div className={css.azioni}>
-          <button type="button" className={css.primario} disabled={occupato} onClick={() => {
+          <button data-guida={guida + 'inserisci'} type="button" className={css.primario} disabled={occupato} onClick={() => {
             if (dati.campi.redazione && !window.confirm('Sostituire la sintesi già inserita, comprese le tue modifiche?')) return
             aggiorna({ campi: { ...dati.campi, redazione: dati.proposta }, proposta: '' })
             informa('Sintesi inserita. Puoi modificarla prima di esportare.')
           }}>Inserisci nella bozza</button>
-          <button type="button" disabled={occupato} onClick={() => aggiorna({ proposta: '' })}>Scarta proposta</button>
+          <button data-guida={guida + 'scarta'} type="button" disabled={occupato} onClick={() => aggiorna({ proposta: '' })}>Scarta proposta</button>
         </div>
       </div>}
       {dati.campi.redazione !== undefined && <label>Sintesi tecnica da verificare
         {/^\s*Verifiche aperte\s*$/im.test(dati.campi.redazione) && <span className={css.nota}>
           Risolvi i quesiti e sostituisci la sezione «Verifiche aperte» con gli esiti prima di presentare il piano.
         </span>}
-        <textarea rows={12} value={dati.campi.redazione} disabled={occupato}
+        <textarea data-guida={guida + 'sintesi'} rows={12} value={dati.campi.redazione} disabled={occupato}
           onChange={e => aggiornaCampi({ redazione: e.target.value })} />
       </label>}
       {errore && <p role="alert" className={css.avvisi}>{errore}</p>}
@@ -311,32 +313,32 @@ function Editor({ db, tipo, proteggi, attiva, utenteId, sito, id, sigla, modific
       </div>
       <p>Salva una copia JSON per riprendere il lavoro. Per riaprirla seleziona lo stesso cantiere e lo stesso piano. Il file contiene dati personali.</p>
       <div className={css.azioni}>
-        <button type="button" disabled={occupato} onClick={() => esegui(salva, 'Salvataggio non riuscito. Verifica le dimensioni della bozza (massimo 5 MB).')}><Save />Salva bozza</button>
+        <button data-guida={guida + 'salva'} type="button" disabled={occupato} onClick={() => esegui(salva, 'Salvataggio non riuscito. Verifica le dimensioni della bozza (massimo 5 MB).')}><Save />Salva bozza</button>
         <input hidden ref={file} type="file" accept=".json,application/json" aria-label="File della bozza" onChange={e => {
           const f = e.target.files?.[0]
           e.target.value = ''
           if (f) void esegui(() => apri(f), 'File non valido. Usa una bozza dello stesso cantiere e dello stesso piano, fino a 5 MB.')
         }} />
-        <button type="button" disabled={occupato} onClick={() => file.current?.click()}><FolderOpen />Apri bozza</button>
+        <button data-guida={guida + 'apri'} type="button" disabled={occupato} onClick={() => file.current?.click()}><FolderOpen />Apri bozza</button>
       </div>
-      {schede[tipo].map((s, i) => <Gruppo key={s.titolo} scheda={s} dati={dati.campi} aggiorna={aggiornaCampi}
+      {schede[tipo].map((s, i) => <Gruppo key={s.titolo} guida={guida} scheda={s} dati={dati.campi} aggiorna={aggiornaCampi}
         iniziale={i === 0} bloccato={occupato} proposte={proposte} />)}
       {tipo === 'pos' && <>
         {previste.length > 0 && previste.length <= 100 && dati.fasi.length === 1 &&
           !Object.values(dati.fasi[0]).some(v => v.trim()) &&
           <div className={css.azioni}>
-            <button type="button" disabled={occupato} onClick={() => aggiorna({ fasi: previste.map(attivita => ({ attivita })) })}>
+            <button data-guida="po-crea-fasi" type="button" disabled={occupato} onClick={() => aggiorna({ fasi: previste.map(attivita => ({ attivita })) })}>
               Crea fasi dalle lavorazioni ({previste.length})
             </button>
             <span className={css.nota}>Una fase per voce. Controlla attività, rischi e misure.</span>
           </div>}
-        {dati.fasi.map((valori, i) => <Gruppo key={i} scheda={{ ...fase, titolo: fase.titolo + ' ' + (i + 1) }}
+        {dati.fasi.map((valori, i) => <Gruppo key={i} guida={guida} faseDiLavoro scheda={{ ...fase, titolo: fase.titolo + ' ' + (i + 1) }}
           dati={valori} iniziale={i > 0 && i === dati.fasi.length - 1} bloccato={occupato}
           aggiorna={v => aggiorna({ fasi: dati.fasi.map((f, j) => i === j ? { ...f, ...v } : f) })}
           rimuovi={dati.fasi.length > 1 ? () => {
             if (window.confirm('Eliminare questa fase dalla bozza?')) aggiorna({ fasi: dati.fasi.filter((_, j) => j !== i) })
           } : undefined} />)}
-        <button type="button" disabled={occupato || dati.fasi.length >= 100}
+        <button data-guida="po-aggiungi-fase" type="button" disabled={occupato || dati.fasi.length >= 100}
           onClick={() => aggiorna({ fasi: [...dati.fasi, {}] })}>+ Aggiungi fase</button>
       </>}
     </div>
@@ -348,7 +350,7 @@ function Editor({ db, tipo, proteggi, attiva, utenteId, sito, id, sigla, modific
 
     <div className={css.carta}>
       <details>
-        <summary>Anteprima del documento</summary>
+        <summary data-guida={guida + 'anteprima'}>Anteprima del documento</summary>
         {documentoAttuale.sezioni.map(s => <div key={s.titolo}>
           <h4>{s.titolo}</h4>
           {s.righe.map((r, i) => <p key={i} className={css.testo}><strong>{r.etichetta}</strong>{'\n'}{r.valore.trim() || 'Da completare'}</p>)}
@@ -356,26 +358,28 @@ function Editor({ db, tipo, proteggi, attiva, utenteId, sito, id, sigla, modific
       </details>
       <p>{dati.proposta ? 'Inserisci o scarta la proposta AI prima di esportare.' : esame.pronto ? 'Il documento include i riscontri confermati.' : 'La stampa riepiloga anche i controlli ancora aperti.'}</p>
       <div className={css.azioni}>
-        <button type="button" disabled={occupato || !!dati.proposta} onClick={() => esegui(() => scaricaWord(documentoAttuale), 'Download Word non riuscito. Riprova.')}><Download />Scarica Word</button>
-        <button type="button" disabled={occupato || !!dati.proposta} onClick={() => esegui(async () => stampaPiano(documentoAttuale), 'Consenti l’apertura della finestra di stampa e riprova.')}><Printer />Stampa / Salva PDF</button>
+        <button data-guida={guida + 'word'} type="button" disabled={occupato || !!dati.proposta} onClick={() => esegui(() => scaricaWord(documentoAttuale), 'Download Word non riuscito. Riprova.')}><Download />Scarica Word</button>
+        <button data-guida={guida + 'stampa'} type="button" disabled={occupato || !!dati.proposta} onClick={() => esegui(async () => stampaPiano(documentoAttuale), 'Consenti l’apertura della finestra di stampa e riprova.')}><Printer />Stampa / Salva PDF</button>
       </div>
       {errore && <p className={css.avvisi}>{errore}</p>}
     </div>
   </>
 }
 
-function Gruppo({ scheda, dati, aggiorna, bloccato, iniziale, rimuovi, proposte = {} }: {
-  proposte?: Proposte
+function Gruppo({ guida, faseDiLavoro, scheda, dati, aggiorna, bloccato, iniziale, rimuovi, proposte = {} }: {
+  guida: string, faseDiLavoro?: boolean, proposte?: Proposte
   scheda: Scheda, dati: Campi, aggiorna: (v: Campi) => void, bloccato: boolean, iniziale: boolean, rimuovi?: () => void
 }) {
   const presenti = scheda.campi.filter(([k]) => dati[k]?.trim()).length
-  return <details className={css.gruppo} open={iniziale}>
-    <summary><FileText /> {scheda.titolo} <span className={css.nota}> · {presenti}/{scheda.campi.length} campi compilati</span></summary>
+  const gruppo = faseDiLavoro ? 'fase' : scheda.campi[0][0]
+  return <details className={css.gruppo} open={iniziale} data-guida-gruppo={faseDiLavoro || undefined}>
+    <summary data-guida={guida + 'gruppo-' + gruppo}><FileText /> {scheda.titolo} <span className={css.nota}> · {presenti}/{scheda.campi.length} campi compilati</span></summary>
     <div className={css.griglia}>
       {scheda.campi.map(([k, nome, lungo]) => {
         const opzioni = !dati[k]?.trim() ? proposte[k] || [] : []
         const unico = opzioni.length === 1 ? opzioni[0] : undefined
         const attributi = {
+          'data-guida': guida + (faseDiLavoro ? 'fase-' + k : k === 'cantiere' ? 'nome-cantiere' : k),
           disabled: bloccato, value: dati[k] || '', 'aria-label': nome,
           placeholder: unico?.valore || (opzioni.length ? 'Più valori disponibili. Scegline uno.' : domanda(k, nome)),
           title: unico ? 'Doppio clic per usare il dato da ' + unico.fonte : domanda(k, nome),
@@ -393,11 +397,11 @@ function Gruppo({ scheda, dati, aggiorna, bloccato, iniziale, rimuovi, proposte 
               <span className={css.nota}>{p.fonte}</span>
               {(!unico || p.valore.length > 42) && <details><summary>Vedi il dato</summary><p className={css.testo}>{p.valore}</p></details>}
             </div>
-            <button type="button" disabled={bloccato} onClick={() => aggiorna({ [k]: p.valore })}>Usa</button>
+            <button data-guida={guida + 'usa'} type="button" disabled={bloccato} onClick={() => aggiorna({ [k]: p.valore })}>Usa</button>
           </div>)}
         </div>
       })}
-      {rimuovi && <button type="button" disabled={bloccato} onClick={rimuovi}>Elimina fase</button>}
+      {rimuovi && <button data-guida="po-rimuovi-fase" type="button" disabled={bloccato} onClick={rimuovi}>Elimina fase</button>}
     </div>
   </details>
 }

@@ -35,6 +35,7 @@ const gg = (data: string) => data.split('-').reverse().join('/')
 
 export default function AttestatiPiani({ tipo, riepilogo, proteggi, verifica, id, utenteId, dati, occupato, aggiorna, esegui }: Props) {
   const [voci, imposta] = useState<Voce[]>([])
+  const guida = tipo === 'pos' ? 'po-' : 'pi-'
   const [avviso, mostra] = useState('')
   const [pendente, pendenti] = useState(false)
   const apri = useRef<HTMLInputElement>(null)
@@ -109,7 +110,7 @@ export default function AttestatiPiani({ tipo, riepilogo, proteggi, verifica, id
   }
   const confermate = voci.filter(v => v.confermata).length
   return <section className={css.carta} aria-label="Corsi e visite">
-    <h3>Corsi e visite</h3>
+    <h3 data-guida={guida + 'attestati'}>Corsi e visite</h3>
     <p>Un documento per persona e per attività. Per le visite usa solo l’attestazione destinata all’impresa, senza diagnosi o referti. Si controllano i riferimenti e le date, senza stabilire l’idoneità al lavoro.</p>
     <FileDropZone title="Importa attestati e visite" accept=".pdf,.docx,.txt,.jpg,.jpeg,.png,.webp" disabled={occupato}
       onFiles={files => void esegui(() => importa(files), 'Lettura degli attestati non riuscita.')} />
@@ -120,8 +121,8 @@ export default function AttestatiPiani({ tipo, riepilogo, proteggi, verifica, id
         e.target.value = ''
         if (f) void esegui(() => riprendi(f), 'Registro non disponibile.')
       }} />
-      <button type="button" disabled={occupato} onClick={() => apri.current?.click()}>Apri registro riservato</button>
-      {voci.length > 0 && <button type="button" disabled={!confermate || occupato} onClick={salva}>Scarica registro riservato ({confermate})</button>}
+      <button data-guida={guida + 'apri-registro'} type="button" disabled={occupato} onClick={() => apri.current?.click()}>Apri registro riservato</button>
+      {voci.length > 0 && <button data-guida={guida + 'salva-registro'} type="button" disabled={!confermate || occupato} onClick={salva}>Scarica registro riservato ({confermate})</button>}
     </div>
     <p role="status" className={css.testo}>{avviso}</p>
     {voci.map(({ scheda: s, confermata }, i) => {
@@ -146,9 +147,9 @@ export default function AttestatiPiani({ tipo, riepilogo, proteggi, verifica, id
         </div>
         {!!avvisi.length && <ul className={css.avvisi}>{avvisi.map(a => <li key={a}>{a}</li>)}</ul>}
         <div className={css.azioni}>
-          {!confermata && <button type="button" disabled={occupato || !s.nominativo.trim() || s.tipo === 'altro'}
+          {!confermata && <button data-guida={guida + 'conferma-scheda'} type="button" disabled={occupato || !s.nominativo.trim() || s.tipo === 'altro'}
             onClick={() => cambia(i, { scheda: s, confermata: true })}>Conferma scheda</button>}
-          {confermata && s.tipo === 'corso' && <button type="button" disabled={occupato || riportato || !s.titolo || !s.data ||
+          {confermata && s.tipo === 'corso' && <button data-guida={guida + 'inserisci-corso'} type="button" disabled={occupato || riportato || !s.titolo || !s.data ||
             avvisi.some(a => /scaduto|incoerenti|futura|ambiguo|non compare|validità delle date/i.test(a))}
             onClick={() => aggiorna({ [k]: [dati.campi[k], riferimento].filter(Boolean).join('\n') })}>
             {riportato ? 'Riferimento inserito' : 'Inserisci riferimento del corso nel piano'}</button>}

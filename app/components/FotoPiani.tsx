@@ -10,6 +10,7 @@ import FileDropZone from './FileDropZone'
 import css from './PianiSicurezza.module.css'
 
 type Props = {
+  guida: string
   db: SupabaseClient
   id: string
   utenteId: string
@@ -82,7 +83,7 @@ function Archivio(props: ArchivioProps) {
   </StatoElencoFoto>
 }
 
-export default function FotoPiani({ db, id, utenteId, foto, cambia, conferma, confermaInvio, occupato, esegui }: Props) {
+export default function FotoPiani({ guida, db, id, utenteId, foto, cambia, conferma, confermaInvio, occupato, esegui }: Props) {
   const [aperto, apri] = useState(false)
   const [nota, informa] = useState('')
   const pieno = foto.length >= massimo
@@ -109,12 +110,14 @@ export default function FotoPiani({ db, id, utenteId, foto, cambia, conferma, co
   }
 
   return <section aria-label="Riferimenti visivi" className={css.voce} style={{ gap: 12 }}>
-    <FileDropZone title="Foto dei lavori" accept=".jpg,.jpeg,.png,.webp" disabled={occupato || pieno}
-      onFiles={files => void esegui(() => acquisisci(files), 'Non ho potuto preparare le foto. Riprova.')}>
-      <p className={css.nota}>Fino a 3 foto JPEG, PNG o WebP da 15 MB ciascuna. Le immagini servono solo come riferimento visivo e restano fuori dalla copia della bozza.</p>
-    </FileDropZone>
+    <div data-guida={guida + 'foto'}>
+      <FileDropZone title="Foto dei lavori" accept=".jpg,.jpeg,.png,.webp" disabled={occupato || pieno}
+        onFiles={files => void esegui(() => acquisisci(files), 'Non ho potuto preparare le foto. Riprova.')}>
+        <p className={css.nota}>Fino a 3 foto JPEG, PNG o WebP da 15 MB ciascuna. Le immagini servono solo come riferimento visivo e restano fuori dalla copia della bozza.</p>
+      </FileDropZone>
+    </div>
     <p className={css.avvisi}>Non selezionare foto con persone riconoscibili, documenti personali o sanitari, dettagli clinici o allegati dei corsi. Per i documenti di formazione usa la sezione Attestati.</p>
-    <button type="button" aria-expanded={aperto} disabled={occupato || (!aperto && pieno)} onClick={() => apri(!aperto)}>
+    <button data-guida={guida + 'archivio-foto'} type="button" aria-expanded={aperto} disabled={occupato || (!aperto && pieno)} onClick={() => apri(!aperto)}>
       {aperto ? 'Chiudi archivio foto' : 'Scegli dall’archivio del cantiere'}
     </button>
     {aperto && <Archivio key={utenteId + id} db={db} id={id} utenteId={utenteId} foto={foto} occupato={occupato}
@@ -137,7 +140,7 @@ export default function FotoPiani({ db, id, utenteId, foto, cambia, conferma, co
       </div>
       <p className={css.nota}>Controlla le anteprime. Le foto saranno inviate solo dopo la conferma, quando premi «Prepara bozza con AI».</p>
       <label className={css.spunta}>
-        <input type="checkbox" checked={conferma} disabled={occupato} onChange={e => confermaInvio(e.target.checked)} />
+        <input data-guida={guida + 'conferma-foto'} type="checkbox" checked={conferma} disabled={occupato} onChange={e => confermaInvio(e.target.checked)} />
         Confermo l’invio all’AI delle sole foto selezionate
       </label>
     </>}

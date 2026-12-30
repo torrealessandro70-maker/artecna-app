@@ -17,6 +17,16 @@ export function percorsoMostra(ambito: HTMLElement) {
     return home.flatMap(k => elenco.filter(n=>n.dataset.guida===k).slice(0,1))
   }
   const elenco = tappe(ambito)
+  // Nei piani «Guidami» segue ogni campo. La dimostrazione ripercorre i
+  // passaggi principali e approfondisce solo le sezioni che l'utente ha aperto.
+  const piano = ambito.dataset.guidaScope
+  if (piano==='pos' || piano==='pimus') {
+    const essenziali = new Set(['cantiere','documenti','suggerimenti','tecnico','genera',
+      'indirizzo','committente','impresa','gruppo-fase','fase-attivita','fase-rischi',
+      'gruppo-responsabile','fabbricante','libretto','gruppo-disegno','disegno',
+      'controlli','mancanti','anteprima','salva'])
+    return elenco.filter(n=>essenziali.has(n.dataset.guida!.slice(3)))
+  }
   const riga = elenco.find(n=>n.matches('input,textarea,select') && n.closest('tr,li,fieldset'))
   // Una riga di esempio è sufficiente anche quando la tabella contiene molte voci.
   const percorso = riga ? tappe(ambito,riga) : elenco
@@ -28,7 +38,9 @@ export function creaScene(ambito: HTMLElement) {
   return percorsoMostra(ambito).map(nodo=>{
     const chiave = nodo.dataset.guida!
     const [titolo,aiuto] = aiuti[chiave]
-    const testo = chiave==='pr-totale' || chiave==='so-totale'
+    const testo = chiave==='po-cantiere' || chiave==='pi-cantiere'
+      ? 'Controlla sempre il cantiere selezionato. «Villa Aurora» è solo un esempio. Il cursore seguirà i comandi e i campi delle sezioni già aperte.'
+      : chiave==='pr-totale' || chiave==='so-totale'
       ? 'L’esempio considera una sola voce. Per 24 m² a 25 €/m² ottieni 600,00 €. Nella tua scheda controlla la somma di tutte le voci.'
       : aiuto
     const campo = nodo.matches('input,textarea,select') ? nodo :

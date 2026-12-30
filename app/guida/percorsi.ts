@@ -7,10 +7,11 @@ import { aiutiPreventivi, passiPreventivi } from './preventivi'
 import { aiutiCantieri, passiCantieri } from './cantieri'
 import { aiutiVarianti, passiVarianti } from './varianti'
 import { aiutiSal, passiSal } from './sal'
+import { aiutiPiani, passiPiani } from './pianiSicurezza'
 import type { Area } from './PulsanteGuida'
 
 export const aiuti = { ...aiutiHome, ...aiutiAgenda, ...aiutiRapportini, ...aiutiSopralluoghi, ...aiutiQuaderno, ...aiutiPreventivi,
-  ...aiutiCantieri, ...aiutiVarianti, ...aiutiSal }
+  ...aiutiCantieri, ...aiutiVarianti, ...aiutiSal, ...aiutiPiani }
 export const sezioni: Record<Area, [string, string]> = {
   agenda: ['Agenda', 'Dall’Agenda al rapportino'],
   attivita: ['Attività', 'Pianifica il lavoro della squadra'],
@@ -21,12 +22,15 @@ export const sezioni: Record<Area, [string, string]> = {
   cantieri: ['Cantieri', 'Crea e ritrova un cantiere'],
   varianti: ['Varianti', 'Prepara una variante in bozza'],
   sal: ['SAL', 'Registra l’avanzamento dei lavori'],
+  pos: ['POS', 'Prepara la bozza del POS'],
+  pimus: ['PiMUS', 'Prepara la bozza del PiMUS'],
 }
 
 export const prefissi: Record<Area, string> = {
   agenda: 'ag-', attivita: 'at-', rapportini: 'ra-',
   sopralluoghi: 'so-', quaderno: 'qu-', preventivi: 'pr-',
   cantieri: 'ca-', varianti: 'va-', sal: 'sa-',
+  pos: 'po-', pimus: 'pi-',
 }
 
 export function areaAmbito(ambito?: HTMLElement | null) {
@@ -35,6 +39,7 @@ export function areaAmbito(ambito?: HTMLElement | null) {
 }
 
 export function percorsoMenu(area: Area) {
+  if (area === 'pos' || area === 'pimus') return 'Strumenti → Crea ' + sezioni[area][0]
   if (area === 'cantieri') return 'Cantieri → Elenco'
   if (area === 'varianti') return 'Cantieri → Scheda cantiere → Varianti'
   if (area === 'sal') return 'Cantieri → Fascicolo cantiere → SAL'
@@ -55,7 +60,7 @@ const finestre = [
 ]
 export const passi: Record<string, string[]> = {
   ...passiSopralluoghi, ...passiQuaderno, ...passiPreventivi,
-  ...passiCantieri, ...passiVarianti, ...passiSal,
+  ...passiCantieri, ...passiVarianti, ...passiSal, ...passiPiani,
   agenda: ['ag-apri', 'ag-nuova', 'ag-filtro-cantiere'],
   'ag-form': ['ag-titolo', 'ag-testo', 'ag-note', 'ag-data', 'ag-inizio', 'ag-fine', 'ag-tipo', 'ag-stato', 'ag-priorita', 'at-responsabile', 'ag-collega', 'ag-fascicolo', 'ag-salva'],
   attivita: ['at-nuova', 'at-cerca', 'at-scheda'],
@@ -79,7 +84,7 @@ export function ambitoAttivo() {
   const visibili = Array.from(document.querySelectorAll<HTMLElement>('[data-guida-scope]'))
     .filter(n => !n.closest('[inert], [hidden]') && presente(n))
   const nav = document.querySelector<HTMLElement>('[data-nav-item][aria-current="page"]')?.dataset.navItem
-  const area = nav === 'creaPreventivo' ? 'preventivi' : nav
+  const area = nav === 'creaPreventivo' ? 'preventivi' : nav === 'creaPos' ? 'pos' : nav === 'creaPimus' ? 'pimus' : nav
   for (const id of finestre) {
     const nodo = visibili.find(n => n.dataset.guidaScope === id)
     if (nodo) return nodo
@@ -107,7 +112,8 @@ export function tappe(ambito: HTMLElement, origine?: HTMLElement) {
   const chiavi = passi[ambito.dataset.guidaScope!] ?? []
   // La tappa può esistere una volta per ogni lavorazione o prestazione.
   // Una voce condizionale di un'altra riga non appartiene a quella in modifica.
-  const riga = origine?.closest(origine.dataset.guida?.startsWith('ra-') ? 'fieldset' : 'tr,li')
+  const riga = origine?.closest('[data-guida-gruppo]') ??
+    origine?.closest(origine.dataset.guida?.startsWith('ra-') ? 'fieldset' : 'tr,li')
   const gruppo = riga && ambito.contains(riga) ? riga : null
   const locali = gruppo ? elenco.filter(n => gruppo.contains(n)) : []
   const conRighe = elenco.some(n => n.dataset.guida === 'ra-operaio')
@@ -119,7 +125,7 @@ export function tappe(ambito: HTMLElement, origine?: HTMLElement) {
     const n = locali.find(x => x.dataset.guida === k) ?? elenco.find(x => {
       if (x.dataset.guida !== k) return false
       if (!gruppo) return true
-      const altra = x.closest(gruppo.tagName)
+      const altra = x.closest(gruppo.hasAttribute('data-guida-gruppo') ? '[data-guida-gruppo]' : gruppo.tagName)
       return !altra || altra.parentElement !== gruppo.parentElement
     })
     return n ? [n] : []

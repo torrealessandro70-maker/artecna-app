@@ -12,13 +12,41 @@ function modulo(nome,importati={}){
   }}).outputText,{exports,require:key=>importati[key]})
   return exports
 }
-const moduli=['agenda','rapportini','sopralluoghi','quaderno','preventivi','cantieri','varianti','sal','home']
+const moduli=['agenda','rapportini','sopralluoghi','quaderno','preventivi','cantieri','varianti','sal','home','pianiSicurezza']
 const {aiuti,passi,areaAmbito,sezioni,percorsoMenu}=modulo('percorsi',
   Object.fromEntries(moduli.map(nome=>['./'+nome,modulo(nome)])))
 const cartelle=['components','components/agenda','components/quaderno','schedule','field-workspace','quotes','cantieri','home']
 const ui=leggi('page.tsx')+' '+cartelle.flatMap(d=>fs.readdirSync('app/'+d).filter(f=>f.endsWith('.tsx')).map(f=>leggi(d+'/'+f))).join(' ')
 const riferimenti=[...ui.matchAll(/(?:data-guida=|guida:)(?:"([a-z0-9-]+)"|'([a-z0-9-]+)'|\{([^}]+)\})/g)]
   .flatMap(m=>m[1]??m[2]??Array.from(m[3].matchAll(/'((?:ag|at|ra|so|qu|pr|ca|va|sa|ho)-[a-z0-9-]+)'/g),key=>key[1]))
+// Le due schede condividono il componente, ma mostrano gruppi e campi diversi.
+// Ricaviamo i comandi attesi dalle definizioni dell'editor, indipendenti dalla guida.
+const {schede,fase}=modulo('../engines/piani-sicurezza/piano')
+const pannelli=leggi('components/PianiSicurezza.tsx')
+for(const [tipo,prefisso] of [['pos','po-'],['pimus','pi-']]){
+  for(const [,nome] of ui.matchAll(/data-guida=\{guida \+ '([a-z0-9-]+)'\}/g))riferimenti.push(prefisso+nome)
+  for(const s of schede[tipo]){
+    riferimenti.push(prefisso+'gruppo-'+s.campi[0][0])
+    for(const [k] of s.campi)riferimenti.push(prefisso+(k==='cantiere'?'nome-cantiere':k))
+  }
+}
+riferimenti.push('po-gruppo-fase',...fase.campi.map(([k])=>'po-fase-'+k))
+
+test('Le due guide dei piani riconoscono i moduli e i rispettivi campi',()=>{
+  assert.match(pannelli,/data-guida-scope=\{tipo\}/)
+  assert.match(pannelli,/'data-guida': guida \+/)
+  assert.match(pannelli,/data-guida=\{guida \+ 'gruppo-' \+ gruppo\}/)
+  for(const [tipo,prefisso,nome] of [['pos','po-','POS'],['pimus','pi-','PiMUS']]){
+    assert.equal(percorsoMenu(tipo),'Strumenti → Crea '+nome)
+    assert.equal(areaAmbito({dataset:{guidaScope:tipo}}),tipo)
+    assert.equal(passi[tipo][0],prefisso+'cantiere')
+    assert.equal(new Set(passi[tipo]).size,passi[tipo].length)
+    for(const k of passi[tipo])assert.ok(k.startsWith(prefisso) && aiuti[k],k)
+    assert.ok(passi[tipo].includes(prefisso+'salva'))
+  }
+  assert.ok(passi.pos.includes('po-fase-attivita'))
+  assert.ok(passi.pimus.includes('pi-disegno'))
+})
 
 test('Ogni comando della guida ha una spiegazione e ogni testo ha un comando',()=>{
   assert.deepEqual([...new Set(riferimenti)].sort(),Object.keys(aiuti).sort())
@@ -39,6 +67,7 @@ test('I percorsi coprono le tre sezioni e le quattro finestre',()=>{
 test('La guida identifica tutte le schede e i passaggi tra moduli',()=>{
   const chiavi=[...ui.matchAll(/data-guida-scope=(?:"([a-z0-9-]+)"|\{([^}]+)\})/g)]
     .flatMap(m=>m[1]??Array.from(m[2].matchAll(/'([a-z0-9-]+)'/g),key=>key[1]))
+  if(pannelli.includes('data-guida-scope={tipo}'))chiavi.push(...Object.keys(schede))
   assert.deepEqual([...new Set(chiavi)].sort(),Object.keys(passi).sort())
   for(const scope of chiavi){
     assert.ok(areaAmbito({dataset:{guidaScope:scope}}) in sezioni,scope)
