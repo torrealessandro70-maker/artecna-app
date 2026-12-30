@@ -1,14 +1,18 @@
 'use client'
 import type { PropostaAttivita } from '../engines/rapportini/daAttivita'
+import { gruppoHome, gruppiHome } from '../engines/economia/classificazioneCantieri'
+import type { Cantiere } from '../types'
 import './rapportinoDaAttivita.css'
 import PulsanteGuida from '../guida/PulsanteGuida'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import RapportinoDesktopEditorV1 from './RapportinoDesktopEditorV1'
+
+const ordineNomi = new Intl.Collator('it', { sensitivity: 'base', numeric: true })
 
 type Props = {
   daAttivita?: PropostaAttivita
   cantiereId?: string; data?: string; rapportinoId?: string
-  cantieri: readonly { id?: string; nome: string }[]
+  cantieri: readonly Cantiere[]
   operai: readonly { id: string; nome: string }[]
   onClose: () => void; onSaved: () => void; onLegacy: (id: string) => void
 }
@@ -49,6 +53,20 @@ function Scelta({ corrente, cantieri, altro, annulla, apri }: {
 }) {
   const [cantiereId, setCantiereId] = useState(corrente.cantiereId)
   const [data, setData] = useState(corrente.data)
+  const gruppi = useMemo(() => {
+    const inCorso: Cantiere[] = []
+    const altri: Cantiere[] = []
+    for (const c of cantieri) {
+      if (!c.id) continue
+      if (gruppoHome(c) === 'in_corso') inCorso.push(c)
+      else altri.push(c)
+    }
+    const perNome = (a: Cantiere, b: Cantiere) => ordineNomi.compare(a.nome, b.nome)
+    return [
+      { titolo: gruppiHome.in_corso, voci: inCorso.sort(perNome) },
+      { titolo: 'Altri cantieri', voci: altri.sort(perNome) },
+    ].filter(gruppo => gruppo.voci.length > 0)
+  }, [cantieri])
   const proposta = altro ? undefined : corrente.daAttivita
   const invariato = altro && cantiereId === corrente.cantiereId && data === corrente.data
   const valido = !invariato && !!cantiereId && cantieri.some(c => c.id === cantiereId) && /^\d{4}-\d{2}-\d{2}$/.test(data)
@@ -65,7 +83,9 @@ function Scelta({ corrente, cantieri, altro, annulla, apri }: {
     {altro && <p>Cambia il cantiere o la data. Se per quel giorno esiste già un rapportino del cantiere scelto, si aprirà quello.</p>}
     <label>Cantiere<select autoFocus data-guida="ra-cantiere" value={cantiereId} onChange={e => setCantiereId(e.target.value)}>
       <option value="">Seleziona Cantiere</option>
-      {cantieri.filter(c => c.id).map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+      {gruppi.map(({ titolo, voci }) => <optgroup key={titolo} label={titolo}>
+        {voci.map(c => <option key={c.id} value={c.id}>{c.nome}</option>)}
+      </optgroup>)}
     </select></label>
     <label>Data<input type="date" data-guida="ra-data" value={data} onChange={e => setData(e.target.value)} /></label>
     <button type="button" data-guida="ra-apri" disabled={!valido} onClick={() => { if (valido) apri(cantiereId, data) }}>Apri editor</button>

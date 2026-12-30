@@ -16,7 +16,7 @@ export const aiutiRapportini: Record<string, readonly [string, string]> = {
   'ra-elimina': ['Elimina rapportino', 'Avvia la rimozione del rapporto salvato. Controlla cantiere e data. Per correggere solo le ore, scegli «Modifica».'],
 
   // Scelta del giorno, passaggio da Attività e gestione del documento
-  'ra-cantiere': ['Cantiere', 'Seleziona il cantiere in cui si è svolto il lavoro. Insieme alla data identifica il rapportino della giornata.'],
+  'ra-cantiere': ['Cantiere', 'In cima trovi i cantieri in corso, come nella Home. Sotto «Altri cantieri» puoi scegliere anche un cantiere concluso per inserire una giornata arretrata. Ogni gruppo è in ordine alfabetico.'],
   'ra-data': ['Data di lavoro', 'Indica il giorno in cui la squadra ha lavorato, anche se compili il rapporto in un altro giorno.'],
   'ra-apri': ['Apri editor', 'Controlla se esiste già un rapporto per quel cantiere e giorno. Per passare a un altro rapportino, cambia almeno uno dei due campi.'],
   'ra-annulla': ['Esci dalla scelta', 'Torna al rapportino che stavi compilando senza perdere le modifiche. Alla prima apertura torni alla pagina di partenza.'],

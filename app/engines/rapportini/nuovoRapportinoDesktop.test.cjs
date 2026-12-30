@@ -19,8 +19,51 @@ function finestra(extra, conferma = () => assert.fail('Conferma inattesa')) {
   return {
     editor: () => nodes(h.render()).find(n => n.type === 'editor')?.props,
     scelta: () => nodes(h.render()).find(n => typeof n.type === 'function')?.props,
+    selettore: () => {
+      const scelta = nodes(h.render()).find(n => typeof n.type === 'function')
+      return nodes(scelta.type(scelta.props)).find(n => n.type === 'select').props
+    },
   }
 }
+
+function gruppi(selettore) {
+  return Array.from(nodes(selettore.children)).filter(n => n.type === 'optgroup').map(n => [
+    n.props.label, Array.from(nodes(n.props.children)).filter(o => o.type === 'option').map(o => o.props.value),
+  ])
+}
+
+test('Scelta cantiere come in Home, ordine italiano per gruppo e nessuna modifica alla lista originale', () => {
+  const attivo = { destinazione_amministrativa: 'cantiere_lavori', fase_lavori: 'in_corso' }
+  const elenco = Object.freeze([
+    { ...attivo, id: id(1), nome: 'Via 10' },
+    { ...attivo, id: id(2), nome: 'A', lavori_conclusi: true },
+    { ...attivo, id: id(3), nome: 'Via 2' },
+    { ...attivo, id: id(4), nome: 'B', fase_lavori: 'in_programma' },
+    { ...attivo, id: id(5), nome: 'C', destinazione_amministrativa: 'archivio_acquisti_personali' },
+    { id: id(6), nome: 'D' },
+    { ...attivo, nome: 'Senza ID' },
+    { ...attivo, id: id(7), nome: 'àlfa' },
+  ])
+  const selettore = finestra({ cantieri: elenco }).selettore()
+  assert.equal(selettore.value, id(1))
+  assert.deepEqual(gruppi(selettore), [
+    ['Cantieri in corso', [id(7), id(3), id(1)]],
+    ['Altri cantieri', [id(2), id(4), id(5), id(6)]],
+  ])
+})
+
+test('Nessun gruppo vuoto, selezione per ID anche con nomi uguali e nessuna scelta automatica', () => {
+  const omonimi = cantieri.map(c => ({ ...c, nome: 'Stesso nome' }))
+  const h = finestra({ cantieri: omonimi, cantiereId: undefined })
+  const scelta = h.selettore()
+  assert.equal(scelta.value, '')
+  assert.deepEqual(gruppi(scelta), [['Altri cantieri', [id(1), id(2)]]])
+  scelta.onChange({ target: { value: id(2) } })
+  assert.equal(h.selettore().value, id(2))
+  assert.deepEqual(gruppi(finestra({ cantieri: [] }).selettore()), [])
+  const unico = { ...cantieri[0], destinazione_amministrativa: 'cantiere_lavori', fase_lavori: 'in_corso' }
+  assert.deepEqual(gruppi(finestra({ cantieri: [unico] }).selettore()), [['Cantieri in corso', [id(1)]]])
+})
 
 test('Dallo storico a un altro cantiere e poi a un altro giorno senza riutilizzare ID o chiudere', () => {
   const h = finestra({ rapportinoId: id(3) })
