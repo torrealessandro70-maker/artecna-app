@@ -1,3 +1,5 @@
+import {originale} from './dati-skp.js'
+import {aspettoFaccia,tramaSKP} from './texture-skp.js'
 import {tagliFaccia,zonaDi} from './linea-faccia.js'
 // Orthographic solid modelling on Canvas 2D. Geometry is in metres, picking in CSS pixels.
 import { convexParts, faceNormal } from './kernel.js'
@@ -342,7 +344,7 @@ function build(c,scene,opts,styles) {
     const style=styles?.get(original.id)
     const item=style?.plain?{...original,material:null,color:style.color||original.color}:original
     if(item.kind==='mesh'||item.kind==='face'){
-      meshGeometry(item,c,style,angle,limit,faces,shadows)
+      meshGeometry(item,c,style,angle,limit,faces,shadows,scene.meta?.skp)
       continue
     }
     const floor=item.kind==='floor'
@@ -844,6 +846,7 @@ export function render(ctx,scene,camera,opts={}) {
     if(alpha<1)ctx.globalAlpha=inherited*alpha
     if(opts.xray||(!detail?.o?.glazing&&!detail?.o?.windowType&&!detail?.o?.doorType)){
       ctx.fillStyle=fill;ctx.fill()
+      if(face.skp?.immagine)tramaSKP(ctx,c,face.skp.immagine,opts.onTexture)
       // Close antialiasing gaps between coplanar patches without drawing seams.
       if(seams){ctx.strokeStyle=fill;ctx.lineWidth=.85;ctx.stroke()}
     }
@@ -881,7 +884,7 @@ export function render(ctx,scene,camera,opts={}) {
     const vs=v.map(p=>P(c,p))
     if(vs.every(p=>p.x<0)||vs.every(p=>p.y<0)||vs.every(p=>p.x>c.w)||vs.every(p=>p.y>c.h))return
     const sel=opts.selected===id||opts.selection?.has(id),over=opts.hover===id
-    const {mode,alpha=1,fadeEdges}=styles.get(id)||{}
+    const {mode,alpha=face.skp?.opacity??1,fadeEdges}=styles.get(id)||{}
     const flat=face.flat&&!['hidden','wire','xray'].includes(mode)
     const edge=sel?'#0476dd':over?'#3095dd':mode==='hidden'?'#202934':mode==='wire'?'#233c51':
       mode==='xray'?back?'#236e9a':'#155777':flat?'#39728e':c.plan?'#33495a':'#344658b5'
@@ -1089,7 +1092,8 @@ function sectionLoops(segments){
   return loops
 }
 
-function meshGeometry(item,c,style,angle,limit,faces,shadows){
+function meshGeometry(item,c,style,angle,limit,faces,shadows,catalogo){
+  const dati=!style?.plain&&originale(item,catalogo)
   const {id,color,material}=item
   const open=item.kind==='face',vertices=open?item.points:item.vertices
   const polys=open?[vertices.map((_,i)=>i)]:item.faces
@@ -1107,6 +1111,7 @@ function meshGeometry(item,c,style,angle,limit,faces,shadows){
     // used for extrusion must stay unchanged when viewing the reverse side.
     if(open&&facing<0)n={x:-n.x,y:-n.y,z:-n.z}
     const edgeOnly=open&&Math.abs(facing)<=EPS
+    const skp=dati&&aspettoFaccia(catalogo,dati,ix,open&&facing<0,loop)
     const illumination=Math.cos(angle)*n.x+Math.sin(angle)*n.y
     const light=bound(.87+.16*illumination+.17*n.z,.61,1.08)
     const edges=new Map(loop.map((p,i)=>[p,loop[(i+1)%loop.length]]))
@@ -1121,7 +1126,7 @@ function meshGeometry(item,c,style,angle,limit,faces,shadows){
         continue
       }
       const plane=edgeOnly?{edgeOnly:true}:n.z>1-EPS?{}:{n,d:planeDot(n,loop[0])}
-      faces.push({id,v,...plane,fill:tint(color,light),material,faceIndex:ix})
+      faces.push({id,v,...plane,fill:tint(skp?.color||color,light),material,faceIndex:ix,skp})
     }
   }
   if(highest>EPS&&silhouette.length)castShadow(shadows,style,{h:highest,mesh:silhouette})

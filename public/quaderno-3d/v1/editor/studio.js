@@ -1,3 +1,4 @@
+import {descrizioneSKP} from './texture-skp.js'
 import {archivio,ambito,apriVersione,pacchetto} from './archivio.js'
 import {salvaConNome} from './salva-con-nome.js'
 import {sincronizza} from './sync-sopralluogo.js'
@@ -390,7 +391,7 @@ export function studio({initial,preview,choose,validRoom}){
    const state=drawScene(),preview=parallel&&ghost?[ghost.items.at(-1).id]:batch&&ghost?batch.ids:openingSelection.length?openingSelection:keys
    const selected=preview.at(-1),selection=new Set(preview)
    const target=ghost&&drag?.snap
-   pick=render(ctx,state,cam,{...opts,pickVoids:['select','move','erase','door','window'].includes(tool),compare:phaseView==='compare',selected,hover:target?.id??marker?.id??hover,selection,face:tool==='pull'||typeof face!=='string'?face:null,hoverFace})
+   pick=render(ctx,state,cam,{...opts,onTexture:draw,pickVoids:['select','move','erase','door','window'].includes(tool),compare:phaseView==='compare',selected,hover:target?.id??marker?.id??hover,selection,face:tool==='pull'||typeof face!=='string'?face:null,hoverFace})
    const sel=find(state,selected)
    const visibleH=sel?.kind==='wall'?wallHeight(sel,state,cam,opts):sel?.h
    const pointed=tool==='pull'&&hoverFace&&find(scene,hover)
@@ -602,7 +603,7 @@ export function studio({initial,preview,choose,validRoom}){
    const sides=selectedSides(surfaces)
    if(surfaces.length&&!selectedGuide&&!selectedSurface&&tool!=='surface'){
      const sample=surfaces[0].kind==='wall'?finituraLato(surfaces[0],sides):surfaces[0]
-     const summary=surfaces.length===1?descriviFinitura(sample):'Formato, colore e posa della selezione'
+     const summary=descrizioneSKP(surfaces,scene.meta?.skp)||(surfaces.length===1?descriviFinitura(sample):'Formato, colore e posa della selezione')
      const box='<div class="cadFinish">'+action('editMaterial','SwatchBook','Proprietà materiale','Proprietà materiale')+
        '<small><i style="background:'+sample.color+'"></i>'+esc(summary)+'</small></div>'
      const fields=q('#cadProps .cadFields')
@@ -1972,7 +1973,7 @@ export function studio({initial,preview,choose,validRoom}){
    const risultato=skp?await leggiSketchUp(file,iniziale):await leggiJSON(file)
    if(!risultato)return
    const {scene:next,modified=false,spostato}=risultato
-   const nota=skp?'Geometrie modificabili con colori di base. '+(spostato?'Modello ricentrato senza cambiare scala. ':'')+
+   const nota=skp?'Geometrie, gruppi, categorie e materiali importati. '+(spostato?'Modello ricentrato senza cambiare scala. ':'')+
      'Usa Salva con nome per creare una copia.':''
    function apri(){
      if(replace(next,{modified})===false)return false

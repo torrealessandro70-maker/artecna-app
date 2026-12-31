@@ -1,3 +1,4 @@
+import {datiElemento,datiSKP} from './dati-skp.js'
 import {preventivoValido} from './preventivo-dati.js'
 import {ambientiValidi} from './ambienti-dati.js'
 import {facciaCompleta} from './linea-faccia.js'
@@ -56,7 +57,7 @@ function validDisplay(i){
 const finishFields=['width','height','joint','grout','angle','layout']
 const color=c=>typeof c==='string'&&/^#[0-9a-f]{6}$/i.test(c)
 const validMaterial=i=>!('material'in i)||(typeof i.material==='string'&&Object.hasOwn(finishes,i.material))
-function validFinish(f){
+export function validFinish(f){
  return plain(f,finishFields)&&Object.keys(f).length===finishFields.length&&
    number(f.width,.01,20)&&number(f.height,.01,20)&&
    number(f.joint,0,.05)&&f.joint<Math.min(f.width,f.height)&&
@@ -135,7 +136,7 @@ export function copyCoatings(coatings,reversed=false,oldLength){
 }
 function base(i){
  const item={...i}
- for(const k of ['material','finish','coatings','strata','z','label','display','hidden','phase'])delete item[k]
+ for(const k of ['material','finish','coatings','strata','z','label','display','hidden','phase','skp'])delete item[k]
  // Il formato geometrico classico deve continuare a controllare ogni altro
  // campo dei vani. Lo stile, già verificato a parte, non cambia le misure.
  if(item.kind==='wall'&&list(item.openings,30)&&item.openings.some(o=>obj(o)&&'display'in o)){
@@ -179,6 +180,7 @@ function checkItems(s,ids){
    if('display'in i&&!validDisplay(i))return 'Stile dell’elemento non valido.'
    if(i.kind==='wall'&&list(i.openings,30)&&i.openings.some(o=>obj(o)&&'display'in o&&!validDisplay(o)))
      return 'Trasparenza del vano non valida.'
+   if('skp'in i&&!datiElemento(i.skp))return 'Riferimenti SketchUp non validi.'
    const b=base(i)
    if(i.kind==='face'){
      if(!plain(b,['kind','points','color','id'])||!list(i.points,256)||i.points.length<3||!i.points.every(vec))return 'Contorno 3D non valido.'
@@ -226,7 +228,8 @@ export function check(s){
  const ids=new Set(),issue=checkItems(s,ids)
  if(issue||!('meta'in s))return issue
  const m=s.meta
- if(!plain(m,['groups','tags','marks','scenes','parts','prices','storeys','activeStorey','demoUnit','measureRules','rooms','estimate']))return 'Dati di progetto non supportati.'
+ if(!plain(m,['groups','tags','marks','scenes','parts','prices','storeys','activeStorey','demoUnit','measureRules','rooms','estimate','skp']))return 'Dati di progetto non supportati.'
+ if('skp'in m&&!datiSKP(m.skp,s.items))return 'Catalogo SketchUp non valido.'
  if('measureRules'in m){
    const r=m.measureRules
    if(!plain(r,['mode','limit','reveals'])||!['net','gross','limit'].includes(r.mode)||
@@ -267,7 +270,7 @@ export function check(s){
    for(const g of m.groups)if(new Set(g.ids.map(k=>assigned.get(k)??m.activeStorey)).size>1)
      return 'Tutti gli elementi di un gruppo devono stare sullo stesso piano.'
  }
- for(const t of m.tags)if(!plain(t,['id','name','ids','hidden'])||!exact(t.ids,primary,!!m.storeys)||typeof t.hidden!=='boolean')return invalid
+ for(const t of m.tags)if(!plain(t,['id','name','ids','hidden'])||!exact(t.ids,primary,!!m.storeys||!!m.skp)||typeof t.hidden!=='boolean')return invalid
  const markIds=new Set(m.marks.filter(a=>a?.type!=='surface').map(a=>a?.id))
  for(const a of m.marks){
    if(a?.type==='surface'){
@@ -308,7 +311,7 @@ export function cleanup(s){
  const keys=new Set(s.items.map(i=>i.id))
  const prune=g=>({...g,ids:g.ids.filter(x=>keys.has(x))})
  s.meta.groups=s.meta.groups.map(prune).filter(g=>g.ids.length)
- s.meta.tags=s.meta.tags.map(prune).filter(t=>t.ids.length||s.meta.storeys||t.id===s.underlay?.tag)
+ s.meta.tags=s.meta.tags.map(prune).filter(t=>t.ids.length||s.meta.storeys||s.meta.skp||t.id===s.underlay?.tag)
  if(s.meta.storeys)s.meta.storeys=s.meta.storeys.map(prune)
  return s
 }

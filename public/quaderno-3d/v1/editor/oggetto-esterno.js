@@ -73,7 +73,7 @@ function shells(source,map,items,warnings){
   for(const [j,face] of source.faces.entries()){
     const loop=face.map(index)
     if(new Set(loop).size!==loop.length){skipped++;continue}
-    const record={loop,color:source.colors[j]||tint,links:[]}
+    const record={loop,color:source.colors[j]||tint,links:[],index:(source.faceOffset??0)+j}
     loops.push(record)
     for(let i=0;i<loop.length;i++){
       const next=(i+1)%loop.length,a=loop[i],b=loop[next]
@@ -115,7 +115,11 @@ function shells(source,map,items,warnings){
         const model=asMesh({kind:'mesh',vertices,faces,color:root.color})
         for(const f of model.faces)convexParts(f.map(i=>vertices[i]))
         items.push(model)
-        if(queue.some(r=>r.color!==root.color))warnings.add('Per ogni solido viene mantenuto un solo colore di base.')
+        if(source.faceMap){
+          // Dopo l'orientamento dei vicini, asMesh può invertire l'intero guscio.
+          const flip=model.faces[0][0]!==faces[0][0]
+          source.faceMap.push({item:model,indices:queue.map(r=>r.index),reversed:queue.map(r=>r.reverse!==flip)})
+        }else if(queue.some(r=>r.color!==root.color))warnings.add('Per ogni solido viene mantenuto un solo colore di base.')
         continue
       }catch{ /* I contorni aperti o discontinui possono essere facce piane. */ }
     }
@@ -123,7 +127,9 @@ function shells(source,map,items,warnings){
     for(const [j,f] of faces.entries()){
       const ps=f.map(i=>({...vertices[i]}))
       planeArea(ps)
-      items.push({kind:'face',points:ps,color:queue[j].color,id:id()})
+      const item={kind:'face',points:ps,color:queue[j].color,id:id()}
+      items.push(item)
+      source.faceMap?.push({item,indices:[queue[j].index],reversed:[queue[j].reverse]})
       open++
     }
   }
@@ -147,7 +153,8 @@ export function createExternal(source,sizes=source.sizes,z=0){
   if(source.ranges){
     for(const {name,f,end,t,stop} of source.ranges){
       const start=items.length
-      convertPart({vertices:source.vertices,faces:source.faces.slice(f,end),colors:source.colors.slice(f,end),paths:source.paths.slice(t,stop)},map,items,warnings)
+      convertPart({vertices:source.vertices,faces:source.faces.slice(f,end),colors:source.colors.slice(f,end),
+        paths:source.paths.slice(t,stop),faceOffset:f,faceMap:source.faceMap},map,items,warnings)
       for(let j=start;j<items.length;j++)items[j].label=name
       if(items.length>640)complex()
     }

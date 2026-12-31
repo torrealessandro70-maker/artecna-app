@@ -200,7 +200,7 @@ function prismi(w,profili){
 export function geometriaScambio(scene,{conservaFacce=false}={}){
   return piani(scene).map(({livello,oggetti,profili})=>{
     const elementi=[]
-    function aggiungi(i,corpi,fase){
+    function aggiungi(i,corpi,fase,owner=i.id){
       const indici=new Map(),vertici=[],poligoni=[],tri=[],linee=[]
       function indice({x,y,z=0}){
         const punto=conservaFacce?{x,y,z:z+livello.z}:{x:+metri(x),y:+metri(y),z:+metri(z+livello.z)}
@@ -233,14 +233,14 @@ export function geometriaScambio(scene,{conservaFacce=false}={}){
       const base={wall:'#efede4',floor:'#dfc39f',door:'#ae805e',window:'#aed4e2',path:'#124d76'}
       const colore=i.color||i.frameColor||finishes[i.material||i.frameFinish]?.[1]||base[i.kind]||'#a7c3d6'
       if(!/^#[0-9a-f]{6}$/i.test(colore))throw Error('Colore non valido nel disegno.')
-      elementi.push({nome:nome(i),fase:fasi[fase||'existing'],colore,vertici,facce:poligoni,triangoli:tri,linee})
+      elementi.push({...(conservaFacce?{source:i,owner}:{}),nome:nome(i),fase:fasi[fase||'existing'],colore,vertici,facce:poligoni,triangoli:tri,linee})
     }
     for(const i of oggetti){
       if(i.kind!=='wall')aggiungi(i,[i],i.phase)
       else{
         aggiungi(i,prismi(i,profili),i.phase)
         for(const o of i.openings)if(o.kind!=='void')
-          aggiungi(o,[{kind:'solid',...infisso(i,o)}],i.phase)
+          aggiungi(o,[{kind:'solid',...infisso(i,o)}],i.phase,i.id)
       }
     }
     return {nome:livello.name,z:livello.z,oggetti:elementi}

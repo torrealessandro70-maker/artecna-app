@@ -1,8 +1,8 @@
 import {parseSkp,looseEdgeRuns,unzipSync} from '../vendor/lettori/skp-reader.js'
 import {poligoni} from './poligoni-skp.js'
 import {ricomponi} from './contorni-skp.js'
-import {id} from './geometry.js'
-import {group,meta,check,visible,maxElementi} from './project.js'
+import {catalogoSKP,memorizzaLati,assegnaLati,organizzaSKP,nome,tag} from './importa-attributi-skp.js'
+import {check,visible,maxElementi} from './project.js'
 import {partiSKP} from './parti-skp.js'
 
 const invalid='File SketchUp non valido o incompleto. Verifica il file .skp originale.'
@@ -12,9 +12,6 @@ const axes=['x','y','z']
 function verifica(ok,message=invalid){
   if(!ok)throw Error(message)
 }
-const nome=(value,max=70)=>String(value||'').replace(/\p{Cc}/gu,' ').trim().slice(0,max).trim()||'SketchUp'
-const tag=s=>s&&s!=='Layer0'?s:''
-
 // Verifica il contenitore prima di decomprimere i dati della versione moderna.
 // I file classici sono archivi binari privi di ZIP.
 function modello(buffer){
@@ -54,16 +51,14 @@ function metri({x,y,z}){
   verifica([x,y,z].every(Number.isFinite))
   return {x:x*.0254,y:y*.0254,z:z*.0254}
 }
-function colore(model,key){
-  const c=model.materialsById.get(key)?.color
-  const rgb=c?[c.r,c.g,c.b]:model.faceFrontColor||[215,225,233]
-  return '#'+rgb.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('')
+function specchio(m){
+  const [a,b,c,d,e,f,g,h,i]=m.length===16?[0,4,8,1,5,9,2,6,10].map(i=>m[i]):m
+  return (a*(e*i-f*h)-b*(d*i-f*g)+c*(d*h-e*g))*(m[12]&&m.length===13?m[12]:1)<0
 }
-
-function partiModello(model){
-  const parts=[],active=new Set(),hiddenTags=new Set(model.layers.filter(l=>l.hidden).map(l=>l.name))
+function partiModello(model,cat){
+  const parts=[],active=new Set()
   let count=0,cost=0
-  function visita(def,transform,label,layer,material,hidden){
+  function visita(def,transform,label,layer,material,hidden,node=-1,mirrored=false,attributes=null){
     verifica(def&&!active.has(def))
     verifica(++count<=maxElementi*2&&active.size<64,complex)
     active.add(def)
@@ -72,16 +67,21 @@ function partiModello(model){
     const byId=new Map(def.vertices.map(p=>[p.id,p]))
     const edges=new Map(def.edges.map(e=>[e.id,e]))
     const bins=new Map()
-    function parte(raw,nascosta){
+    function parte(raw,nascosta,oggetto){
       const livello=tag(raw)||layer
-      const hide=hidden||nascosta||hiddenTags.has(livello)
-      const k=(hide?'1':'0')+livello
+      const hide=hidden||nascosta
+      const indice=Number.isInteger(oggetto)&&oggetto>0&&oggetto<=maxElementi?oggetto:0
+      const k=JSON.stringify([hide,livello,indice])
       if(!bins.has(k)){
-        const part={name:nome(label||livello),layer:livello,hidden:hide,vertices:[],faces:[],colors:[],paths:[]}
+        const part={name:nome(label||livello),layer:livello,hidden:hide,node,mirrored,attributes,material,
+          elemento:attributes?.elemento===1,vertices:[],local:[],faces:[],colors:[],sides:[],materialKeys:[],paths:[]}
         const index=new Map()
         function punto(key){
           verifica(byId.has(key))
-          if(!index.has(key))index.set(key,part.vertices.push(transform(byId.get(key)))-1)
+          if(!index.has(key)){
+            part.local[part.vertices.length]=byId.get(key)
+            index.set(key,part.vertices.push(transform(byId.get(key)))-1)
+          }
           return index.get(key)
         }
         bins.set(k,{part,punto})
@@ -90,7 +90,7 @@ function partiModello(model){
       return bins.get(k)
     }
     for(const f of def.faces){
-      const {part,punto}=parte(f.layer,f.hidden)
+      const {part,punto}=parte(f.layer,f.hidden,f.attributeDictionaries?.ARTECNA?.oggetto)
       verifica(f.loops.length>0)
       const loops=f.loops.map(loop=>{
         cost+=loop.length
@@ -107,11 +107,12 @@ function partiModello(model){
         verifica(ids[0]===end)
         return ids
       })
-      const color=colore(model,f.materialId??material??f.backMaterialId)
+      const color=cat.dati.materials[cat.indice(f.materialId??material??f.backMaterialId)]?.color??cat.dati.baseColor
       const facce=poligoni(loops,part.vertices)
       for(const face of ricomponi(facce,part.vertices)){
         part.faces.push(face)
         part.colors.push(color)
+        memorizzaLati(model,cat,part,f,face)
       }
     }
     for(const run of looseEdgeRuns(def)){
@@ -125,8 +126,11 @@ function partiModello(model){
     for(const i of def.instances){
       const child=model.definitions.get(i.refIdx)
       verifica(child,'Il file SketchUp richiama un componente mancante.')
-      visita(child,posizione(i.matrix,transform),i.name||child.name||label,tag(i.layer)||layer,
-        i.materialId??material,hidden||i.hidden||hiddenTags.has(i.layer))
+      const attrs=i.attributeDictionaries?.ARTECNA
+      const nomeNodo=i.name||child.name||label
+      const next=attrs?.elemento===1?node:cat.nodo(i,node,nomeNodo)
+      visita(child,posizione(i.matrix,transform),nomeNodo,tag(i.layer)||layer,i.materialId??material,
+        hidden||i.hidden,next,mirrored!==specchio(i.matrix),attrs)
     }
     active.delete(def)
   }
@@ -155,25 +159,17 @@ function centraSeNecessario(parts){
 export function leggiSKP(buffer,fileName){
   const model=modello(buffer)
   verifica(!model.unreadRootEntities,'Lettura SketchUp incompleta. Per conservare tutti gli elementi, salva una nuova copia .skp da SketchUp e riprova.')
-  const parts=partiModello(model)
+  const cat=catalogoSKP(model),parts=partiModello(model,cat)
   verifica(parts.length,empty)
   const spostato=centraSeNecessario(parts)
   const scene={name:nome(fileName.replace(/\.skp$/i,''),90),items:[]}
-  const tags=new Map()
   for(const part of parts){
-    const {items}=partiSKP(part)
+    const {items}=partiSKP(part,(item,indices,reversed)=>assegnaLati(cat,part,item,indices,reversed))
     verifica(scene.items.length+items.length<=maxElementi,complex)
-    const ids=items.map(i=>i.id)
-    if(part.hidden)for(const i of items)i.hidden=true
+    part.items=items
     scene.items.push(...items)
-    if(items.length>1&&part.name!=='SketchUp')group(scene,ids,part.name)
-    if(part.layer){
-      if(!tags.has(part.layer))tags.set(part.layer,{id:id(),name:nome(part.layer),ids:[],hidden:false})
-      tags.get(part.layer).ids.push(...ids)
-    }
   }
-  verifica(tags.size<=80,'Il file supera le 80 categorie del Quaderno. Riduci i tag in SketchUp e riprova.')
-  if(tags.size)meta(scene).tags=[...tags.values()]
+  organizzaSKP(scene,cat,parts)
   const issue=check(scene)
   verifica(!issue,issue)
   verifica(visible(scene).items.length,empty)

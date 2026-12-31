@@ -3,7 +3,7 @@ import {esc,modal,q,save,toast} from '../ui.js'
 
 const formati=[
   ['json','Quaderno 3D','Per continuare in ARTECNA. Conserva modello, quote, materiali, prezzi e l’eventuale pianta di sfondo.'],
-  ['skp','SketchUp','Apri il file in SketchUp e seleziona la scena «Vista generale». Include gruppi, piani, fasi e colori di base.'],
+  ['skp','SketchUp','Crea una copia con gruppi, categorie e materiali. Conserva l’originale per quote, annotazioni e scene di SketchUp.'],
   ['dae','COLLADA per SketchUp','In SketchUp scegli Importa e seleziona il file COLLADA. Geometria in metri con colori di base.'],
   ['dxf','CAD 3D','Per programmi CAD e SketchUp con importazione DXF. Scegli i metri per mantenere la scala.'],
   ['ifc','BIM · IFC4','Per lo scambio BIM con piani, muri, aperture e infissi. Verifica le geometrie nel programma di destinazione.']

@@ -23,7 +23,9 @@ function contorno(vertices,faces,edges,used,area){
   }catch{ /* Contorno non piano o non semplice. Conserva le singole facce. */ }
 }
 
-export function partiSKP({name,vertices=[],faces=[],colors=[],paths=[]}){
+// La chiave distingue anche materiali con lo stesso colore e retro diverso.
+// onFaces riceve gli indici di origine e i cambi di verso in ordine di uscita.
+export function partiSKP({name,vertices=[],faces=[],colors=[],paths=[],materialKeys=[]},onFaces){
   const label=String(name||'').replace(/\p{Cc}/gu,' ').trim().slice(0,70)||'SketchUp'
   const ranges=[],edges=new Map(),used=new Set(),byPoint=new Map()
   // La tolleranza coincide con quella del lettore dei solidi esterni. Gli
@@ -45,7 +47,7 @@ export function partiSKP({name,vertices=[],faces=[],colors=[],paths=[]}){
     if(loop.length>256||loop.includes(undefined)||new Set(loop).size!==loop.length)
       throw Error('Il file SketchUp contiene una faccia non valida o troppo complessa.')
     area+=planeArea(face.map(i=>vertices[i]))
-    if(face.length!==3||colors[j]!==colors[0])sheet=false
+    if(face.length!==3||colors[j]!==colors[0]||materialKeys[j]!==materialKeys[0])sheet=false
     for(let i=0;i<loop.length;i++){
       const a=loop[i],b=loop[(i+1)%loop.length],key=a<b?a+':'+b:b+':'+a
       used.add(a)
@@ -68,5 +70,8 @@ export function partiSKP({name,vertices=[],faces=[],colors=[],paths=[]}){
   }
   const source=layout({vertices,faces,colors,paths,ranges},'m','Z')
   // Tutte le istanze condividono l'origine SketchUp, anche in altezza.
-  return createExternal({...source,origin:{x:0,y:0,z:0}})
+  const faceMap=typeof onFaces==='function'?[]:null
+  const result=createExternal({...source,origin:{x:0,y:0,z:0},faceMap})
+  if(faceMap)for(const {item,indices,reversed} of faceMap)onFaces(item,indices,reversed)
+  return result
 }

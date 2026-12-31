@@ -18,15 +18,29 @@ for(const [pkg,file,name] of assets){
 const licenze=['openskp','fflate','earcut','flatbuffers'].map(pkg=>
   pkg+'\n'+readFileSync(resolve(__dirname,'../../node_modules',pkg,'LICENSE'),'utf8')).join('\n\n')
 writeFileSync(join(target,'LICENSE-skp.txt'),licenze)
-// In OpenSKP 1.11.0 readThumbnail lascia i quattro byte della qualità JPEG
-// davanti al conteggio delle entità. Correggiamo solo il bundle del lettore.
+// Limitiamo gli adattamenti ai bundle locali di OpenSKP 1.11.0.
 // Non modificare la libreria installata né il controllo di lettura parziale.
-function anteprimaJPEG(source){
+const version=JSON.parse(readFileSync(resolve(__dirname,'../../node_modules/openskp/package.json'),'utf8')).version
+if(version!=='1.11.0')throw Error('Verificare il lettore e lo scrittore con la nuova versione di OpenSKP.')
+function lettoreClassico(source){
   const marker='  return { k: "thumbnail", dib };'
-  const version=JSON.parse(readFileSync(resolve(__dirname,'../../node_modules/openskp/package.json'),'utf8')).version
-  if(version!=='1.11.0'||source.split(marker).length!==2)
-    throw Error('Verificare il lettore delle anteprime JPEG con la nuova versione di OpenSKP.')
-  return source.replace(marker,`
+  const ancoraggio='    connect = entityRef(ar, r);'
+  if(source.split(marker).length!==2||source.split(ancoraggio).length!==2)
+    throw Error('Verificare il lettore delle anteprime JPEG e dei testi ancorati con la nuova versione di OpenSKP.')
+  // CText può definire la faccia a cui è ancorato prima che compaia
+  // nell'elenco. Come per le quote, leggiamo l'oggetto completo nel suo
+  // slot. Il riferimento successivo lo inserisce nell'elenco una sola volta.
+  const lettore=source.replace(ancoraggio,`
+    if (connKind === 7) {
+      const [slot, isNew] = pathRefFull(ar, r);
+      if (isNew && ar.slots.get(slot)?.[1] !== "CFace")
+        throw new LegacyParseError("invalid inline text face");
+      connect = slot;
+    } else {
+      connect = entityRef(ar, r);
+    }`)
+  // readThumbnail lascia i quattro byte della qualità JPEG davanti al conteggio delle entità.
+  return lettore.replace(marker,`
   const jpeg = dib?.subtype === 1 && dib.data;
   const p = r.pos;
   if (jpeg && jpeg.length >= 4 && jpeg[0] === 255 && jpeg[1] === 216 &&
@@ -39,6 +53,26 @@ function anteprimaJPEG(source){
   }
 `+marker)
 }
+// Il record CMaterial contiene sia il colore medio della bitmap sia il colore
+// del materiale. Passiamo le opzioni di addTextureMaterialBytes allo scrittore
+// classico, conservando i valori predefiniti per i materiali creati ex novo.
+function scrittoreClassico(source){
+  const metodo='writeTexturedMaterial(name, imageBytes, texturePath, subtype, appliedHeight, appliedWidth, opacity, attributeDicts = []'
+  const argomenti='      options.opacity,\n      attributeDicts\n    );'
+  const colore=`    this.pushBytes([avgR, avgG, avgB, avgA, 0, avgR, avgG, avgB, 255]);
+    this.writeStr("");
+    this.pushU32(1);
+    this.pushU32(0);`
+  if([metodo,argomenti,colore].some(marker=>source.split(marker).length!==2))
+    throw Error('Verificare lo scrittore dei materiali con texture di OpenSKP.')
+  return source.replace(metodo,metodo+', options = {}')
+    .replace(argomenti,'      options.opacity,\n      attributeDicts,\n      options\n    );')
+    .replace(colore,`    const [red, green, blue, alpha = 255] = options.skpColor ?? [avgR, avgG, avgB];
+    this.pushBytes([avgR, avgG, avgB, avgA, 0, red, green, blue, alpha]);
+    this.writeStr("");
+    this.pushU32(options.skpColorized ? 2 : 1);
+    this.pushU32(options.skpColorizeType === 1 ? 1 : 0);`)
+}
 for(const [file,contents] of [
   ['skp.js',"export {create} from 'openskp'"],
   ['skp-reader.js',"export {parseSkp,looseEdgeRuns} from 'openskp';export {unzipSync} from 'fflate'"]
@@ -46,12 +80,12 @@ for(const [file,contents] of [
   const reader=file==='skp-reader.js'
   const {outputFiles}=esbuild.buildSync({
     stdin:{contents,resolveDir:__dirname},
-    platform:'browser',format:'esm',target:'es2022',bundle:true,minify:!reader,write:false,
+    platform:'browser',format:'esm',target:'es2022',bundle:true,minify:false,write:false,
     banner:{js:'/*! OpenSKP 1.11.0 · licenze incluse in LICENSE-skp.txt */'}
   })
   const source=outputFiles[0].text
-  writeFileSync(join(target,file),reader?
-    esbuild.transformSync(anteprimaJPEG(source),{format:'esm',target:'es2022',minify:true}).code:source)
+  const adapted=reader?lettoreClassico(source):scrittoreClassico(source)
+  writeFileSync(join(target,file),esbuild.transformSync(adapted,{format:'esm',target:'es2022',minify:true}).code)
 }
 writeFileSync(join(target,'FONTI.txt'),[
   'Strumenti locali DWG, BIM e SketchUp',
