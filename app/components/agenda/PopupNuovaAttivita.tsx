@@ -26,6 +26,7 @@ type Props = {
   busy:boolean
   aperto: boolean
   attivitaInModifica?: AttivitaAgenda | null
+  bozzaIntervento?: AttivitaAgenda
   opzioniCollegamento: OpzioneCollegamento[]
   onChiudi: () => void
   onSalva: (attivita: AttivitaAgenda) => void
@@ -35,13 +36,17 @@ type Props = {
 
 export default function PopupNuovaAttivita({
   aperto, operai, tasks, issue, busy,
-  attivitaInModifica = null,
+  attivitaInModifica: originale = null, bozzaIntervento,
   opzioniCollegamento,
   onChiudi,
   onSalva,
   buttonPrimary,
   buttonSecondary,
 }: Props) {
+  // Mantieni anche la revisione mostrata all'apertura. Un aggiornamento
+  // da un altro dispositivo non deve autorizzare il salvataggio dei dati vecchi.
+  const [attivitaInModifica] = useState(originale || bozzaIntervento)
+  const [modifica] = useState(!!originale)
   const collegamentoIniziale = attivitaInModifica?.collegamento
   const valoreCollegamentoIniziale = collegamentoIniziale
     ? `${collegamentoIniziale.tipo}:${
@@ -176,10 +181,14 @@ export default function PopupNuovaAttivita({
         }}
       >
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 18 }}>
-          <h2 style={{ margin: 0 }}>{attivitaInModifica ? 'Modifica attività' : 'Nuova attività'}</h2>
+          <h2 style={{ margin: 0 }}>{modifica ? 'Modifica attività' : 'Nuova attività'}</h2>
           <PulsanteGuida area="agenda" contesto="ag-form" />
         </div>
 
+        {bozzaIntervento && <p role="status" style={{marginBottom:14}}>
+          {modifica ? 'Questo intervento è già in Agenda. Qui puoi aggiornare l’appuntamento esistente.'
+            : 'Controlla data, orari e note. L’appuntamento sarà registrato solo con «Salva attività».'}
+        </p>}
         <div style={{ display: 'grid', gap: 14 }}>
           <label style={{ display: 'grid', gap: 6, fontWeight: 700 }}>
             Titolo
@@ -450,7 +459,10 @@ export default function PopupNuovaAttivita({
             onChange={(id,others)=>{setOperaio(id);setSquadra(others)}}/>
           <CollisionWarning notes={avvisi}/>
 
-          <fieldset
+          {collegamentoIniziale?.tipo==='intervento' ? <div style={{padding:12,background:'var(--ao-soft)'}}>
+            <strong>Intervento collegato</strong> · {collegamentoIniziale.etichetta}
+            <small style={{display:'block'}}>Le modifiche in Agenda riguardano solo l’appuntamento.</small>
+          </div> : <fieldset
             style={{
               margin: 0,
               padding: 14,
@@ -506,7 +518,7 @@ export default function PopupNuovaAttivita({
                 </label>
               )}
             </div>
-          </fieldset>
+          </fieldset>}
         </div>
 
         <div
@@ -531,7 +543,7 @@ export default function PopupNuovaAttivita({
             type="submit" disabled={busy}
             style={{ ...buttonPrimary, minHeight: 50, padding: '11px 20px' }}
           >
-            {attivitaInModifica ? 'Salva modifiche' : 'Salva attività'}
+            {modifica ? 'Salva modifiche' : 'Salva attività'}
           </button>
         </div>
         {issue&&<p role="alert">{issue}</p>}

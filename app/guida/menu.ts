@@ -1,5 +1,6 @@
 export const aiutiMenu: Record<string, readonly [string, string]> = {
   'menu-home': ['Home', 'Controlla i riepiloghi e usa le azioni rapide. Con «Personalizza Home» scegli i riquadri da tenere in vista.'],
+  'menu-interventi': ['Interventi su chiamata', 'Registra un piccolo lavoro con cliente, data e descrizione. Aggiungi le ore e i materiali dalla fattura oppure dalle spese personali. Apri in Agenda per controllare e salvare l’appuntamento.'],
   'menu-sopralluoghi': ['Sopralluoghi', 'Fissa una visita o riapri la scheda del cliente per aggiungere misure, note e foto.'],
   'menu-cantieri': ['Cantieri', 'Apri il sottomenu per cercare un cantiere, consultarne la scheda o accedere al fascicolo e al SAL.'],
   'menu-elenco': ['Elenco cantieri', 'Cerca il cantiere per nome. Se manca, usa «Nuovo cantiere» per aggiungerlo.'],

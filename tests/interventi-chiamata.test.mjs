@@ -1,0 +1,76 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {randomUUID as uuid} from 'node:crypto'
+import {buildSync} from 'esbuild'
+import {fileURLToPath} from 'node:url'
+import {createRequire} from 'node:module'
+import {createElement as h} from 'react'
+import {renderToStaticMarkup as render} from 'react-dom/server'
+
+const js=buildSync({stdin:{resolveDir:fileURLToPath(new URL('../app',import.meta.url)),contents:`
+  export * from './engines/interventi/chiamate'
+  export * from './components/InterventiChiamata'
+  export {totaliPersonali} from './engines/fatture/spesePersonali'
+`},write:false,bundle:true,platform:'node',format:'cjs',packages:'external',jsx:'automatic',outfile:'interventi.js'})
+const modulo={exports:{}}
+new Function('module','require',js.outputFiles[0].text)(modulo,createRequire(import.meta.url))
+const {anteprima,perRiga,residuoPersonale,totaliPersonali,nuovoIntervento,prezzoMateriale,valoriIntervento,
+  leggiInterventi,assegnaMateriale,annullaMateriale,InterventiChiamata,RiepilogoChiamate}=modulo.exports
+
+const i={...nuovoIntervento(),cliente:'Cliente demo',numero:'INT-2026-001',revisione:1,descrizione:'Riparazione',
+  ore:1.75,tariffa:30,costo_ora:18,diritto:20,stato:'da_fatturare',giorno:'2026-12-10'}
+const r={fattura_id:uuid(),riga_id:uuid(),originale:3,totale:23.97,personale:1,origine:'personale',descrizione:'Ricambio demo'}
+const s={...r,tipo:'personale',quota:0,uscita:null}
+const m={...r,id:uuid(),intervento_id:i.id,data:'2026-12-12T12:15:00Z',unita:'PZ',costo:7.99,ricarico:20,quantita:1,annullato:false}
+test('Trasferimento parziale personale, seconda chiamata, annullamento e ripristino delle quote',()=>{
+  const secondo={...m,id:uuid(),intervento_id:uuid(),quantita:2,costo:15.98}
+  const residuo=movimenti=>residuoPersonale(s,perRiga(movimenti).get(r.riga_id))
+  assert.equal(totaliPersonali([residuo([m])]).personale,1598)
+  assert.equal(residuo([m,secondo]),undefined)
+  assert.equal(residuo([{...m,annullato:true},secondo]).totale,7.99)
+  assert.equal(residuo([{...m,annullato:true}]).totale,23.97)
+  assert.equal(residuo([{...m,origine:'libera'}]),undefined)
+  assert.throws(()=>perRiga([m,secondo,{...m,id:uuid()}]),/incoerenti/)
+})
+test('Il costo e il ricarico non si sommano due volte e un prezzo fisso prevale sul calcolato',()=>{
+  const movimenti=[m,{...m,annullato:true},{...m,intervento_id:uuid()}]
+  assert.equal(prezzoMateriale(m),9.59)
+  assert.deepEqual(valoriIntervento(i,movimenti),{costoMateriali:7.99,venditaMateriali:9.59,
+    costoLavoro:31.5,venditaLavoro:52.5,costo:39.49,proposto:82.09,ricavo:82.09,margine:42.6})
+  assert.equal(valoriIntervento({...i,prezzo:70},movimenti).margine,30.51)
+  assert.equal(valoriIntervento({...i,prezzo:0},movimenti).margine,-39.49)
+})
+test('Solo quantità disponibili, frazioni esatte e arrotondamento del centesimo finale',()=>{
+  assert.equal(anteprima({...r,totale:10.86499999999999,originale:2},undefined,1,0).costo,5.44)
+  assert.equal(anteprima({...r,totale:0.01,originale:0.2},undefined,0.1,0).costo,0.01)
+  const uso=perRiga([m]).get(r.riga_id)
+  assert.deepEqual(anteprima(r,uso,2,20),{usata:1,costo:15.98,prezzo:19.18,residuo:0,importoResiduo:0})
+  for(const [q,ric] of [[0,0],[2.01,0],[0.0000001,0],[1,-1],[1,1000.01],[1,2.001],[NaN,10]])assert.equal(anteprima(r,uso,q,ric),undefined)
+})
+test('Trasferimenti vietati su lavori chiusi, nessuna scrittura in caso di dati locali non validi',async()=>{
+  let n=0
+  const db={rpc:async()=>{n++;return {error:{code:'40001'}}}}
+  for(const stato of ['fatturato','incassato']){
+    await assert.rejects(assegnaMateriale(db,{...i,stato},r,undefined,1,20,m.id))
+    await assert.rejects(annullaMateriale(db,m,{...i,stato}))
+  }
+  assert.equal(n,0)
+  await assert.rejects(assegnaMateriale(db,i,r,undefined,1,20,m.id),/cambiati/)
+  assert.equal(n,1)
+})
+test('Dati duplicati, mancanti o di altra origine non producono un registro apparentemente valido',async()=>{
+  const leggi=(interventi,materiali)=>leggiInterventi({rpc:async()=>({data:{interventi,materiali}})})
+  assert.deepEqual(await leggi([i],[m]),{interventi:[i],materiali:[m]})
+  for(const args of [[[i,i],[]],[[i],[m,m]],[[],[m]],[[{...i,giorno:'2026-02-31'}],[]],[[i],[{...m,ricarico:1001}]]])
+    await assert.rejects(leggi(...args),/verificabile/)
+})
+test('Home, accesso rapido, dati del cliente e blocco dei materiali fatturati',()=>{
+  const props={interventi:[i],materiali:[m],onApri(){},onSalva(){},onAnnulla(){},onAgenda(){},onFatture(){}}
+  const home=render(h(RiepilogoChiamate,props))
+  assert.match(home,/42,60/);assert.match(home,/Nuovo intervento/)
+  assert.match(render(h(InterventiChiamata,{...props,apri:'nuovo'})),/Descrizione del lavoro/)
+  const dettaglio=render(h(InterventiChiamata,{...props,apri:i.id}))
+  for(const t of ['Apri in Agenda','Aggiungi da fattura','Annulla trasferimento','Ricambio demo','82,09'])assert.ok(dettaglio.includes(t))
+  const chiusa=render(h(InterventiChiamata,{...props,interventi:[{...i,stato:'incassato'}],apri:i.id}))
+  assert.doesNotMatch(chiusa,/Aggiungi da fattura|Annulla trasferimento/)
+})

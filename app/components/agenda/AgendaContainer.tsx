@@ -4,6 +4,8 @@ import { IconaApp } from '../../design/IconaApp'
 import { useMemo, useState, type CSSProperties } from 'react'
 import {useAgendaSync} from './useAgendaSync'
 import {asTask} from './bridge'
+import {cercaAppuntamento} from './interventoAgenda'
+import type {AvvioIntervento} from './useAgendaIntervento'
 import {collisionNotes,workerLabel} from '../CrewFields'
 import type {Task} from '../attivitaModel'
 import SyncBar from './SyncBar'
@@ -35,6 +37,8 @@ type PreventivoAgenda = {
 
 type Props = {
   onApriAttivita?: (id:string)=>void
+  onApriIntervento?: (id:string)=>void
+  avvioIntervento?: AvvioIntervento
   user: string
   operai: {id?:string;nome:string;stato?:string}[]
   attivitaDaNotifica?: string
@@ -47,7 +51,7 @@ type Props = {
 }
 
 export default function AgendaContainer({ user,operai,onApriAttivita,
-  attivitaDaNotifica,
+  attivitaDaNotifica, avvioIntervento, onApriIntervento,
   sopralluoghi,
   cantieri,
   preventivi,
@@ -140,7 +144,10 @@ export default function AgendaContainer({ user,operai,onApriAttivita,
     if(a&&!a.piano?.indisponibile&&confirm('Eliminare questa attività anche da Attività e dagli altri dispositivi?'))void sync.commit(a,true)
   }
 
+  const bozza = avvioIntervento?.bozza
+  const appuntamento = caricato && bozza ? cercaAppuntamento(bozza,sync.items) : null
   const chiudiPopup = () => {
+    avvioIntervento?.chiudi()
     setPopupAperto(false)
     setAttivitaInModifica(null)
   }
@@ -183,10 +190,14 @@ export default function AgendaContainer({ user,operai,onApriAttivita,
       </div>
 
       {caricato && attivitaDaNotifica && !idRemoti.has(attivitaDaNotifica) && <p role='status'>Attività non disponibile in Agenda.</p>}
+      {appuntamento?.conflitto && <div role="alert">
+        Controlla le attività già collegate a questo intervento prima di procedere.
+        <button type="button" onClick={chiudiPopup} style={buttonSecondary}>Chiudi</button>
+      </div>}
       {!caricato ? (
         <div style={{ padding: 20, color: 'var(--ao-muted)' }}>Caricamento agenda...</div>
       ) : (
-        <AgendaTimeline onApriAttivita={onApriAttivita}
+        <AgendaTimeline onApriAttivita={onApriAttivita} onApriIntervento={onApriIntervento}
           attivita={attivita}
           attivitaDaNotifica={attivitaDaNotifica && idRemoti.has(attivitaDaNotifica) ? attivitaDaNotifica : undefined}
           onModifica={(item) => {
@@ -200,10 +211,10 @@ export default function AgendaContainer({ user,operai,onApriAttivita,
         />
       )}
 
-      {popupAperto && (
-        <PopupNuovaAttivita
+      {(bozza ? appuntamento && !appuntamento.conflitto : popupAperto) && (
+        <PopupNuovaAttivita key={bozza?.id} bozzaIntervento={bozza}
           aperto operai={operai} tasks={tasks} issue={sync.issue|| (sync.conflicts.length ? sync.message : "")} busy={sync.busy||sync.blocked||sync.conflicts.length>0}
-          attivitaInModifica={attivitaInModifica}
+          attivitaInModifica={bozza ? appuntamento?.esistente : attivitaInModifica}
           opzioniCollegamento={opzioniCollegamento}
           onChiudi={chiudiPopup}
           onSalva={async item=>{if(await sync.commit(item))chiudiPopup()}}

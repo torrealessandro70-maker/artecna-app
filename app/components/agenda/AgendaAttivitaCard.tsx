@@ -17,6 +17,7 @@ import {
 type Props = {
   attivita: AttivitaAgenda
   onApriAttivita?: (id:string)=>void
+  onApriIntervento?: (id:string)=>void
   onModifica: (attivita: AttivitaAgenda) => void
   onCambiaStato: (id: string) => void
   onElimina: (id: string) => void
@@ -25,7 +26,7 @@ type Props = {
 
 export default function AgendaAttivitaCard({
   attivita,
-  onApriAttivita,
+  onApriAttivita, onApriIntervento,
   onModifica,
   onCambiaStato,
   onElimina,
@@ -34,6 +35,7 @@ export default function AgendaAttivitaCard({
   const [menuCalendarioAperto, setMenuCalendarioAperto] = useState(false)
   const [dispositivoApple, setDispositivoApple] = useState<boolean | null>(null)
   const menuCalendarioRef = useRef<HTMLDivElement>(null)
+  const intervento = attivita.collegamento?.tipo==='intervento' ? attivita.collegamento.id : undefined
   const assenza = !!attivita.piano?.indisponibile
   const completata = !assenza&&attivita.stato === 'completata'
   const totaleChecklist = attivita.checklist?.length || 0
@@ -283,6 +285,7 @@ export default function AgendaAttivitaCard({
         >
           Modifica
         </button>
+        {intervento && onApriIntervento && <button type="button" onClick={()=>onApriIntervento(intervento)} style={buttonSecondary}>Apri intervento</button>}
         {onApriAttivita&&<button type="button" data-guida="ag-apri" onClick={()=>onApriAttivita(attivita.id)} style={buttonSecondary}>Apri in Attività</button>}
         <div ref={menuCalendarioRef} style={{ position: 'relative' }}>
           <button

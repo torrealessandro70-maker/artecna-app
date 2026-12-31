@@ -1,4 +1,6 @@
 'use client'
+import {useChiamate} from '../hooks/useChiamate'
+import {aperto} from '../engines/interventi/chiamate'
 import PulsanteGuida from '../guida/PulsanteGuida'
 import RiepilogoSpesePersonali from './RiepilogoSpesePersonali'
 import { attiva, ripartizione } from '../engines/fatture/spesePersonali'
@@ -175,6 +177,8 @@ export default function RegistroFattureFornitoriPanel({
 
  const noteCredito = useMemo(() => new Set(fattureFornitori
    .filter(notaCredito).map(f => f.id)), [fattureFornitori])
+ const chiamate=useChiamate()
+ const suggerito=chiamate?.diIntervento.get(chiamate.preferito)
  const spese = useSpeseFattura(fattureFornitori, true, noteCredito)
  const notaInAnteprima = notaCredito({ xml_testo: fatturaXmlOriginale })
  const testataAperta = fattureFornitori.find(f => f.id === fatturaApertaId)
@@ -461,12 +465,18 @@ const input = e.currentTarget
     {inCaricamento && (fattureFornitori.length ? ' · Aggiornamento in corso…' : 'Caricamento fatture…')}
   </span>
   <button type="button" data-visual-action="secondary" style={buttonSecondary} disabled={inCaricamento}
-    onClick={() => void aggiornaRegistroFornitori()}>
+    onClick={() => {void aggiornaRegistroFornitori();void chiamate?.aggiorna()}}>
     <IconaApp nome="RefreshCw" /> Ricarica elenco
   </button>
   {filtrato && <button type="button" data-visual-action="secondary" style={buttonSecondary}
     onClick={azzeraFiltriFornitori}>Mostra tutte</button>}
 </div>
+{suggerito && aperto(suggerito) && <div style={{background:'var(--ao-soft)',padding:10,borderRadius:8}}>
+  Intervento proposto · <strong>{suggerito.numero} · {suggerito.cliente}</strong>
+  <div>Apri una fattura oppure usa «Trasferisci a intervento» nelle spese personali. Controlla quantità e ricarico prima di confermare.</div>
+  <button type="button" onClick={()=>chiamate?.apri(suggerito.id)}>Apri intervento</button>{' '}
+  <button type="button" onClick={()=>chiamate?.setPreferito('')}>Togli preselezione</button>
+</div>}
 <RiepilogoSpesePersonali dati={spese.personali} fatture={visibili} apri={apriFatturaFornitore} />
 {erroreElenco && <p role="alert">
   Lettura delle fatture non riuscita. {fattureFornitori.length > 0 && 'È visibile l’ultimo elenco caricato. '}

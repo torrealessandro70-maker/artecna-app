@@ -3,6 +3,7 @@ export const TIPI_ATTIVITA = [
   'Cantiere',
   'Preventivo',
   'Telefonata',
+  'Intervento su chiamata',
   'Materiali',
   'Pagamento',
   'Altro',
@@ -14,6 +15,7 @@ export type TipoCollegamento =
   | 'sopralluogo'
   | 'cantiere'
   | 'cliente'
+  | 'intervento'
   | 'preventivo'
 
 export type CollegamentoAgenda = {

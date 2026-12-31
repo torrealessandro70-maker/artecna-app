@@ -1,5 +1,7 @@
 'use client'
 
+import { useChiamate } from '../hooks/useChiamate'
+import { residuoPersonale } from '../engines/interventi/chiamate'
 import { useState } from 'react'
 import { attiva, nomeUso, ripartizione, totaliPersonali, type SpesaPersonale } from '../engines/fatture/spesePersonali'
 
@@ -10,8 +12,16 @@ const perc = (n: number | null) => n == null ? 'da verificare' : n.toLocaleStrin
 const stile = {padding:'8px 10px', border:'1px solid var(--ao-border)', borderRadius:8, background:'var(--ao-soft)'}
 export default function RiepilogoSpesePersonali({dati, fatture, apri, singola}:Props) {
   const [filtro,setFiltro] = useState('')
+  const chiamate=useChiamate()
   const mappa = new Map(fatture.map(f=>[f.id,f]))
-  const voci = Array.from(dati.values()).filter(v=>attiva(v) && mappa.has(v.fattura_id))
+  if(chiamate?.abilitato && dati.size && (!chiamate.disponibile||chiamate.errore))return <p role="status">
+    {chiamate.errore ? <>Quote personali da verificare. <button type="button" onClick={()=>void chiamate.aggiorna()}>Ricarica interventi</button></> : 'Verifica delle quote personali…'}
+  </p>
+  const voci = Array.from(dati.values()).flatMap(v=>{
+    if(!attiva(v)||!mappa.has(v.fattura_id))return []
+    const residuo=residuoPersonale(v,chiamate?.impieghi.get(v.riga_id))
+    return residuo?[residuo]:[]
+  })
   if (!voci.length) return null
   const elenco = voci.filter(v=>[v.riferimento, v.descrizione, v.motivo, nomeUso[v.tipo], mappa.get(v.fattura_id)?.fornitore,
     mappa.get(v.fattura_id)?.numero_fattura].join(' ').toLowerCase().includes(filtro.trim().toLowerCase()))
@@ -34,13 +44,18 @@ export default function RiepilogoSpesePersonali({dati, fatture, apri, singola}:P
       {elenco.map(v=>{
         const f=mappa.get(v.fattura_id)!
         const q=ripartizione(v)
+        const uso=chiamate?.impieghi.get(v.riga_id)
         return <article key={v.riga_id} style={{...stile,background:'var(--ao-surface)',overflowWrap:'anywhere'}}>
           <div style={{display:'flex',flexWrap:'wrap',alignItems:'center',gap:8,justifyContent:'space-between'}}>
             <b>{nomeUso[v.tipo]} · {v.riferimento} · {euro(q.sospeso || q.personale)}</b>
+            {chiamate?.disponibile && v.tipo==='personale' && <button type="button" onClick={()=>chiamate.trasferisci({
+              righe:[{id:v.riga_id,fattura:v.fattura_id,revisione:v.revisione,descrizione:v.descrizione,totale:dati.get(v.riga_id)!.totale,origine:'personale'}]
+            })}>Trasferisci a intervento</button>}
             {!singola && <button type="button" onClick={()=>apri(v.fattura_id)}>Apri fattura {f.numero_fattura}</button>}
           </div>
           {!singola && <div>{String(f.data_fattura || '').slice(0,10).split('-').reverse().join('/')} · {f.fornitore}</div>}
           <div>{v.descrizione} · {v.motivo}</div>
+          {uso && <div>Già trasferiti agli interventi {euro(Math.round(uso.costo*100))}. Qui è indicato il residuo personale.</div>}
           <small>Uso impresa {perc(v.quota)} · IVA detraibile {perc(v.iva)} · Costo deducibile {perc(v.costo)} · Uscita aziendale {v.uscita == null ? 'da verificare' : euro(Math.round(v.uscita*100))}</small>
         </article>
       })}

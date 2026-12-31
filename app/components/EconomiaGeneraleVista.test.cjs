@@ -179,6 +179,13 @@ test('unrelated economic calculators/readers/writers/schema remain unchanged; co
   migrations.add('supabase/migrations/20261115000400_incassi_lordi_clienti.sql')
   migrations.add('supabase/migrations/20261115000500_rettifica_riferimento_incasso.sql')
   migrations.add('supabase/migrations/20261122000100_incassi_fatturazione_lettura.sql')
+  // Il registro degli interventi ha conti separati. Restano esclusi i writer della contabilità.
+  migrations.add('supabase/migrations/20261231000200_interventi_chiamata.sql')
+  validators.add('app/engines/interventi/chiamate.ts')
+  const chiamate = fs.readFileSync(path.join(root, 'supabase/migrations/20261231000200_interventi_chiamata.sql'), 'utf8')
+  assert.doesNotMatch(chiamate, /(?:INSERT\s+INTO|DELETE\s+FROM|UPDATE|ALTER\s+TABLE)\s+public\./i)
+  assert.doesNotMatch(chiamate, /CREATE\s+OR\s+REPLACE|DROP\s+(?:FUNCTION|TABLE|TRIGGER)/i)
+
   validators.add('supabase/diagnostics/test-incassi-fatturazione.cjs')
   validators.add('app/engines/contabilita-ditta/incassiFatturazione.ts')
   validators.add('app/engines/contabilita-ditta/incassiFatturazione.test.cjs')

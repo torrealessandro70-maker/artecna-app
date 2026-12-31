@@ -1,24 +1,30 @@
 'use client'
 
 import { useState, useEffect } from 'react'
+import { useChiamate } from './useChiamate'
+import type { Impiego } from '../engines/interventi/chiamate'
 import { supabase } from '../../lib/supabaseClient'
 import { leggiDisponibilitaMaterialiFattura } from '../engines/economia/fattureMateriali'
 import { contaAssegnate, contaClassificazione, type ClassificazioneFattura } from '../engines/fatture/statoRigheFattura'
 import { attiva, leggiPersonali, nomeUso, type SpesaPersonale } from '../engines/fatture/spesePersonali'
 import { leggiSpesa, PREFISSO_SPESA, suggerimentiMezzi, type VoceSpesa } from '../engines/fatture/speseMezzi'
 
-async function leggiVoci(conStato: boolean | 'costi', signal: AbortSignal) {
+async function leggiVoci(conStato: boolean | 'costi', signal: AbortSignal, impieghi?: ReadonlyMap<string,Impiego>) {
   const costi = conStato === 'costi'
   const perRiga = new Map<string, { fatturaId: string; voce: VoceSpesa; mezzo: string; descrizione?: string }>()
   const perFattura = new Map<string, ClassificazioneFattura>()
   const personali = conStato === true ? await leggiPersonali(supabase) : new Map<string,SpesaPersonale>()
   for (const voce of personali.values()) {
     if (!attiva(voce)) continue
-    contaClassificazione(perFattura, voce.fattura_id, 'spesa_generale', nomeUso[voce.tipo], voce.riga_id)
+    const uso=impieghi?.get(voce.riga_id)
+    const parziale=uso && uso.usata<uso.originale
+    const titolo=uso ? 'Interventi su chiamata' : nomeUso[voce.tipo]
+    contaClassificazione(perFattura, voce.fattura_id, 'spesa_generale', titolo, voce.riga_id)
     const f = perFattura.get(voce.fattura_id)!
     f.personali ??= new Set<string>()
     f.personali.add(voce.riga_id)
-    if (voce.tipo === 'da_verificare') f.sospese = (f.sospese ?? 0) + 1
+    if (parziale && uso.origine==='personale') f.voci.add('Spese personali')
+    if (voce.tipo === 'da_verificare' && (!uso || parziale)) f.sospese = (f.sospese ?? 0) + 1
   }
   const lette = new Set<string>()
   const passo = 500
@@ -84,6 +90,8 @@ async function leggiVoci(conStato: boolean | 'costi', signal: AbortSignal) {
 type Voci = Awaited<ReturnType<typeof leggiVoci>>
 const vuoto: Voci = { perRiga: new Map(), perFattura: new Map(), personali: new Map(), mezzi: [] }
 export function useSpeseFattura(fonte: readonly unknown[] | null, conStato: boolean | 'costi' = false, noteCredito?: ReadonlySet<string>) {
+  const chiamate=useChiamate()
+  const impieghi=conStato===true ? chiamate?.impieghi : undefined
   const [stato, setStato] = useState<{ fonte: readonly unknown[]; voci: Voci; errore: boolean }>()
   useEffect(() => {
     if (!fonte?.length) return
@@ -102,7 +110,7 @@ export function useSpeseFattura(fonte: readonly unknown[] | null, conStato: bool
       }
       aggiorna({ ...ultime, perFattura })
     }, 30000)
-    void leggiVoci(conStato, controller.signal).then(async voci => {
+    void leggiVoci(conStato, controller.signal, impieghi).then(async voci => {
       if (controller.signal.aborted) return
       aggiorna(voci)
       if (conStato !== true) return
@@ -127,7 +135,7 @@ export function useSpeseFattura(fonte: readonly unknown[] | null, conStato: bool
       if (!controller.signal.aborted) setStato({ fonte, voci: vuoto, errore: true })
     }).finally(() => window.clearTimeout(timer))
     return () => { window.clearTimeout(timer); controller.abort() }
-  }, [fonte, conStato, noteCredito])
+  }, [fonte, conStato, noteCredito, impieghi])
   const attuale = stato?.fonte === fonte ? stato : undefined
   return { ...(attuale?.voci ?? vuoto), errore: !!attuale?.errore, caricamento: !!fonte?.length && !attuale }
 }

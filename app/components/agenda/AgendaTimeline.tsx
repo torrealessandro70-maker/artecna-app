@@ -11,6 +11,7 @@ type Props = {
   attivitaDaNotifica?: string
   attivita: AttivitaAgenda[]
   onApriAttivita?: (id:string)=>void
+  onApriIntervento?: (id:string)=>void
   onModifica: (attivita: AttivitaAgenda) => void
   onCambiaStato: (id: string) => void
   onElimina: (id: string) => void
@@ -20,7 +21,7 @@ type Props = {
 export default function AgendaTimeline({
   attivitaDaNotifica,
   attivita,
-  onApriAttivita,
+  onApriAttivita, onApriIntervento,
   onModifica,
   onCambiaStato,
   onElimina,
@@ -104,6 +105,7 @@ export default function AgendaTimeline({
                   key={item.id}
                   attivita={item}
                   onApriAttivita={onApriAttivita}
+                  onApriIntervento={onApriIntervento}
                   onModifica={onModifica}
                   onCambiaStato={onCambiaStato}
                   onElimina={onElimina}

@@ -1,5 +1,6 @@
 'use client'
 
+import {useChiamate, type OpzioneRiga} from '../hooks/useChiamate'
 import EditorSpesaPersonale from './EditorSpesaPersonale'
 import { attiva, leggiPersonali, nomeUso, salvaPersonale, type SceltaPersonale, type SpesaPersonale, type AttesaPersonale } from '../engines/fatture/spesePersonali'
 import { CATEGORIE_FATTURA, type CategoriaFattura } from './categorieFattura'
@@ -88,8 +89,18 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
   )
   const [indicePersonale, setIndicePersonale] = useState<Map<string,SpesaPersonale>>()
   const [editor,setEditor] = useState<{ attesa: AttesaPersonale; assegnata: string; suggerimento: string; descrizione: string; esistente?: SpesaPersonale }>()
+  const chiamate=useChiamate()
   const archivio = indicePersonale ?? documento.personali
   const personale = (id:string) => attiva(archivio?.get(id))
+  useEffect(()=>{
+    const ricarica=()=>{setIndicePersonale(undefined);setConfirmed(null)}
+    window.addEventListener('artecna:materiali-intervento',ricarica)
+    return ()=>window.removeEventListener('artecna:materiali-intervento',ricarica)
+  },[])
+  const impieghi=chiamate?.impieghi
+  useEffect(()=>{
+    if(impieghi?.size)setSelected(prima=>prima.filter(id=>!impieghi.has(id)))
+  },[impieghi])
   useEffect(() => {
     if (documento.personali?.size) setIndicePersonale(prev => {
       if (!prev) return prev
@@ -159,14 +170,18 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
   }
   const impedimentoSpesa = (id: string) => impedimentoDocumento(id) ||
     (righeDocumento.get(id)?.cantiere_id ? 'Riga già collegata a un cantiere' : null)
-  const documentoInvariato = (id: string) => !!personale(id) || soloDocumento(cat(id)) &&
+  const documentoInvariato = (id: string) => !!impieghi?.has(id) || !!personale(id) || soloDocumento(cat(id)) &&
     registrate.get(id)?.[1] === cat(id) && registrate.get(id)?.[2] === (righeDocumento.get(id)?.cantiere || null)
   function opzioniCategoria(id?: string) {
     return <OpzioniCategoria costoSalvato={!!id && registrate.get(id)?.[1] === 'spesa_generale'}
       bloccaDocumento={!!id && !!impedimentoDocumento(id)} bloccaMezzi={!!id && !!impedimentoSpesa(id)} />
   }
   const dirty = saved !== null && saved !== signature(documento)
-  const altreRighe = righe.filter(r => !r.id || (!personale(r.id) && !soloDocumento(cat(r.id))))
+  const altreRighe = righe.filter(r => !r.id || (!impieghi?.has(r.id) && !personale(r.id) && !soloDocumento(cat(r.id))))
+  const residueChiamate = righe.filter(r=>{
+    const uso=r.id && impieghi?.get(r.id)
+    return uso && uso.origine==='libera' && uso.usata<uso.originale
+  }).length
   const conStorni = righe.some(r => r.id && cat(r.id) === 'storno_escluso')
   const conDocumenti = altreRighe.length < righe.length
   const completate = altreRighe.filter(r => r.id && Number(globalContext?.disponibilita[r.id]?.quantita_residua) === 0).length
@@ -174,6 +189,7 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
     r.id && !cat(r.id) && Number(globalContext?.disponibilita[r.id]?.quantita_assegnata) === 0)
   const riepilogo = !conDocumenti ? <>Stato fattura: <strong>{etichettaStatoFattura(stato)}</strong></>
     : <strong>{dirty ? 'Classificazione da salvare' : conStorni ? 'Righe classificate' : 'Spese classificate'} · {righe.length - altreRighe.length}
+      {residueChiamate>0&&<> · Con quantità da destinare negli interventi {residueChiamate}</>}
       {daClassificare ? <> su {righe.length} · Da classificare: {altreRighe.length}</> : altreRighe.length > 0 && <> · Altre righe assegnate per intero: {completate} su {altreRighe.length}</>}</strong>
   function acceptContext(v: ContestoMateriali, rows: RigaMaterialeFattura[]) {
     verificaRigheMateriali(rows,v); setGlobalContext(v); setStato(v.statoFattura)
@@ -300,6 +316,7 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
   function impedimentoSelezione(r: RigaMaterialeFattura) {
     const id = r.id
     if (!id) return 'Riga priva di identificativo'
+    if (chiamate?.impieghi.has(id)) return 'Materiale già collegato agli interventi'
     if (personale(id)) return 'Gestita nell’archivio personale'
     if (soloDocumento(cat(id))) return spesa(id) ? impedimentoSpesa(id) : impedimentoDocumento(id)
     const d = globalContext?.disponibilita[id]
@@ -347,7 +364,7 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
   const canAssign=validSelection&&!dirty&&selected.some(id=>quantitative(cat(id)))
   const selectionSignature=JSON.stringify(selected.map(id=>[id,cfg(id),unita[id],quantita[id],cat(id)]))
   async function save() {if(lock.current)return;lock.current=true;setBusy(true);setError('');setConfirmed(null);const sig=signature(documento),version=epoch.current;try{
-    const ids=righe.flatMap(r=>r.id && !personale(r.id) ? [r.id] : [])
+    const ids=righe.flatMap(r=>r.id && !personale(r.id) && !impieghi?.has(r.id) ? [r.id] : [])
     if(!ids.length) { setMessage('Le classificazioni personali sono già salvate.');return }
     await documento.onSalva(ids.length===righe.length ? undefined : ids);if(active.current&&epoch.current===version){setSaved(sig);setMessage('Classificazione salvata.')}}catch(e){if(active.current&&epoch.current===version){if(markHistorical(e))setMessage(historicalMessage+'\n'+historicalAction);setError(messaggioAssegnazione(e))}}finally{lock.current=false;if(active.current&&epoch.current===version)setBusy(false)}}
   async function assign(saveFirst=false) {
@@ -414,6 +431,35 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
     const assegnata = id && statoRigaMateriale(globalContext?.disponibilita[id]) === 'Assegnata'
     return <><label>Cantiere <select data-guida={id ? 'ff-sito-riga' : 'ff-cantiere'} aria-label={`Cantiere ${label}`} style={input} value={c.cantiere} disabled={busy} onChange={e=>change({cantiere:e.target.value})}><option value="">{assegnata ? 'Consulta storico per cantiere' : 'Scegli cantiere'}</option>{opzioniPerId}</select></label>{c.destinazione==='economia'&&<label>Raccolta Economia <select data-guida={id ? 'ff-raccolta-riga' : 'ff-raccolta'} aria-label={`Raccolta ${label}`} style={input} value={c.raccolta} disabled={busy||!c.cantiere} onChange={e=>change({raccolta:e.target.value})}><option value="">Scegli raccolta</option>{(raccolte[c.cantiere]||[]).map(r=><option key={r.id} value={r.id}>{r.titolo} — {r.stato}</option>)}</select></label>}</>
   }
+  function opzioniIntervento(id?:string):OpzioneRiga[] {
+    if(!chiamate?.disponibile || !globalContext)return []
+    return righe.flatMap((r,indice):OpzioneRiga[]=>{
+      const k=r.id
+      if(!k || (id ? k!==id : selected.length && !selected.includes(k)) || !(Number(r.quantita)>0) ||
+        !(Number(r.totale_riga)>0) || Number(r.prezzo_unitario)<0) return []
+      const s=personale(k), uso=chiamate.impieghi.get(k)
+      if(uso && uso.usata>=uso.originale)return []
+      if(s && s.tipo!=='personale' && !uso)return []
+      if(!s && !uso && (Number(globalContext?.disponibilita[k]?.quantita_assegnata)!==0 ||
+        soloDocumento(cat(k)) || soloDocumento(registrate.get(k)?.[1])))return []
+      return [{id:k,posizione:(r as RigaMaterialeFattura & {numero_riga?:number}).numero_riga||indice+1,fattura:fatturaId,revisione:archivio?.get(k)?.revisione??0,descrizione:r.descrizione||'Riga fattura',
+        totale:Number(r.totale_riga),origine:uso?.origine??(s?'personale':'libera')}]
+    })
+  }
+  function aIntervento(id?:string) {
+    if(!chiamate||lock.current)return
+    const opzioni=opzioniIntervento(id)
+    setError('');setConfirmed(null)
+    if(!opzioni.length){setError('Scegli una riga libera o una spesa personale con quantità disponibile.');return}
+    chiamate.trasferisci({righe:opzioni,dopo:k=>{
+      if(!active.current)return
+      setSelected(old=>old.filter(x=>x!==k));setTimeline([])
+      setMessage('Materiale trasferito all’intervento. Lo storico originale è conservato.')
+      const precedente=registrate.get(k)
+      if(precedente && precedente[1] !== (cat(k)||null)) documento.onCategoria(k,precedente[1]||'')
+      if(precedente && precedente[2] !== (righeDocumento.get(k)?.cantiere||null)) documento.onRiferimento(k,precedente[2]||'')
+    }})
+  }
   function destination(c: Config, change: (p: Partial<Config>) => void, label: string, id?: string) {
     const gruppo = c.destinazione === 'impresa' ? voceSpesa(c.categoria)?.gruppo : null
     const costo = !!id && registrate.get(id)?.[1] === 'spesa_generale'
@@ -421,12 +467,14 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
     return <select style={{...input,minWidth:145}} data-guida={id ? 'ff-dest-riga' : 'ff-destinazione'} aria-label={`Destinazione ${label}`} value={gruppo ?? c.destinazione} disabled={busy}
       onChange={e => {
         const valore = e.target.value
+        if(valore==='intervento'){aIntervento(id);return}
         if (valore === 'Mezzi' || valore === 'Manutenzioni') {
           change({ destinazione: 'impresa', categoria: valore === 'Mezzi' ? 'carburante' : 'manutenzione_generale' })
         } else change({ destinazione: valore as DestinazioneMateriale, categoria: gruppo ? 'attrezzo_ditta' : c.categoria })
       }}>
       <option value="economia" disabled={costo}>Lavori in economia</option>
       <option value="cantiere" disabled={costo}>Cantiere</option>
+      {chiamate?.disponibile && <option value="intervento" disabled={!!id && (costo||Number(globalContext?.disponibilita[id]?.quantita_assegnata)>0)}>Interventi su chiamata</option>}
       <option value="impresa" disabled={costo}>Generale impresa</option>
       <option value="Mezzi" disabled={bloccata}>Mezzi</option>
       <option value="Manutenzioni" disabled={bloccata}>Manutenzioni</option>
@@ -463,9 +511,32 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
       const riferimenti=Array.from(new Set(h.map(a=>a.cantiere).filter(Boolean)))
       const suggerimento=riferimenti.length===1 ? riferimenti[0] || '' : ''
       const modificaUso=()=>apriPersonale(r,assegnata ? [num(d?.quantita_assegnata)+' '+(unita[id]||''), ...riferimenti].join(' · ') : '',suggerimento)
+      const uso=impieghi?.get(id)
+      if(uso) {
+        const residuo=Number((uso.originale-uso.usata).toFixed(6))
+        return <tr key={id} style={{background:'var(--ao-soft)'}}>
+          <td style={cell}><input disabled type="checkbox" aria-label={'Materiale intervento '+(i+1)}/></td>
+          <td style={cell}><strong>{r.descrizione}</strong>
+            {residuo>0&&<div><button type="button" disabled={busy} onClick={()=>aIntervento(id)}>Trasferisci residuo</button></div>}</td>
+          <td style={cell}>{num(uso.originale)}</td><td style={cell}>{num(uso.usata)}</td><td style={cell}>{num(residuo)}</td>
+          <td style={cell}>{uso.voci[0].unita||unita[id]||'—'}</td>
+          <td style={cell}>Materiali</td><td style={cell}>Interventi su chiamata</td>
+          <td style={cell}>{uso.voci.map(m=>{
+            const voce=chiamate?.diIntervento.get(m.intervento_id)
+            return <div key={m.id}><button type="button" disabled={busy} onClick={()=>chiamate?.apri(m.intervento_id)}>{voce?.numero} · {voce?.cliente}</button>
+              <small> {num(m.quantita)} · {euro(m.costo)}</small></div>
+          })}</td>
+          <td style={cell}>{residuo ? (uso.origine==='personale'?'Residuo personale':'Residuo da destinare') : 'Intera riga'}</td>
+          <td style={cell}>{euro(r.prezzo_unitario)}</td><td style={cell}>{euro(r.totale_riga)}</td>
+          <td style={cell}>Agli interventi {euro(uso.costo)}
+            {residuo>0&&<div>Residuo {euro(Number(r.totale_riga)-uso.costo)}</div>}
+            {assegnata&&<small>Assegnazione originaria conservata nello storico · {num(d?.quantita_assegnata)}</small>}</td>
+        </tr>
+      }
       if(privata) return <tr key={id} style={{background:'var(--ao-soft)'}}>
         <td style={cell}><input disabled checked={false} readOnly type="checkbox" aria-label={`Riga personale ${i+1}`}/></td>
-        <td style={cell}><strong>{r.descrizione}</strong><br/><button type="button" disabled={busy} onClick={modificaUso}>Modifica o ripristina</button></td>
+        <td style={cell}><strong>{r.descrizione}</strong><br/><button type="button" disabled={busy} onClick={modificaUso}>Modifica o ripristina</button>
+          {chiamate?.disponibile&&privata.tipo==='personale'&&<div><button type="button" disabled={busy} onClick={()=>aIntervento(id)}>Trasferisci a intervento</button></div>}</td>
         <td style={cell}>{num(r.quantita)}</td><td style={cell}>{num(d?.quantita_assegnata)}</td><td style={cell}>—</td>
         <td style={cell}>{unita[id]||'—'}</td>
         <td style={cell}><strong>{nomeUso[privata.tipo]}</strong></td>
@@ -508,8 +579,9 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
       <td style={cell}><select data-guida="ff-um-riga" aria-label={`U.M. riga ${i+1}`} style={{...input,minWidth:100}} value={unita[id]||''} disabled={busy||documentale||!selectable(r)} onChange={e=>{if(!lock.current){clearBlocks([id]);manualUnits.current.add(id);setUnita(old=>({...old,[id]:e.target.value}));setConfirmed(null)}}}><option value="">Scegli U.M.</option>{unitOptions(unita[id],r.unita_misura).map(value=><option key={value} value={value}>{value}</option>)}</select><small style={{display:'block'}}>Fattura: {r.unita_misura||'—'}</small></td>
       <td style={cell}>
         <select data-guida="ff-categoria" aria-label={`Categoria riga ${i+1}`} style={{...input,minWidth:costo ? '16em' : '12em'}} value={costo?.voce.id ?? (cat(id)||'')} disabled={busy}
-          onChange={e => e.target.value==='personale' ? void modificaUso() : changeCategory(id, e.target.value)}>
+          onChange={e => e.target.value==='intervento' ? aIntervento(id) : e.target.value==='personale' ? void modificaUso() : changeCategory(id, e.target.value)}>
           <option value="" disabled={!!registrata}>Da classificare</option>
+          {chiamate?.disponibile&&puoClassificare&&!assegnata&&!registrata&&<option value="intervento">Interventi su chiamata</option>}
           {puoClassificare && <option value="personale" disabled={inEconomia}>Spese personali</option>}
           {opzioniCategoria(id)}
         </select>

@@ -5,6 +5,10 @@ import AccessoArtecna, { ingressoDaLink } from './components/AccessoArtecna'
 import AvvioArtecna from './components/avvio/AvvioArtecna'
 import AccessoTraffico, { PulsanteTraffico } from './components/avvio/AccessoTraffico'
 import BackupOnline from './components/avvio/BackupOnline'
+import { Phone } from 'lucide-react'
+import { ContestoChiamate, useRegistroChiamate } from './hooks/useChiamate'
+import { ChiamateHome, FinestraChiamate } from './components/RegistroChiamate'
+import { useAgendaIntervento } from './components/agenda/useAgendaIntervento'
 import { useNavigazionePiano } from './hooks/useNavigazionePiano'
 import type { SpesaImpresa } from './components/CostiGeneraliImpresaSummary'
 import { QuotePersonali, useQuotePersonali } from './hooks/useQuotePersonali'
@@ -4246,6 +4250,16 @@ const leggiRitornoFascicolo = useCallback(() => {
   ritornoAttivitaFascicolo.current = null
   return posizione
 }, [])
+const chiamate = useRegistroChiamate(consentita('registro') && consentita('fatture-fornitori'),
+  sezioneAttiva === 'registro' ? registroTab : sezioneAttiva)
+const avvioIntervento = useAgendaIntervento(idUtenteImpostazioni, sezioneAttiva === 'agenda', () => {
+  if (!idUtenteImpostazioni || !richiedi('agenda')) return false
+  chiamate.chiudi()
+  setAgendaDaNotifica(null)
+  setSezioneAttiva('agenda')
+  setMenuAperto(null)
+  return true
+})
 const [agendaDaNotifica, setAgendaDaNotifica] = useState<{ utente: string; id: string } | null>(null)
 const [notificaNonDisponibile, setNotificaNonDisponibile] = useState<{ utente: string; numero: number } | null>(null)
 const badgeScadenziario = notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.scadenziario ?? 0 : 0
@@ -10896,6 +10910,12 @@ textarea:not(.impostazioni-input) {
  <NavIcon name="home"/><span className="ao-nav-text">Home</span> </button>
 
 <span className="ao-nav-area">Operatività</span>
+{chiamate.abilitato && !chiamate.errore.includes('titolare') && <button type="button" data-nav-item="interventi" data-nav-leaf="true"
+  title="Interventi su chiamata" onClick={()=>{setMenuAperto(null);chiamate.apri()}}
+  style={menuButtonStyle(chiamate.finestra!==undefined)}>
+  <Phone size={19} strokeWidth={1.8} className="ao-nav-icon" aria-hidden="true"/>
+  <span className="ao-nav-text">Interventi su chiamata</span>
+</button>}
 <button
   onClick={() => {
     setContestoQuadernoCantiere(null)
@@ -11362,6 +11382,23 @@ textarea:not(.impostazioni-input) {
 </ApplicationNavigation>
 {dialogoFogli}
 
+ <ContestoChiamate.Provider value={chiamate}>
+ {chiamate.abilitato && chiamate.finestra!==undefined &&
+   <FinestraChiamate registro={chiamate}
+    clienti={[...sopralluoghi.map(s=>s.cliente||''),...chiamate.interventi.map(i=>i.cliente)].filter(Boolean)}
+    onFatture={()=>{
+      if(!richiedi('registro')||!richiedi('fatture-fornitori'))return false
+      setSezioneAttiva('registro')
+      setRegistroTab('fatture-fornitori')
+      setMenuAperto(null)
+      return true
+    }}
+    onAgenda={({id,numero,cliente,indirizzo,telefono,giorno,descrizione,ore})=>{
+      if(richiedi('agenda'))window.dispatchEvent(new CustomEvent('artecna:agenda-intervento',{
+        detail:{id,numero,cliente,indirizzo,telefono,giorno,descrizione,ore}
+      }))
+    }}
+   />}
  <QuotePersonali.Provider value={quote}>
  <main id="area-lavoro-principale" tabIndex={-1} style={{ minWidth:0, overflowY:'auto', fontFamily:`${fontFamily}, var(--ao-font-fallback)`, fontSize:'var(--ao-font-size)' }}>
 
@@ -11559,6 +11596,7 @@ WebkitOverflowScrolling: 'touch',
   pagineAperte.includes('home') ||
   (!modalitaMulti && sezioneAttiva === 'home')
 ) && (
+  <>
   <HomeDashboardPanel
     client={supabase}
     operations={{oggi,totaleCantieri,totaleOperai,totaleRapportini,totaleRapportiniOggi,oreTotaliOggi,presenzeOggi:timbratureOggi.length,preventivi,sal:salLavorazioni,rapportini,sopralluoghi,badgeFornitori,badgeScadenziario,badgeAgenda:notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.agenda ?? 0 : 0,notificationsAvailable:Boolean(idUtenteImpostazioni)}}
@@ -11594,6 +11632,8 @@ WebkitOverflowScrolling: 'touch',
     }}
     riepilogo={!consentita('economia') || (modalitaMulti && pagineAperte.includes('economia')) ? undefined : riepilogoHomeEconomia}
   />
+  <ChiamateHome/>
+  </>
 )}
 
 {vistaCantieriAttiva === 'scheda' && cantiereSelezionatoDaId?.id && <section data-guida-contesto="ca-scheda">
@@ -12992,7 +13032,9 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
 
 {/* ================= AGENDA / TIME ENGINE ================= */}
 {idUtenteImpostazioni && sezioneAttiva === 'agenda' && (
-  <AgendaContainer onApriAttivita={consentita('attivita') ? id=>{
+  <AgendaContainer avvioIntervento={avvioIntervento}
+    onApriIntervento={chiamate.disponibile ? chiamate.apri : undefined}
+    onApriAttivita={consentita('attivita') ? id=>{
     setFiltroAttivita({user:idUtenteImpostazioni,site:'',focus:id})
     if(modalitaMulti)setPagineAperte(prev=>prev.includes('attivita')?prev:[...prev,'attivita'])
     setSezioneAttiva('attivita')
@@ -13053,6 +13095,7 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
 />}
  </main>
  </QuotePersonali.Provider>
+ </ContestoChiamate.Provider>
     </div>
   )
 }
