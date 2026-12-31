@@ -2,12 +2,14 @@
 
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabaseClient'
+import { contaClassificazione, type ClassificazioneFattura } from '../engines/fatture/statoRigheFattura'
 import { leggiSpesa, PREFISSO_SPESA, suggerimentiMezzi, type VoceSpesa } from '../engines/fatture/speseMezzi'
 
 async function leggiVoci(conStato: boolean | 'costi', signal: AbortSignal) {
   const costi = conStato === 'costi'
   const perRiga = new Map<string, { fatturaId: string; voce: VoceSpesa; mezzo: string; descrizione?: string }>()
-  const perFattura = new Map<string, { voci: Set<string>; righe: number; totale?: number }>()
+  const perFattura = new Map<string, ClassificazioneFattura>()
+  const lette = new Set<string>()
   const passo = 500
   let attese: number | null = null
   for (let da = 0; ; da += passo) {
@@ -15,9 +17,11 @@ async function leggiVoci(conStato: boolean | 'costi', signal: AbortSignal) {
     const query = costi
       ? righe.select('id,fattura_id,categoria_economica,cantiere,cantiere_id,descrizione', { count: 'exact' })
       : righe.select('id,fattura_id,categoria_economica,cantiere,cantiere_id')
-    const { data, count, error } = await query
-      .eq('categoria_economica', 'spesa_generale').like('cantiere', PREFISSO_SPESA + '%')
-      .order('id').range(da, da + passo - 1).abortSignal(signal)
+    // Solo la lista fatture richiede anche le spese senza sottovoce e gli storni.
+    const filtro = conStato === true
+      ? query.in('categoria_economica', ['spesa_generale', 'storno_escluso'])
+      : query.eq('categoria_economica', 'spesa_generale').like('cantiere', PREFISSO_SPESA + '%')
+    const { data, count, error } = await filtro.order('id').range(da, da + passo - 1).abortSignal(signal)
     if (error || !data || signal.aborted) throw Error('Dettagli spese non disponibili')
     if (costi) {
       if (count === null || !Number.isSafeInteger(count) || (attese !== null && count !== attese)) throw Error('Conteggio spese non verificato')
@@ -25,17 +29,21 @@ async function leggiVoci(conStato: boolean | 'costi', signal: AbortSignal) {
     }
     for (const r of data) {
       const spesa = leggiSpesa(r)
-      if (!r.id || !r.fattura_id || !spesa || perRiga.has(r.id)) {
+      if (!r.id || !r.fattura_id || lette.has(r.id)) {
+        if (costi || conStato === true) throw Error('Classificazione della spesa non verificata')
+        continue
+      }
+      lette.add(r.id)
+      if (!spesa) {
         if (costi) throw Error('Classificazione della spesa non verificata')
+        if (conStato === true) contaClassificazione(perFattura, r.fattura_id, r.categoria_economica)
         continue
       }
       const { voce, mezzo } = spesa
       const descrizione = 'descrizione' in r && typeof r.descrizione === 'string' ? r.descrizione : undefined
       perRiga.set(r.id, { fatturaId: r.fattura_id, voce, mezzo, descrizione })
-      const f = perFattura.get(r.fattura_id) ?? { voci: new Set<string>(), righe: 0 }
-      f.voci.add([voce.nome, mezzo.trim()].filter(Boolean).join(' · '))
-      f.righe++
-      perFattura.set(r.fattura_id, f)
+      contaClassificazione(perFattura, r.fattura_id, r.categoria_economica,
+        [voce.nome, mezzo.trim()].filter(Boolean).join(' · '))
     }
     if (data.length < passo) break
   }

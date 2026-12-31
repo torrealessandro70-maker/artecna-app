@@ -1,7 +1,7 @@
 export const aiutiFatture: Record<string, readonly [string, string]> = {
   'ff-debito': ['Debito fornitore', 'Apri il riepilogo per verificare i pagamenti al fornitore. Le righe di acquisto si assegnano nel pannello sottostante.'],
   'ff-seleziona': ['Seleziona riga', 'Spunta una riga da assegnare. Se gli articoli hanno destinazioni diverse, lavora su un gruppo alla volta.'],
-  'ff-tutte': ['Seleziona tutte', 'Spunta le righe disponibili. Verifica che abbiano la stessa destinazione prima di applicare una scelta comune.'],
+  'ff-tutte': ['Seleziona tutte', 'Spunta le righe disponibili e lascia fuori le spese già salvate senza modifiche. Un avviso spiega le righe escluse, per esempio un arrotondamento negativo. Usa «Vai alla categoria» per controllarle.'],
   'ff-nessuna': ['Deseleziona tutte', 'Rimuove le spunte. Le categorie e le destinazioni già impostate restano visibili.'],
   'ff-um': ['Unità di misura comune', 'Usa questo campo solo se le righe selezionate hanno la stessa unità. Per articoli diversi scegli l’unità su ogni riga.'],
   'ff-applica-um': ['Applica U.M.', 'Applica l’unità alle righe selezionate che richiedono una quantità. Controlla che corrisponda alla fattura.'],
@@ -13,7 +13,7 @@ export const aiutiFatture: Record<string, readonly [string, string]> = {
   'ff-applica': ['Applica a tutte', 'Riporta la destinazione e la relativa categoria sulle sole righe selezionate. Se il pulsante è disattivato, controlla le spunte, il cantiere e l’eventuale raccolta.'],
   'ff-errore': ['Riga da completare', 'Premi l’avviso per raggiungere la riga. Se leggi «Categoria mancante», scegli la categoria nella tabella oppure completa la destinazione e premi «Applica a tutte».'],
   'ff-um-riga': ['U.M. della riga', 'Confronta l’unità con quella del documento. Per un articolo venduto a pezzi puoi scegliere CAD.'],
-  'ff-categoria': ['Categoria della riga', '«Da classificare» indica che manca la categoria. Per materiale destinato a un lavoro scegli «Materiali cantiere» e verifica la destinazione della riga.'],
+  'ff-categoria': ['Categoria della riga', '«Da classificare» indica che manca la categoria. Per i materiali scegli «Materiali cantiere» e verifica la destinazione. Per un arrotondamento con prezzo negativo verifica l’importo e scegli la categoria sul documento. Poi spunta la riga e premi «Salva e assegna selezionate».'],
   'ff-dest-riga': ['Destinazione della riga', 'Verifica dove imputare questo articolo. Cambiare la destinazione può richiedere di scegliere nuovamente la raccolta.'],
   'ff-sito-riga': ['Cantiere della riga', 'Controlla il cantiere della singola riga. Puoi cambiarlo senza spostare gli altri articoli.'],
   'ff-raccolta-riga': ['Raccolta della riga', 'Per una riga in economia scegli la raccolta del cantiere indicato sulla stessa riga.'],
