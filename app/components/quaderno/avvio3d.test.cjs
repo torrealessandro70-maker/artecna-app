@@ -81,7 +81,7 @@ test('Avvio 3D · la triangolazione leggera deriva dal motore completo e coincid
   }
 })
 
-function apriVista() {
+function apriVista(fileLocale) {
   const source = fs.readFileSync(path.join(__dirname, 'VistaQuaderno3D.tsx'), 'utf8')
   const code = ts.transpileModule(source, { compilerOptions: {
     module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022,
@@ -113,10 +113,12 @@ function apriVista() {
     },
     require(name) { assert(Object.hasOwn(dependencies, name), name); return dependencies[name] },
   })
-  const dialog = exports.default({ fogli, chiudi: () => { closed++ } })
+  const errori = []
+  const dialog = exports.default({ fogli:fileLocale ? undefined : fogli, fileLocale,
+    chiudi: errore => { closed++; if (errore) errori.push(errore) } })
   const cleanup = effects.map(fn => fn())
-  const message = (tipo, source=child, host=origin) => listeners.get('message')({ source, origin:host, data:{ tipo } })
-  return { message, load:dialog.props.children[0].props.onLoad, close:() => cleanup.forEach(fn => fn()),
+  const message = (tipo, source=child, host=origin, dati={}) => listeners.get('message')({ source, origin:host, data:{ tipo, ...dati } })
+  return { message, errori, load:()=>dialog.props.children[0].props.onLoad?.(), close:() => cleanup.forEach(fn => fn()),
     calls, states, fogli, origin, listeners, closed:() => closed, focus:() => focus }
 }
 
@@ -130,11 +132,13 @@ for (const early of [false, true]) test('Avvio 3D · origine e invio unico dei f
   if (early) v.message('quaderno3d:disponibile')
   assert.equal(v.calls.length, early ? 1 : 0)
   v.load()
+  assert.equal(v.calls.length, early ? 1 : 0, 'load da solo non apre il modello')
   v.message('quaderno3d:disponibile')
   assert.equal(v.calls.length, 1)
   assert.equal(v.calls[0].target, v.origin)
   assert.equal(v.calls[0].data.tipo, 'quaderno3d:apri')
   assert.equal(v.calls[0].data.fogli, v.fogli)
+  assert.equal(v.calls[0].data.fileLocale, undefined)
   v.message('quaderno3d:pronto')
   assert.deepEqual(v.states, ['pronto'])
   assert.equal(v.focus(), 1)
@@ -142,4 +146,61 @@ for (const early of [false, true]) test('Avvio 3D · origine e invio unico dei f
   assert.equal(v.closed(), 1)
   v.close()
   assert.equal(v.listeners.size, 0)
+})
+
+test('Avvio 3D · il file locale va solo al proprio editor e richiede conferma di apertura', () => {
+  const file = new File(['{}'], 'modello.JSON')
+  for (const risposta of [{fileAperto:true}, {erroreFile:'Modello non valido'}, {}]) {
+    const v = apriVista(file)
+    v.message('quaderno3d:disponibile', {})
+    v.message('quaderno3d:disponibile', undefined, 'https://altro.example')
+    v.load()
+    assert.equal(v.calls.length, 0)
+    v.message('quaderno3d:disponibile')
+    v.message('quaderno3d:disponibile')
+    assert.equal(v.calls.length, 1)
+    const {data, target} = v.calls[0]
+    assert.equal(target, v.origin)
+    assert.equal(data.fileLocale, file)
+    assert.equal(data.archivio, undefined)
+    assert.equal(data.sopralluogo, false)
+    assert.equal(data.fogli, undefined)
+    v.message('quaderno3d:pronto', undefined, v.origin, risposta)
+    if (risposta.fileAperto) {
+      assert.deepEqual(v.states, ['pronto'])
+      assert.equal(v.closed(), 0)
+    } else {
+      assert.deepEqual(v.states, [])
+      assert.equal(v.closed(), 1)
+      assert.match(v.errori[0], risposta.erroreFile ? /Modello non valido/ : /Aggiorna/)
+    }
+    v.close()
+  }
+})
+
+test('Avvio 3D · il JSON passa dallo stesso lettore di Apri, senza sostituire un lavoro in corso', async () => {
+  const {check} = await import('../../../public/quaderno-3d/v1/editor/project.js')
+  const src = read('editor/studio.js')
+  const scene = {name:'Esempio',items:[]}
+  const aperture = [], conferme = []
+  const contesto = {
+    demo:true, scene, saved:scene, gestore:null, remoto:null, check,
+    replace:s=>aperture.push(s.name), modal:t=>conferme.push(t), esc:s=>s,
+  }
+  const apri = vm.runInNewContext('('+src.slice(src.indexOf('async function apriJSON('),src.indexOf('async function openPDF('))+')',contesto)
+  const file = (versione,items=[]) => new File([JSON.stringify({
+    formato:'ARTECNA-MODELLO-'+versione,scene:{name:'Piano '+versione,items}
+  })], 'progetto.json')
+  for (const versione of [2,3]) await apri(file(versione),true)
+  assert.deepEqual(aperture,['Piano 2','Piano 3'])
+  assert.deepEqual(conferme,[])
+  await assert.rejects(apri(file(4),true),/non è un modello/)
+  await assert.rejects(apri(file(3,[{}]),true))
+  await assert.rejects(apri(new File(['{'],'rotto.json'),true),{name:'SyntaxError'})
+  await assert.rejects(apri({size:16000001},true),/16 MB/)
+  contesto.saved=null
+  await assert.rejects(apri(file(2),true),/Impossibile aprire/)
+  await apri(file(2))
+  assert.deepEqual(conferme,['Apri modello'])
+  assert.equal(aperture.length,2)
 })

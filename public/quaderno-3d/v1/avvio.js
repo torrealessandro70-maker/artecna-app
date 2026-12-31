@@ -4,7 +4,7 @@ import {stanzeDaFogli} from './import-stanza.js'
 import {studio} from './editor/studio.js'
 
 const integrato=window.parent!==window
-const avvisa=tipo=>{if(integrato)window.parent.postMessage({tipo},location.origin)}
+const avvisa=(tipo,dati)=>{if(integrato)window.parent.postMessage({tipo,...dati},location.origin)}
 const termina=()=>{dirty.clear();avvisa('quaderno3d:chiuso')}
 let collegato=false
 async function esci(){
@@ -127,6 +127,15 @@ if(integrato)window.addEventListener('message',async event=>{
   if(tipo==='quaderno3d:esci')return esci()
   if(tipo!=='quaderno3d:apri'||ricevuto)return
   ricevuto=true
+  if(event.data.fileLocale && !event.data.sopralluogo && !event.data.archivio && !fogli){
+    try{
+      await editor.apriFileLocale(event.data.fileLocale)
+      avvisa('quaderno3d:pronto',{fileAperto:true})
+    }catch(e){
+      avvisa('quaderno3d:pronto',{erroreFile:e instanceof SyntaxError?'JSON non valido. Scegli un modello 3D ARTECNA.':e.message})
+    }
+    return
+  }
   let proposta=false
   if(event.data.sopralluogo&&event.data.archivio){
     collegato=!!event.data.archivio.sincronizza

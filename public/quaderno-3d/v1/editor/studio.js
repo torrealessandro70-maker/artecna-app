@@ -1915,15 +1915,28 @@ export function studio({initial,preview,choose,validRoom}){
    e.preventDefault();zoom(Math.exp(clamp(-e.deltaY*.0017,-.45,.45)),local(e))
  },{passive:false})
 
- function ask(next,modified=false){
+ async function apriJSON(file,iniziale=false){
+   if(file.size>16e6)throw Error('Il modello 3D supera il limite di 16 MB.')
+   const obj=JSON.parse(await file.text())
+   const modified=obj?.formato==='ARTECNA-STANZA-1'&&validRoom(obj.stanza)
+   if(!modified&&!['ARTECNA-MODELLO-2','ARTECNA-MODELLO-3'].includes(obj?.formato))
+     throw Error('Questo file JSON non è un modello del Quaderno 3D ARTECNA.')
+   const next=modified?fromRoom(obj.stanza):obj.scene
    const issue=check(next)
    if(issue)throw Error(issue)
+   if(next.underlay)await pageImage(next.underlay.source)
    // I file importati possono contenere indici validi ma facce aperte o non planari.
    for(const set of [next,...(next.meta?.parts||[])]){
      for(const i of set.items)if(i.kind==='mesh'){
        const mesh=asMesh(i)
        for(const face of mesh.faces)convexParts(face.map(k=>mesh.vertices[k]))
      }
+   }
+   if(iniziale){
+     // Solo all’avvio locale si sostituisce l’esempio senza conferma.
+     if(!demo||scene!==saved||gestore||remoto||replace(next,{modified})===false)
+       throw Error('Impossibile aprire il modello 3D. Il file originale è invariato.')
+     return
    }
    if(gestore)return gestore.nuovo('importa',next)
    modal('Apri modello','<p>Aprire <strong>'+esc(next.name)+'</strong> al posto del disegno attuale?'+(scene!==saved?' Le modifiche non salvate andranno perse.':'')+'</p>','Apri',()=>replace(next,{modified}))
@@ -1956,18 +1969,7 @@ export function studio({initial,preview,choose,validRoom}){
    try{
      if(file.name.toLowerCase().endsWith('.pdf'))return openPDF(file)
      if(file.name.toLowerCase().endsWith('.artecna')){choose(await leggiStanze(file));return}
-     if(file.size>16e6)throw Error('Modello troppo grande.')
-     const obj=JSON.parse(await file.text())
-     if(['ARTECNA-MODELLO-2','ARTECNA-MODELLO-3'].includes(obj?.formato)){
-       if(obj.scene?.underlay){
-         const issue=check(obj.scene)
-         if(issue)fail(issue)
-         await pageImage(obj.scene.underlay.source)
-       }
-       ask(obj.scene)
-     }
-     else if(obj?.formato==='ARTECNA-STANZA-1'&&validRoom(obj.stanza))ask(fromRoom(obj.stanza),true)
-     else throw Error('Scegli un file .artecna o un modello JSON del Quaderno 3D.')
+     await apriJSON(file)
    }catch(e){modal('File non aperto','<p>'+esc(e instanceof SyntaxError?'JSON non valido.':e.message)+'</p>')}
  }
  function snapshot(){
@@ -2809,6 +2811,7 @@ export function studio({initial,preview,choose,validRoom}){
  return {
    escape,
    inviaModello,
+   apriFileLocale:file=>apriJSON(file,true),
    collega:async c=>{
      servizi={cercaPrezzi:(testo,fonte)=>richiesta({azione:'prezzi',testo,fonte}),
        trasferisci:(destinazione,testo)=>richiesta({azione:'trasferisci',destinazione,testo})}

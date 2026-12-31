@@ -55,6 +55,32 @@ test('Locale · la pagina diretta usa la licenza e non monta Home o registri',()
   assert.match(pagina,/soloFile integrato/)
   assert.doesNotMatch(pagina,/HomeSource|AppAutenticata|\.rpc\(|supabase\./)
 })
+test('Locale · Apri da file distingue i due formati e rifiuta i file estranei o troppo grandi',async()=>{
+  const pagina=leggi('page.tsx')
+  assert.match(pagina,/accept="\.artecna,\.json[",]/)
+  const sorgente=pagina.slice(pagina.indexOf('async function apri(documento:'),pagina.indexOf('function crea()'))
+  const aperti=[],errori=[]
+  const ctx=vm.createContext({
+    attivo:{current:false},attendi(){},avvisa:e=>{if(e)errori.push(e)},
+    apri3D:p=>aperti.push(p.file),cambia:p=>aperti.push(p.documento.titolo),
+    require:n=>{assert.equal(n,'../engines/quaderno/fileNativo');return nativo},Uint8Array
+  })
+  vm.runInContext(compila(sorgente),ctx)
+  const b=banco()
+  await b.salvaNota()
+  const modello=new File(['{}'],'modello.JSON')
+  await ctx.apri(modello)
+  await ctx.apri(new File([b.file],'esempio.ARTECNA'))
+  assert.deepEqual(aperti,[modello,'Esempio'])
+  assert.deepEqual(errori,[])
+  for(const [name,size] of [['altro.txt',1],['grande.json',16000001],['grande.artecna',150*1024*1024+1]])
+    await ctx.apri({name,size})
+  assert.equal(aperti.length,2)
+  assert.match(errori[0],/\.artecna.*\.json/)
+  assert.match(errori[1],/16 MB/)
+  assert.match(errori[2],/150 MB/)
+  assert.equal(ctx.attivo.current,false)
+})
 test('Locale · Salva produce un file riapribile con sfondo e allegato senza alcun client remoto',async()=>{
   const b=banco()
   await b.salvaNota()
