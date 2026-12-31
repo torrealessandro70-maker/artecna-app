@@ -5,10 +5,11 @@ import { supabase } from '../../lib/supabaseClient'
 import VistaOperativa from './VistaOperativa'
 import { applicaComuni, anteprimaGruppo, costoQuota, creaGruppo, euroInput, leggiQuoteGruppo,
   preparaRiga, ricarico, ripartisci, type AnteprimaGruppo, type CampiComuni, type RigaGruppo } from '../engines/economia/addebitiGruppo'
+import { soloAziendali, type IndiceQuote } from '../engines/fatture/quotePersonali'
 import type { QuotaAddebito } from '../engines/economia/addebitiCliente'
 
 const euro = (v: number) => v.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
-export default function AddebitiMaterialiGruppo({ fatturaId, chiudi }: { fatturaId: string; chiudi: () => void }) {
+export default function AddebitiMaterialiGruppo({ fatturaId, chiudi, indice }: { fatturaId: string; chiudi: () => void; indice: IndiceQuote }) {
   const [quote, setQuote] = useState<QuotaAddebito[]>([]), [righe, setRighe] = useState<RigaGruppo[]>([])
   const [caricamento, setCaricamento] = useState(true), [errore, setErrore] = useState(''), [esito, setEsito] = useState('')
   const [cantiere, setCantiere] = useState(''), [selezione, setSelezione] = useState<string[]>([])
@@ -18,13 +19,14 @@ export default function AddebitiMaterialiGruppo({ fatturaId, chiudi }: { fattura
   const lock = useRef(false), attiva = useRef(true), richiesta = useRef<string | null>(null)
   useEffect(() => {
     attiva.current = true
-    void leggiQuoteGruppo(supabase, fatturaId).then(q => {
+    void leggiQuoteGruppo(supabase, fatturaId).then(righeLette => {
+      const q = soloAziendali(righeLette, indice, 'fattura_riga_id')
       if (!attiva.current) return
       setQuote(q); setRighe(q.filter(r => r.disponibile > 0).map(preparaRiga)); setCantiere(q[0]?.cantiere_id ?? '')
     }).catch(() => { if (attiva.current) setErrore('Quote non disponibili o non autorizzate. Nessun invio possibile.') })
       .finally(() => { if (attiva.current) setCaricamento(false) })
     return () => { attiva.current = false }
-  }, [fatturaId])
+  }, [fatturaId, indice])
   const modificabile = !invio && !incerto && !esito
   const disponibili = quote.filter(q => q.cantiere_id === cantiere && q.disponibile > 0)
   const scelte = righe.filter(r => selezione.includes(r.materiale_id))

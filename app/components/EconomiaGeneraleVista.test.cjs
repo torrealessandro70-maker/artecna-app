@@ -265,8 +265,9 @@ test('existing page writers/readers and period/source hooks are byte-equivalent 
   }
   const page = read('../page.tsx')
   const current = handlers(page)
-  // 86 gestori identici a 2a80aeb5. Per i 13 aggiornati e la nuova bozza
-  // verifichiamo separatamente il testo esatto pubblicato in b7c13898.
+  // I 98 gestori sono stati confrontati uno per uno con la versione pubblicata
+  // ee75e8a0 prima di introdurre le quote personali. Manteniamo distinti i due gruppi.
+  assert.equal(Object.keys(current).length, 98)
   const updated = new Set([
     'caricaFattureFornitori', 'caricaFileAnalisiDocumento', 'caricaFotoDaInput',
     'caricaPrezziarioSicilia', 'caricaSopralluoghi', 'eliminaFotoCantiere', 'eliminaFotoRapportino',
@@ -275,9 +276,9 @@ test('existing page writers/readers and period/source hooks are byte-equivalent 
   ])
   const entries = Object.entries(current).sort()
   assert.equal(digest(entries.filter(([name]) => !updated.has(name))),
-    '19edd0feaa4d478337766a358b1d17a74db37d6dd4fa114b849aac38f5e13110', 'Gestori storici di app/page.tsx')
+    '497470bf2ad144f64ba844a388b628122ae7ac5884cb4e91893b0d648dc024e9', 'Gestori storici di app/page.tsx')
   assert.equal(digest(entries.filter(([name]) => updated.has(name))),
-    'a138f107ef8b61cc70b9271588ff4f2e9d033d277f2a7f8a383abbf042e22535', 'Gestori aggiornati di app/page.tsx')
+    'e260ab287b802987ad627189927f5a30693d14ad79e184b7f4e2b64cd59d8a2f', 'Gestori aggiornati di app/page.tsx')
   // Due funzioni di 2a80aeb5 ora sono fornite da hook.
   assert.match(page, /const calcolaMediaPrezziSimili = useMemo\(\(\) => creaConfrontoMemoria\(memoriaPrezziValidi\), \[memoriaPrezziValidi\]\)/)
   assert.match(page, /const \{[^}]*\bcaricaFotoCantiere\b[^}]*\} = useFotoCantiere\(\s*sezioneAttiva === 'rapportini',\s*sitoFoto\?\.id,\s*nomeUnivocoFoto\s*\)/)

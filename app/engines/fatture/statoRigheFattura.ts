@@ -8,6 +8,8 @@ export type ClassificazioneFattura = {
   storni: number
   totale?: number
   documentali: Set<string>
+  personali?: Set<string>
+  sospese?: number
   assegnate?: number | 'verifica' | null
 }
 
@@ -34,7 +36,7 @@ export function contaAssegnate(f: ClassificazioneFattura, dati: Record<string, D
   const righe = Object.values(dati)
   if (righe.length !== f.totale || f.documentali.size !== f.righe) return null
   for (const id of f.documentali) {
-    if (dati[id]?.quantita_assegnata !== '0.000000') return null
+    if (!dati[id] || (!f.personali?.has(id) && dati[id].quantita_assegnata !== '0.000000')) return null
   }
   return righe.filter(r => !f.documentali.has(r.fattura_riga_id) && r.quantita_residua === '0.000000').length
 }
@@ -47,6 +49,7 @@ export function statoClassificazione(f: ClassificazioneFattura) {
       assegnate === null || (assegnate !== undefined && (!Number.isSafeInteger(assegnate) || assegnate < 0))) {
     return { titolo: 'Classificazione da verificare', completo: false }
   }
+  if (f.sospese) return { titolo: 'Da verificare · ' + f.sospese + ' su ' + totale, completo: false }
   const completo = concluse === totale
   const titolo = completo ? 'Completata' : assegnate !== undefined ? 'In corso'
     : f.storni ? 'Righe classificate' : 'Spese classificate'
@@ -58,7 +61,7 @@ export function dettaglioClassificazione(f: ClassificazioneFattura) {
   if (typeof f.assegnate === 'number') {
     parti.push(f.assegnate === 1 ? '1 assegnata' : f.assegnate + ' assegnate')
   }
-  const spese = f.righe - f.storni
+  const spese = f.righe - f.storni - (f.personali?.size ?? 0)
   if (spese && (parti.length || f.storni)) parti.push(spese === 1 ? '1 spesa' : spese + ' spese')
   if (f.storni) parti.push(f.storni === 1 ? '1 esclusa' : f.storni + ' escluse')
   return [...parti, ...f.voci].join(' · ')

@@ -1,5 +1,7 @@
 'use client'
 
+import EditorSpesaPersonale from './EditorSpesaPersonale'
+import { attiva, leggiPersonali, nomeUso, salvaPersonale, type SceltaPersonale, type SpesaPersonale, type AttesaPersonale } from '../engines/fatture/spesePersonali'
 import { CATEGORIE_FATTURA, type CategoriaFattura } from './categorieFattura'
 import { opzioniCantieriFattura } from './OpzioniCantieriFattura'
 import { IconaApp } from '../design/IconaApp'
@@ -84,6 +86,61 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
   const registrate = new Map<string, [string, string | null, string | null]>(
     JSON.parse(saved || '[]').map((r: [string, string | null, string | null]) => [r[0], r])
   )
+  const [indicePersonale, setIndicePersonale] = useState<Map<string,SpesaPersonale>>()
+  const [editor,setEditor] = useState<{ attesa: AttesaPersonale; assegnata: string; suggerimento: string; descrizione: string; esistente?: SpesaPersonale }>()
+  const archivio = indicePersonale ?? documento.personali
+  const personale = (id:string) => attiva(archivio?.get(id))
+  useEffect(() => {
+    if (documento.personali?.size) setIndicePersonale(prev => {
+      if (!prev) return prev
+      const next = new Map(prev)
+      for (const [id,voce] of documento.personali!) {
+        if (voce.fattura_id === fatturaId && voce.revisione > (prev.get(id)?.revisione ?? 0)) next.set(id,voce)
+      }
+      return next
+    })
+  },[documento.personali,fatturaId])
+
+  async function apriPersonale(r:RigaMaterialeFattura, dati:string, riferimento:string) {
+    if (lock.current || !r.id) return
+    const id=r.id, d=globalContext?.disponibilita[id]
+    if (!d) return
+    if (registrate.get(id)?.[1] !== (cat(id)||null) || registrate.get(id)?.[2] !== (righeDocumento.get(id)?.cantiere||null)) {
+      setError('Salva o annulla le modifiche in corso su questa riga prima di riclassificarla.')
+      return
+    }
+    const versione=epoch.current
+    lock.current=true
+    setBusy(true);setError('');setConfirmed(null);setMessage('')
+    try {
+      const elenco=await leggiPersonali(supabase,fatturaId)
+      if(!active.current || versione!==epoch.current)return
+      const esistente=elenco.get(id)
+      setIndicePersonale(elenco)
+      setSelected(old=>old.filter(k=>!attiva(elenco.get(k))))
+      setEditor({attesa:{id, fattura:fatturaId, revisione:esistente?.revisione??0, totale:Number(r.totale_riga),
+        assegnata:Number(d.quantita_assegnata), categoria:registrate.get(id)?.[1]??null},
+        assegnata:dati, descrizione:r.descrizione||'Riga fattura', suggerimento:riferimento, esistente})
+    } catch (e) {
+      if(active.current && versione===epoch.current)setError(e instanceof Error ? e.message : 'Storico non disponibile.')
+    } finally {lock.current=false;if(active.current && versione===epoch.current)setBusy(false)}
+  }
+  async function confermaPersonale(s:SceltaPersonale) {
+    if(!editor || lock.current) throw Error('Verifica la riga selezionata.')
+    const versione=epoch.current
+    lock.current=true;setBusy(true)
+    try {
+      const voce=await salvaPersonale(supabase,editor.attesa,s)
+      window.dispatchEvent(new Event('artecna:quote-personali'))
+      if (!active.current || versione!==epoch.current) return
+      setIndicePersonale(old=>new Map(old).set(voce.riga_id,voce))
+      setSelected(old=>old.filter(k=>k!==voce.riga_id))
+      setEditor(undefined);setTimeline([]);setError('')
+      setMessage(voce.tipo==='ripristina'?'Riga ripristinata. Storico conservato.':'Classificazione salvata · '+nomeUso[voce.tipo]+' · '+voce.riferimento)
+      try { await callbacks.current.onAggiornamentoFattura?.() }
+      catch { if(active.current && versione===epoch.current)setError('Registrazione salvata. Ricarica l’elenco per aggiornare i totali.') }
+    } finally {lock.current=false;if(active.current && versione===epoch.current)setBusy(false)}
+  }
   const spesa = (id: string) => leggiSpesa(righeDocumento.get(id))
   const cfg = (id: string): Config => {
     const costo = spesa(id)
@@ -102,14 +159,14 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
   }
   const impedimentoSpesa = (id: string) => impedimentoDocumento(id) ||
     (righeDocumento.get(id)?.cantiere_id ? 'Riga già collegata a un cantiere' : null)
-  const documentoInvariato = (id: string) => soloDocumento(cat(id)) &&
+  const documentoInvariato = (id: string) => !!personale(id) || soloDocumento(cat(id)) &&
     registrate.get(id)?.[1] === cat(id) && registrate.get(id)?.[2] === (righeDocumento.get(id)?.cantiere || null)
   function opzioniCategoria(id?: string) {
     return <OpzioniCategoria costoSalvato={!!id && registrate.get(id)?.[1] === 'spesa_generale'}
       bloccaDocumento={!!id && !!impedimentoDocumento(id)} bloccaMezzi={!!id && !!impedimentoSpesa(id)} />
   }
   const dirty = saved !== null && saved !== signature(documento)
-  const altreRighe = righe.filter(r => !r.id || !soloDocumento(cat(r.id)))
+  const altreRighe = righe.filter(r => !r.id || (!personale(r.id) && !soloDocumento(cat(r.id))))
   const conStorni = righe.some(r => r.id && cat(r.id) === 'storno_escluso')
   const conDocumenti = altreRighe.length < righe.length
   const completate = altreRighe.filter(r => r.id && Number(globalContext?.disponibilita[r.id]?.quantita_residua) === 0).length
@@ -243,6 +300,7 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
   function impedimentoSelezione(r: RigaMaterialeFattura) {
     const id = r.id
     if (!id) return 'Riga priva di identificativo'
+    if (personale(id)) return 'Gestita nell’archivio personale'
     if (soloDocumento(cat(id))) return spesa(id) ? impedimentoSpesa(id) : impedimentoDocumento(id)
     const d = globalContext?.disponibilita[id]
     if (!d) return 'Disponibilità non verificata'
@@ -277,7 +335,7 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
   }
   const righeConUnita = selected.filter(id => !soloDocumento(cat(id)))
   function applyUnits() {const value=unitaDefault.trim();if(lock.current||!unitaEconomiaValida(value))return;clearBlocks(righeConUnita);setUnita(old=>{const next={...old};for(const id of righeConUnita){next[id]=value;manualUnits.current.add(id)}return next});setConfirmed(null)}
-  const reason=(r:RigaMaterialeFattura)=>{const id=r.id||'',c=cfg(id),v=contexts[key(c)],d=globalContext?.disponibilita[id];return spesa(id)?impedimentoSpesa(id):!cat(id)?'Categoria mancante':!quantitative(cat(id))?impedimentoDocumento(id):cat(id)!==categoryFor(c)?'Categoria e destinazione non coerenti':!complete(c)?'Completa destinazione e riferimento':!unitaEconomiaValida(unita[id]||'')?'U.M. mancante o non valida':motivoQuantita(d,quantita[id])||motivoNonTrasferibile(r,unita[id]||'')||(v?.presenti.includes(id)?'Già presente nella raccolta':null)||(v?.statoRaccolta==='chiusa'&&!c.integra?'Conferma integrazione raccolta chiusa':null)}
+  const reason=(r:RigaMaterialeFattura)=>{if(r.id && personale(r.id))return 'Riga nell’archivio personale';const id=r.id||'',c=cfg(id),v=contexts[key(c)],d=globalContext?.disponibilita[id];return spesa(id)?impedimentoSpesa(id):!cat(id)?'Categoria mancante':!quantitative(cat(id))?impedimentoDocumento(id):cat(id)!==categoryFor(c)?'Categoria e destinazione non coerenti':!complete(c)?'Completa destinazione e riferimento':!unitaEconomiaValida(unita[id]||'')?'U.M. mancante o non valida':motivoQuantita(d,quantita[id])||motivoNonTrasferibile(r,unita[id]||'')||(v?.presenti.includes(id)?'Già presente nella raccolta':null)||(v?.statoRaccolta==='chiusa'&&!c.integra?'Conferma integrazione raccolta chiusa':null)}
   const fingerprint=(id:string)=>JSON.stringify([cfg(id),cat(id),unita[id],quantita[id]])
   const blockers=selected.flatMap(id=>{const i=righe.findIndex(r=>r.id===id),r=righe[i],motivo=r?reason(r):'Riga non disponibile';return motivo?[{id,numero:i+1,motivo}]:[]})
   const historicalBlocks=Object.entries(serverBlocks).filter(([id,b])=>b.storico&&selected.includes(id)).map(([id,b])=>({id,numero:righe.findIndex(r=>r.id===id)+1,motivo:b.message}))
@@ -288,7 +346,10 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
   const validSelection=!loading&&!busy&&selected.length>0&&historicalBlocks.length===0&&selected.every(id=>{const r=righe.find(r=>r.id===id);return r&&!reason(r)})
   const canAssign=validSelection&&!dirty&&selected.some(id=>quantitative(cat(id)))
   const selectionSignature=JSON.stringify(selected.map(id=>[id,cfg(id),unita[id],quantita[id],cat(id)]))
-  async function save() {if(lock.current)return;lock.current=true;setBusy(true);setError('');setConfirmed(null);const sig=signature(documento),version=epoch.current;try{await documento.onSalva();if(active.current&&epoch.current===version){setSaved(sig);setMessage('Classificazione salvata.')}}catch(e){if(active.current&&epoch.current===version){if(markHistorical(e))setMessage(historicalMessage+'\n'+historicalAction);setError(messaggioAssegnazione(e))}}finally{lock.current=false;if(active.current&&epoch.current===version)setBusy(false)}}
+  async function save() {if(lock.current)return;lock.current=true;setBusy(true);setError('');setConfirmed(null);const sig=signature(documento),version=epoch.current;try{
+    const ids=righe.flatMap(r=>r.id && !personale(r.id) ? [r.id] : [])
+    if(!ids.length) { setMessage('Le classificazioni personali sono già salvate.');return }
+    await documento.onSalva(ids.length===righe.length ? undefined : ids);if(active.current&&epoch.current===version){setSaved(sig);setMessage('Classificazione salvata.')}}catch(e){if(active.current&&epoch.current===version){if(markHistorical(e))setMessage(historicalMessage+'\n'+historicalAction);setError(messaggioAssegnazione(e))}}finally{lock.current=false;if(active.current&&epoch.current===version)setBusy(false)}}
   async function assign(saveFirst=false) {
     if(lock.current||!(saveFirst?validSelection:canAssign)||(!saveFirst&&confirmed!==selectionSignature))return
     lock.current=true;setBusy(true);setConfirmed(null);setError('');setMessage('');setServerBlocks(old=>Object.fromEntries(Object.entries(old).filter(([,b])=>b.storico)));if(saveFirst)setTimeline(['corso','attesa','attesa','attesa','attesa']);let success=0,originalError:unknown;const version=epoch.current,documentIds=[...selected],ids=selected.filter(id=>quantitative(cat(id)))
@@ -372,6 +433,9 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
     </select>
   }
   return <section aria-label="Classificazione e assegnazione fattura" style={{border:'1px solid var(--ao-border)',borderRadius:8,overflow:'hidden'}}>
+    {editor && <EditorSpesaPersonale descrizione={editor.descrizione} totale={editor.attesa.totale}
+      assegnata={editor.assegnata} suggerimento={editor.suggerimento} esistente={editor.esistente}
+      onAnnulla={()=>setEditor(undefined)} onSalva={confermaPersonale} />}
     <datalist id={elencoMezzi}>{(documento.mezzi ?? []).map(mezzo => <option key={mezzo} value={mezzo} />)}</datalist>
     <div role="toolbar" aria-label="Compilazione fattura" style={{display:'flex',flexWrap:'wrap',gap:8,padding:10,alignItems:'center',background:'var(--ao-soft)'}}>
       <button data-guida="ff-tutte" disabled={busy||loading} onClick={()=>{if(!lock.current){setSelected(righe.filter(r => selectable(r) && !documentoInvariato(r.id!)).map(r=>r.id!));setConfirmed(null)}}}>Seleziona tutte</button><button data-guida="ff-nessuna" disabled={busy||!selected.length} onClick={()=>{if(!lock.current){setSelected([]);setConfirmed(null)}}}>Deseleziona tutte</button>
@@ -392,6 +456,24 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
     {(error||message)&&<div role={error?'alert':'status'} style={{padding:8,whiteSpace:'pre-wrap',background:error?'var(--ao-negative-bg)':'var(--ao-soft)'}}>{message}{error&&`\n${error}`}</div>}
     <div role="region" aria-label="Tabella operativa fattura" style={{overflowX:'auto'}} tabIndex={0}><table style={{borderCollapse:'collapse',width:'100%',fontSize:13}}><thead><tr>{['Selezione','Descrizione','Q.tà fattura','Già assegnata','Residuo','U.M.','Categoria','Destinazione','Riferimento','Q.tà da assegnare','Prezzo','Totale','Stato / storico'].map(t=><th scope="col" key={t} style={cell}>{t}</th>)}</tr></thead><tbody>
     {righe.map((r,i)=>{const id=r.id||'',c=cfg(id),v=contexts[key(c)],d=globalContext?.disponibilita[id],h=v?.storico[id]?.assegnazioni||globalContext?.storico[id]?.assegnazioni||[],values=valoriEconomiaFattura(r,quantita[id]),block=visibleBlocks.find(b=>b.id===id)
+      const privata=personale(id)
+      const assegnata=Number(d?.quantita_assegnata)>0
+      const puoClassificare=!!id && !!d && Number(r.totale_riga)>0 && Number(r.prezzo_unitario)>=0 && cat(id)!=='storno_escluso'
+      const inEconomia=Number(d?.quantita_assegnata_economia)>0
+      const riferimenti=Array.from(new Set(h.map(a=>a.cantiere).filter(Boolean)))
+      const suggerimento=riferimenti.length===1 ? riferimenti[0] || '' : ''
+      const modificaUso=()=>apriPersonale(r,assegnata ? [num(d?.quantita_assegnata)+' '+(unita[id]||''), ...riferimenti].join(' · ') : '',suggerimento)
+      if(privata) return <tr key={id} style={{background:'var(--ao-soft)'}}>
+        <td style={cell}><input disabled checked={false} readOnly type="checkbox" aria-label={`Riga personale ${i+1}`}/></td>
+        <td style={cell}><strong>{r.descrizione}</strong><br/><button type="button" disabled={busy} onClick={modificaUso}>Modifica o ripristina</button></td>
+        <td style={cell}>{num(r.quantita)}</td><td style={cell}>{num(d?.quantita_assegnata)}</td><td style={cell}>—</td>
+        <td style={cell}>{unita[id]||'—'}</td>
+        <td style={cell}><strong>{nomeUso[privata.tipo]}</strong></td>
+        <td style={cell}>Archivio personale</td><td style={cell}>{privata.riferimento}</td>
+        <td style={cell}>Intera riga</td><td style={cell}>{euro(r.prezzo_unitario)}</td><td style={cell}>{euro(r.totale_riga)}</td>
+        <td style={cell}>Rev. {privata.revisione} · {privata.motivo}
+          <details><summary>Storico assegnazioni ({h.length})</summary>{h.map(a=><div key={a.id}>{a.cantiere || a.categoria} · {num(a.quantita)} {a.unita_misura} · {euro(a.totale)}</div>)}</details>
+        </td></tr>
       const costo = spesa(id), registrata = registrate.get(id)?.[1] === 'spesa_generale'
       const documentale = soloDocumento(cat(id))
       const avviso = avvisi.get(id)
@@ -402,6 +484,12 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
       const senzaDestinazioneUnica = conclusa && cat(id) === 'materiale_cantiere' && !configs[id]
       return <tr ref={node=>{rowElements.current[id]=node}} key={id||i} aria-label={block?`Riga ${i+1} da completare`:undefined} style={{outline:block?'2px solid #ef4444':undefined,outlineOffset:-2,background:block?'var(--ao-negative-bg)':selected.includes(id)?'color-mix(in srgb,var(--ao-accent) 10%,var(--ao-surface))':i%2?'var(--ao-soft)':'var(--ao-surface)'}}>
       <td style={cell}><input type="checkbox" data-guida="ff-seleziona" aria-label={`Seleziona riga ${i+1}`} checked={selected.includes(id)} disabled={busy||(!selected.includes(id)&&!selectable(r))} onChange={()=>{if(!lock.current){setSelected(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);setConfirmed(null)}}}/></td><td style={{...cell,minWidth:200,overflowWrap:'anywhere'}}>{r.descrizione}
+        {puoClassificare && (assegnata || registrata || archivio?.has(id)) && <div style={{marginTop:6}}>
+          {inEconomia ? <small>Riga collegata a Lavori in economia. Controlla la raccolta prima di riclassificare.</small>
+          : <button type="button" disabled={busy} onClick={modificaUso} style={{fontSize:'inherit'}}>
+            {archivio?.has(id) ? 'Spese personali e storico' : 'Riclassifica come spesa personale'}
+          </button>}
+        </div>}
         {avviso && <div style={{marginTop:6, fontWeight:600}}>
           {avviso.testo}
           {avviso.categoria && <div><button type="button" disabled={busy} onClick={() => vaiAllaCategoria(id)}>Scegli categoria</button></div>}
@@ -412,8 +500,9 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
       <td style={cell}><select data-guida="ff-um-riga" aria-label={`U.M. riga ${i+1}`} style={{...input,minWidth:100}} value={unita[id]||''} disabled={busy||documentale||!selectable(r)} onChange={e=>{if(!lock.current){clearBlocks([id]);manualUnits.current.add(id);setUnita(old=>({...old,[id]:e.target.value}));setConfirmed(null)}}}><option value="">Scegli U.M.</option>{unitOptions(unita[id],r.unita_misura).map(value=><option key={value} value={value}>{value}</option>)}</select><small style={{display:'block'}}>Fattura: {r.unita_misura||'—'}</small></td>
       <td style={cell}>
         <select data-guida="ff-categoria" aria-label={`Categoria riga ${i+1}`} style={{...input,minWidth:costo ? '16em' : '12em'}} value={costo?.voce.id ?? (cat(id)||'')} disabled={busy}
-          onChange={e => changeCategory(id, e.target.value)}>
+          onChange={e => e.target.value==='personale' ? void modificaUso() : changeCategory(id, e.target.value)}>
           <option value="" disabled={!!registrata}>Da classificare</option>
+          {puoClassificare && <option value="personale" disabled={inEconomia}>Spese personali</option>}
           {opzioniCategoria(id)}
         </select>
       </td>

@@ -14,6 +14,7 @@ type Props = {
   suggerimentiDescrizione?: string[]
   mostraDettaglioMateriali: boolean
   setMostraDettaglioMateriali: (v: boolean) => void
+  costiVerificabili?: boolean
   totaleMaterialiEconomia: number
   materialiCantiere: any[]
   cantiereScheda: string
@@ -50,6 +51,7 @@ export default function MaterialiEconomiaPanel({
   suggerimentiDescrizione,
   mostraDettaglioMateriali,
   setMostraDettaglioMateriali,
+  costiVerificabili = true,
   totaleMaterialiEconomia,
   materialiCantiere,
   cantiereScheda,
@@ -243,7 +245,7 @@ export default function MaterialiEconomiaPanel({
 
   return (
     <div style={{ padding: 12, border: '1px solid var(--ao-divider)', borderRadius: 8 }}>
-      <strong data-visual-money>Totale generale materiali cantiere:</strong> {formatMoney(totaleMaterialiEconomia)}
+      <strong data-visual-money>Totale generale materiali cantiere:</strong> {costiVerificabili ? formatMoney(totaleMaterialiEconomia) : 'Non verificabile'}
 
       {!contestuale && <button
         onClick={() => setMostraDettaglioMateriali(!mostraDettaglioMateriali)}
@@ -486,6 +488,7 @@ export default function MaterialiEconomiaPanel({
                       }}
                     >
                       <strong>{formatMoney(Number(m.totale || 0))}</strong>
+                      {m.quotaUsoImpresa != null && <small> · uso aziendale {m.quotaUsoImpresa}%</small>}
                     </td>
 
                     <td

@@ -34,6 +34,7 @@ type Props = {
   accontiCantiere: unknown[]
   cantieri: unknown[]
   speseImpresa: SpesaImpresa[]
+  speseVerificabili?: boolean
   formatMoney: (n: number) => string
   filtroSpeseImpresa: string
   setFiltroSpeseImpresa: Dispatch<SetStateAction<string>>
@@ -61,6 +62,7 @@ export default function EconomiaGeneralePanel({
   fattureFornitori,
   cardStyle,
   speseImpresa,
+  speseVerificabili = true,
   formatMoney,
   filtroSpeseImpresa,
   setFiltroSpeseImpresa,
@@ -93,6 +95,7 @@ export default function EconomiaGeneralePanel({
           apriFattura={onApriFattura} apriRegistro={onApri && (() => onApri('fatture-fornitori'))} />
       }>
       <RiepilogoDittaPanel client={client} onPeriodo={setPeriodoComune} importazioneMassiva={<BluenextIntegrato client={client} cantieri={Object.fromEntries(listaCantieri.map(c => [c.id, c.nome]))} onAggiorna={() => { window.dispatchEvent(new Event('artecna-fatture-emesse-aggiornate')); window.dispatchEvent(new Event('artecna-incassi-lordi-aggiornati')) }} />} contiIncassi={contiIncassi?.origine === client ? contiIncassi : null} onApri={onApri} onApriScadenziario={() => setScadenziarioAperto(true)} rigaCostiGenerali={
+        !speseVerificabili ? <tr><th scope="row">Costi generali impresa</th><td colSpan={3}>Non verificabili</td></tr> :
         <CostiGeneraliImpresaSummary speseImpresa={speseImpresa} formatMoney={formatMoney} comeRiga
           onMostraDettaglio={event => { ritornoCostiRef.current = event.currentTarget; setCostiAperti(true) }} />
       } />
@@ -106,7 +109,7 @@ export default function EconomiaGeneralePanel({
         <CostiFornitoriRettificati client={client} />
       </details>
       </AggiornamentoEconomia>
-      {costiAperti && <VistaOperativa icona="ChartNoAxesCombined" titolo="Costi generali impresa" etichettaRitorno="← Torna a Economia generale"
+      {costiAperti && speseVerificabili && <VistaOperativa icona="ChartNoAxesCombined" titolo="Costi generali impresa" etichettaRitorno="← Torna a Economia generale"
         onChiudi={() => setCostiAperti(false)} ritornoFocusRef={ritornoCostiRef}>
       <EconomiaSpeseImpresaPanel
         speseImpresa={speseImpresa}

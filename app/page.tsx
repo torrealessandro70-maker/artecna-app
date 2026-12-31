@@ -6,6 +6,9 @@ import AvvioArtecna from './components/avvio/AvvioArtecna'
 import AccessoTraffico, { PulsanteTraffico } from './components/avvio/AccessoTraffico'
 import BackupOnline from './components/avvio/BackupOnline'
 import { useNavigazionePiano } from './hooks/useNavigazionePiano'
+import type { SpesaImpresa } from './components/CostiGeneraliImpresaSummary'
+import { QuotePersonali, useQuotePersonali } from './hooks/useQuotePersonali'
+import { costiAziendali, ERRORE_QUOTE, soloAziendali } from './engines/fatture/quotePersonali'
 import { useRegistroFornitori } from './hooks/useRegistroFornitori'
 import { cambiaOrdineFatture, leggiOrdineFatture, type CampoFatture } from './engines/fatture/ordineFattureFornitori'
 import { IconaApp } from './design/IconaApp'
@@ -278,6 +281,7 @@ type PrezzoarioSicilia = {
 }
 
 type MaterialeCantiere = {
+  fattura_riga_id?: string | null
   cantiere_id?: string | null
   id?: string
   cantiere: string
@@ -689,7 +693,25 @@ const [mostraDettaglioAttrezzi, setMostraDettaglioAttrezzi] = useState(false)
 const [mostraCostiPresenze, setMostraCostiPresenze] = useState(false)
 const [mostraRiepilogoOperai, setMostraRiepilogoOperai] = useState(true)
    const [cantieri, setCantieri] = useState<Cantiere[]>([])
-  const [fontiCosti, setFontiCosti] = useState<Partial<Record<'rapportini' | 'operai' | 'timbrature' | 'economia', boolean>>>({})
+  const [fontiLette, setFontiCosti] = useState<Partial<Record<'rapportini' | 'operai' | 'timbrature' | 'economia', boolean>>>({})
+  const [materialiOriginali, setMaterialiCantiere] = useState<MaterialeCantiere[]>([])
+  const [speseOriginali, setSpeseImpresa] = useState<(SpesaImpresa & { riga_fattura_id?: string | null })[]>([])
+  const uso = useQuotePersonali(supabase)
+  const quote = useMemo(() => ({ indice: uso.indice, errore: uso.errore }), [uso.indice, uso.errore])
+  // Le letture e gli aggiornamenti conservano le righe originali. Ogni cambio
+  // della percentuale ricalcola la parte aziendale partendo dal documento.
+  const proiezione = useMemo(() => {
+    if (!quote.indice) return null
+    try {
+      return {
+        materiali: costiAziendali(materialiOriginali, quote.indice, 'fattura_riga_id', 'totale'),
+        spese: costiAziendali(speseOriginali, quote.indice, 'riga_fattura_id', 'importo'),
+      }
+    } catch { return null }
+  }, [materialiOriginali, speseOriginali, quote.indice])
+  const materialiCantiere = proiezione?.materiali ?? []
+  const speseImpresa = proiezione?.spese ?? []
+  const fontiCosti = proiezione ? fontiLette : { ...fontiLette, economia: false }
   const costiRegistratiDisponibili = fontiCosti.rapportini === true && fontiCosti.operai === true &&
     fontiCosti.timbrature === true && fontiCosti.economia === true
   const [statoCantieri, setStatoCantieri] = useState<StatoCantieri>('caricamento')
@@ -859,6 +881,11 @@ const [pagamentiDataA, setPagamentiDataA] = useState('')
 const [pagamentiFornitori, setPagamentiFornitori] = useState<PagamentoFornitore[]>([])
 
 const { fattureFornitori, statoRegistroFornitori, aggiornaRegistroFornitori } = useRegistroFornitori()
+const aggiornaQuote = uso.riprova
+const aggiornaElencoConQuote = useCallback<typeof aggiornaRegistroFornitori>((motivo = 'ricarica') => {
+  if (motivo === 'ricarica') aggiornaQuote()
+  return aggiornaRegistroFornitori(motivo)
+}, [aggiornaRegistroFornitori, aggiornaQuote])
 const [righeFatturaDaAssegnare, setRigheFatturaDaAssegnare] = useState<RigaFatturaDaAssegnare[]>([])
 
 const [fatturaFornitore, setFatturaFornitore] = useState('')
@@ -929,7 +956,6 @@ const [ordineFattureEmesseDirezione, setOrdineFattureEmesseDirezione] =
   useState<'asc' | 'desc'>('desc')
 const [fatturaEmessaAperta, setFatturaEmessaAperta] =
   useState<any | null>(null)
-const [speseImpresa, setSpeseImpresa] = useState<any[]>([])
 
 const [popupFotoRapportino, setPopupFotoRapportino] = useState(false)
 const [fotoRapportinoTemp, setFotoRapportinoTemp] = useState<string[]>([])
@@ -4029,7 +4055,6 @@ const [cantiereGrafico, setCantiereGrafico] = useState('')
   const [sottoSezioneOperai, setSottoSezioneOperai] = useState('anagrafica')
 
   const [preventivi, setPreventivi] = useState<PreventivoCantiere[]>([])
-  const [materialiCantiere, setMaterialiCantiere] = useState<MaterialeCantiere[]>([])
   const [attrezziCantiere, setAttrezziCantiere] = useState<AttrezzoCantiere[]>([])
 
 // Stati generali per impostazioni
@@ -11337,10 +11362,15 @@ textarea:not(.impostazioni-input) {
 </ApplicationNavigation>
 {dialogoFogli}
 
+ <QuotePersonali.Provider value={quote}>
  <main id="area-lavoro-principale" tabIndex={-1} style={{ minWidth:0, overflowY:'auto', fontFamily:`${fontFamily}, var(--ao-font-fallback)`, fontSize:'var(--ao-font-size)' }}>
 
 
 
+
+{!proiezione && (quote.errore || quote.indice) && <p role="alert">
+  {ERRORE_QUOTE} <button type="button" onClick={uso.riprova}>Riprova la verifica</button>
+</p>}
 
 {accontoOperazione && authAccontiDisponibile && accontoOperazione.utenteId === utente?.id && <AccontoCompilazioneVista key={accontoOperazione.id ?? accontoOperazione.cantiereId} {...accontoOperazione} onChiudi={() => setAccontoOperazione(null)} onPersistito={caricaAcconti} />}
 {editorRapportinoDesktop && (!editorRapportinoDesktop.daAttivita||editorDaAttivita) && <RapportinoDesktopDialogV1
@@ -11437,7 +11467,7 @@ WebkitOverflowScrolling: 'touch',
         <p>Cantiere: {cantiereSchedaDerivato || 'nessuno'}</p>
         <p>Contratto aggiornato: {contrattoEconomia.aggiornato === null ? contrattoEconomia.messaggio : formatMoney(contrattoEconomia.aggiornato)}</p>
         <p>Manodopera: {formatMoney(totaleManodoperaCantiere)}</p>
-        <p>Materiali: {formatMoney(totaleMaterialiEconomia)}</p>
+        <p>Materiali: {costiEconomiaAttribuibili ? formatMoney(totaleMaterialiEconomia) : 'Non disponibile'}</p>
         <p>Attrezzi: {formatMoney(totaleAttrezziEconomia)}</p>
         <p>
           <strong>
@@ -11835,8 +11865,8 @@ strutturaPreventivoEsistente,
     },
   }}
   fattureFornitori={fattureFornitori}
-  righeMaterialiFatture={righeMaterialiFatture}
-  righeAttrezzatureFatture={righeAttrezzatureFatture}
+  righeMaterialiFatture={quote.indice ? soloAziendali(righeMaterialiFatture, quote.indice, 'id') : []}
+  righeAttrezzatureFatture={quote.indice ? soloAziendali(righeAttrezzatureFatture, quote.indice, 'id') : []}
   attrezzaturePanelProps={{
     mostraAttrezziCantiere, setMostraAttrezziCantiere, attrezziCantiere, cantiereScheda,
     onElimina: eliminaAttrezzatura,
@@ -11868,6 +11898,7 @@ strutturaPreventivoEsistente,
     },
   }}
   materialiPanelProps={{
+    costiVerificabili: !!proiezione,
     mostraDettaglioMateriali, setMostraDettaglioMateriali, totaleMaterialiEconomia,
     materialiCantiere, cantiereScheda, economiaDataDa, economiaDataA,
     cercaMaterialeManuale, setCercaMaterialeManuale,
@@ -11909,7 +11940,7 @@ strutturaPreventivoEsistente,
   modificaNomeCantiereScheda={modificaNomeCantiereScheda}
   cantiereSelezionatoDaId={cantiereSelezionatoDaId}
   apriQuadernoCantiere={apriQuadernoCantiere}
-  quadernoInCaricamento={statoSopralluoghi === undefined || fontiCosti.economia === undefined}
+  quadernoInCaricamento={statoSopralluoghi === undefined || fontiLette.economia === undefined}
   cantiereNomeVisualizzato={cantiereSchedaDerivato}
   materialiCantiere={materialiCantiere}
   mostraDettaglioMateriali={mostraDettaglioMateriali}
@@ -12445,7 +12476,7 @@ onDocumentAction={gestisciAzioneDocumento}
      <button type="button" style={buttonSecondary} onClick={() => tornaAlCantiereDaQuaderno()}>
        <IconaApp nome="ArrowLeft" /> Torna al cantiere
      </button>
-     <p><strong>{contestoQuadernoCantiere.nome}</strong> · {statoSopralluoghi && fontiCosti.economia
+     <p><strong>{contestoQuadernoCantiere.nome}</strong> · {statoSopralluoghi && fontiLette.economia
        ? 'Nessun sopralluogo collegato. Scegli un progetto dall’archivio.'
        : 'Collegamenti non verificabili. Puoi scegliere un progetto dall’archivio.'}</p>
    </div>
@@ -12687,6 +12718,7 @@ onDocumentAction: gestisciAzioneDocumento,
     accontiCantiere={accontiCantiere}
     cantieri={cantieri}
     speseImpresa={speseImpresa}
+    speseVerificabili={!!proiezione}
     formatMoney={formatMoney}
     filtroSpeseImpresa={filtroSpeseImpresa}
     setFiltroSpeseImpresa={setFiltroSpeseImpresa}
@@ -12889,7 +12921,7 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
   cantiereMassivoFattura={cantiereMassivoFattura}
   categoriaMassivaFattura={categoriaMassivaFattura}
   statoRegistroFornitori={statoRegistroFornitori}
-  aggiornaRegistroFornitori={aggiornaRegistroFornitori}
+  aggiornaRegistroFornitori={aggiornaElencoConQuote}
   filtroFattureFornitore={filtroFattureFornitore}
   setFiltroFattureFornitore={setFiltroFattureFornitore}
   setFiltroFattureStato={setFiltroFattureStato}
@@ -13020,6 +13052,7 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
   }}
 />}
  </main>
+ </QuotePersonali.Provider>
     </div>
   )
 }

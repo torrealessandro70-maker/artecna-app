@@ -1,5 +1,7 @@
 'use client'
 import PulsanteGuida from '../guida/PulsanteGuida'
+import RiepilogoSpesePersonali from './RiepilogoSpesePersonali'
+import { attiva, ripartizione } from '../engines/fatture/spesePersonali'
 import { CATEGORIE_FATTURA } from './categorieFattura'
 import { opzioniCantieriFattura } from './OpzioniCantieriFattura'
 import { IconaApp } from '../design/IconaApp'
@@ -465,6 +467,7 @@ const input = e.currentTarget
   {filtrato && <button type="button" data-visual-action="secondary" style={buttonSecondary}
     onClick={azzeraFiltriFornitori}>Mostra tutte</button>}
 </div>
+<RiepilogoSpesePersonali dati={spese.personali} fatture={visibili} apri={apriFatturaFornitore} />
 {erroreElenco && <p role="alert">
   Lettura delle fatture non riuscita. {fattureFornitori.length > 0 && 'È visibile l’ultimo elenco caricato. '}
   Controlla la connessione e premi «Ricarica elenco».
@@ -684,12 +687,13 @@ const input = e.currentTarget
   </div>
 {testataAperta && !notaAperta && <details><summary data-guida="ff-debito">Debito fornitore</summary><PagamentiFornitoriPanel key={fatturaApertaId} cardStyle={{}} fatturaId={fatturaApertaId} /></details>}
 <InviaMaterialiFatturaEconomia key={fatturaApertaId} fatturaId={fatturaApertaId} cantieri={cantieri} onAggiornamentoFattura={async () => { await caricaFattureFornitori(); await aggiornaEconomia?.() }}
-  documento={{ righe: righeFatturaAperta, mezzi: spese.mezzi,
+  documento={{ righe: righeFatturaAperta, mezzi: spese.mezzi, personali: spese.personali,
     onCategoria: (id, value) => setRigheFatturaAperta(old => old.map(r => r.id === id ? { ...r, categoria_economica: value } : r)),
     onRiferimento: (id, value) => setRigheFatturaAperta(old => old.map(r => r.id === id ? { ...r, cantiere: value } : r)),
     onSalva: salvaModificheFatturaAperta,
   }} />
 {!notaAperta && <>
+<RiepilogoSpesePersonali dati={spese.personali} fatture={testataAperta ? [testataAperta] : []} apri={apriFatturaFornitore} singola />
 <AddebitoClienteFattura key={`addebito-${fatturaApertaId}`} fatturaId={fatturaApertaId} />
 <p role="note" style={{ fontSize: 12, color: 'var(--ao-muted)' }}>Mezzi e manutenzioni rientrano nelle spese generali. Ogni voce usa il totale della riga. Puoi salvare insieme spese e materiali con «Salva e assegna selezionate».</p>
 <div
@@ -701,13 +705,14 @@ const input = e.currentTarget
   }}
 >
   {CATEGORIE_FATTURA.map((box) => {
-    const totale = righeFatturaAperta
-      .filter((r) => r.categoria_economica === box.categoria)
-      .reduce((tot, r) => tot + Number(r.totale_riga || 0), 0)
-
-    const righe = righeFatturaAperta.filter(
-      (r) => r.categoria_economica === box.categoria
-    ).length
+    const importi = righeFatturaAperta.flatMap(r => {
+      if (r.categoria_economica !== box.categoria) return []
+      const voce = attiva(spese.personali.get(r.id))
+      if (voce && voce.tipo !== 'promiscuo') return []
+      return [voce ? ripartizione(voce).impresa / 100 : Number(r.totale_riga || 0)]
+    })
+    const totale = importi.reduce((somma, n) => somma + n, 0)
+    const righe = importi.length
 
     return (
       <div

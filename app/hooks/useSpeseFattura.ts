@@ -4,12 +4,22 @@ import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabaseClient'
 import { leggiDisponibilitaMaterialiFattura } from '../engines/economia/fattureMateriali'
 import { contaAssegnate, contaClassificazione, type ClassificazioneFattura } from '../engines/fatture/statoRigheFattura'
+import { attiva, leggiPersonali, nomeUso, type SpesaPersonale } from '../engines/fatture/spesePersonali'
 import { leggiSpesa, PREFISSO_SPESA, suggerimentiMezzi, type VoceSpesa } from '../engines/fatture/speseMezzi'
 
 async function leggiVoci(conStato: boolean | 'costi', signal: AbortSignal) {
   const costi = conStato === 'costi'
   const perRiga = new Map<string, { fatturaId: string; voce: VoceSpesa; mezzo: string; descrizione?: string }>()
   const perFattura = new Map<string, ClassificazioneFattura>()
+  const personali = conStato === true ? await leggiPersonali(supabase) : new Map<string,SpesaPersonale>()
+  for (const voce of personali.values()) {
+    if (!attiva(voce)) continue
+    contaClassificazione(perFattura, voce.fattura_id, 'spesa_generale', nomeUso[voce.tipo], voce.riga_id)
+    const f = perFattura.get(voce.fattura_id)!
+    f.personali ??= new Set<string>()
+    f.personali.add(voce.riga_id)
+    if (voce.tipo === 'da_verificare') f.sospese = (f.sospese ?? 0) + 1
+  }
   const lette = new Set<string>()
   const passo = 500
   let attese: number | null = null
@@ -29,6 +39,7 @@ async function leggiVoci(conStato: boolean | 'costi', signal: AbortSignal) {
       attese = count
     }
     for (const r of data) {
+      if (attiva(personali.get(r.id))) continue
       const spesa = leggiSpesa(r)
       if (!r.id || !r.fattura_id || lette.has(r.id)) {
         if (costi || conStato === true) throw Error('Classificazione della spesa non verificata')
@@ -67,11 +78,11 @@ async function leggiVoci(conStato: boolean | 'costi', signal: AbortSignal) {
       }
     }
   }
-  return { perRiga, perFattura, mezzi: suggerimentiMezzi(perRiga.values()) }
+  return { perRiga, perFattura, personali, mezzi: suggerimentiMezzi(perRiga.values()) }
 }
 
 type Voci = Awaited<ReturnType<typeof leggiVoci>>
-const vuoto: Voci = { perRiga: new Map(), perFattura: new Map(), mezzi: [] }
+const vuoto: Voci = { perRiga: new Map(), perFattura: new Map(), personali: new Map(), mezzi: [] }
 export function useSpeseFattura(fonte: readonly unknown[] | null, conStato: boolean | 'costi' = false, noteCredito?: ReadonlySet<string>) {
   const [stato, setStato] = useState<{ fonte: readonly unknown[]; voci: Voci; errore: boolean }>()
   useEffect(() => {

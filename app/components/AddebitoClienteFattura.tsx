@@ -1,15 +1,25 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { supabase } from '../../lib/supabaseClient'
 import VistaOperativa from './VistaOperativa'
+import { useQuotePersonali } from '../hooks/useQuotePersonali'
+import { soloAziendali, type IndiceQuote } from '../engines/fatture/quotePersonali'
 import AddebitiMaterialiGruppo from './AddebitiMaterialiGruppo'
 import { anteprimaAddebito, creaAddebito, quoteAddebito, type AnteprimaAddebito, type DatiAddebito, type QuotaAddebito } from '../engines/economia/addebitiCliente'
 
 const euro = (v: number) => v.toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })
 type Client = Pick<SupabaseClient, 'rpc'>
 export default function AddebitoClienteFattura({ fatturaId, client = supabase }: { fatturaId: string; client?: Client }) {
+  const { indice, errore } = useQuotePersonali(client)
+  // Se un altro dispositivo ha escluso una riga, scarta l’anteprima precedente.
+  const chiave = useMemo(() => indice ? [fatturaId, ...indice.keys()].join('/') : '', [indice, fatturaId])
+  if (!indice) return errore ? <p role="alert">Quote aziendali non verificabili. Addebiti sospesi.</p> : <p role="status">Verifica quote aziendali…</p>
+  return <Addebiti key={chiave} fatturaId={fatturaId} client={client} indice={indice} />
+}
+
+function Addebiti({ fatturaId, client, indice }: { fatturaId: string; client: Client; indice: IndiceQuote }) {
   const [gruppo, setGruppo] = useState(false)
   const [quote, setQuote] = useState<QuotaAddebito[] | null>(null), [errore, setErrore] = useState('')
   const [dati, setDati] = useState<DatiAddebito | null>(null), [anteprima, setAnteprima] = useState<AnteprimaAddebito | null>(null)
@@ -18,9 +28,9 @@ export default function AddebitoClienteFattura({ fatturaId, client = supabase }:
   const pending = useRef<{ firma: string; id: string } | null>(null)
   useEffect(() => {
     let active = true
-    void quoteAddebito(client, fatturaId).then(rows => { if (active) setQuote(rows) }).catch(e => { if (active) setErrore(e instanceof Error ? e.message : 'Lettura non disponibile') })
+    void quoteAddebito(client, fatturaId).then(rows => { if (active) setQuote(soloAziendali(rows, indice, 'fattura_riga_id')) }).catch(e => { if (active) setErrore(e instanceof Error ? e.message : 'Lettura non disponibile') })
     return () => { active = false }
-  }, [client, fatturaId])
+  }, [client, fatturaId, indice])
   function apri(q: QuotaAddebito, button: HTMLButtonElement) {
     ritorno.current = button; setAnteprima(null); setEsito(''); setErrore(''); setIncerto(false)
     setDati({ materiale: q.materiale_id, quantita: String(q.disponibile), importo: '', ivaInclusa: false, aliquota: '0',
@@ -50,7 +60,7 @@ export default function AddebitoClienteFattura({ fatturaId, client = supabase }:
       const r = await creaAddebito(client, dati, anteprima, pending.current.id)
       setEsito(`Variante in bozza creata (${r.variante_id}). Il contratto resta invariato fino all’approvazione ordinaria.`)
       sessionStorage.removeItem(key); pending.current = null; setIncerto(false)
-      setQuote(await quoteAddebito(client, fatturaId))
+      setQuote(soloAziendali(await quoteAddebito(client, fatturaId), indice, 'fattura_riga_id'))
     } catch (e) { setIncerto(true); setErrore(e instanceof Error ? e.message : 'Esito incerto: verificare le varianti') }
     finally { lock.current = false; setBusy(false) }
   }
@@ -58,10 +68,10 @@ export default function AddebitoClienteFattura({ fatturaId, client = supabase }:
   return <section aria-label="Addebiti aggiuntivi al cliente">
     <h4>Addebiti aggiuntivi al cliente</h4>
     <button type="button" disabled={busy} onClick={() => setGruppo(true)}>Addebiti multipli — una sola proposta</button>
-    {gruppo && <AddebitiMaterialiGruppo key={fatturaId} fatturaId={fatturaId} chiudi={() => setGruppo(false)} />}
+    {gruppo && <AddebitiMaterialiGruppo indice={indice} key={fatturaId} fatturaId={fatturaId} chiudi={() => setGruppo(false)} />}
     <p>Utilizza una quota già assegnata come costo al cantiere. Nessuna seconda assegnazione, fattura emessa o incasso. Le quote Economia seguono la propria raccolta e Variante.</p>
     {quote === null && !errore && <p role="status">Verifica quote fattura…</p>}
-    {quote?.length === 0 && <p>Nessuna quota costo con collegamento UUID disponibile. I costi storici senza collegamento richiedono riconciliazione; non riassegnare il materiale.</p>}
+    {quote?.length === 0 && <p>Nessuna quota aziendale addebitabile con collegamento UUID. Le righe personali, promiscue o da verificare sono escluse. I costi storici senza collegamento richiedono riconciliazione; non riassegnare il materiale.</p>}
     {quote?.map(q => <div key={q.materiale_id}><span>{q.descrizione} · {q.cantiere} · {q.quantita} {q.unita_misura} · costo {euro(q.costo)} · quota non riservata {q.disponibile}</span>{' '}
       <button type="button" disabled={busy || q.disponibile <= 0} onClick={e => apri(q, e.currentTarget)}>Addebita al cliente</button></div>)}
     {!dati && errore && <p role="alert">{errore}</p>}
