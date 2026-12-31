@@ -8,6 +8,7 @@ import { postgresLocale } from './support/postgresLocale.mjs'
 
 const leggi = file => readFileSync(new URL('../supabase/' + file, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 const migrazione = nome => leggi('migrations/' + nome + '.sql')
+const documenti = migrazione('20261231000300_documenti_interventi')
 const chiamata = migrazione('20261231000200_interventi_chiamata')
 const sql = migrazione('20261231000100_spese_personali')
 const iniziale = leggi('validators/cantiere-prerequisiti/baseline.sql')
@@ -252,6 +253,44 @@ test('PostgreSQL 17 · interventi su chiamata', async t => {
     assert.equal((await revisioni(12,{intervento_id,totale:10.865,costo:5.44})).costo,5.44)
     assert.equal((await revisioni(12,{intervento_id,totale:10.865,costo:5.43,personale:1,usata:1,revisione:2})).costo,5.43)
   })
+  const rigaDocumento = (patch={}) => ({
+    id:randomUUID(), tipo:'scontrino', riferimento:'N. 123', impronta:'a'.repeat(64), riga:1,
+    descrizione:'Materiale di esempio',unita:'PZ',quantita:2,costo:12.34,ricarico:20,...patch
+  })
+  const collega = (scheda,sostituisci,patch={},c=api) => interroga(c,'SELECT public.collega_materiale_chiamata($1) esito',[{
+    id:randomUUID(),intervento_id:scheda.id,revisione:scheda.revisione,fattura_id:fattura,riga_id:righe[13],
+    personale:0,totale:12.34,quantita:2,originale:2,usata:0,ricarico:20,costo:12.34,sostituisci,...patch
+  }])
+  const rileggi = async id => (await leggi()).interventi.find(v=>v.id===id)
+  const storico = id => db.query('SELECT revisione,documenti,addetto,ruolo FROM artecna_contabilita.interventi_chiamata WHERE id=$1 ORDER BY revisione',[id]).then(r=>r.rows)
+  await t.test('estensione di un registro popolato, preflight sui privilegi e dati preesistenti invariati',async()=>{
+    const primaAggiornamento=await leggi()
+    assert.ok(primaAggiornamento.interventi.length>0 && primaAggiornamento.materiali.length>0)
+    await db.query('GRANT EXECUTE ON FUNCTION public.salva_intervento_chiamata(jsonb) TO anon')
+    await assert.rejects(db.query(documenti),{code:'P0001'})
+    await db.query('ROLLBACK')
+    await db.query('REVOKE EXECUTE ON FUNCTION public.salva_intervento_chiamata(jsonb) FROM anon')
+    assert.deepEqual(await leggi(),primaAggiornamento)
+    await db.query(documenti)
+    const dopo=await leggi()
+    assert.deepEqual(dopo.interventi,primaAggiornamento.interventi.map(v=>({...v,ruolo:'',addetto:'',documenti:[]})))
+    assert.deepEqual(dopo.materiali,primaAggiornamento.materiali)
+    assert.equal(await interroga(db,'SELECT artecna_distruzione.hard_delete_catalog() esito'),prima)
+    assert.equal(await interroga(db,'SELECT signature esito FROM artecna_distruzione.hard_delete_catalog_expected'),'divergenza-preesistente')
+    await assert.rejects(db.query("UPDATE artecna_contabilita.interventi_chiamata SET addetto='Cambio'"),{code:'23514'})
+    await assert.rejects(api.query('SELECT documenti FROM artecna_contabilita.interventi_chiamata'),{code:'42501'})
+    for(const id of [altro,randomUUID(),'']) {
+      const esterno=await utente(id)
+      await assert.rejects(salva({documenti:[rigaDocumento()]},esterno),{code:'42501'})
+      await assert.rejects(collega(dati,randomUUID(),{},esterno),{code:'42501'})
+      await assert.rejects(leggi(esterno),{code:'42501'})
+    }
+    for (const ruolo of ['anon','service_role']) {
+      for (const nome of ['collega_materiale_chiamata','salva_intervento_chiamata']) {
+        assert.equal(await interroga(db,"SELECT has_function_privilege($1,$2,'execute') esito",[ruolo,'public.'+nome+'(jsonb)']),false)
+      }
+    }
+  })
   await t.test('contratto end-to-end con il client TypeScript, rilettura e annullamento',async()=>{
     const bundle=buildSync({entryPoints:[fileURLToPath(new URL('../app/engines/interventi/chiamate.ts',import.meta.url))],
       bundle:true,write:false,platform:'node',format:'esm'})
@@ -261,6 +300,7 @@ test('PostgreSQL 17 · interventi su chiamata', async t => {
         leggi_interventi_chiamata:[],
         salva_intervento_chiamata:['p_dati'],
         assegna_materiale_chiamata:['p_dati'],
+        collega_materiale_chiamata:['p_dati'],
         annulla_materiale_chiamata:['p_id','p_revisione']
       }
       const argomenti=funzioni[nome]
@@ -280,5 +320,118 @@ test('PostgreSQL 17 · interventi su chiamata', async t => {
     const annullata=await chiamate.annullaMateriale({rpc},assegnata,intervento)
     assert.equal(annullata.annullato,true)
     assert.equal(chiamate.perRiga((await chiamate.leggiInterventi({rpc})).materiali).has(sorgente.riga_id),false)
+    const riga=rigaDocumento({impronta:'e'.repeat(64),tipo:'fattura'})
+    const conDocumento=await chiamate.salvaIntervento({rpc},{
+      ...chiamate.nuovoIntervento(),cliente:'Cliente dimostrativo',descrizione:'Riparazione di prova',addetto:' Nome esterno ',
+      ruolo:'tecnico',documenti:[riga]
+    })
+    assert.equal(conDocumento.addetto,'Nome esterno')
+    assert.deepEqual(conDocumento.documenti,[riga])
+    const sorgenteRegistro={...sorgente,riga_id:righe[15]}
+    const sostituita=await chiamate.assegnaMateriale({rpc},conDocumento,sorgenteRegistro,undefined,2,20,randomUUID(),riga.id)
+    const registro=await chiamate.leggiInterventi({rpc})
+    const esito=registro.interventi.find(v=>v.id===conDocumento.id)
+    assert.deepEqual(esito,{...conDocumento,revisione:3,documenti:[]})
+    assert.equal(chiamate.valoriIntervento(esito,registro.materiali).costoMateriali,12.34)
+    assert.equal(chiamate.valoriIntervento(esito,registro.materiali).venditaMateriali,14.81)
+    assert.equal(sostituita.costo,12.34)
+  })
+  await t.test('nome e ruolo insieme, campi ammessi, limiti e normalizzazione delle righe',async()=>{
+    const id=randomUUID()
+    for (const campi of [
+      {addetto:'Nome'}, {ruolo:'tecnico'}, {addetto:'Nome',ruolo:'capo'}, {addetto:'A'.repeat(161),ruolo:'operaio'},
+      {addetto:' \t ',ruolo:'tecnico'}, {addetto:null}, {ruolo:null}, {addetto:{nome:'Esempio'},ruolo:'operaio'},
+      {documenti:null}, {documenti:{}}, {documenti:'[]'}, {documenti:[null]}, {documenti:[[]]}, {documenti:[{}]},
+    ]) await assert.rejects(salva({id,...campi}),{code:'23514'})
+    for (const p of [
+      {id:'X'},{impronta:'a'.repeat(63)},{impronta:'A'.repeat(64)},{tipo:'ricevuta'},{allegato:'file'},
+      {riga:0},{riga:1.001},{riga:1000001},{riga:'1'},{unita:''},{unita:'u'.repeat(17)},
+      {riferimento:123},{riferimento:'  \n'},{riferimento:'X'.repeat(181)},
+      {descrizione:'\t'},{descrizione:'y'.repeat(351)},{quantita:0},{quantita:1000001},{quantita:0.0000001},
+      {costo:-1},{costo:0.001},{costo:1e9},{costo:'12.34'},{ricarico:1000.01},{ricarico:-1},{ricarico:0.001}
+    ]) await assert.rejects(salva({id,documenti:[rigaDocumento(p)]}),{code:'23514'})
+    for (const campo of Object.keys(rigaDocumento())) {
+      for (const valore of [null,undefined]) await assert.rejects(salva({id,documenti:[rigaDocumento({[campo]:valore})]}),{code:'23514'})
+    }
+    const cento=Array.from({length:100},(_,j)=>rigaDocumento({riga:j+1,impronta:'b'.repeat(64)}))
+    await assert.rejects(salva({id,documenti:[...cento,rigaDocumento()]}),{code:'23514'})
+    assert.deepEqual(await storico(id),[])
+    cento[0]=rigaDocumento({riga:1000000,tipo:'fattura',impronta:'b'.repeat(64),quantita:0.000001,
+      riferimento:' \t  N. 42  ',descrizione:' Vite  ',unita:' PZ ',costo:999999999.99,ricarico:1000})
+    cento[1]=rigaDocumento({riga:2,impronta:'b'.repeat(64),quantita:1000000,costo:0,ricarico:0})
+    const creata=await salva({id,addetto:' Mario Esempio  ',ruolo:'tecnico',documenti:cento})
+    assert.equal(creata.addetto,'Mario Esempio')
+    assert.equal(creata.ruolo,'tecnico')
+    assert.deepEqual(creata.documenti,[{...cento[0],riferimento:'N. 42',descrizione:'Vite',unita:'PZ'},...cento.slice(1)])
+    const vecchio=await salva({id,revisione:1,note:'Aggiornato senza campi nuovi'})
+    assert.deepEqual(vecchio,{...creata,revisione:2,note:'Aggiornato senza campi nuovi'})
+    const assegnata=await revisioni(14,{intervento_id:id,revisione:2})
+    assert.deepEqual(await rileggi(id),{...vecchio,revisione:3})
+    await annulla(assegnata.id,3)
+    assert.deepEqual(await rileggi(id),{...vecchio,revisione:4})
+    assert.equal((await storico(id)).length,4)
+  })
+  await t.test('duplicati per ID e per impronta con numero riga, anche tra schede incassate e dopo la riapertura',async()=>{
+    const id=randomUUID(),voce=rigaDocumento(),stessaRiga={...voce,id:randomUUID()},stessoId={...voce,id:voce.id.toUpperCase(),riga:2}
+    for(const altro of [stessoId,stessaRiga])await assert.rejects(salva({id,documenti:[voce,altro]}),{code:'23514'})
+    const prima=await salva({id,documenti:[voce]})
+    for(const [revisione,stato] of [[1,'fatturato'],[2,'incassato']]){
+      const chiusa=await salva({...prima,revisione,stato})
+      for(const altro of [stessoId,stessaRiga])await assert.rejects(salva({id:randomUUID(),documenti:[altro]}),{code:'23514'})
+      await assert.rejects(collega(chiusa,voce.id),{code:'23514'})
+      await assert.rejects(salva({...chiusa,documenti:[]}),{code:'23514'})
+      await assert.rejects(salva({...chiusa,stato:'da_fatturare',documenti:[{...voce,costo:9}]}),{code:'23514'})
+      assert.deepEqual(await rileggi(id),chiusa)
+    }
+    const riaperta=await salva({id,revisione:3,stato:'da_fatturare'})
+    assert.deepEqual(riaperta.documenti,[voce])
+    await salva({...riaperta,documenti:[]})
+    const trasferita=await salva({id:randomUUID(),documenti:[voce]})
+    assert.deepEqual(trasferita.documenti,[voce])
+    assert.deepEqual((await storico(id))[0].documenti,[voce])
+  })
+  await t.test('due connessioni e stessa riga importata, revisione obsoleta e ripristino su errore',async()=>{
+    const voce=rigaDocumento({impronta:'c'.repeat(64)})
+    const prima=await salva({id:randomUUID()})
+    const seconda=await salva({id:randomUUID()})
+    await api.query('BEGIN')
+    try {
+      await salva({...prima,documenti:[voce]})
+      await assert.rejects(salva({...seconda,documenti:[voce]},secondo),{code:'40001'})
+      assert.deepEqual((await leggi(secondo)).interventi.find(v=>v.id===prima.id),prima)
+      await api.query('COMMIT')
+    } catch (e) { await api.query('ROLLBACK'); throw e }
+    await assert.rejects(salva({...seconda,documenti:[voce]},secondo),{code:'23514'})
+    await assert.rejects(salva({...prima,documenti:[]},secondo),{code:'40001'})
+    assert.deepEqual(await rileggi(seconda.id),seconda)
+  })
+  await t.test('sostituzione atomica di una sola riga, due revisioni e rollback anche dopo la riserva materiale',async()=>{
+    const id=randomUUID(),documenti=[1,2,3].map(riga=>rigaDocumento({impronta:'d'.repeat(64),riga}))
+    const originale=await salva({id,addetto:'Esempio',ruolo:'operaio',documenti})
+    const doc=documenti[1].id
+    const base=await leggi()
+    await assert.rejects(collega(originale,undefined),{code:'22023'})
+    await assert.rejects(collega(originale,randomUUID()),{code:'22023'})
+    await assert.rejects(collega({...originale,revisione:0},doc),{code:'40001'})
+    await assert.rejects(collega(originale,doc,{quantita:3}),{code:'23514'})
+    await assert.rejects(collega(originale,doc,{costo:12.33}),{code:'40001'})
+    await assert.rejects(collega(originale,doc,{id:base.materiali[0].id}),{code:'23505'})
+    assert.deepEqual(await leggi(),base)
+    assert.equal(await archivio(13),undefined)
+    assert.equal((await storico(id)).length,1)
+    const collegata=await collega(originale,doc)
+    assert.equal(collegata.intervento_id,id)
+    assert.equal(collegata.riga_id,righe[13])
+    assert.equal(collegata.costo,12.34)
+    assert.equal(collegata.annullato,false)
+    const aggiornata=await rileggi(id)
+    assert.deepEqual(aggiornata,{...originale,documenti:[documenti[0],documenti[2]],revisione:3})
+    assert.deepEqual((await storico(id)).map(v=>v.documenti),[documenti,aggiornata.documenti,aggiornata.documenti])
+    assert.equal((await archivio(13)).tipo,'da_verificare')
+    await assert.rejects(collega(originale,doc),{code:'40001'})
+    await assert.rejects(collega(aggiornata,doc),{code:'22023'})
+    await annulla(collegata.id,3)
+    assert.deepEqual(await rileggi(id),{...aggiornata,revisione:4})
+    assert.equal((await archivio(13)).tipo,'ripristina')
   })
 })

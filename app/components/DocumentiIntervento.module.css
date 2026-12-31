@@ -1,0 +1,63 @@
+.anteprima, .campi, .voce {
+  display: grid;
+  min-width: 0;
+  gap: .75rem;
+  padding: 0;
+  border: 0;
+  margin: 0;
+}
+.anteprima details { min-width: 0; }
+.foto { display: block; width: auto; max-width: 100%; margin-inline: auto; }
+.testo {
+  margin: 0;
+  padding: .5rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font: inherit;
+  max-height: 40dvh;
+  overflow: auto;
+  background: var(--ao-soft);
+}
+.voce {
+  border: 1px solid var(--ao-divider);
+  border-radius: var(--ao-radius-small);
+  padding: .55rem;
+}
+.voce[data-scelta=true] {
+  border-color: var(--ao-action);
+  background: var(--ao-soft);
+}
+.voce label.scelta {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  align-content: center;
+  min-height: 44px;
+  gap: .25rem .6rem;
+  cursor: pointer;
+}
+.voce label.scelta input[type=checkbox] {
+  width: 1.35rem;
+  min-width: 1.35rem;
+  min-height: 1.35rem;
+  height: 1.35rem;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--ao-action);
+  grid-row: span 2;
+}
+.voce label.scelta:has(:disabled) { color: var(--ao-muted); cursor: default; }
+.confermata {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: .5rem;
+  padding: .75rem 0;
+  border-top: 1px solid var(--ao-divider);
+}
+.confermata > div:first-child { flex: 1 1 18rem; min-width: 0; }
+@container (min-width: 34rem) {
+  .voce label.scelta { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .voce label.scelta input[type=checkbox] { grid-row: auto; }
+}

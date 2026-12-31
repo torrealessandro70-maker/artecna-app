@@ -72,9 +72,13 @@ export function useRegistroChiamate(abilitato:boolean,area:string) {
         .sort((a,b)=>b.giorno.localeCompare(a.giorno)||b.numero.localeCompare(a.numero))}))
     })
   }
-  function applica(m:Materiale){
+  function applica(m:Materiale,sostituisci?:string){
+    const rimuovi=sostituisci && sostituisci!=='aggiungi'
     setRegistro(prima=>prima&&({
-      interventi:prima.interventi.map(x=>x.id===m.intervento_id?{...x,revisione:x.revisione+1}:x),
+      interventi:prima.interventi.map(x=>x.id===m.intervento_id?{
+        ...x,revisione:x.revisione+(rimuovi?2:1),
+        documenti:rimuovi?x.documenti.filter(d=>d.id!==sostituisci):x.documenti
+      }:x),
       materiali:[m,...prima.materiali.filter(x=>x.id!==m.id)]
     }))
     window.dispatchEvent(new Event('artecna:quote-personali'))
@@ -83,10 +87,10 @@ export function useRegistroChiamate(abilitato:boolean,area:string) {
   async function annulla(m:Materiale,i:Intervento){
     await scrivi(async()=>applica(await annullaMateriale(supabase,m,i)))
   }
-  async function assegna(i:Intervento,r:Sorgente,uso:Impiego|undefined,q:number,ricarico:number,richiesta:string){
+  async function assegna(i:Intervento,r:Sorgente,uso:Impiego|undefined,q:number,ricarico:number,richiesta:string,sostituisci?:string){
     await scrivi(async()=>{
-      const m=await assegnaMateriale(supabase,i,r,uso,q,ricarico,richiesta)
-      applica(m)
+      const m=await assegnaMateriale(supabase,i,r,uso,q,ricarico,richiesta,sostituisci)
+      applica(m,sostituisci)
       setPreferito(i.id)
       if(typeof finestra==='object')finestra.dopo?.(m.riga_id)
     })

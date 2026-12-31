@@ -1,4 +1,5 @@
 'use client'
+import { useChiamate } from '../hooks/useChiamate'
 import { IconaApp } from '../design/IconaApp'
 import { FileText, Building2, ClipboardList, Users, Clock3, CreditCard, ReceiptText } from 'lucide-react'
 
@@ -37,6 +38,7 @@ export default function RegistroHeaderToolbar({
   cantieriRegistroDisponibili,
   buttonSecondary,
 }: Props) {
+  const chiamate = useChiamate()
   return (
     <>
       <h2><IconaApp nome="BookOpen" /> Registro dati</h2>
@@ -75,6 +77,10 @@ export default function RegistroHeaderToolbar({
             <Icon size={16} aria-hidden="true" />{label}
           </button>
         ))}
+        {chiamate?.abilitato && !chiamate.errore.includes('titolare') && <button type="button"
+          onClick={() => chiamate.apri()} style={buttonSecondary} aria-haspopup="dialog">
+          <IconaApp nome="Phone" /> Registro interventi
+        </button>}
       </div>
 
       <div

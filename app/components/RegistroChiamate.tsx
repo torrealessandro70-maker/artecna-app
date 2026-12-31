@@ -4,14 +4,14 @@ import {useEffect, useRef, useState} from 'react'
 import {supabase} from '../../lib/supabaseClient'
 import {InterventiChiamata, ModuloIntervento, RiepilogoChiamate} from './InterventiChiamata'
 import {useChiamate, type Chiamate, type OpzioneRiga, type RichiestaRighe} from '../hooks/useChiamate'
-import {anteprima, aperto, nuovoIntervento, valoriIntervento, type Intervento, type Sorgente} from '../engines/interventi/chiamate'
+import {anteprima, aperto, nuovoIntervento, prezzoMateriale, valoriIntervento, type Intervento, type Sorgente} from '../engines/interventi/chiamate'
 import css from './InterventiChiamata.module.css'
 
 const euro=(n:number)=>n.toLocaleString('it-IT',{style:'currency',currency:'EUR'})
 const numero=(n:number)=>String(n).replace('.',',')
 const leggi=(s:string)=>/^\d+([.,]\d+)?$/.test(s.trim())?Number(s.trim().replace(',','.')):NaN
 const descrivi=(i:Intervento)=>[i.numero,i.cliente,i.giorno.split('-').reverse().join('/')].join(' · ')
-type Base={registro:Chiamate; clienti:readonly string[]}
+type Base={registro:Chiamate; clienti:readonly string[]; addetti?:readonly string[]}
 
 export function ChiamateHome(){
   const c=useChiamate()
@@ -22,7 +22,7 @@ export function ChiamateHome(){
   </div>
 }
 
-function ScegliRiga({registro:c,clienti,richiesta}:{richiesta:RichiestaRighe}&Base) {
+function ScegliRiga({registro:c,clienti,addetti,richiesta}:{richiesta:RichiestaRighe}&Base) {
   const [indice,setIndice]=useState(0)
   const [invio,setInvio]=useState(false)
   const [destinazione,setDestinazione]=useState(c.preferito)
@@ -39,7 +39,7 @@ function ScegliRiga({registro:c,clienti,richiesta}:{richiesta:RichiestaRighe}&Ba
   const elenco=c.interventi.filter(aperto)
   const selezionato=elenco.find(i=>i.id===destinazione)
   return <>
-    {nuovo && <ModuloIntervento voce={nuovo} clienti={clienti} materiali={[]}
+    {nuovo && <ModuloIntervento voce={nuovo} clienti={clienti} addetti={addetti} materiali={[]} altreSchede={c.interventi}
     onChiudi={()=>setNuovo(undefined)} onSalva={async i=>{
       if(!aperto(i))throw Error('Per aggiungere materiali scegli un intervento da eseguire o da fatturare.')
       await c.salva(i);setDestinazione(i.id);setNuovo(undefined)
@@ -75,6 +75,7 @@ function Quota({registro:c,opzione:o,destinazione:i,fine,invio,setInvio}:{invio:
   const [linea,setLinea]=useState<number>()
   const [quantita,setQuantita]=useState(''), [ricarico,setRicarico]=useState('0')
   const [conferma,setConferma]=useState('')
+  const [collegamento,setCollegamento]=useState<{intervento:string; revisione:number; scelta:string}>()
   const [chiave]=useState(()=>crypto.randomUUID())
   const iniziale=useRef<number|null>(null)
   const lock=useRef(false)
@@ -103,15 +104,20 @@ function Quota({registro:c,opzione:o,destinazione:i,fine,invio,setInvio}:{invio:
   },[o,tentativo,utilizzata])
   const q=leggi(quantita), percento=leggi(ricarico)
   const p=fonte && anteprima(fonte,uso,q,percento)
-  const firma=i&&p?JSON.stringify([i.id,i.revisione,q,percento,p]):''
+  const scelta=i?.documenti.length
+    ? collegamento?.intervento===i.id && collegamento.revisione===i.revisione ? collegamento.scelta : ''
+    : 'aggiungi'
+  const precedente=i?.documenti.find(d=>d.id===scelta)
+  const daDecidere=scelta!=='aggiungi'&&!precedente
+  const firma=i&&p&&!daDecidere?JSON.stringify([i.id,i.revisione,q,percento,p,scelta]):''
   const pronto=!!firma&&firma===conferma
   const personale=o.origine==='personale'
   async function invia(){
     if(!fonte||!p||!i||!pronto||lock.current)return
     lock.current=true;setInvio(true);setErrore('')
     try{
-      await c.assegna(i,fonte,uso,q,percento,chiave)
-      fine(fonte.descrizione+' · '+numero(q)+' '+fonte.unita+' su '+descrivi(i)+'. Costo '+euro(p.costo)+'. '+(personale?'Resta personale ':'Resta da destinare ')+euro(p.importoResiduo)+'.',i.id)
+      await c.assegna(i,fonte,uso,q,percento,chiave,scelta)
+      fine(fonte.descrizione+' · '+numero(q)+' '+fonte.unita+' su '+descrivi(i)+'. Costo '+euro(p.costo)+'. '+(personale?'Resta personale ':'Resta da destinare ')+euro(p.importoResiduo)+'.'+(precedente?' Sostituita la riga «'+precedente.descrizione+'».':''),i.id)
     }catch(e){
       setConferma('');setErrore(e instanceof Error?e.message:'Esito da verificare. Ricarica il registro.')
     }finally{lock.current=false;setInvio(false)}
@@ -122,6 +128,22 @@ function Quota({registro:c,opzione:o,destinazione:i,fine,invio,setInvio}:{invio:
     {!fonte&&!errore&&<p role="status">Verifica della riga in corso…</p>}
     {fonte&&<>
       <p>Disponibile <b>{numero(Number((fonte.originale-utilizzata).toFixed(6)))} {fonte.unita}</b> su {numero(fonte.originale)} · Totale riga {euro(fonte.totale)}</p>
+      {i && i.documenti.length>0 && <>
+        <label>Materiale già inserito da scontrino o fattura?
+          <select value={scelta} disabled={invio} onChange={e=>{
+            const valore=e.target.value
+            setCollegamento({intervento:i.id,revisione:i.revisione,scelta:valore})
+            const prima=i.documenti.find(d=>d.id===valore)
+            setRicarico(numero(prima?.ricarico??0))
+            setConferma('')
+          }}>
+            <option value="">Scegli per evitare un doppio addebito</option>
+            {i.documenti.map(d=><option key={d.id} value={d.id}>Sostituisci · {d.riferimento} · Riga {d.riga} · {d.descrizione} · {numero(d.quantita)} {d.unita} · {euro(d.costo)}</option>)}
+            <option value="aggiungi">Articolo diverso · Aggiungi al totale</option>
+          </select>
+        </label>
+        {precedente && <p className={css.avviso}>La riga «{precedente.descrizione}» di {numero(precedente.quantita)} {precedente.unita} verrà sostituita per intero. Controlla quantità e ricarico. Annullando in seguito il trasferimento dovrai reinserire la riga se ti serve ancora.</p>}
+      </>}
       <div className={css.campi}>
         <label>Quantità da trasferire<input inputMode="decimal" maxLength={18} disabled={invio} value={quantita} onChange={e=>{setQuantita(e.target.value);setConferma('')}}/></label>
         <label>Ricarico materiali (%)<input inputMode="decimal" maxLength={8} disabled={invio} value={ricarico} onChange={e=>{setRicarico(e.target.value);setConferma('')}}/></label>
@@ -132,13 +154,13 @@ function Quota({registro:c,opzione:o,destinazione:i,fine,invio,setInvio}:{invio:
           <div><dt>Materiale al cliente</dt><dd>{euro(p.prezzo)}</dd></div>
           <div><dt>{personale?'Resta personale':'Resta da destinare'}</dt><dd>{numero(p.residuo)} {fonte.unita} · {euro(p.importoResiduo)}</dd></div>
         </dl>
-        {i&&<p className={css.avviso}>{i.prezzo!==null?'Il prezzo concordato resta '+euro(i.prezzo):
-          'Nuovo prezzo proposto per l’intervento '+euro(valoriIntervento(i,c.materiali).proposto+p.prezzo)}.</p>}
+        {i&&!daDecidere&&<p className={css.avviso}>Nuovo prezzo calcolato per l’intervento {euro(valoriIntervento(i,c.materiali).proposto+p.prezzo-(precedente?prezzoMateriale(precedente):0))}.
+          {i.prezzo!==null&&' Il prezzo concordato resta '+euro(i.prezzo)+'.'}</p>}
         <p className={css.nota}>Il costo usa il totale importato, in proporzione alla quantità. Il ricarico vale solo per il cliente. Nessuna modifica a XML, pagamenti o registri fiscali.</p>
         {pronto&&i&&<p role="status" className={css.conferma}>Confermi il passaggio {linea?'dalla riga '+linea+' ':''}di {numero(q)} {fonte.unita} a {descrivi(i)} per un costo di {euro(p.costo)}?</p>}
         <div className={css.azioni}>
           {pronto&&<button type="button" disabled={invio} onClick={()=>setConferma('')}>Indietro</button>}
-          <button type="button" data-visual-action="primary" disabled={!i||!!c.errore||invio} onClick={()=>pronto?void invia():setConferma(firma)}>
+          <button type="button" data-visual-action="primary" disabled={!i||daDecidere||!!c.errore||invio} onClick={()=>pronto?void invia():setConferma(firma)}>
             {invio?'Salvataggio…':pronto?'Conferma trasferimento':'Verifica trasferimento'}
           </button>
         </div>
@@ -148,10 +170,11 @@ function Quota({registro:c,opzione:o,destinazione:i,fine,invio,setInvio}:{invio:
   </div>
 }
 
-export function FinestraChiamate({registro:c,clienti,onFatture,onAgenda}:Base & {
+export function FinestraChiamate({registro:c,clienti,addetti=[],onFatture,onAgenda}:Base & {
   onFatture:()=>boolean; onAgenda:(i:Intervento)=>void
 }) {
   const dialogo=useRef<HTMLDialogElement>(null)
+  const nomi=Array.from(new Set([...addetti,...c.interventi.map(i=>i.addetto)].filter(Boolean))).sort((a,b)=>a.localeCompare(b,'it'))
   useEffect(()=>{
     const d=dialogo.current
     if(d&&!d.open)d.showModal()
@@ -175,8 +198,8 @@ export function FinestraChiamate({registro:c,clienti,onFatture,onAgenda}:Base & 
       {c.errore&&<p role="alert">{c.errore}</p>}
       {!c.disponibile&&!c.errore&&<p role="status">Apertura registro…</p>}
       {c.disponibile&&(typeof c.finestra==='object'
-        ?<ScegliRiga registro={c} clienti={clienti} richiesta={c.finestra}/>
-        :<InterventiChiamata interventi={c.interventi} materiali={c.materiali} clienti={clienti}
+        ?<ScegliRiga registro={c} clienti={clienti} addetti={nomi} richiesta={c.finestra}/>
+        :<InterventiChiamata interventi={c.interventi} materiali={c.materiali} clienti={clienti} addetti={nomi}
           apri={c.finestra} onSalva={c.salva} onAnnulla={c.annulla} onAgenda={onAgenda}
           onFatture={id=>{if(onFatture()){c.setPreferito(id);c.chiudi()}}}/>)}
     </div>

@@ -11385,6 +11385,7 @@ textarea:not(.impostazioni-input) {
  <ContestoChiamate.Provider value={chiamate}>
  {chiamate.abilitato && chiamate.finestra!==undefined &&
    <FinestraChiamate registro={chiamate}
+    addetti={operaiAttivi.map(o => o.nome)}
     clienti={[...sopralluoghi.map(s=>s.cliente||''),...chiamate.interventi.map(i=>i.cliente)].filter(Boolean)}
     onFatture={()=>{
       if(!richiedi('registro')||!richiedi('fatture-fornitori'))return false

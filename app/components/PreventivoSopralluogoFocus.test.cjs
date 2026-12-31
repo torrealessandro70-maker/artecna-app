@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline navigation regression. */
 const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript'),cp=require('node:child_process')
 const jsx=(type,props)=>({type,props}),nodes=x=>Array.isArray(x)?x.flatMap(nodes):x?.props?[x,...nodes(x.props.children)]:[],txt=x=>Array.isArray(x)?x.map(txt).join(''):x?.props?txt(x.props.children):typeof x==='string'?x:''
-function load(file,hooks,imports={}){const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:n=>n==='react'?hooks:n==='react/jsx-runtime'?{jsx,jsxs:jsx}:imports[n]||{default:n},window:{confirm:()=>true}});return exports}
+function load(file,hooks,imports={}){const exports={};vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,{exports,require:n=>n==='react'?hooks:n==='react/jsx-runtime'?{jsx,jsxs:jsx}:imports[n]||(n==='./avvio/ModuliAbbonamento'?{useModulo:()=>()=>false}:{default:n}),window:{confirm:()=>true}});return exports}
 const f='app/components/PreventivoSopralluogoFocus.tsx',docs=[{id:'pA',sopralluogo_id:'A',cantiere:'C',origine_ai:true},{id:'pB',sopralluogo_id:'B',cantiere:'C',origine_ai:false}],hooks={useState:v=>[typeof v==='function'?v():v,()=>{}],useEffect:()=>{},useMemo:f=>f()}
 test('resolver usa solo sopralluogo_id autorevole, mai titolo/cantiere o primo array',()=>{const m=load(f,hooks);a.deepEqual(Array.from(m.preventiviDelSopralluogo(docs,'B')), [docs[1]]);a.equal(m.preventiviDelSopralluogo(docs,'C').length,0);a.equal(m.preventiviDelSopralluogo([{sopralluogo_id:'A'}],'A').length,0)})
 test('zero documenti: inizio esistente in focus, nessuna generazione al render',()=>{let calls=0;const tree=load(f,hooks).default({sopralluogo:{id:'X',cliente:'Cliente'},preventivi:docs,iniziale:{type:'existing-actions',props:{}},onChiudi:()=>calls++,children:()=>{throw Error('Non deve aprire documenti')}});a.equal(tree.props.titolo,'Preventivo');a.equal(tree.props.etichettaRitorno,'← Torna a Sopralluoghi');a(nodes(tree).some(n=>n.type==='existing-actions'));a.equal(calls,0)})
@@ -48,7 +48,12 @@ test('stesso documento AI verificato può aprire la revisione canonica', () => {
     const table = nodes(tree).find(n => n.type === './RegistroPreventiviPanel')
     a.equal(table.props.preventivoAiGenerato, ingresso)
     a.equal(table.props.mostraRevisionePreventivoAi, true)
-    return table.props.pannelloRevisione
+    const revisione = table.props.pannelloRevisione
+    const prezzi = nodes(revisione).find(n => n.type?.name === 'PrezziRevisione')
+    a(prezzi, 'la revisione attende le voci del prezzario')
+    const apri = attesa => prezzi.props.children([], attesa)
+    a.equal(nodes(apri(true)).find(n => n.type === 'fieldset').props.disabled, true)
+    return [revisione, apri(false)]
   }
   const revisione = render(doc)
   a(nodes(revisione).some(n => n.type === './RevisionePreventivoAiPanel'))
