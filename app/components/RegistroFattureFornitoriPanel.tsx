@@ -19,6 +19,7 @@ import { etichettaStatoFattura } from '../engines/economia/fattureMateriali'
 import { leggiFattureTabellari } from '../engines/fatture/tabellare'
 import { importaArchivioBluenext } from '../engines/fatture/import-zip'
 import type { AnteprimaFattura } from '../engines/fatture/import-documenti'
+import { statoClassificazione } from '../engines/fatture/statoRigheFattura'
 import { useSpeseFattura } from '../hooks/useSpeseFattura'
 import { supabase } from '../../lib/supabaseClient'
 
@@ -178,6 +179,14 @@ export default function RegistroFattureFornitoriPanel({
  const notaAperta = noteCredito.has(fatturaApertaId)
  const cerca = filtroFattureFornitore.trim().toLowerCase()
  const filtrato = !!(cerca || filtroFattureStato || fornitoriDa || fornitoriA)
+ function statoVisibile(f: { id: string; stato?: string }) {
+   if (noteCredito.has(f.id)) return { titolo: 'Nota di credito — vedi riconciliazione' }
+   if (spese.caricamento) return { titolo: 'Verifica in corso…' }
+   if (spese.errore) return { titolo: 'Apri per verificare' }
+   const dettaglio = spese.perFattura.get(f.id)
+   if (!dettaglio) return { titolo: etichettaStatoFattura(f.stato) }
+   return { ...statoClassificazione(dettaglio), voci: [...dettaglio.voci].join(' · ') }
+ }
  const visibili = fattureOrdinate.filter(f => {
    if (filtroFattureStato && f.stato !== filtroFattureStato) return false
    const data = String(f.data_fattura || '').slice(0, 10)
@@ -188,6 +197,11 @@ export default function RegistroFattureFornitoriPanel({
    return [f.fornitore, f.numero_fattura, f.nome_file, ...voci]
      .some(voce => String(voce ?? '').toLowerCase().includes(cerca))
  })
+ if (ordineFatture.campo === 'stato') {
+   const verso = ordineFatture.direzione === 'asc' ? 1 : -1
+   const confronto = new Intl.Collator('it', { numeric: true })
+   visibili.sort((a, b) => verso * confronto.compare(statoVisibile(a).titolo, statoVisibile(b).titolo))
+ }
  const inCaricamento = statoRegistroFornitori === 'caricamento'
  const erroreElenco = statoRegistroFornitori === 'errore'
  return (
@@ -459,7 +473,7 @@ const input = e.currentTarget
   <p role="status">Nessuna fattura disponibile per questo account.</p>}
 {fattureFornitori.length > 0 && !visibili.length &&
   <p role="status">{cerca && spese.caricamento ? 'Ricerca nelle voci di spesa…' : 'Nessuna fattura corrisponde ai filtri.'}</p>}
-{spese.errore && <p role="status">Dettagli dei mezzi e delle manutenzioni non disponibili. Apri la fattura per controllare le singole righe.</p>}
+{spese.errore && <p role="status">Classificazioni non disponibili. Premi «Ricarica elenco» o apri la fattura per verificare le singole righe.</p>}
 
 {visibili.length > 0 && !filtrato && !inCaricamento && !erroreElenco &&
 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
@@ -600,13 +614,13 @@ const input = e.currentTarget
             </td>
 
             <td style={{ ...excelTd, padding: '5px 8px', whiteSpace: 'normal', wordBreak: 'break-word', verticalAlign: 'top' }}>
-              {noteCredito.has(f.id) ? 'Nota di credito — vedi riconciliazione' : (() => {
-                const dettaglio = spese.perFattura.get(f.id)
-                if (!dettaglio) return etichettaStatoFattura(f.stato)
+              {(() => {
+                const stato = statoVisibile(f)
+                if (!('voci' in stato)) return stato.titolo
                 return <>
-                  <strong>{dettaglio.righe === dettaglio.totale ? 'Spese classificate' : 'Righe di spesa classificate: ' + dettaglio.righe}</strong>
-                  <div>{[...dettaglio.voci].join(' · ')}</div>
-                  {dettaglio.righe !== dettaglio.totale && <small>{dettaglio.totale ? 'Altre righe: ' + (dettaglio.totale - dettaglio.righe) + ' · ' : ''}Apri per controllare le assegnazioni</small>}
+                  <strong>{stato.titolo}</strong>
+                  <div>{stato.voci}</div>
+                  {!stato.completo && <small>Apri per controllare le altre righe</small>}
                 </>
               })()}
             </td>

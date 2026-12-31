@@ -113,9 +113,11 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
   const conStorni = righe.some(r => r.id && cat(r.id) === 'storno_escluso')
   const conDocumenti = altreRighe.length < righe.length
   const completate = altreRighe.filter(r => r.id && Number(globalContext?.disponibilita[r.id]?.quantita_residua) === 0).length
+  const daClassificare = altreRighe.length > 0 && altreRighe.every(r =>
+    r.id && !cat(r.id) && Number(globalContext?.disponibilita[r.id]?.quantita_assegnata) === 0)
   const riepilogo = !conDocumenti ? <>Stato fattura: <strong>{etichettaStatoFattura(stato)}</strong></>
     : <strong>{dirty ? 'Classificazione da salvare' : conStorni ? 'Righe classificate' : 'Spese classificate'} · {righe.length - altreRighe.length}
-      {altreRighe.length > 0 && <> · Altre righe assegnate per intero: {completate} su {altreRighe.length}</>}</strong>
+      {daClassificare ? <> su {righe.length} · Da classificare: {altreRighe.length}</> : altreRighe.length > 0 && <> · Altre righe assegnate per intero: {completate} su {altreRighe.length}</>}</strong>
   function acceptContext(v: ContestoMateriali, rows: RigaMaterialeFattura[]) {
     verificaRigheMateriali(rows,v); setGlobalContext(v); setStato(v.statoFattura)
     callbacks.current.onDisponibilita?.({fatturaId,righe:v.disponibilita})
@@ -236,13 +238,38 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
     clearBlocks([id]); setConfirmed(null); setError(''); setMessage('')
     documento.onCategoria(id, '')
   }
-  function selectable(r: RigaMaterialeFattura) {
+  // Una riga non utilizzabile come materiale può comunque essere classificata
+  // a mano sul documento. Usa lo stesso controllo per la spunta e per l’avviso.
+  function impedimentoSelezione(r: RigaMaterialeFattura) {
     const id = r.id
-    if (!id) return false
-    if (soloDocumento(cat(id))) return !(spesa(id) ? impedimentoSpesa(id) : impedimentoDocumento(id))
+    if (!id) return 'Riga priva di identificativo'
+    if (soloDocumento(cat(id))) return spesa(id) ? impedimentoSpesa(id) : impedimentoDocumento(id)
     const d = globalContext?.disponibilita[id]
-    return !motivoNonSelezionabile(r) && (!cat(id) || quantitative(cat(id))) &&
-      !contexts[key(cfg(id))]?.presenti.includes(id) && !!d && Number(d.quantita_residua) > 0
+    if (!d) return 'Disponibilità non verificata'
+    if (!(Number(d.quantita_residua) > 0)) return 'Quantità non disponibile'
+    const motivo = motivoNonSelezionabile(r)
+    if (motivo) return Number(r.prezzo_unitario) < 0 ? 'Prezzo negativo' : motivo
+    if (cat(id) && !quantitative(cat(id))) return 'Categoria non riconosciuta'
+    if (contexts[key(cfg(id))]?.presenti.includes(id)) return 'Riga già presente nella raccolta'
+    return null
+  }
+  const impedimenti = new Map(righe.map(r => [r.id, impedimentoSelezione(r)]))
+  const selectable = (r: RigaMaterialeFattura) => !impedimenti.get(r.id)
+  const escluse = righe.flatMap((r, i) => {
+    const motivo = impedimenti.get(r.id)
+    if (!motivo || !r.id || documentoInvariato(r.id) || !globalContext ||
+      statoRigaMateriale(globalContext.disponibilita[r.id]) === 'Assegnata') return []
+    const importo = r.totale_riga ?? r.prezzo_unitario
+    const cifra = importo != null && String(importo).trim() && Number.isFinite(Number(importo)) ? euro(importo) : ''
+    return [{ id: r.id, numero: i + 1, descrizione: r.descrizione, testo: [motivo, cifra].filter(Boolean).join(' · '),
+      categoria: !impedimentoDocumento(r.id) && !!motivoNonSelezionabile(r) }]
+  })
+  const avvisi = new Map(escluse.map(r => [r.id, r]))
+  const primaEsclusa = escluse[0]
+  function vaiAllaCategoria(id: string) {
+    const campo = rowElements.current[id]?.querySelector<HTMLSelectElement>('[data-guida="ff-categoria"]')
+    campo?.focus({ preventScroll: true })
+    campo?.scrollIntoView({ block: 'center', inline: 'center' })
   }
   function applyAll() {
     if (lock.current || !complete(defaultConfig)) return
@@ -300,7 +327,7 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
     }if(saveFirst){step(2,'completato');step(3,'completato');step(4,'corso')}}catch(e){originalError=e;if(currentId)setServerBlocks(old=>({...old,[currentId]:{fingerprint:fingerprint(currentId),message:messaggioAssegnazione(e)}}));if(saveFirst)step(phase,'errore')}
     finally {
       if(active.current&&epoch.current===version){setSelected([]);setMessage(saveFirst ? (originalError ? `Classificazione salvata.\nAssegnazione non completata.\n${success} di ${ids.length} righe completate · nessun retry automatico` : 'Classificazione salvata. Aggiornamento stato in corso…') : `${success} di ${ids.length} righe completate${originalError?' · operazione interrotta, nessun retry automatico':''}`)
-        try{for(const c of [...new Map(ids.map(id=>[key(cfg(id)),cfg(id)])).values()]){const v=await leggiContestoMateriali(supabase,fatturaId,c.cantiere,c.destinazione,c.raccolta);if(!active.current||epoch.current!==version)return;setContexts(old=>({...old,[key(c)]:v}));acceptContext(v,righe);setQuantita(old=>({...old,...Object.fromEntries(ids.map(id=>[id,v.disponibilita[id].quantita_residua]))}))}await callbacks.current.onAggiornamentoFattura?.();if(saveFirst&&!originalError){step(4,'completato');setMessage(ids.length ? 'Classificazione e assegnazione completate.' : documentIds.some(id => cat(id) === 'storno_escluso') ? 'Classificazione salvata.' : 'Spese classificate e salvate.')}}catch(e){if(saveFirst){step(4,'errore');setMessage('Classificazione salvata.\nAssegnazione '+(originalError?'non completata.':'completata, ma aggiornamento stato non verificato.'))}setError(originalError?`${messaggioAssegnazione(originalError)}\nRilettura server: ${messaggioAssegnazione(e)}`:messaggioAssegnazione(e))}
+        try{for(const c of [...new Map(ids.map(id=>[key(cfg(id)),cfg(id)])).values()]){const v=await leggiContestoMateriali(supabase,fatturaId,c.cantiere,c.destinazione,c.raccolta);if(!active.current||epoch.current!==version)return;setContexts(old=>({...old,[key(c)]:v}));acceptContext(v,righe);setQuantita(old=>({...old,...Object.fromEntries(ids.map(id=>[id,v.disponibilita[id].quantita_residua]))}))}await callbacks.current.onAggiornamentoFattura?.();if(saveFirst&&!originalError){step(4,'completato');setMessage(ids.length ? 'Classificazione e assegnazione completate.' : documentIds.some(id => cat(id) === 'storno_escluso') ? 'Classificazione salvata.' : 'Spese selezionate classificate e salvate.')}}catch(e){if(saveFirst){step(4,'errore');setMessage('Classificazione salvata.\nAssegnazione '+(originalError?'non completata.':'completata, ma aggiornamento stato non verificato.'))}setError(originalError?`${messaggioAssegnazione(originalError)}\nRilettura server: ${messaggioAssegnazione(e)}`:messaggioAssegnazione(e))}
         if(originalError)setError(old=>old||messaggioAssegnazione(originalError));if(active.current&&epoch.current===version)setBusy(false)
       }lock.current=false
     }
@@ -353,18 +380,33 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
       <button data-guida="ff-salva-assegna" disabled={!validSelection} style={{background:'var(--ao-action)',color:'var(--ao-on-action)',border:0,borderRadius:5,padding:'8px 12px',fontWeight:600}} onClick={()=>assign(true)}>{busy?'Operazione in corso…':'Salva e assegna selezionate'}</button><button data-guida="ff-salva" disabled={busy||loading} onClick={save}>Salva classificazione</button><button data-guida="ff-assegna" disabled={!canAssign} onClick={()=>{if(!lock.current)setConfirmed(selectionSignature)}}>Assegna selezionate</button>
     </div>
     <div style={{padding:8,fontSize:13}}>{selected.length} righe selezionate · {riepilogo}{dirty&&<p>Modifiche da salvare. Per registrare spese e materiali insieme, seleziona le righe e premi «Salva e assegna selezionate».</p>}{visibleBlocks.length>0&&<div role="alert" style={{background:'var(--ao-negative-bg)',border:'1px solid #ef4444',padding:8}}>{historicalBlocks.length>0&&<p><strong>{historicalBlocks.length} {historicalBlocks.length===1?'riga bloccata':'righe bloccate'} da costo storico</strong></p>}<strong>Impossibile completare l’assegnazione: {visibleBlocks.length} righe richiedono attenzione.</strong><ul aria-label="Righe incomplete">{visibleBlocks.map(b=><li key={b.id}><button type="button" data-guida="ff-errore" onClick={()=>showRow(b.id)}>Riga {b.numero} — {righe.find(r=>r.id===b.id)?.descrizione}: {b.motivo}</button></li>)}</ul></div>}{loading&&<p>Caricamento...</p>}</div>
+    {primaEsclusa && <div role="status" style={{padding:10,background:'var(--ao-soft)',borderLeft:'4px solid var(--ao-action)',fontSize:14}}>
+      <strong>{escluse.length === 1 ? 'Riga esclusa dalla selezione' : escluse.length + ' righe escluse dalla selezione'}</strong>
+      <div>Riga {primaEsclusa.numero} · {primaEsclusa.descrizione} · {primaEsclusa.testo}</div>
+      {primaEsclusa.categoria
+        ? <><div>Per registrarla sul documento scegli la categoria sulla riga, poi spuntala e salva.</div>
+            <button type="button" disabled={busy} onClick={() => vaiAllaCategoria(primaEsclusa.id)}>Vai alla categoria della riga {primaEsclusa.numero}</button></>
+        : <button type="button" onClick={() => showRow(primaEsclusa.id)}>Controlla riga {primaEsclusa.numero}</button>}
+    </div>}
     {timeline.length>0&&<ol aria-label="Avanzamento salvataggio e assegnazione" aria-live="polite" style={{display:'flex',flexWrap:'wrap',gap:16,padding:'10px 28px',margin:0}}>{timeline.map((state,i)=><li key={stepNames[i]} data-state={state} aria-current={state==='corso'?'step':undefined} style={{color:state==='errore'?'var(--ao-negative)':state==='completato'?'var(--ao-positive)':'var(--ao-text)'}}>{state==='completato'?<IconaApp nome="Check" descrizione="Completato" />:state==='errore'?<IconaApp nome="X" descrizione="Errore" />:state==='corso'?'◉':'○'} {stepNames[i]} — {state==='corso'?'In corso…':state==='completato'?'Completato':state==='errore'?'Operazione bloccata':'In attesa'}</li>)}</ol>}
     {(error||message)&&<div role={error?'alert':'status'} style={{padding:8,whiteSpace:'pre-wrap',background:error?'var(--ao-negative-bg)':'var(--ao-soft)'}}>{message}{error&&`\n${error}`}</div>}
     <div role="region" aria-label="Tabella operativa fattura" style={{overflowX:'auto'}} tabIndex={0}><table style={{borderCollapse:'collapse',width:'100%',fontSize:13}}><thead><tr>{['Selezione','Descrizione','Q.tà fattura','Già assegnata','Residuo','U.M.','Categoria','Destinazione','Riferimento','Q.tà da assegnare','Prezzo','Totale','Stato / storico'].map(t=><th scope="col" key={t} style={cell}>{t}</th>)}</tr></thead><tbody>
     {righe.map((r,i)=>{const id=r.id||'',c=cfg(id),v=contexts[key(c)],d=globalContext?.disponibilita[id],h=v?.storico[id]?.assegnazioni||globalContext?.storico[id]?.assegnazioni||[],values=valoriEconomiaFattura(r,quantita[id]),block=visibleBlocks.find(b=>b.id===id)
       const costo = spesa(id), registrata = registrate.get(id)?.[1] === 'spesa_generale'
       const documentale = soloDocumento(cat(id))
+      const avviso = avvisi.get(id)
+      const importiDocumento = documentale || !!avviso
       const invariata = documentoInvariato(id)
       const operativa = !!costo || quantitative(cat(id))
       const conclusa = statoRigaMateriale(d) === 'Assegnata'
       const senzaDestinazioneUnica = conclusa && cat(id) === 'materiale_cantiere' && !configs[id]
       return <tr ref={node=>{rowElements.current[id]=node}} key={id||i} aria-label={block?`Riga ${i+1} da completare`:undefined} style={{outline:block?'2px solid #ef4444':undefined,outlineOffset:-2,background:block?'var(--ao-negative-bg)':selected.includes(id)?'color-mix(in srgb,var(--ao-accent) 10%,var(--ao-surface))':i%2?'var(--ao-soft)':'var(--ao-surface)'}}>
-      <td style={cell}><input type="checkbox" data-guida="ff-seleziona" aria-label={`Seleziona riga ${i+1}`} checked={selected.includes(id)} disabled={busy||(!selected.includes(id)&&!selectable(r))} onChange={()=>{if(!lock.current){setSelected(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);setConfirmed(null)}}}/></td><td style={{...cell,minWidth:200,overflowWrap:'anywhere'}}>{r.descrizione}{costo && <small style={{display:'block',fontWeight:600}}>
+      <td style={cell}><input type="checkbox" data-guida="ff-seleziona" aria-label={`Seleziona riga ${i+1}`} checked={selected.includes(id)} disabled={busy||(!selected.includes(id)&&!selectable(r))} onChange={()=>{if(!lock.current){setSelected(old=>old.includes(id)?old.filter(x=>x!==id):[...old,id]);setConfirmed(null)}}}/></td><td style={{...cell,minWidth:200,overflowWrap:'anywhere'}}>{r.descrizione}
+        {avviso && <div style={{marginTop:6, fontWeight:600}}>
+          {avviso.testo}
+          {avviso.categoria && <div><button type="button" disabled={busy} onClick={() => vaiAllaCategoria(id)}>Scegli categoria</button></div>}
+        </div>}
+        {costo && <small style={{display:'block',fontWeight:600}}>
         {[costo.voce.gruppo, costo.voce.nome, costo.mezzo.trim()].filter(Boolean).join(' · ')} · {euro(r.totale_riga)}
       </small>}{block&&<strong style={{display:'block',color:'var(--ao-negative)',whiteSpace:'pre-wrap'}}><IconaApp nome="TriangleAlert" descrizione="Attenzione" /> {block.motivo}</strong>}{block&&serverBlocks[id]?.storico&&<small style={{display:'block',color:'var(--ao-negative)'}}>Questa riga non può essere assegnata automaticamente. Deselezionala oppure esegui una riconciliazione.</small>}</td><td style={cell}>{num(r.quantita)}</td><td style={cell}>{documentale?'—':num(d?.quantita_assegnata)}</td><td style={cell}>{documentale?'—':num(d?.quantita_residua)}</td>
       <td style={cell}><select data-guida="ff-um-riga" aria-label={`U.M. riga ${i+1}`} style={{...input,minWidth:100}} value={unita[id]||''} disabled={busy||documentale||!selectable(r)} onChange={e=>{if(!lock.current){clearBlocks([id]);manualUnits.current.add(id);setUnita(old=>({...old,[id]:e.target.value}));setConfirmed(null)}}}><option value="">Scegli U.M.</option>{unitOptions(unita[id],r.unita_misura).map(value=><option key={value} value={value}>{value}</option>)}</select><small style={{display:'block'}}>Fattura: {r.unita_misura||'—'}</small></td>
@@ -380,11 +422,11 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
         {senzaDestinazioneUnica ? 'Vedi assegnazioni' : (operativa || documentale) && references(c,p=>changeRow(id,p),`riga ${i+1}`,id)}
         {!operativa && <select data-guida="ff-riferimento" aria-label={`Riferimento documento riga ${i+1}`} style={input} value={documento.righe.find(r=>r.id===id)?.cantiere||''} disabled={busy} onChange={e=>{if(!lock.current){documento.onRiferimento(id,e.target.value);setConfirmed(null)}}}><option value="">Nessun riferimento</option><option value="Generale impresa">Generale impresa</option>{opzioniPerNome}</select>}{!documentale&&v?.statoRaccolta==='chiusa'&&c.destinazione==='economia'&&<label><input type="checkbox" aria-label={`Conferma integrazione riga ${i+1}`} disabled={busy} checked={c.integra} onChange={e=>changeRow(id,{integra:e.target.checked})}/>Conferma integrazione raccolta chiusa</label>}</td>
       <td style={cell}>{documentale ? <small>Intera riga</small> : <input data-guida="ff-quantita" aria-label={`Quantità riga ${i+1}`} style={{...input,width:85,textAlign:'right'}} value={quantita[id]||''} disabled={busy||documentale||!selectable(r)} onChange={e=>{if(!lock.current){clearBlocks([id]);setQuantita(old=>({...old,[id]:e.target.value}));setConfirmed(null)}}}/>}</td>
-      <td style={cell}>{euro(documentale ? r.prezzo_unitario : values?.prezzo)}</td>
-      <td style={cell}>{euro(documentale ? r.totale_riga : values?.totale)}</td>
+      <td style={cell}>{euro(importiDocumento ? r.prezzo_unitario : values?.prezzo)}</td>
+      <td style={cell}>{euro(importiDocumento ? r.totale_riga : values?.totale)}</td>
       <td style={cell}>{documentale && !block ? <strong>{cat(id) === 'storno_escluso'
         ? (invariata ? 'Storno escluso' : 'Storno da salvare')
-        : (invariata ? 'Spesa classificata' : 'Spesa da salvare')}</strong> : <><strong>{block&&serverBlocks[id]?.storico?'Costo storico già presente':statoRigaMateriale(d)}</strong>{!conclusa && <small style={{display:'block'}}>{reason(r)}</small>}<details><summary data-guida="ff-storico">Vedi assegnazioni ({h.length})</summary>{h.map(a=><div key={a.id} style={{padding:5}}>{a.destinazione==='impresa'?`Generale impresa — ${a.categoria==='magazzino'?'Magazzino':'Attrezzi ditta'}`:a.cantiere} · {a.raccolta} · {num(a.quantita)} {a.unita_misura} · {euro(a.prezzo_unitario)} · {euro(a.totale)} · {new Date(a.data).toLocaleDateString('it-IT')}</div>)}</details></>}</td>
+        : (invariata ? 'Spesa classificata' : 'Spesa da salvare')}</strong> : <><strong>{block&&serverBlocks[id]?.storico?'Costo storico già presente':statoRigaMateriale(d)}</strong>{!conclusa && <small style={{display:'block'}}>{avviso?.testo ?? reason(r)}</small>}<details><summary data-guida="ff-storico">Vedi assegnazioni ({h.length})</summary>{h.map(a=><div key={a.id} style={{padding:5}}>{a.destinazione==='impresa'?`Generale impresa — ${a.categoria==='magazzino'?'Magazzino':'Attrezzi ditta'}`:a.cantiere} · {a.raccolta} · {num(a.quantita)} {a.unita_misura} · {euro(a.prezzo_unitario)} · {euro(a.totale)} · {new Date(a.data).toLocaleDateString('it-IT')}</div>)}</details></>}</td>
     </tr>})}</tbody></table></div>
     {confirmed===selectionSignature&&<div role="group" aria-label="Conferma assegnazione materiali" style={{padding:10}}>Confermi {selected.length} righe alle rispettive destinazioni? <button data-guida="ff-conferma" disabled={!canAssign} onClick={()=>assign()}>Conferma assegnazione</button><button disabled={busy} onClick={()=>setConfirmed(null)}>Annulla</button></div>}
   </section>
