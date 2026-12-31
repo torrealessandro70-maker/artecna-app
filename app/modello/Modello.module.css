@@ -1,0 +1,18 @@
+.spazio { margin:16px 0; color:var(--ao-text,#163351) }
+.comando {
+  width:100%; min-width:0; display:flex; gap:15px; align-items:center;
+  text-align:left; font:inherit; line-height:1.45; border:1px solid var(--ao-border,#c7d4e5);
+  background:var(--ao-surface,#fff); border-radius:var(--ao-radius,14px);
+  color:var(--ao-text,#163351); padding:18px 20px; cursor:pointer; white-space:normal;
+}
+.comando span {display:grid; flex:1; min-width:0; overflow-wrap:anywhere; gap:4px}
+.comando svg {flex:none; color:var(--ao-action,#0063a8)}
+.comando small {font-size:.95em; color:var(--ao-muted,#4b617a)}
+.comando:hover,.comando:focus-visible {border-color:var(--ao-action,#0063a8);background:var(--ao-soft,#e9f4ff)}
+.dialogo {
+  width:min(760px,calc(100% - 20px)); max-width:100%;
+  max-height:calc(100dvh - 24px); margin:auto; border:0; border-radius:16px; padding:0;
+  background:var(--ao-surface,white); box-shadow:0 12px 60px #102e5040; overscroll-behavior:contain;
+}
+.dialogo::backdrop {background:#061a35a8}
+@media (max-width:480px) { .comando {padding:15px 12px;gap:10px} }

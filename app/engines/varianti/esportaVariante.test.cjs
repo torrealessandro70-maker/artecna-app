@@ -113,7 +113,9 @@ test('quantità e prezzi a sei decimali coincidono in anteprima, stampa, Excel e
 })
 
 test('stampa A4 con marchio aziendale e recapiti del modello pubblico, proposta numerata e IVA esclusa', async () => {
-  const html = stampaSingolaVariante(preparaEsportazioneVariante({ ...dati, stato: 'proposta', numero: 7 }))
+  const documento = preparaEsportazioneVariante({ ...dati, stato: 'proposta', numero: 7 }, { originale: true, modello: null })
+  const html = stampaSingolaVariante(documento)
+  assert.match(documento.nomeFile, /^ARTECNA_Variante_7/)
   assert.match(html, /@page\{size:A4/)
   assert.match(html, /src="\/branding\/artecna-original.png"/)
   assert.match(html, /Preventivo di variante n\. 7/)
@@ -126,6 +128,32 @@ test('stampa A4 con marchio aziendale e recapiti del modello pubblico, proposta 
   for (const cella of ['A4', 'A5', 'A6', 'A7']) {
     const valore = libro.getWorksheet('Preventivo').getCell(cella).text
     assert.ok(valore && html.includes(valore), cella)
+  }
+})
+
+test('Variante PDF, XLSX e riepilogo senza ereditare recapiti, file o marchi di altre imprese', async () => {
+  const { vuoto, neutra } = carica(path.resolve(__dirname, '../../modello/tipi.ts'))
+  const { documentoVariantiCliente } = carica(path.resolve(__dirname, '../economia/stampaVariantiCliente.ts'))
+  const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAIAAAB2XpiaAAAAC0lEQVR4nGNgQAIAAA0AATBGj/4AAAAASUVORK5CYII='
+  const modello = { ...vuoto, nome: 'Edil <Soci>', indirizzo: 'Via "Prova" 1', email: 'impresa@example.com', png }
+  for (const azienda of [neutra, { originale: false, modello }, { originale: false, modello: { ...modello, usaLogo: false } }]) {
+    const d = preparaEsportazioneVariante(dati, azienda)
+    const pagina = stampaSingolaVariante(d)
+    const riepilogo = documentoVariantiCliente({ nome: 'Test', contrattoBase: 1 }, [], new Date(), { azienda, includiProposteBozze: false })
+    const libro = new ExcelJS.Workbook()
+    await libro.xlsx.load(await excelSingolaVariante(d))
+    const ws = libro.worksheets[0]
+    assert.doesNotMatch([d.nomeFile, pagina, riepilogo, JSON.stringify(ws.getSheetValues())].join(''),
+      /ARTECNA|Bandiera|06218050877|3495268537/i)
+    assert.equal(ws.getCell('F12').result, 8489.44)
+    assert.equal(ws.getImages().length, azienda.modello?.usaLogo ? 1 : 0)
+    for (const html of [pagina, riepilogo]) {
+      assert.equal(html.includes(png), !!azienda.modello?.usaLogo)
+      assert.equal(html.includes('Edil &lt;Soci&gt;'), !!azienda.modello)
+      assert.doesNotMatch(html, /<Soci>/)
+      if (azienda.modello) assert.match(html, /impresa@example.com/)
+    }
+    if (azienda.modello) assert.match(ws.getCell(azienda.modello.usaLogo ? 'C1' : 'A1').text, /Edil <Soci>/)
   }
 })
 

@@ -1,3 +1,5 @@
+import { testataHtml, pngLogo, type Intestazione } from '../modello/tipi'
+import { recapiti } from '../modello/documenti'
 import type { IdentitaEconomia } from './originiEconomiaExport'
 type Lavoro = {
   id: string | number; descrizione: string; operazione: string; delta_contratto: number | string
@@ -45,12 +47,12 @@ export function preparaAggiornamentiContrattuali(cantiere: string, lavori: Lavor
 
 const html = (s: string) => s.replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
 const euro = (n: number) => `${n >= 0 ? '+' : '-'}${Math.abs(n).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })}`
-export function documentoAggiornamentiContrattuali(d: DettaglioAggiornamenti): string {
+export function documentoAggiornamentiContrattuali(d: DettaglioAggiornamenti, intestazione?: Intestazione): string {
   const righe = d.righe.map(r => `<tr><td>${r.numero}</td><td>${html(r.data)}${r.approvata ? `<small>Approvata: ${html(r.approvata)}</small>` : ''}</td><td>${html(r.variante)}</td><td>${html(r.descrizione)}${r.origine ? `<small>Origine: ${html(r.origine)}</small>` : ''}</td><td>${html(r.tipo)}</td><td class="importo">${html(euro(r.importo))}</td></tr>`).join('')
-  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Aggiornamenti contrattuali</title><style>@page{size:A4 landscape;margin:14mm}body{font:12px Arial,sans-serif;color:#0f172a}h1{font-size:22px}table{width:100%;border-collapse:collapse}th,td{padding:8px;border:1px solid #cbd5e1;text-align:left;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}th{background:#f1f5f9}thead{display:table-header-group}tr{break-inside:avoid}small{display:block;color:#475569;margin-top:4px}.importo{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}dl{display:grid;grid-template-columns:1fr auto;gap:8px;max-width:440px;margin-left:auto}dd{margin:0;text-align:right}</style></head><body><h1>Aggiornamenti contrattuali</h1>${d.cantiere.trim() ? `<p>Cantiere: <strong>${html(d.cantiere)}</strong></p>` : ''}<table><thead><tr>${['N.', 'Data', 'Variante', 'Lavorazione', 'Tipo', 'Importo'].map(t => `<th>${t}</th>`).join('')}</tr></thead><tbody>${righe}</tbody></table><dl><dt>Totale incrementi</dt><dd>${html(euro(d.totali.incrementi))}</dd><dt>Totale riduzioni</dt><dd>${html(euro(-d.totali.riduzioni))}</dd><dt><strong>Delta aggiornamenti</strong></dt><dd><strong>${html(euro(d.totali.delta))}</strong></dd></dl></body></html>`
+  return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>Aggiornamenti contrattuali</title><style>@page{size:A4 landscape;margin:14mm}body{font:12px Arial,sans-serif;color:#0f172a}h1{font-size:22px}table{width:100%;border-collapse:collapse}th,td{padding:8px;border:1px solid #cbd5e1;text-align:left;vertical-align:top;white-space:pre-wrap;overflow-wrap:anywhere}th{background:#f1f5f9}thead{display:table-header-group}tr{break-inside:avoid}small{display:block;color:#475569;margin-top:4px}.importo{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}dl{display:grid;grid-template-columns:1fr auto;gap:8px;max-width:440px;margin-left:auto}dd{margin:0;text-align:right}</style></head><body>${intestazione ? testataHtml(intestazione) : ''}<h1>Aggiornamenti contrattuali</h1>${d.cantiere.trim() ? `<p>Cantiere: <strong>${html(d.cantiere)}</strong></p>` : ''}<table><thead><tr>${['N.', 'Data', 'Variante', 'Lavorazione', 'Tipo', 'Importo'].map(t => `<th>${t}</th>`).join('')}</tr></thead><tbody>${righe}</tbody></table><dl><dt>Totale incrementi</dt><dd>${html(euro(d.totali.incrementi))}</dd><dt>Totale riduzioni</dt><dd>${html(euro(-d.totali.riduzioni))}</dd><dt><strong>Delta aggiornamenti</strong></dt><dd><strong>${html(euro(d.totali.delta))}</strong></dd></dl></body></html>`
 }
 
-export async function excelAggiornamentiContrattuali(d: DettaglioAggiornamenti): Promise<ArrayBuffer> {
+export async function excelAggiornamentiContrattuali(d: DettaglioAggiornamenti, intestazione?: Intestazione): Promise<ArrayBuffer> {
   const XLSX = await import('xlsx')
   const valori = [
     ['Aggiornamenti contrattuali'], ['Cantiere', d.cantiere], [],
@@ -113,7 +115,37 @@ export async function excelAggiornamentiContrattuali(d: DettaglioAggiornamenti):
   audit['!cols'] = [12, 38, 16, 18, 38, 38, 38, 20, 20, 38, 38, 26].map(wch => ({ wch }))
   for (let i = 2; i <= d.righe.length + 1; i++) if (audit['I' + i]) audit['I' + i].z = valuta
   XLSX.utils.book_append_sheet(libro, audit, 'Origini Economia')
-  return XLSX.write(libro, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer
+  const file = XLSX.write(libro, { bookType: 'xlsx', type: 'array' }) as ArrayBuffer
+  const m = intestazione?.modello
+  if (!m || intestazione.originale) return file
+
+  // Il logo si colloca nelle tre righe esistenti per preservare tutti i
+  // riferimenti delle formule, il filtro e il foglio di riconciliazione.
+  const { default: ExcelJS } = await import('exceljs')
+  const wb = new ExcelJS.Workbook()
+  await wb.xlsx.load(file)
+  const ws = wb.worksheets[0]
+  const png = pngLogo(m)
+  const ultima = png ? 'E' : 'H'
+  ws.unMergeCells('A1:H1')
+  ws.getColumn(1).width = 16
+  ws.mergeCells('A1:' + ultima + '1')
+  ws.mergeCells('B2:' + ultima + '2')
+  ws.mergeCells('A3:' + ultima + '3')
+  ws.getCell('A1').value = m.nome + ' · Aggiornamenti contrattuali'
+  ws.getCell('A1').font = { bold: true, size: 13, color: { argb: 'FF163353' } }
+  ws.getCell('A3').value = recapiti(m)
+  ws.getCell('A3').font = { size: 10 }
+  for (const [r, cella] of ['A1', 'B2', 'A3'].entries()) {
+    const cell = ws.getCell(cella)
+    cell.alignment = { vertical: 'middle', wrapText: true }
+    ws.getRow(r + 1).height = Math.max(22, Math.ceil(cell.text.length / 80) * 18)
+  }
+  if (png) {
+    const logo = wb.addImage({ base64: png, extension: 'png' })
+    ws.addImage(logo, { tl: { col: 5.1, row: 0.1 }, ext: { width: 280, height: 70 } })
+  }
+  return wb.xlsx.writeBuffer()
 }
 
 export function nomeFileAggiornamenti(cantiere: string) {

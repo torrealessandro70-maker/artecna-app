@@ -1,3 +1,5 @@
+import { testataHtml, type Intestazione } from '../modello/tipi'
+
 export type RigaStampaSal = {
   descrizione: string
   importoContrattuale: number
@@ -89,14 +91,14 @@ export function calcolaStampaSal(dati: DatiStampaSal, opzioni: OpzioniStampaSal)
     detrazionePercentuale, detrazioneAcconto: detrazioneEuro, imponibile: imponibileEuro, ivaPercentuale, iva: ivaEuro, daRichiedere: totaleEuro }
 }
 
-export function documentoSalCliente(dati: DatiStampaSal, opzioni: OpzioniStampaSal, dataStampa = new Date()): string {
+export function documentoSalCliente(dati: DatiStampaSal, opzioni: OpzioniStampaSal, dataStampa = new Date(), intestazione?: Intestazione): string {
   const prezzo = (valore: number) => valore.toLocaleString('it-IT', { style: 'currency', currency: 'EUR', minimumFractionDigits: 2, maximumFractionDigits: 12 })
   const { contrattoOriginario, incrementi, riduzioni, contrattoAggiornato, totaleRighe, totaleMaturato, residuo, detrazionePercentuale, detrazioneAcconto, imponibile, ivaPercentuale, iva, daRichiedere } = calcolaStampaSal(dati, opzioni)
   const data = (value: string | null) => value && Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleDateString('it-IT') : 'Non disponibile'
   if (!Number.isFinite(dataStampa.getTime())) throw new Error('Data stampa non verificabile.')
   return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>SAL — Stato Avanzamento Lavori</title>
 <style>@page{size:A4;margin:16mm}body{font:12px Arial,sans-serif;color:#172033;line-height:1.4}h1{font-size:23px}h2{font-size:18px}table{width:100%;border-collapse:collapse;margin:18px 0}th,td{padding:8px;border-bottom:1px solid #ddd;text-align:left}th:not(:first-child),td:not(:first-child){text-align:right}thead{display:table-header-group}tr,.riepilogo,.firme{break-inside:avoid}.descrizione{white-space:pre-wrap;overflow-wrap:anywhere}.riepilogo{border:1px solid #aaa;padding:14px}.riepilogo p{margin:6px 0}.firme{margin-top:40px;display:flex;justify-content:space-between;gap:25px}.firma{padding-top:18px}</style></head><body>
-<h1>ARTECNA</h1><h2>SAL — Stato Avanzamento Lavori</h2>
+${!intestazione || intestazione.originale ? '<h1>ARTECNA</h1>' : testataHtml(intestazione)}<h2>SAL — Stato Avanzamento Lavori</h2>
 <p>Cantiere: ${html(dati.cantiere)}${dati.committente?.trim() ? '<br>Committente: ' + html(dati.committente.trim()) : ''}<br>Preventivo contrattuale: ${html(dati.preventivoContrattuale.nome)}<br>Data stampa: ${dataStampa.toLocaleDateString('it-IT')}</p>
 <p>Il presente documento rappresenta lo stato cumulativo aggiornato delle lavorazioni.</p>
 <table><thead><tr><th>Descrizione</th><th>Importo contrattuale</th><th>% avanzamento</th><th>Importo maturato</th></tr></thead><tbody>${dati.righe.map(riga => `<tr><td class="descrizione">${html(riga.descrizione)}${riga.accordo ? '<br><small>Originale '+euro(riga.accordo.importo_previsto)+' · Ribasso '+html(String(riga.accordo.ribasso_percentuale))+'% · Quantità '+html(String(riga.accordo.quantita))+' '+html(riga.accordo.unita_misura)+' · Unitario originale '+prezzo(riga.accordo.prezzo_unitario)+' · Unitario contrattuale '+prezzo(riga.accordo.prezzo_unitario_contrattuale)+' · Conguaglio '+euro(riga.accordo.conguaglio)+'</small>' : ''}</td><td>${euro(riga.importoContrattuale)}</td><td>${riga.percentuale.toLocaleString('it-IT')}%</td><td>${euro(riga.importoMaturato)}</td></tr>`).join('')}</tbody></table>

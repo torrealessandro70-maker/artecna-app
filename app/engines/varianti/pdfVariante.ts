@@ -68,7 +68,7 @@ export async function generaPdfVariante(pagina: string): Promise<Blob> {
     const doc = frame.contentDocument!
     doc.documentElement.style.overflow = 'hidden'
     doc.body.style.cssText = 'margin:0;padding:0;display:flow-root;-webkit-text-size-adjust:100%'
-    await doc.images[0].decode()
+    await doc.images[0]?.decode()
     await doc.fonts.ready
     const width = Math.ceil(doc.body.getBoundingClientRect().width)
     const scala = larghezza / width

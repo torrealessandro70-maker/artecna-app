@@ -1,3 +1,6 @@
+import { testataHtml, pngLogo, type Intestazione } from '../../modello/tipi'
+import { recapiti } from '../../modello/documenti'
+
 export type DocumentoPiano = {
   tipo: 'pos' | 'pimus'
   cantiere: string
@@ -16,7 +19,7 @@ function escapeXml(s: string) {
     .replaceAll('"', '&quot;').replaceAll("'", '&apos;')
 }
 
-function contenuto(d: DocumentoPiano) {
+function contenuto(d: DocumentoPiano, intestazione?: Intestazione) {
   const sigla = d.tipo === 'pos' ? 'POS' : 'PiMUS'
   const titolo = d.tipo === 'pos' ? 'Piano operativo di sicurezza' : 'Piano di montaggio, uso e smontaggio del ponteggio'
   const cantiere = d.cantiere.trim() || 'Cantiere da completare'
@@ -26,7 +29,8 @@ function contenuto(d: DocumentoPiano) {
   const avviso = pronto ? 'Controlli documentali completati · In attesa del riscontro tecnico'
     : 'Controlli documentali aperti · Non utilizzare per i lavori'
   const suffisso = pronto ? 'per-verifica-tecnica' : 'bozza'
-  const nome = `ARTECNA-${sigla}-${cantiere.slice(0, 90)}-rev${revisione.slice(0, 20)}-${suffisso}`.replace(/[^\p{L}\p{N}.-]+/gu, '-')
+  const prefisso = !intestazione || intestazione.originale ? 'ARTECNA-' : ''
+  const nome = `${prefisso}${sigla}-${cantiere.slice(0, 90)}-rev${revisione.slice(0, 20)}-${suffisso}`.replace(/[^\p{L}\p{N}.-]+/gu, '-')
   return {
     nome, sigla, titolo, stato, avviso,
     riferimento: `${cantiere}   ·   Rev. ${revisione}`,
@@ -40,8 +44,10 @@ function contenuto(d: DocumentoPiano) {
   }
 }
 
-function html(d: DocumentoPiano) {
-  const p = contenuto(d)
+function html(d: DocumentoPiano, intestazione?: Intestazione) {
+  const p = contenuto(d, intestazione)
+  const testata = !intestazione || intestazione.originale
+    ? `<img src="${logo}" alt="ARTECNA">` : testataHtml(intestazione)
   return `<!doctype html><html lang="it"><head><meta charset="utf-8"><title>${escapeXml(p.nome)}</title>
 <style>
 @page {
@@ -64,7 +70,7 @@ dd { margin: .5mm 0 0; white-space: pre-wrap; widows: 2; orphans: 2 }
 footer { margin-top: 6mm; padding-top: 2mm; border-top: 1pt solid #e67c24; font-size: 9pt; color: #92410d; break-before: avoid }
 @media screen { body { padding: 5vw } }
 </style></head><body>
-<header><img src="${logo}" alt="ARTECNA"><aside><strong>${p.sigla} · ${p.stato}</strong><br>${p.avviso}</aside></header>
+<header>${testata}<aside><strong>${p.sigla} · ${p.stato}</strong><br>${p.avviso}</aside></header>
 <h1>${p.titolo}</h1><p>${escapeXml(p.riferimento)}</p>
 ${p.sezioni.map(s => `<section><h2>${escapeXml(s.titolo)}</h2><dl>${s.righe.map(r =>
     `<dt>${escapeXml(r.etichetta)}</dt><dd class="${r.mancante ? 'manca' : ''}">${escapeXml(r.valore)}</dd>`
@@ -72,8 +78,8 @@ ${p.sezioni.map(s => `<section><h2>${escapeXml(s.titolo)}</h2><dl>${s.righe.map(
 <footer><strong>${p.stato}</strong><br>${p.avviso}</footer></body></html>`
 }
 
-export function stampaPiano(d: DocumentoPiano): void {
-  const pagina = html(d)
+export function stampaPiano(d: DocumentoPiano, intestazione?: Intestazione): void {
+  const pagina = html(d, intestazione)
   const finestra = window.open('', '_blank')
   if (!finestra) throw new Error('Consenti le finestre popup per stampare o salvare il piano in PDF.')
   finestra.opener = null
@@ -102,12 +108,13 @@ function paragrafo(run: string, prima: number, unisci = false, linea = '') {
     <w:spacing w:before="${prima}" w:after="40"/></w:pPr>${run}</w:p>`
 }
 
-function marchio() {
-  const misure = 'cx="1512000" cy="504000"'
+function marchio(originale: boolean) {
+  const nome = originale ? 'ARTECNA' : 'Logo'
+  const misure = originale ? 'cx="1512000" cy="504000"' : 'cx="2016000" cy="504000"'
   return `<w:r><w:drawing><wp:inline xmlns:wp="${disegno}/wordprocessingDrawing" xmlns:a="${disegno}/main" xmlns:pic="${disegno}/picture">
-    <wp:extent ${misure}/><wp:docPr id="1" name="ARTECNA"/>
+    <wp:extent ${misure}/><wp:docPr id="1" name="${nome}"/>
     <a:graphic><a:graphicData uri="${disegno}/picture"><pic:pic>
-      <pic:nvPicPr><pic:cNvPr id="0" name="ARTECNA.png"/><pic:cNvPicPr/></pic:nvPicPr>
+      <pic:nvPicPr><pic:cNvPr id="0" name="${nome}.png"/><pic:cNvPicPr/></pic:nvPicPr>
       <pic:blipFill><a:blip r:embed="logo"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>
       <pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext ${misure}/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>
     </pic:pic></a:graphicData></a:graphic>
@@ -123,12 +130,17 @@ async function leggiLogo() {
   }
 }
 
-async function creaWord(d: DocumentoPiano) {
-  const p = contenuto(d)
-  const [{ default: JSZip }, immagine] = await Promise.all([import('jszip'), leggiLogo()])
+async function creaWord(d: DocumentoPiano, intestazione?: Intestazione) {
+  const p = contenuto(d, intestazione)
+  const originale = !intestazione || intestazione.originale
+  const m = intestazione?.modello
+  const png = pngLogo(m ?? null)
+  const file = originale ? 'artecna.png' : 'logo.png'
+  const [{ default: JSZip }, immagine] = await Promise.all([import('jszip'), originale ? leggiLogo() :
+    png ? Uint8Array.from(atob(png.split(',')[1]), c => c.charCodeAt(0)) : undefined])
   const zip = new JSZip()
   const xml = (file: string, contenuto: string) => zip.file(file, '<?xml version="1.0" encoding="UTF-8"?>' + contenuto)
-  if (immagine) zip.file('word/media/artecna.png', immagine)
+  if (immagine) zip.file('word/media/' + file, immagine)
   xml('[Content_Types].xml', `<Types xmlns="${pacchetto}/content-types">
     <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
     <Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/>
@@ -139,18 +151,21 @@ async function creaWord(d: DocumentoPiano) {
     <Relationship Id="main" Type="${rel}/officeDocument" Target="word/document.xml"/></Relationships>`)
   xml('word/_rels/document.xml.rels', `<Relationships xmlns="${pacchetto}/relationships">
     <Relationship Id="footer" Type="${rel}/footer" Target="footer1.xml"/>
-    ${immagine ? `<Relationship Id="logo" Type="${rel}/image" Target="media/artecna.png"/>` : ''}
+    ${immagine ? `<Relationship Id="logo" Type="${rel}/image" Target="media/${file}"/>` : ''}
   </Relationships>`)
 
   const blu = '163353'
   const ambra = '92410D'
+  const testata = originale ? (immagine ? marchio(true) : testo('ARTECNA', 28, blu, true))
+    : m ? (immagine ? marchio(false) + '<w:r><w:br/></w:r>' : '') + testo(m.nome, 24, blu, true) +
+      (recapiti(m) ? testo('\n' + recapiti(m), 18, blu) : '') : ''
   const corpo = p.sezioni.map(s =>
     paragrafo(testo(s.titolo, 28, blu, true), 300, true, '9AAFC0') +
     s.righe.map(r => paragrafo(testo(r.etichetta, 20, blu, true), 130, true) +
       paragrafo(testo(r.valore, 22, r.mancante ? ambra : '203449', r.mancante), 0)).join('')
   ).join('')
   xml('word/document.xml', `<w:document xmlns:w="${w}" xmlns:r="${rel}"><w:body>
-    ${paragrafo(immagine ? marchio() : testo('ARTECNA', 28, blu, true), 0, true, 'E67C24')}
+    ${testata ? paragrafo(testata, 0, true, 'E67C24') : ''}
     ${paragrafo(testo(`${p.sigla}   ·   ${p.stato}`, 20, ambra, true), 180, true)}
     ${paragrafo(testo(p.avviso, 19, ambra), 0, true)}
     ${paragrafo(testo(p.titolo, 38, blu, true), 100, true)}
@@ -169,8 +184,8 @@ async function creaWord(d: DocumentoPiano) {
   return { nome: p.nome, blob: await zip.generateAsync({ type: 'blob', mimeType: docx, compression: 'DEFLATE' }) }
 }
 
-export async function scaricaWord(d: DocumentoPiano): Promise<void> {
-  const { nome, blob } = await creaWord(d)
+export async function scaricaWord(d: DocumentoPiano, intestazione?: Intestazione): Promise<void> {
+  const { nome, blob } = await creaWord(d, intestazione)
   const link = document.createElement('a')
   link.download = `${nome}.docx`
   link.href = URL.createObjectURL(blob)

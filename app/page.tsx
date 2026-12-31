@@ -49,6 +49,8 @@ import ExcelJS from 'exceljs'
 import { compilaVociExcelPreventivo, totaleVociExcel } from './engines/preventivo/excel-layout'
 import { salvaVersione, leggiConfermato, verificaImporto, registraEsportazione, numeroRevisione, approvazioneInCorso, approvaConCantiere } from './engines/preventivo/salvataggio'
 import { saveAs } from 'file-saver'
+import { useIntestazione } from './modello/Contesto'
+import { testataPdf } from './modello/documenti'
 import CreaPreventivoPanel from './components/CreaPreventivoPanel'
 import VistaQuaderno3D from './components/quaderno/VistaQuaderno3D'
 import PianiSicurezza from './components/PianiSicurezza'
@@ -401,6 +403,7 @@ export default function Home() {
 }
 
 function AppAutenticata({ utente }: { utente: User }) {
+  const modelloDocumenti = useIntestazione()
   const { consentita, richiedi, sezioneAttiva, setSezioneAttiva, registroTab, setRegistroTab,
     pagineAperte, setPagineAperte } = useNavigazionePiano()
   const { scegliFogli, dialogoFogli } = useFogliComputo()
@@ -1759,11 +1762,11 @@ const scaricaExcelSalvato = async (p: PreventivoCantiere) => {
   try {
     const workbook = new ExcelJS.Workbook()
 
-    const templateResponse = await fetch('/templates/preventivo-template.xlsx')
+    const templateResponse = await fetch(modelloDocumenti.originale ? '/templates/preventivo-template.xlsx' : '/templates/preventivo-neutro.xlsx')
 
     if (!templateResponse.ok) {
       alert(
-        'Template Excel non trovato. Controlla che il file sia in: public/templates/preventivo-template.xlsx'
+        'Modello Excel non disponibile. Riprova dal Registro.'
       )
       return false
     }
@@ -1798,7 +1801,7 @@ const scaricaExcelSalvato = async (p: PreventivoCantiere) => {
       ws.getCell('B12').value = p.cantiere
       ws.getCell('A15').value = `DESCRIZIONE INTERVENTO / NOTE SOPRALLUOGO\n\n${p.descrizione_ai || ''}`
     }
-    compilaVociExcelPreventivo(ws, vociAi, integrativo, rapido)
+    compilaVociExcelPreventivo(ws, vociAi, integrativo, rapido, modelloDocumenti)
 
     const buffer = await workbook.xlsx.writeBuffer()
 
@@ -6830,17 +6833,20 @@ const generaPdfSopralluogo = async (
 
   let y = 18
 
-pdf.setFontSize(22)
-pdf.text('ARTECNA', 20, y)
+const personalizzato = testataPdf(pdf, modelloDocumenti, 'Scheda sopralluogo tecnico')
+if (!personalizzato) {
+  pdf.setFontSize(22)
+  pdf.text('ARTECNA', 20, y)
 
-pdf.setFontSize(11)
-pdf.text('Impresa edile - Scheda sopralluogo tecnico', 20, y + 7)
+  pdf.setFontSize(11)
+  pdf.text('Impresa edile - Scheda sopralluogo tecnico', 20, y + 7)
+}
 
 pdf.setFontSize(9)
 pdf.text(
   `Generato il: ${new Date().toLocaleDateString('it-IT')}`,
   150,
-  y
+  personalizzato ? 33 : y
 )
 
 y += 18
@@ -7061,15 +7067,17 @@ const generaPdfRapportinoFotografico = (r: Rapportino, disponibili = fotoCantier
     fotoCollegataAlRapportino(f, r)
   )
 
-  doc.setFillColor(15, 23, 42)
-doc.rect(0, 0, 210, 28, 'F')
+  if (!testataPdf(doc, modelloDocumenti, 'Rapportino fotografico di cantiere')) {
+    doc.setFillColor(15, 23, 42)
+    doc.rect(0, 0, 210, 28, 'F')
 
-doc.setTextColor(255, 255, 255)
-doc.setFontSize(18)
-doc.text('ARTECNA', 15, 12)
+    doc.setTextColor(255, 255, 255)
+    doc.setFontSize(18)
+    doc.text('ARTECNA', 15, 12)
 
-doc.setFontSize(11)
-doc.text('Rapportino fotografico di cantiere', 15, 20)
+    doc.setFontSize(11)
+    doc.text('Rapportino fotografico di cantiere', 15, 20)
+  }
 
 doc.setTextColor(15, 23, 42)
 doc.setFontSize(11)
@@ -7240,15 +7248,17 @@ const generaPdfSalFotografico = () => {
     return
   }
 
-  doc.setFillColor(15, 23, 42)
-  doc.rect(0, 0, 210, 30, 'F')
+  if (!testataPdf(doc, modelloDocumenti, 'SAL fotografico di cantiere')) {
+    doc.setFillColor(15, 23, 42)
+    doc.rect(0, 0, 210, 30, 'F')
 
-  doc.setTextColor(255, 255, 255)
-  doc.setFontSize(18)
-  doc.text('ARTECNA', 15, 13)
+    doc.setTextColor(255, 255, 255)
+    doc.setFontSize(18)
+    doc.text('ARTECNA', 15, 13)
 
-  doc.setFontSize(11)
-  doc.text('SAL fotografico di cantiere', 15, 22)
+    doc.setFontSize(11)
+    doc.text('SAL fotografico di cantiere', 15, 22)
+  }
 
   doc.setTextColor(15, 23, 42)
   doc.setFontSize(11)
@@ -9175,13 +9185,15 @@ if (modalita === 'documento' && !totale) {
     const doc = new jsPDF()
     let y = 20
 
-    doc.setFont('helvetica', 'bold')
-    doc.setFontSize(20)
-    doc.text('ARTECNA', 20, y)
+    if (!testataPdf(doc, modelloDocumenti, '')) {
+      doc.setFont('helvetica', 'bold')
+      doc.setFontSize(20)
+      doc.text('ARTECNA', 20, y)
 
-    doc.setFont('helvetica', 'normal')
-    doc.setFontSize(10)
-    doc.text('Gestione cantieri e rapportini di lavoro', 20, y + 6)
+      doc.setFont('helvetica', 'normal')
+      doc.setFontSize(10)
+      doc.text('Gestione cantieri e rapportini di lavoro', 20, y + 6)
+    }
 
     doc.setLineWidth(0.6)
     doc.line(20, y + 10, 190, y + 10)
@@ -10486,12 +10498,15 @@ const esportaPdfFotoCantiere = async () => {
   const pageWidth = pdf.internal.pageSize.getWidth()
   const pageHeight = pdf.internal.pageSize.getHeight()
 
-  pdf.setFontSize(18)
-  pdf.text('Report fotografico cantiere', 14, 18)
+  const personalizzato = testataPdf(pdf, modelloDocumenti, 'Report fotografico cantiere')
+  if (!personalizzato) {
+    pdf.setFontSize(18)
+    pdf.text('Report fotografico cantiere', 14, 18)
+  }
 
   pdf.setFontSize(11)
-  pdf.text(`Cantiere: ${cantiereScheda}`, 14, 28)
-  pdf.text(`Data esportazione: ${new Date().toLocaleDateString('it-IT')}`, 14, 35)
+  pdf.text(`Cantiere: ${cantiereScheda}`, 14, personalizzato ? 33 : 28)
+  pdf.text(`Data esportazione: ${new Date().toLocaleDateString('it-IT')}`, 14, personalizzato ? 40 : 35)
 
   let y = 45
 

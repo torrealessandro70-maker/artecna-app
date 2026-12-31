@@ -4,6 +4,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { createPortal } from 'react-dom'
 import { Archive, ArrowRight, Download, ShieldCheck, X } from 'lucide-react'
+import { useIntestazione } from '../../modello/Contesto'
 import { cifra } from './archivio'
 import { etichette, nuova, profiloVuoto, descrivi, registri, scarica, type Azienda } from './azienda'
 import { leggiOnline } from './online'
@@ -24,6 +25,7 @@ export default function BackupOnline(props:Props) {
 }
 
 function Finestra({db,utente,nome,chiudi}:Props & {chiudi:()=>void}){
+  const { modello, originale }=useIntestazione()
   const dialogo=useRef<HTMLDialogElement>(null)
   const esecuzione=useRef<AbortController|null>(null)
   const [stato,segnala]=useState('')
@@ -51,6 +53,7 @@ function Finestra({db,utente,nome,chiudi}:Props & {chiudi:()=>void}){
       registro=''
       segnala('Protezione del backup…')
       const azienda=nuova({...profiloVuoto,nome:nomeAzienda},dati)
+      if(modello)azienda.modello=modello
       const testo=await cifra(azienda,chiave)
       if(c.signal.aborted)return
       const {data,error}=await db.auth.getUser()
@@ -74,8 +77,9 @@ function Finestra({db,utente,nome,chiudi}:Props & {chiudi:()=>void}){
       <fieldset disabled={!!stato} className={css.form}>
         <p>Esporta una copia protetta dei registri aziendali. Durante la lettura evita modifiche da altri dispositivi.</p>
         <details><summary>Quali dati sono inclusi?</summary><p>{registri.map(k=>etichette[k]).join(' · ')}</p></details>
+        {modello && <small>Il backup include il modello aziendale di {modello.nome}.</small>}
         <Limiti/>
-        <label>Nome dell’azienda nel backup<input name="nome" required maxLength={100} defaultValue={(nome||'ARTECNA').trim().slice(0,100)}/></label>
+        <label>Nome dell’azienda nel backup<input name="nome" required maxLength={100} defaultValue={(modello?.nome || (originale ? nome||'ARTECNA' : '')).trim().slice(0,100)}/></label>
         <Segreto crea/>
         {errore && <p role="alert">{errore}</p>}
         {stato && <p role="status">{stato}</p>}

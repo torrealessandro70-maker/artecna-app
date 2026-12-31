@@ -1,4 +1,5 @@
 import type { VoceManuale } from '../preventivo-generation/manuale'
+import { neutra, testataHtml, type Intestazione } from '../../modello/tipi'
 import { inCentesimi, totaleVociExcel } from './excel-layout'
 
 type DocumentoStampa = {
@@ -62,7 +63,8 @@ const euro = (n: number, precisione = 2) => n.toLocaleString('it-IT', {
 })
 export const colonneLavorazioni = ['N.', 'Lavorazione', 'U.M.', 'Quantità', 'Prezzo unitario', 'Importo']
 
-export function stampaLavorazioni(d: DocumentoStampa) {
+export function stampaLavorazioni(d: DocumentoStampa, azienda: Intestazione = neutra) {
+  const testata = azienda.originale ? '<strong>ARTECNA Lavori edili</strong>' : ''
   const righe = d.voci.map(v => `<tr><td>${v.numero}</td><td>${html(v.descrizione)}</td><td>${html(v.um)}</td>
     <td>${v.quantita.toLocaleString('it-IT', { maximumFractionDigits: 6 })}</td>
     <td>${euro(v.prezzo, 6)}</td><td><strong>${euro(v.importo)}</strong></td></tr>`).join('')
@@ -76,7 +78,7 @@ export function stampaLavorazioni(d: DocumentoStampa) {
       th{border-block:1px solid #14385b}th:nth-child(2),td:nth-child(2){text-align:left;white-space:pre-wrap;width:46%}
       td:nth-child(3){max-width:70px}td:nth-child(n+4){white-space:nowrap}tbody tr:nth-child(even){background:#f4f8fc}
       .totale th{font-size:14px;text-align:right}.totale th:last-child{width:auto;white-space:nowrap}
-    </style></head><body><header><strong>ARTECNA Lavori edili</strong><b>${html(d.intestazione)}</b></header>
+    </style></head><body>${testataHtml(azienda)}<header>${testata}<b>${html(d.intestazione)}</b></header>
     <h1>${html(d.titolo)}</h1><p>${html(d.destinatario)} <strong>${html(d.nome)}</strong></p>
     <table><thead><tr>${colonneLavorazioni.map(t => `<th scope="col">${t}</th>`).join('')}</tr></thead>
     <tbody>${righe}<tr class="totale"><th colspan="5">${html(d.etichettaTotale)}</th><th>${euro(d.totale)}</th></tr></tbody></table>

@@ -15,7 +15,8 @@ function carica(file, dipendenze={}){
   return api
 }
 const online=carica('online')
-const {nuova,conta,registri,profiloVuoto,valida}=carica('azienda',{'./online':online})
+const tipi=carica('../../modello/tipi')
+const {nuova,conta,registri,profiloVuoto,valida}=carica('azienda',{'./online':online,'../../modello/tipi':tipi})
 const {cifra,decifra}=carica('archivio')
 const vuota=()=>nuova({...profiloVuoto,nome:'Azienda di prova'})
 
@@ -36,6 +37,27 @@ test('Trasferimento cifrato di un cantiere, relativo SAL e Agenda senza perdita 
   const b=valida(await decifra(await cifra(a,chiave),chiave))
   assert.equal(conta(b),3)
   assert.equal(JSON.stringify(a),JSON.stringify(b))
+})
+
+test('Il modello facoltativo resta nel backup della sola impresa che lo ha impostato',async()=>{
+  const a=vuota(),b=vuota(),chiave='Solo test del modello'
+  a.modello={...tipi.vuoto,usaLogo:false,nome:'Intestazione di prova',sottotitolo:'Restauri'}
+  const copia=valida(await decifra(await cifra(valida(a),chiave),chiave))
+  assert.equal(copia.modello.nome,'Intestazione di prova')
+  assert.equal(copia.profilo.nome,a.profilo.nome)
+  assert.equal(valida(b).modello,undefined)
+  delete copia.modello
+  assert.equal(valida(copia).modello,undefined)
+})
+
+test('Il ripristino rifiuta modelli malformati e campi estranei senza alterare i registri',()=>{
+  const a=vuota()
+  const m={...tipi.vuoto,usaLogo:false,nome:'Prova'}
+  for(const modello of [null,{}, {...m,pin:'1234'}, {...m,usaLogo:true,png:'data:image/svg+xml;base64,abc'}]){
+    assert.throws(()=>valida({...a,modello}),/Modello aziendale/)
+  }
+  assert.throws(()=>valida({...a,modello:m,extra:'estraneo'}))
+  assert.equal(conta(a),0)
 })
 
 for(const [motivo,modifica] of [

@@ -1,4 +1,5 @@
 import { campiOnline } from './online'
+import { modelloValido, type Modello } from '../../modello/tipi'
 
 export const etichette: Record<string,string> = {
   cantieri:'Cantieri', sopralluoghi:'Sopralluoghi', rapportini:'Rapportini',
@@ -20,6 +21,7 @@ export type Azienda = {
   salvata: string
   origine: 'online' | 'locale'
   profilo: Profilo
+  modello?: Modello
   dati: Record<string,Riga[]>
 }
 export function nuova(profilo: Profilo, dati?: Azienda['dati']): Azienda {
@@ -53,7 +55,12 @@ function verificaProfilo(p:unknown):p is Profilo {
 // Prima di ogni salvataggio, anche se il file è stato decifrato correttamente.
 // Un registro mancante è diverso da un registro vuoto.
 export function valida(v:unknown):Azienda {
-  if(!oggetto(v) || !esatto(v,['formato','salvata','origine','profilo','dati']) ||
+  const campiAzienda=['formato','salvata','origine','profilo','dati']
+  if(oggetto(v) && Object.hasOwn(v,'modello')){
+    if(!modelloValido(v.modello))throw new Error('Modello aziendale non valido nel backup.')
+    campiAzienda.push('modello')
+  }
+  if(!oggetto(v) || !esatto(v,campiAzienda) ||
     v.formato!=='ARTECNA-AZIENDA-1' || (v.origine!=='online' && v.origine!=='locale') || typeof v.salvata!=='string' || !Number.isFinite(Date.parse(v.salvata)) ||
     new Date(v.salvata).toISOString()!==v.salvata || !verificaProfilo(v.profilo) ||
     !oggetto(v.dati) || !esatto(v.dati,registri)) {

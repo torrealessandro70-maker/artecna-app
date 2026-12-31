@@ -5,15 +5,20 @@ const ts = require('typescript')
 const fs = require('node:fs')
 const path = require('node:path')
 const ExcelJS = require('exceljs')
+const JSZip = require('jszip')
 const { SSF } = require('xlsx')
 /* eslint-enable @typescript-eslint/no-require-imports */
 
-const impl = {}
-const { outputText } = ts.transpileModule(fs.readFileSync(path.join(__dirname, 'excel-layout.ts'), 'utf8'), {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
-})
-new Function('exports', outputText)(impl)
-const { centesimiVariante, compilaVociExcelPreventivo, totaleVociExcel } = impl
+function modulo(file) {
+  const api = {}
+  const { outputText } = ts.transpileModule(fs.readFileSync(path.join(__dirname, file + '.ts'), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  })
+  new Function('exports', 'require', outputText)(api, modulo)
+  return api
+}
+const { centesimiVariante, compilaVociExcelPreventivo, totaleVociExcel } = modulo('excel-layout')
+const artecna = { originale: true, modello: null }
 const modello = fs.readFileSync(path.join(__dirname, '../../../public/templates/preventivo-template.xlsx'))
 const voci = n => Array.from({ length: n }, (_, i) => ({
   descrizione: 'Lavorazione ' + (i + 1), quantita: 2, prezzo_unitario: 50, unita_misura: 'mq',
@@ -25,7 +30,7 @@ async function esportaERileggi(righe, integrativo = false, rapido = false) {
   const foglio = origine.getWorksheet(1)
   foglio.getCell('B10').value = 'Cliente di prova'
   foglio.getCell('A15').value = 'Descrizione di prova'
-  compilaVociExcelPreventivo(foglio, righe, integrativo, rapido)
+  compilaVociExcelPreventivo(foglio, righe, integrativo, rapido, artecna)
   const risultato = new ExcelJS.Workbook()
   await risultato.xlsx.load(await origine.xlsx.writeBuffer())
   return risultato.getWorksheet(1)
@@ -35,6 +40,9 @@ for (const n of [1, 24, 25, 26, 27, 31, 32, 39, 50, 100, 1000]) {
   test(`Modello ARTECNA con ${n} ${n === 1 ? 'voce' : 'voci'}, riepilogo, condizioni e area di stampa`, async () => {
     const ws = await esportaERileggi(voci(n))
     const r = 48 + Math.max(0, n - 24)
+    assert.equal(ws.getCell('A1').text, 'ARTECNA - OFFERTA TECNICO ECONOMICA')
+    assert.equal(ws.getCell('A4').text, 'ARTECNA - Impresa Edile')
+    assert.equal(ws.getImages().length, 0)
     assert.equal(ws.getCell('B10').value, 'Cliente di prova')
     assert.equal(ws.getCell('F18').master.value, 'Descrizione di prova')
     for (let i = 1; i <= n; i++) {
@@ -128,4 +136,63 @@ test('Rapido conserva i campi vuoti delle condizioni del modello', async () => {
 test('Niente export senza voci o con un importo non numerico', async () => {
   await assert.rejects(esportaERileggi([]), /Nessuna voce/)
   await assert.rejects(esportaERileggi([{ quantita: '2 x 3', prezzo_unitario: 50 }]), /non valido/)
+})
+
+const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAQAAAABCAIAAAB2XpiaAAAAC0lEQVR4nGNgQAIAAA0AATBGj/4AAAAASUVORK5CYII='
+const profilo = { ...modulo('../../modello/tipi').vuoto, nome: 'Edil & Finiture', piva: '01234567890',
+  indirizzo: 'Via delle Prove 1', telefono: '123', email: 'info@example.com', png }
+
+async function altroModello(azienda, integrativo = false, rapido = false, originale = false) {
+  const libro = new ExcelJS.Workbook()
+  await libro.xlsx.load(originale ? modello :
+    fs.readFileSync(path.join(__dirname, '../../../public/templates/preventivo-neutro.xlsx')))
+  const foglio = libro.getWorksheet(1)
+  foglio.getCell('B10').value = 'Cliente di prova'
+  compilaVociExcelPreventivo(foglio, voci(31), integrativo, rapido, azienda)
+  const buffer = await libro.xlsx.writeBuffer()
+  const zip = await JSZip.loadAsync(buffer)
+  for (const voce of zip.file(/\.xml$/)) {
+    assert.doesNotMatch(await voce.async('string'), /ARTECNA|Bandiera|06218050877|3495268537/i, voce.name)
+  }
+  const copia = new ExcelJS.Workbook()
+  await copia.xlsx.load(buffer)
+  const ws = copia.getWorksheet(1)
+  assert.equal(ws.getCell('B10').text, 'Cliente di prova')
+  assert.equal(ws.getCell('F55').result, 3100)
+  assert.equal(ws.pageSetup.printArea, 'A1:F72')
+  return ws
+}
+
+test('Modello di altra impresa, logo incorporato, recapiti, garanzia e pagamenti', async () => {
+  for (const originale of [false, true]) {
+    const ws = await altroModello({ originale: false, modello: profilo }, false, false, originale)
+    assert.equal(ws.getCell('C4').text, profilo.nome)
+    assert.equal(ws.getCell('C5').text, profilo.indirizzo)
+    assert.equal(ws.getCell('C6').text, 'P. IVA ' + profilo.piva)
+    assert.match(ws.getCell('C7').text, /Tel\. 123 · info@example.com/)
+    assert.equal(ws.getImages().length, 1)
+    const immagine = ws.getImages()[0]
+    assert.equal(ws.workbook.getImage(+immagine.imageId).buffer.toString('base64'), png.split(',')[1])
+    assert.equal(immagine.range.tl.row, 3)
+    assert.equal(immagine.range.tl.col, 1)
+    assert.equal(ws.getCell('F66').result, 930)
+    assert.match(ws.getCell('A72').text, /^Edil & Finiture garantisce/)
+  }
+})
+
+test('Senza modello nessun dato ereditato, nessun logo, anche con foglio preesistente', async () => {
+  const ws = await altroModello(undefined, false, false, true)
+  assert.equal(ws.getImages().length, 0)
+  assert.match(ws.getCell('A72').text, /^L’impresa garantisce/)
+  for (const r of [4,5,6,7]) assert.equal(ws.getCell('A' + r).text, '')
+})
+
+test('Percorsi rapido e integrativo, logo disattivato, celle testuali e condizioni originali', async () => {
+  for (const rapido of [false, true]) {
+    const ws = await altroModello({ originale: false, modello: { ...profilo, usaLogo: false, nome: '=2+2' } }, !rapido, rapido)
+    assert.equal(ws.getImages().length, 0)
+    assert.equal(ws.getCell('A4').text, '=2+2')
+    assert.equal(ws.getCell('A4').formula, undefined)
+    assert.equal(ws.getCell('A72').value, rapido ? null : 'Garanzia: da definire.')
+  }
 })

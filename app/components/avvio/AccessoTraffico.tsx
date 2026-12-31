@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom'
 import { ArrowDownToLine, RefreshCw, X } from 'lucide-react'
 import { applicaQuota, rimuoviQuota, type Pacchetto, type ProfiloTraffico, type Quota } from '../../../lib/quoteTraffico'
 import { moduli, moduloValido, nomiPiano, type Abbonamento } from '../../../lib/abbonamenti'
+import ModelloAziendale from '../../modello/Contesto'
 import ModuliAbbonamento from './ModuliAbbonamento'
 import { leggiQuota, offerte, ordina } from './clientTraffico'
 import { livello, quantita, campoMB } from './indicatoriConsumi'
@@ -151,7 +152,11 @@ function Verifica({db,utente,children}:Props & {children:ReactNode}){
   const firma=[promemoria,quota.chiave,quota.mese,quota.limiteEffettivo,soglia,quota.stato].join('-')
   const percentuale=quota.limiteEffettivo?Math.floor(quota.traffico/quota.limiteEffettivo*100):0
   return <Contesto.Provider value={mostraPannello}>
-    {avviata && <ModuliAbbonamento abbonamento={piano} avvisa={segnalaModulo}>{children}</ModuliAbbonamento>}
+    {avviata && <ModuliAbbonamento abbonamento={piano} avvisa={segnalaModulo}>
+      <ModelloAziendale key={quota.chiave} account={utente} db={db} chiave={quota.chiave} titolare={quota.titolare}>
+        {children}
+      </ModelloAziendale>
+    </ModuliAbbonamento>}
     {!blocco && !aperto && (soglia>0 || errore || promemoria) && nascosto!==firma &&
       <aside className={css.avviso} data-alto={soglia>=2} role="status">
         <div><strong>{soglia?'Traffico mensile al '+percentuale+'%':errore?'Verifica del traffico in sospeso':'Abbonamento in scadenza'}</strong>

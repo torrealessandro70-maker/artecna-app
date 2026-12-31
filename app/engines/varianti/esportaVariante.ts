@@ -1,6 +1,7 @@
 import { colonneLavorazioni as colonne } from '../preventivo/stampa-voci'
 import { vociCliente } from '../economia/stampaVariantiCliente'
-import { centesimiVariante, formulaImportoVariante, PrecisioneExcelInsufficiente } from '../preventivo/excel-layout'
+import { centesimiVariante, formulaImportoVariante, logoExcel, PrecisioneExcelInsufficiente, testataExcel } from '../preventivo/excel-layout'
+import { neutra, type Intestazione } from '../../modello/tipi'
 
 type Riga = {
   variante_id: string
@@ -90,7 +91,7 @@ export function datiAnteprimaVariante({ nome, titolo, varianteId, voci }: Antepr
 
 // Una sola proiezione delle righe per entrambi i formati.
 // Non includere nel documento note, provenienze o dati del contratto.
-export function preparaEsportazioneVariante(d: DatiEsportaVariante) {
+export function preparaEsportazioneVariante(d: DatiEsportaVariante, azienda: Intestazione = neutra) {
   const nome = pulisci(d.nome)
   if (!varianteEsportabile(d) || !d.varianteId || !nome ||
     (d.numero != null && (!Number.isSafeInteger(d.numero) || d.numero < 1))) throw Error('Variante non disponibile')
@@ -120,8 +121,8 @@ export function preparaEsportazioneVariante(d: DatiEsportaVariante) {
   const titolo = pulisci(d.titolo) || 'Lavori aggiuntivi'
   const file = [nome, titolo].map(v => v.normalize('NFKD').replace(/[\u0300-\u036f]/g, '')
     .replace(/[^a-z0-9]+/gi, '-').slice(0, 64).replace(/^-|-$/g, '')).filter(Boolean).join('_')
-  return { nome, titolo, intestazione, numero: d.numero, stato, data, voci, totale: somma / 100,
-    nomeFile: `ARTECNA_Variante${d.numero ? '_' + d.numero : ''}_${stato.replace(/ /g, '_')}_${file}.xlsx` }
+  return { nome, titolo, intestazione, numero: d.numero, stato, data, voci, totale: somma / 100, azienda,
+    nomeFile: `${azienda.originale ? 'ARTECNA_' : ''}Variante${d.numero ? '_' + d.numero : ''}_${stato.replace(/ /g, '_')}_${file}.xlsx` }
 }
 
 type Documento = ReturnType<typeof preparaEsportazioneVariante>
@@ -143,13 +144,20 @@ export async function excelSingolaVariante(d: Documento) {
   const altezza = (s: string, larghezza: number) => Math.min(409, 10 + 16 * s.split('\n').reduce(
     (n, riga) => n + Math.max(1, Math.ceil(riga.length / larghezza)), 0))
   const formato = '#,##0.00 "€"'
-  const intestazioni = ['ARTECNA Lavori edili', d.intestazione, d.titolo, 'Cantiere   ' + d.nome]
+  const { png, righe } = testataExcel(d.azienda)
+  const ragioneSociale = d.azienda.originale ? 'ARTECNA Lavori edili' : righe.filter(Boolean).join('\n')
+  const intestazioni = [ragioneSociale, d.intestazione, d.titolo, 'Cantiere   ' + d.nome]
   intestazioni.forEach((testo, indice) => {
-    const r = foglio.addRow([testo])
-    foglio.mergeCells(`A${r.number}:F${r.number}`)
-    r.getCell(1).font = { bold: indice !== 3, size: indice === 2 ? 14 : 11, color: { argb: 'FF113657' } }
-    r.getCell(1).alignment = { vertical: 'middle', wrapText: true }
-    r.height = altezza(testo, 76)
+    const logo = indice === 0 && png
+    const col = logo ? 'C' : 'A'
+    const r = foglio.addRow([])
+    foglio.mergeCells(`${col}${r.number}:F${r.number}`)
+    const cella = r.getCell(col)
+    cella.value = testo
+    cella.font = { bold: indice !== 3, size: indice === 2 ? 14 : 11, color: { argb: 'FF113657' } }
+    cella.alignment = { vertical: 'middle', wrapText: true }
+    r.height = logo ? Math.max(66, altezza(testo, 43)) : altezza(testo, 76)
+    if (logo) logoExcel(foglio, logo, 1)
   })
   const testa = foglio.addRow(colonne)
   testa.height = 22

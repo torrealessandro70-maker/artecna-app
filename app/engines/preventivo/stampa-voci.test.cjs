@@ -60,3 +60,16 @@ test('stampa solo su richiesta, isola la finestra e gestisce i popup bloccati', 
   assert.deepEqual(chiamate, ['pagina', 'stampa'])
   assert.equal(carica('stampa-voci', { open: () => null }).apriStampa('pagina'), false)
 })
+
+test('Intestazione PDF per impresa o neutra, con dati testuali codificati', () => {
+  const d = preparaStampaBozza(bozza)
+  const modello = { ...carica('../../modello/tipi').vuoto, nome: 'Ditta & C.', indirizzo: '<script>2</script>',
+    telefono: '32400000', png: 'x" onerror="alert(1)' }
+  assert.doesNotMatch(stampaLavorazioni(d), /ARTECNA/)
+  assert.match(stampaLavorazioni(d, { originale: true, modello: null }), /ARTECNA Lavori edili/)
+  const pagina = stampaLavorazioni(d, { originale: false, modello })
+  assert.match(pagina, /Ditta &amp; C\./)
+  assert.match(pagina, /&lt;script&gt;2/)
+  assert.match(pagina, /32400000/)
+  assert.doesNotMatch(pagina, /ARTECNA|<script>|onerror|<img/)
+})

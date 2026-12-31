@@ -1,4 +1,5 @@
 import type { Worksheet } from 'exceljs'
+import { neutra, pngLogo, type Intestazione } from '../../modello/tipi'
 
 type VoceExcel = {
   descrizione?: string | null
@@ -113,11 +114,56 @@ function compilaPagamenti(ws: Worksheet, extra: number, totale: number) {
   ws.getCell(`A${63 + extra}`).value = 'Pagamenti tramite bonifico bancario o modalità concordata.'
 }
 
+// Le prime sette righe restano sopra i dati cliente. I campi del foglio
+// originale vanno sostituiti anche se il profilo nuovo è ancora vuoto.
+export function testataExcel(i: Intestazione) {
+  const m = i.modello
+  const png = pngLogo(m)
+  const righe = m ? [
+    [m.nome, (!png || m.origine === 'carica') && m.sottotitolo].filter(Boolean).join(' · '),
+    m.indirizzo,
+    m.piva && 'P. IVA ' + m.piva,
+    [m.telefono && 'Tel. ' + m.telefono, m.email].filter(Boolean).join(' · '),
+  ] : ['', '', '', '']
+  return { png, righe }
+}
+
+export function logoExcel(ws: Worksheet, png: string, riga: number) {
+  const id = ws.workbook.addImage({ base64: png, extension: 'png' })
+  ws.addImage(id, {
+    tl: { col: 1, row: riga - 1 }, ext: { width: 300, height: 75 }, editAs: 'oneCell',
+  })
+}
+
+function personalizzaTestata(ws: Worksheet, i: Intestazione) {
+  const { png, righe } = testataExcel(i)
+  ws.getCell('A1').value = 'OFFERTA TECNICO ECONOMICA'
+  righe.forEach((testo, indice) => {
+    const riga = indice + 4
+    const originale = ws.getCell('A' + riga)
+    if (png) {
+      // Colonne A e B riservate al PNG. I recapiti possono occupare più righe.
+      ws.unMergeCells(`A${riga}:F${riga}`)
+      originale.value = null
+      ws.mergeCells(`C${riga}:F${riga}`)
+    }
+    const cella = ws.getCell((png ? 'C' : 'A') + riga)
+    cella.style = { ...originale.style, alignment: {
+      horizontal: png ? 'left' : 'center', vertical: 'middle', wrapText: true,
+    } }
+    cella.value = testo || null
+    const linee = Math.ceil(testo.length / (png ? 35 : 85))
+    ws.getRow(riga).height = Math.max(png ? 18 : 15, 17 * linee)
+  })
+  if (png) logoExcel(ws, png, 4)
+}
+
 export function compilaVociExcelPreventivo(
   ws: Worksheet,
   voci: readonly VoceExcel[],
   integrativo: boolean,
   rapido = false,
+  intestazione: Intestazione = neutra,
 ) {
   if (!voci.length) throw new Error('Nessuna voce da esportare')
   if (ws.getCell('A48').text.trim() !== 'TOTALE OFFERTA IVA ESCLUSA') {
@@ -126,6 +172,7 @@ export function compilaVociExcelPreventivo(
   const ultimaVoce = primaVoce + voci.length - 1
   const extra = Math.max(0, ultimaVoce - ultimaVoceModello)
   if (extra) estendiModello(ws, extra)
+  if (!intestazione.originale) personalizzaTestata(ws, intestazione)
   ws.pageSetup.printArea = `A1:F${65 + extra}`
   ws.pageSetup.fitToPage = true
   ws.pageSetup.fitToWidth = 1
@@ -170,7 +217,7 @@ Le lavorazioni verranno eseguite secondo la seguente sequenza operativa:
 
   const garanzia = integrativo
     ? 'Garanzia: da definire.'
-    : `ARTECNA garantisce le lavorazioni eseguite a regola d’arte e secondo le normative vigenti.
+    : `${intestazione.originale ? 'ARTECNA' : intestazione.modello?.nome || 'L’impresa'} garantisce le lavorazioni eseguite a regola d’arte e secondo le normative vigenti.
 
 La garanzia copre esclusivamente eventuali difetti derivanti dall’esecuzione delle opere indicate nel presente preventivo.
 

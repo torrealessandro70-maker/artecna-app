@@ -39,3 +39,9 @@ test('un errore di sistema non produce invii successivi o download automatici', 
   const sistema = { canShare: () => true, share: async () => { throw Error('Errore di sistema') } }
   await assert.rejects(condividiVariante(pdf, sistema, vietato), /Errore di sistema/)
 })
+
+test('La condivisione di una variante di altra impresa non aggiunge una testata ARTECNA', async () => {
+  const file = new File(['%PDF-1.4'], 'Variante_01.pdf', {type:'application/pdf'})
+  const sistema = {canShare: () => true, share: async d => assert.equal(d.title,'Preventivo di variante')}
+  assert.equal(await condividiVariante(file, sistema, vietato), 'condiviso')
+})

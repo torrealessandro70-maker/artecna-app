@@ -1,5 +1,6 @@
 'use client'
 
+import { useIntestazione } from '../modello/Contesto'
 import { IconaApp } from '../design/IconaApp'
 import EsclusioneRigaEconomia from './EsclusioneRigaEconomia'
 import OrigineFatturaEconomia from './OrigineFatturaEconomia'
@@ -2126,6 +2127,7 @@ const erroriRpc: Record<string, string> = {
 }
 
 export default function VariantiCantierePanel({ cantiereId, economiaRapportini = false, onCambioStato, stampaContesto, preventiviStampa, onDocumentoConfermato }: { preventiviStampa?: readonly PreventivoCantiere[]; cantiereId?: string | null; economiaRapportini?: boolean; onCambioStato?: () => void; stampaContesto?: ContestoStampaVarianti; onDocumentoConfermato?: () => void }) {
+  const aziendaStampa = useIntestazione()
   const [stampaInCorso, setStampaInCorso] = useState(false)
   const [erroreStampa, setErroreStampa] = useState('')
   const [includiProposte, setIncludiProposte] = useState(false)
@@ -2391,7 +2393,7 @@ export default function VariantiCantierePanel({ cantiereId, economiaRapportini =
         if (v.stato === 'approvata' && v.importo_delta_approvato === null) throw new Error('Importo approvato non disponibile.')
         documenti.push({ id: v.id, numero: v.numero, titolo: v.titolo ?? 'Lavori extra', data: v.data_variante || '', stato: v.stato, totale, voci })
       }
-      finestra.document.open(); finestra.document.write(documentoVariantiCliente(stampaContesto, documenti, undefined, { includiProposteBozze: includiProposte })); finestra.document.close(); finestra.focus(); finestra.print()
+      finestra.document.open(); finestra.document.write(documentoVariantiCliente(stampaContesto, documenti, undefined, { includiProposteBozze: includiProposte, azienda: aziendaStampa })); finestra.document.close(); finestra.focus(); finestra.print()
     } catch { finestra.close(); setErroreStampa('Stampa non disponibile: verifica elenco, lavorazioni e contratto prima di riprovare.'); }
     finally { setStampaInCorso(false) }
   }

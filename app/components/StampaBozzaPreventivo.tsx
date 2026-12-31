@@ -1,17 +1,19 @@
 'use client'
 
 import { useState } from 'react'
+import { useIntestazione } from '../modello/Contesto'
 import { IconaApp } from '../design/IconaApp'
 import { apriStampa, preparaStampaBozza, stampaLavorazioni, type BozzaPreventivo } from '../engines/preventivo/stampa-voci'
 
 export default function StampaBozzaPreventivo(props: BozzaPreventivo) {
+  const azienda = useIntestazione()
   const [errore, setErrore] = useState('')
   const documento = preparaStampaBozza(props)
   function stampa() {
     if (typeof documento === 'string') return
     setErrore('')
     try {
-      if (!apriStampa(stampaLavorazioni(documento))) setErrore('Consenti la finestra di stampa e riprova.')
+      if (!apriStampa(stampaLavorazioni(documento, azienda))) setErrore('Consenti la finestra di stampa e riprova.')
     } catch {
       setErrore('Stampa non disponibile. Verifica le lavorazioni e riprova.')
     }

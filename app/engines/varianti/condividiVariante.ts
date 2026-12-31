@@ -9,7 +9,7 @@ export async function condividiVariante(file: File, sistema: Pick<Navigator, 'sh
     return 'scaricato'
   }
   try {
-    await sistema.share({ files, title: 'Preventivo di variante ARTECNA' })
+    await sistema.share({ files, title: file.name.startsWith('ARTECNA_') ? 'Preventivo di variante ARTECNA' : 'Preventivo di variante' })
     return 'condiviso'
   } catch (e) {
     if (e instanceof Error && e.name === 'AbortError') return 'annullato'

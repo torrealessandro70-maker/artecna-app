@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { useIntestazione } from '../modello/Contesto'
 import { Share2 } from 'lucide-react'
 import { condividiVariante } from '../engines/varianti/condividiVariante'
 import { saveAs } from 'file-saver'
@@ -23,6 +24,7 @@ export default function EsportaVariante({ stampa: info, dataStampa, ...dati }: D
   stampa?: DatiStampaVariante
   dataStampa?: string
 }) {
+  const azienda = useIntestazione()
   const [indirizzo, setIndirizzo] = useState<string>()
   const [testoConfermato, setTestoConfermato] = useState<string>()
   const includi = !!testoConfermato && testoConfermato === info?.intervento
@@ -40,7 +42,7 @@ export default function EsportaVariante({ stampa: info, dataStampa, ...dati }: D
   if (!varianteEsportabile(dati)) return null
 
   function preparaPdf() {
-    const documento = preparaEsportazioneVariante({ ...dati, data: dataStampa ?? dati.data })
+    const documento = preparaEsportazioneVariante({ ...dati, data: dataStampa ?? dati.data }, azienda)
     const pagina = stampaSingolaVariante(documento, {
       ...info, indirizzo: indirizzo ?? info?.indirizzo, includiIntervento: includi
     })
@@ -103,7 +105,7 @@ export default function EsportaVariante({ stampa: info, dataStampa, ...dati }: D
     setPronto(null)
     setErrore('')
     try {
-      const documento = preparaEsportazioneVariante(dati)
+      const documento = preparaEsportazioneVariante(dati, azienda)
       const buffer = await excelSingolaVariante(documento)
       saveAs(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), documento.nomeFile)
     } catch (e) {

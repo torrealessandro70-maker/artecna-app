@@ -7,6 +7,7 @@ import PreventivoManualePanel from './PreventivoManualePanel'
 import PreventivoManualeFocus from './PreventivoManualeFocus'
 import QuadernoPreventivoPanel, { type FonteQuadernoPreventivo } from './QuadernoPreventivoPanel'
 import VariantiCantierePanel from './VariantiCantierePanel'
+import PulsanteModello from '../modello/Pulsante'
 import VistaOperativa from './VistaOperativa'
 
 type Props = Pick<ComponentProps<typeof PreventivoManualePanel>, 'db' | 'excel' | 'salvato' | 'chiudi'> & {
@@ -52,6 +53,7 @@ export default function CreaPreventivoPanel({ db, excel, salvato, chiudi, cantie
         <strong>{p.nome}</strong><span id={'percorso-' + p.id}>{p.testo}</span>
       </button>)}
     </nav>
+    <PulsanteModello/>
     <style>{`
       .crea-preventivo-scelta { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,255px),1fr)); gap:16px }
       .crea-preventivo-scelta > button { display:flex; flex-direction:column; gap:10px; align-items:stretch; min-width:0; text-align:left; font:inherit; line-height:1.45; padding:20px; cursor:pointer; white-space:normal; color:var(--ao-text); background:var(--ao-surface); border:1px solid var(--ao-border); border-radius:var(--ao-radius,14px) }

@@ -1,3 +1,4 @@
+import { useIntestazione } from '../modello/Contesto'
 import PulsanteGuida from '../guida/PulsanteGuida'
 import { IconaApp } from '../design/IconaApp'
 import { leggiOriginiExport, riconciliaOriginiEconomia, type IdentitaEconomia } from '../utils/originiEconomiaExport'
@@ -94,6 +95,7 @@ export function AggiornamentiContrattualiSal({ lavori, righe, verificabile, form
   nomeCantiere?: string
   caricaOrigini?: () => Promise<IdentitaEconomia[]>
 }) {
+  const intestazione = useIntestazione()
   const [dettaglioAperto, setDettaglioAperto] = useState(false)
   const [erroreExport, setErroreExport] = useState('')
   const [esportazione, setEsportazione] = useState(false)
@@ -104,7 +106,7 @@ export function AggiornamentiContrattualiSal({ lavori, righe, verificabile, form
     setErroreExport('')
     let finestra: Window | null = null
     try {
-      const documento = documentoAggiornamentiContrattuali(dettaglio())
+      const documento = documentoAggiornamentiContrattuali(dettaglio(), intestazione)
       finestra = window.open('', '_blank')
       if (!finestra) { setErroreExport('Consenti la finestra di stampa e riprova.'); return }
       finestra.opener = null
@@ -121,7 +123,7 @@ export function AggiornamentiContrattualiSal({ lavori, righe, verificabile, form
         const origini = await caricaOrigini()
         dati.righe = dati.righe.map((r, i) => ({ ...r, ...(origini.length === dati.righe.length ? origini[i] : { economiaStato: 'origine Economia non verificata' as const }) }))
       }
-      const buffer = await excelAggiornamentiContrattuali(dati)
+      const buffer = await excelAggiornamentiContrattuali(dati, intestazione)
       url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }))
       const link = document.createElement('a')
       link.href = url; link.download = nomeFileAggiornamenti(dati.cantiere)
@@ -349,6 +351,7 @@ export default function SalDettagliatoPanel({
   eliminaSalLavorazione,
   ...contesto
 }: Props) {
+  const intestazione = useIntestazione()
   const operazioniSal = useRef(0)
   const [operazioniInCorso, setOperazioniInCorso] = useState(0)
   const [anteprimaSal, setAnteprimaSal] = useState<{ dati: DatiStampaSal; righe: any[]; acconti: any[]; rettifiche: typeof rettificheSal } | null>(null)
@@ -1132,7 +1135,7 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
                 <button data-visual-action="primary" type="button" style={buttonPrimary} disabled={!riepilogoStampa || !!anteprimaObsoleta || operazioniInCorso > 0} onClick={() => {
                   if (operazioniSal.current > 0 || !riepilogoStampa || anteprimaObsoleta) return
                   try {
-                    const documento = documentoSalCliente(anteprimaSal.dati, { detrazioneAccontoPercentuale: detrazioneAcconto, ivaPercentuale: ivaStampa })
+                    const documento = documentoSalCliente(anteprimaSal.dati, { detrazioneAccontoPercentuale: detrazioneAcconto, ivaPercentuale: ivaStampa }, new Date(), intestazione)
                     const finestra = window.open('', '_blank')
                     if (!finestra) throw new Error('Consenti l’apertura della finestra per stampare il SAL.')
                     finestra.document.open(); finestra.document.write(documento); finestra.document.close()

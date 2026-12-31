@@ -1,3 +1,4 @@
+import type { Intestazione } from '../../modello/tipi'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import type { Cantiere } from '../../types'
 import { letturaMaterialiValida } from '../rapportini/validaLetturaMateriali'
@@ -93,19 +94,23 @@ async function materialiRapportini(db: SupabaseClient, id: string, rapportini: R
   return valori
 }
 
-export async function leggiFonti(db: SupabaseClient, cantiere: Cantiere): Promise<FontiPiano> {
+export async function leggiFonti(db: SupabaseClient, cantiere: Cantiere, intestazione?: Intestazione): Promise<FontiPiano> {
   const id = cantiere.id
   if (!id?.trim() || cantiere.destinazione_amministrativa === 'archivio_acquisti_personali')
     throw Error('Seleziona un cantiere di lavoro con identificativo valido.')
-  const fonti = new Set(['Cantiere', 'Modello aziendale'])
+  const originale = !intestazione || intestazione.originale
+  const m = intestazione?.modello
+  const fonti = new Set(['Cantiere'])
+  if (originale || m) fonti.add('Modello aziendale')
   const avvisi = new Set<string>()
   const inizio = data(cantiere.data_inizio_lavori), fine = data(cantiere.data_fine_lavori)
   const campi: Record<string, string> = {
     cantiere: testo(cantiere.nome),
     periodo: [inizio && 'Inizio ' + inizio, fine && 'Fine ' + fine].filter(Boolean).join(' · '),
-    // Intestazione di public/templates/preventivo-template.xlsx (A4:A7).
-    impresa: 'ARTECNA - Impresa Edile · P.IVA 06218050877',
-    sede: 'Via F.lli Bandiera, 14 – 95122 Catania · Cell. 3495268537',
+    impresa: originale ? 'ARTECNA - Impresa Edile · P.IVA 06218050877'
+      : [m?.nome, m?.piva && 'P. IVA ' + m.piva].filter(Boolean).join(' · '),
+    sede: originale ? 'Via F.lli Bandiera, 14 – 95122 Catania · Cell. 3495268537'
+      : [m?.indirizzo, m?.telefono && 'Tel. ' + m.telefono, m?.email].filter(Boolean).join(' · '),
   }
   avvisi.add('Verifica impresa e sede del modello aziendale e completa i ruoli di sicurezza.')
 

@@ -1,4 +1,5 @@
 import type { PreventivoCantiere } from '../../types'
+import { pngLogo } from '../../modello/tipi'
 import { centesimiVariante } from '../preventivo/excel-layout'
 import type { preparaEsportazioneVariante } from './esportaVariante'
 
@@ -35,7 +36,7 @@ export function datiStampaVariante(preventivi: readonly PreventivoCantiere[] = [
 
 // Il documento viene aperto direttamente dal click. I test confrontano questi dati con
 // le celle A4:A7 di public/templates/preventivo-template.xlsx senza caricare ExcelJS per stampare.
-const azienda = ['ARTECNA - Impresa Edile', 'Via F.lli Bandiera, 14 – 95122 Catania', 'P.IVA 06218050877', 'Cell. 3495268537']
+const originale = ['ARTECNA - Impresa Edile', 'Via F.lli Bandiera, 14 – 95122 Catania', 'P.IVA 06218050877', 'Cell. 3495268537']
 
 // Una misura esplicita nella descrizione può spiegare la quantità, mai determinarla.
 function misure(s: string, superficie: number) {
@@ -58,7 +59,17 @@ function dettaglio(s: string) {
 export function stampaSingolaVariante(d: Documento, info: DatiStampaVariante = {}) {
   // Nella finestra di stampa senza opener il percorso relativo potrebbe non risolversi.
   const logo = '/branding/artecna-original.png'
-  const src = typeof window === 'undefined' ? logo : new URL(logo, window.location.origin).href
+  const m = d.azienda.modello
+  const src = d.azienda.originale
+    ? (typeof window === 'undefined' ? logo : new URL(logo, window.location.origin).href)
+    : pngLogo(m)
+  const azienda = d.azienda.originale ? originale : m ? [
+    [m.nome, (!src || m.origine === 'carica') && m.sottotitolo].filter(Boolean).join(' · '),
+    m.indirizzo, m.piva && 'P. IVA ' + m.piva, m.telefono && 'Tel. ' + m.telefono, m.email,
+  ].filter(Boolean) : []
+  const marchio = src
+    ? `<img src="${html(src)}" alt="${d.azienda.originale ? 'ARTECNA Lavori edili' : html(m?.nome)}"${d.azienda.originale ? '' : ' style="height:auto"'}>`
+    : `<strong>${html(azienda[0])}</strong>`
   const mq = d.voci.every(v => /^(?:m[²2]|mq)$/i.test(v.um))
   const q = d.voci[0].quantita
   const comune = mq && d.voci.every(v => v.quantita === q)
@@ -77,7 +88,7 @@ export function stampaSingolaVariante(d: Documento, info: DatiStampaVariante = {
   return `<!doctype html><html lang="it"><head><meta charset="utf-8">
   <title>${html(d.intestazione)} - ${html(d.nome)}</title><style>${stile}</style></head>
   <body><header>
-    <img src="${html(src)}" alt="ARTECNA Lavori edili">
+    ${marchio}
     <div><h3>Preventivo di variante${d.numero ? ' n. ' + d.numero : ''}</h3>
       <b>${html(d.stato)}</b>${d.data ? '<time>' + html(d.data) + '</time>' : ''}</div>
   </header>
@@ -95,7 +106,7 @@ export function stampaSingolaVariante(d: Documento, info: DatiStampaVariante = {
   <tr><td class="riepilogo" colspan="5"><div class="totale"><div><strong>Totale aggiuntivo della variante</strong>${formula}</div>
     <div><strong>${numero(d.totale, 2)}&nbsp;€</strong><span>IVA esclusa</span></div></div></td></tr></tbody></table>
   ${dettaglio(descrizione)}
-  <footer><strong>${azienda[0]}</strong>${azienda.slice(1).map(s => '<span>' + s + '</span>').join('')}</footer>
+  ${azienda.length ? `<footer><strong>${html(azienda[0])}</strong>${azienda.slice(1).map(s => '<span>' + html(s) + '</span>').join('')}</footer>` : ''}
   </body></html>`
 }
 

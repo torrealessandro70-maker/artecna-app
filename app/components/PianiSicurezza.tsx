@@ -1,5 +1,6 @@
 'use client'
 
+import { useIntestazione } from '../modello/Contesto'
 import { useEffect, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { Download, FileText, FolderOpen, Printer, RefreshCw, Save, Sparkles } from 'lucide-react'
@@ -102,6 +103,10 @@ function Editor({ db, tipo, proteggi, attiva, utenteId, sito, id, sigla, modific
   // Il componente è legato alla chiave utente, tipo e cantiere. Un aggiornamento
   // dell'elenco generale non deve sovrascrivere una bozza in lavorazione.
   const origine = useRef(sito)
+  const intestazione = useIntestazione()
+  // I dati proposti inizialmente restano modificabili. Un nuovo modello non
+  // deve sostituire né i campi già compilati né quelli di una copia riaperta.
+  const modelloIniziale = useRef(intestazione)
   const guida = tipo === 'pos' ? 'po-' : 'pi-'
   const [fonti, impostaFonti] = useState<FontiPiano | null>(null)
   const [bozza, impostaBozza] = useState<Bozza | null>(null)
@@ -119,7 +124,7 @@ function Editor({ db, tipo, proteggi, attiva, utenteId, sito, id, sigla, modific
   const attesa = useRef<AbortController | null>(null)
   useEffect(() => {
     let attuale = true
-    leggiFonti(db, origine.current).then(dati => {
+    leggiFonti(db, origine.current, modelloIniziale.current).then(dati => {
       if (!attuale) return
       impostaFonti(dati)
       impostaBozza(creaBozza(tipo, dati))
@@ -218,7 +223,7 @@ function Editor({ db, tipo, proteggi, attiva, utenteId, sito, id, sigla, modific
     if (blob.size > 5000000) throw Error()
     const link = document.createElement('a')
     link.href = URL.createObjectURL(blob)
-    link.download = 'ARTECNA-' + sigla + '-' + sito.nome.replace(/[^\p{L}\p{N}.-]+/gu, '-').slice(0, 80) + '-bozza.json'
+    link.download = (intestazione.originale ? 'ARTECNA-' : '') + sigla + '-' + sito.nome.replace(/[^\p{L}\p{N}.-]+/gu, '-').slice(0, 80) + '-bozza.json'
     link.click()
     window.setTimeout(() => URL.revokeObjectURL(link.href), 5000)
     modifica(false)
@@ -358,8 +363,8 @@ function Editor({ db, tipo, proteggi, attiva, utenteId, sito, id, sigla, modific
       </details>
       <p>{dati.proposta ? 'Inserisci o scarta la proposta AI prima di esportare.' : esame.pronto ? 'Il documento include i riscontri confermati.' : 'La stampa riepiloga anche i controlli ancora aperti.'}</p>
       <div className={css.azioni}>
-        <button data-guida={guida + 'word'} type="button" disabled={occupato || !!dati.proposta} onClick={() => esegui(() => scaricaWord(documentoAttuale), 'Download Word non riuscito. Riprova.')}><Download />Scarica Word</button>
-        <button data-guida={guida + 'stampa'} type="button" disabled={occupato || !!dati.proposta} onClick={() => esegui(async () => stampaPiano(documentoAttuale), 'Consenti l’apertura della finestra di stampa e riprova.')}><Printer />Stampa / Salva PDF</button>
+        <button data-guida={guida + 'word'} type="button" disabled={occupato || !!dati.proposta} onClick={() => esegui(() => scaricaWord(documentoAttuale, intestazione), 'Download Word non riuscito. Riprova.')}><Download />Scarica Word</button>
+        <button data-guida={guida + 'stampa'} type="button" disabled={occupato || !!dati.proposta} onClick={() => esegui(async () => stampaPiano(documentoAttuale, intestazione), 'Consenti l’apertura della finestra di stampa e riprova.')}><Printer />Stampa / Salva PDF</button>
       </div>
       {errore && <p className={css.avvisi}>{errore}</p>}
     </div>
