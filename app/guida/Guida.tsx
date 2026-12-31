@@ -8,9 +8,10 @@ import SullaPagina from './SullaPagina'
 import MostraPagina from './MostraPagina'
 import type { Area, Richiesta } from './PulsanteGuida'
 import { aiuti, ambitoAttivo, areaAmbito, percorsoMenu, prefissi, sezioni } from './percorsi'
+import VideoGuida from './VideoGuida'
 import './guida.css'
 
-type Modalita = 'menu' | 'esplora' | 'spiega' | 'scegli' | 'prova' | 'mostra' | 'pagina' | 'diretta'
+type Modalita = 'menu' | 'video' | 'esplora' | 'spiega' | 'scegli' | 'prova' | 'mostra' | 'pagina' | 'diretta'
 const istruzioni = 'Passa il mouse o tieni premuto per leggere. Puoi cambiare pagina. Clic e tocchi brevi eseguono azioni reali, anche i salvataggi.'
 
 type Props = Richiesta & { chiudi: () => void }
@@ -81,9 +82,9 @@ function Pannello({area,contesto,origine,chiudi}:Props){
   },[modo])
   if(modo==='esplora')return <Spiegami fine={chiudi} />
   if(modo==='pagina' && ambito)return <SullaPagina partenza={ambito} fine={chiudi} />
-  const titolo=esempio?sezioni[sezione][1]:modo==='scegli'?'Come vuoi procedere?':
+  const titolo=modo==='video'?'Video pratici':esempio?sezioni[sezione][1]:modo==='scegli'?'Come vuoi procedere?':
     modo==='spiega'?'Spiegami':contesto?'Guida della scheda':'Guida ARTECNA'
-  return <dialog ref={dialogo} className={diretta?'g-dialogo gm-dialogo':'g-dialogo'}
+  return <dialog ref={dialogo} className={diretta?'g-dialogo gm-dialogo':modo==='video'?'g-dialogo gv-dialogo':'g-dialogo'}
     aria-label={diretta?'Mostrami sulla pagina reale':titolo} onCancel={e=>{e.preventDefault();e.stopPropagation();chiudi()}}
     onClick={e=>e.stopPropagation()} onKeyDown={e=>e.stopPropagation()}>
     {diretta ? <MostraPagina ambito={diretta} chiudi={chiudi} esempio={qui?()=>apri('mostra'):undefined}/> : <>
@@ -92,7 +93,12 @@ function Pannello({area,contesto,origine,chiudi}:Props){
         <h2>{titolo}</h2>
         <button type="button" aria-label="Chiudi guida" onClick={chiudi}><X size={20}/></button>
       </div>
+      {modo==='video' && <VideoGuida/>}
       {modo==='menu' && <>
+        <button type="button" className="gv-apri" onClick={()=>apri('video')}>
+          <CirclePlay size={22} aria-hidden="true"/><b>Video pratici</b>
+          <span>Incassi, fatture e Agenda</span><ChevronRight size={17} aria-hidden="true"/>
+        </button>
         {esplora && <div className="g-scelte">
           <Opzione icona={<ScanSearch/>} nome="Spiegami" apri={()=>apri('esplora')} testo={istruzioni}/>
           {home && <Opzione icona={<CirclePlay/>} nome="Mostrami" apri={()=>apri('diretta')}
