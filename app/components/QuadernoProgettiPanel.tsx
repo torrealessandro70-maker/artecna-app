@@ -1,5 +1,6 @@
 'use client'
 
+import ApriFileQuaderno from './ApriFileQuaderno'
 import { IconaApp } from '../design/IconaApp'
 import NotebookArchive from '../field-workspace/NotebookArchive'
 import '../field-workspace/field.css'
@@ -200,13 +201,19 @@ export default function QuadernoProgettiPanel({ supabase, attivo, buttonPrimary,
   return <section data-guida-scope="quaderno" className="field-owner field-notebooks-panel" aria-label="Quaderno autonomo" style={{ padding: 16 }}>
     <h2><IconaApp nome="NotebookPen" /> Strumenti · Quaderno</h2>
     {onChiudi && !progettoInizialeId && <button data-guida="qu-chiudi-fonti" type="button" onClick={() => { if (puoCambiare()) onChiudi() }}>Chiudi Quaderno e rileggi fonti</button>}
-    <p>Progetti indipendenti dai sopralluoghi. Salva le modifiche con il pulsante Salva dell’editor.</p>
+    <p>«Apri da file» apre .artecna in 2D e .json o .skp in 3D sul dispositivo. I file restano separati dall’archivio.</p>
     {!onChiudi && <p className="field-note"><a href="/quaderno-locale" target="_blank" rel="noopener noreferrer" style={{textDecoration:'underline'}}>Apri Quaderno locale in una nuova scheda</a> per lavorare solo su file.</p>}
     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
       <input data-guida="qu-titolo" aria-label="Titolo nuovo progetto" placeholder="Titolo nuovo progetto" value={titolo}
         onChange={event => setTitolo(event.target.value)} />
       <button data-guida="qu-nuovo" data-visual-action="primary" style={buttonPrimary} disabled={gestioneBusy || caricamento || !titolo.trim()} onClick={() => void nuovo()}><IconaApp nome="Plus" /> Nuovo progetto</button>
-      <label data-guida="qu-file" role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}><IconaApp nome="FolderOpen" /> Apri da file<input aria-label="Apri Quaderno da file" type="file" accept=".artecna" disabled={caricamento} style={{ display: 'none' }} onChange={e => { const file = e.target.files?.[0]; e.target.value = ''; void apriFile(file) }} /></label>
+      <ApriFileQuaderno stile={buttonSecondary} disabilitato={gestioneBusy}/>
+      <label data-guida="qu-importa-progetto" role="button" tabIndex={0} style={buttonSecondary}
+        onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.currentTarget.querySelector('input')?.click() } }}>
+        <IconaApp nome="Import" /> Importa .artecna come progetto
+        <input aria-label="Importa .artecna come progetto" type="file" accept=".artecna" disabled={caricamento || gestioneBusy} hidden
+          onChange={e => { const file = e.currentTarget.files?.[0]; e.currentTarget.value = ''; void apriFile(file) }}/>
+      </label>
       <button data-guida="qu-aggiorna" style={buttonSecondary} disabled={caricamento} onClick={() => void carica()}><IconaApp nome="RefreshCw" /> Aggiorna archivio</button>
       <span role="status">{caricamento ? 'Caricamento…' : pendenti ? 'Modifiche pendenti' : ''}</span>
     </div>

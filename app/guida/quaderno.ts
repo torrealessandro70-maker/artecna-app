@@ -13,7 +13,8 @@ export const passiQuaderno: Record<string, string[]> = {
 export const aiutiQuaderno: Record<string, readonly [string, string]> = {
   'qu-titolo': ['Titolo nuovo progetto', 'Per un progetto nuovo scrivi un nome riconoscibile, ad esempio «Villa Aurora · bagno». Se esiste già, cercalo nell’archivio.'],
   'qu-nuovo': ['Nuovo progetto', 'Crea una voce nell’archivio e apre il foglio sotto l’elenco. Dopo aver scritto le misure premi «Salva».'],
-  'qu-file': ['Apri da file', 'Scegli un file .artecna. Si apre come progetto nuovo. Per aggiungerlo all’archivio premi «Salva» nell’editor.'],
+  'qu-file': ['Apri da file', 'Scegli .artecna per il 2D, .json del Quaderno o .skp di SketchUp per il 3D. Il file si apre sul dispositivo. Chiudi l’editor locale per tornare al lavoro precedente.'],
+  'qu-importa-progetto': ['Importa .artecna come progetto', 'Apri una copia 2D come nuovo progetto. Per aggiungerla all’archivio premi «Salva» nell’editor.'],
   'qu-aggiorna': ['Aggiorna archivio', 'Rileggi l’elenco dei progetti salvati, ad esempio dopo aver lavorato da un altro dispositivo.'],
   'qu-cerca': ['Cerca quaderno', 'Scrivi una parte del titolo e controlla la data dell’ultima modifica. Se manca il progetto, prova «Reset filtri quaderni».'],
   'qu-ordina': ['Ordina quaderni', 'Mostra prima i progetti modificati di recente oppure disponili in ordine di titolo.'],

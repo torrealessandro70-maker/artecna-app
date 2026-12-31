@@ -4,3 +4,10 @@
 .barra button { --navy:#123554; --stroke:#cfdeea }
 .barra small { font-size:14px; color:var(--ao-muted,#415972) }
 @media print{.barra{display:none}.editor{padding:0}}
+dialog.locale {
+  position:fixed; inset:0; width:100%; height:100dvh; max-width:none; max-height:none;
+  margin:0; padding:0; border:0; border-radius:0; overflow:auto; overscroll-behavior:contain;
+  color:var(--ao-text,#153654); background:var(--ao-bg,#f3f7fb);
+}
+.locale::backdrop { background:#102f54 }
+body:has(dialog.locale[open]) { overflow:hidden }

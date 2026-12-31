@@ -119,7 +119,7 @@ test('salvataggio Quaderno: attende la scrittura in corso e blocca la conferma d
   const { salvaNota } = funzioni('SopralluogoAppunti.tsx', ['salvaNota'])
   const chiamate = []
   const ctx = {
-    exports: {}, salvataggioPromiseRef: { current: null }, passaggioPreventivoRef: { current: false },
+    exports: {}, soloFile: false, salvataggioPromiseRef: { current: null }, passaggioPreventivoRef: { current: false },
     eseguiSalvataggioNota(conferma) { chiamate.push(conferma); return Promise.resolve('nota-1') },
   }
   vm.runInNewContext(compile('exports.salva=' + salvaNota), ctx)
@@ -130,5 +130,15 @@ test('salvataggio Quaderno: attende la scrittura in corso e blocca la conferma d
   ctx.passaggioPreventivoRef.current = true
   a.equal(await ctx.exports.salva(), null)
   a.equal(await ctx.exports.salva(false), 'nota-1')
+  a.deepEqual(chiamate, [true, false])
+
+  // Un documento aperto dal dispositivo scarica solo su comando esplicito.
+  let download = 0
+  Object.assign(ctx, { soloFile: true, pronto: true, allegatiInCorsoRef: { current: 0 },
+    passaggioPreventivoRef: { current: false }, salvaSuFile: async () => { download++ } })
+  a.equal(await ctx.exports.salva(false), null)
+  a.equal(download, 0)
+  a.equal(await ctx.exports.salva(), null)
+  a.equal(download, 1)
   a.deepEqual(chiamate, [true, false])
 })

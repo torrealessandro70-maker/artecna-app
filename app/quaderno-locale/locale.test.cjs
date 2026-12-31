@@ -50,39 +50,86 @@ function banco(){
 }
 
 test('Locale · la pagina diretta usa la licenza e non monta Home o registri',()=>{
-  const pagina=leggi('page.tsx')
+  const pagina=leggi('QuadernoLocale.tsx')
+  assert.match(leggi('page.tsx'),/<QuadernoLocale\/>/)
   assert.match(pagina,/<AccessoLocale /)
-  assert.match(pagina,/soloFile integrato/)
+  assert.match(pagina,/soloFile integrato onApriFileLocale=\{apri\}/)
   assert.doesNotMatch(pagina,/HomeSource|AppAutenticata|\.rpc\(|supabase\./)
 })
+const locale={}
+vm.runInNewContext(compila(leggi('fileLocale.ts')),{
+  exports:locale,require:n=>{assert.equal(n,'../engines/quaderno/fileNativo');return nativo},Uint8Array
+})
+
 test('Locale · Apri da file indirizza i tre formati e rifiuta i file estranei o troppo grandi',async()=>{
-  const pagina=leggi('page.tsx')
-  assert.match(pagina,/accept="\.artecna,\.json,\.skp[",]/)
-  const sorgente=pagina.slice(pagina.indexOf('async function apri(documento:'),pagina.indexOf('function crea()'))
-  const aperti=[],errori=[]
-  const ctx=vm.createContext({
-    attivo:{current:false},attendi(){},avvisa:e=>{if(e)errori.push(e)},
-    apri3D:p=>aperti.push(p.file),cambia:p=>aperti.push(p.documento.titolo),
-    require:n=>{assert.equal(n,'../engines/quaderno/fileNativo');return nativo},Uint8Array
-  })
-  vm.runInContext(compila(sorgente),ctx)
+  assert.match(locale.formatiLocali,/^\.artecna,\.json,\.skp,/)
   const b=banco()
   await b.salvaNota()
   const modello=new File(['{}'],'modello.JSON')
   const skp=new File(['binario'],'rilievo.SkP',{type:'application/octet-stream'})
-  await ctx.apri(modello)
-  await ctx.apri(new File([b.file],'esempio.ARTECNA'))
-  await ctx.apri(skp)
-  assert.deepEqual(aperti,[modello,'Esempio',skp])
-  assert.deepEqual(errori,[])
-  for(const [name,size] of [['altro.txt',1],['grande.json',16000001],['grande.artecna',150*1024*1024+1],['grande.SKP',32*1024*1024+1]])
-    await ctx.apri({name,size})
-  assert.equal(aperti.length,3)
-  assert.match(errori[0],/\.artecna.*\.json.*\.skp/)
-  assert.match(errori[1],/16 MB/)
-  assert.match(errori[2],/150 MB/)
-  assert.match(errori[3],/32 MB/)
-  assert.equal(ctx.attivo.current,false)
+  for(const file of [modello,skp]){
+    const aperto=await locale.leggiFileLocale(file)
+    assert.equal(aperto.tipo,'3d')
+    assert.strictEqual(aperto.file,file)
+  }
+  const archivio=await locale.leggiFileLocale(new File([b.file],'esempio.ARTECNA'))
+  assert.equal(archivio.tipo,'2d')
+  assert.equal(archivio.quaderno.documento.titolo,'Esempio')
+  for(const [name,size,motivo] of [['altro.skp.txt',1,/\.artecna.*\.json.*\.skp/],['grande.json',16000001,/16 MB/],
+    ['grande.artecna',150*1024*1024+1,/150 MB/],['grande.SKP',32*1024*1024+1,/32 MB/]])
+    await assert.rejects(locale.leggiFileLocale({name,size}),motivo)
+  await assert.rejects(locale.leggiFileLocale(new File(['file non valido'],'guasto.artecna')))
+})
+
+function selettore(incluso=true,nelQuadernoLocale){
+  const events=[]
+  const jsx=(type,props)=>({type,props})
+  const dipendenze={
+    'react/jsx-runtime':{jsx,jsxs:jsx},react:{useState:()=>[undefined,file=>events.push(file)]},
+    'next/dynamic':()=> 'QuadernoLocale','../design/IconaApp':{},'../quaderno-locale/fileLocale':locale,
+    './avvio/ModuliAbbonamento':{useModulo:()=>()=>incluso,useAvvisoModulo:()=>id=>events.push(id)}
+  }
+  const mod={}
+  const src=ts.transpileModule(leggi('../components/ApriFileQuaderno.tsx'),{compilerOptions:{
+    jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true
+  }}).outputText
+  vm.runInNewContext(src,{exports:mod,require:n=>dipendenze[n]})
+  const tree=mod.default({stile:{},disabilitato:false,nelQuadernoLocale})
+  const input=tree.props.children[0].props.children.find(x=>x.type==='input')
+  assert.equal(input.props.accept,locale.formatiLocali)
+  return {events, scegli(file){
+    const currentTarget={files:file?[file]:[],value:'percorso'}
+    input.props.onChange({currentTarget})
+    assert.equal(currentTarget.value,'')
+  }}
+}
+test('App · stesso selettore in Strumenti e File e CAD, anche se si annulla o si riseleziona lo stesso file',()=>{
+  const pannello=leggi('../components/QuadernoProgettiPanel.tsx')
+  assert.match(pannello,/<ApriFileQuaderno /)
+  assert.match(pannello,/Importa \.artecna come progetto/)
+  const foglio=leggi('../components/SopralluogoAppunti.tsx')
+  assert.match(foglio,/!inPreventivo && <ApriFileQuaderno /)
+  assert.doesNotMatch(foglio,/artecna-quaderno-file/)
+  const s=selettore()
+  s.scegli()
+  assert.equal(s.events.length,0)
+  for(const nome of ['Lavoro.artecna','Casa.SKP','Modello.JSON']){
+    const file=new File([],nome)
+    s.scegli(file)
+    s.scegli(file)
+    assert.deepEqual(s.events.splice(0),[file,file])
+  }
+})
+test('App · controllo modulo prima della lettura e riuso del banco locale dal 2D',()=>{
+  const selezione=[],limitato=selettore(false),aperto=selettore(true,file=>selezione.push(file))
+  const foglio=new File([],'a.artecna'),modello=new File([],'b.JSON'),skp=new File([],'c.SkP')
+  for(const file of [foglio,modello,skp]){
+    limitato.scegli(file)
+    aperto.scegli(file)
+  }
+  assert.deepEqual(limitato.events,[foglio,'quaderno3D','quaderno3D'])
+  assert.deepEqual(selezione,[foglio,modello,skp])
+  assert.deepEqual(aperto.events,[])
 })
 test('Locale · Salva produce un file riapribile con sfondo e allegato senza alcun client remoto',async()=>{
   const b=banco()

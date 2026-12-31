@@ -19,13 +19,14 @@ import {
 } from "react";
 import { flushSync, createPortal } from "react-dom";
 import { MousePointer2, Move, Hand, Ruler, ScanLine, Scissors, FlipHorizontal, CopyPlus, MoveUpRight, Pentagon, Scale, Grid2x2, Magnet, Axis3D, Compass, CornerDownRight, ZoomIn, ZoomOut, Undo2, Redo2, Merge, Split } from 'lucide-react'
+import ApriFileQuaderno from './ApriFileQuaderno'
 import VistaQuaderno3D from './quaderno/VistaQuaderno3D'
 import { SceltaQuaderno, CambioQuaderno } from './quaderno/SceltaQuaderno'
 import { conModello, leggiModello, preparaInvio, type Invio3D } from './quaderno/modelloSopralluogo3d'
 import { geometria3d } from './quaderno/geometria3d'
 import { ComandiPro, DisegnoIcon, GruppiPro, VistaPro, useVistaPro } from './quaderno/QuadernoPro'
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { apriArteCna, esportaArteCna, scaricaFile, uriBinaria, type QuadernoFile } from '../engines/quaderno/fileNativo';
+import { esportaArteCna, scaricaFile, uriBinaria, type QuadernoFile } from '../engines/quaderno/fileNativo';
 import { esportaDxf, importaDxf, type UnitaDxf } from '../engines/quaderno/dxf';
 import AllegatoQuadernoPrivato from './AllegatoQuadernoPrivato';
 import RimozioneRichiamoPanel from './RimozioneRichiamoPanel';
@@ -258,6 +259,8 @@ type Props = {
   preventivo?: ContestoPreventivoQuaderno;
   importazioneFile?: QuadernoFile;
   soloFile?: boolean;
+  onApriFileLocale?: (file: File) => void;
+  letturaFileLocale?: boolean;
   onProgettoSalvato?: () => void;
   onStatoProgettoChange?: (dirty: boolean, saving: boolean, fileBusy?: boolean) => void;
   supabase: SupabaseClient;
@@ -289,6 +292,8 @@ export default function SopralluogoAppunti({
   preventivo,
   importazioneFile,
   soloFile = false,
+  onApriFileLocale,
+  letturaFileLocale,
   onProgettoSalvato,
   onStatoProgettoChange,
   primaDiUscireRef,
@@ -1306,6 +1311,7 @@ useEffect(() => {
 
 
     if (!quadernoContainerRef.current?.getClientRects().length || document.querySelector('dialog[data-quaderno-3d][open]')) return
+    if (!soloFile && document.querySelector('dialog[data-quaderno-locale][open]')) return
     const elementoAttivo =
       event.target as HTMLElement | null;
 
@@ -7090,12 +7096,6 @@ setWorkspaceCadEntities([])
     }
     setStato('File completo scaricato. Questo non salva le modifiche nell’archivio Supabase.');
   });
-  const apriDaFile = (file?: File) => { if (!file) return; void fileAzione(async () => {
-    if (file.size > 150 * 1024 * 1024) throw Error('File oltre 150 MB');
-    const quaderno = await apriArteCna(new Uint8Array(await file.arrayBuffer()));
-    if (!progettoQuadernoId && quadernoDirty && !window.confirm('Aprire il file come nuovo lavoro? Le modifiche non salvate del lavoro attuale saranno abbandonate.')) return;
-    window.dispatchEvent(new CustomEvent('artecna-quaderno-file', { detail: quaderno, cancelable: true }));
-  }); };
   const esportaCad = () => fileAzione(async () => {
     const snapshot = preparaContenuto();
     const pagina = snapshot.disegni[paginaCorrenteIndex];
@@ -7778,7 +7778,9 @@ return (<>
               title={preventivo.tipo === 'variante' ? 'Salva le modifiche del Quaderno e aggiorna il riferimento nella variante' : 'Salva gli appunti e usali per preparare il preventivo'}
             ><IconaApp nome="FileText" /> {passaggioPreventivo ? 'Verifica in corso…' : preventivo.tipo === 'variante' ? 'Salva e vai al preventivo della variante' : 'Salva e vai al preventivo'}</button>}
             <details className="field-file-tools"><summary data-guida="qu-file-cad">File e CAD</summary><div className="field-file-actions"><button type="button" style={buttonSecondary} disabled={!pronto || fileOccupato || salvataggioInCorso} data-guida="qu-salva-file" onClick={() => void salvaSuFile()}>Salva su file</button>
-            {!inPreventivo && <label data-guida="qu-file" role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}>Apri da file<input aria-label="Apri da file" type="file" accept=".artecna" disabled={fileOccupato || salvataggioInCorso} style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; apriDaFile(f); }} /></label>}
+            {!inPreventivo && <ApriFileQuaderno stile={buttonSecondary}
+              disabilitato={!pronto || !!letturaFileLocale || fileOccupato || salvataggioInCorso || allegatiInCorso || passaggioPreventivo}
+              nelQuadernoLocale={onApriFileLocale}/>}
             <button type="button" style={buttonSecondary} disabled={!pronto || fileOccupato || salvataggioInCorso} data-guida="qu-esporta-cad" onClick={() => void esportaCad()}>Esporta CAD (.dxf) — pagina attiva</button>
             <label data-guida="qu-importa-cad" role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.querySelector<HTMLInputElement>('input')?.click();}}} style={buttonSecondary}>Importa CAD (.dxf) — nuova pagina<input aria-label="Importa CAD (.dxf)" type="file" accept=".dxf" disabled={!pronto || fileOccupato || salvataggioInCorso} style={{ display: 'none' }} onChange={e => { const f = e.target.files?.[0]; e.target.value = ''; importaCad(f); }} /></label>
             <button type="button" data-guida="qu-stampa-nota" onClick={stampaNota} style={buttonSecondary}>
