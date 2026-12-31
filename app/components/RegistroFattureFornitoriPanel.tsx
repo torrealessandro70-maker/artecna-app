@@ -19,7 +19,7 @@ import { etichettaStatoFattura } from '../engines/economia/fattureMateriali'
 import { leggiFattureTabellari } from '../engines/fatture/tabellare'
 import { importaArchivioBluenext } from '../engines/fatture/import-zip'
 import type { AnteprimaFattura } from '../engines/fatture/import-documenti'
-import { statoClassificazione } from '../engines/fatture/statoRigheFattura'
+import { dettaglioClassificazione, statoClassificazione } from '../engines/fatture/statoRigheFattura'
 import { useSpeseFattura } from '../hooks/useSpeseFattura'
 import { supabase } from '../../lib/supabaseClient'
 
@@ -164,7 +164,6 @@ export default function RegistroFattureFornitoriPanel({
   salvaModificheFatturaAperta,
 }: Props) {
  const opzioniPerNome = useMemo(() => opzioniCantieriFattura(cantieri, 'nome'), [cantieri])
- const spese = useSpeseFattura(fattureFornitori, true)
  useEffect(() => {
    void aggiornaRegistroFornitori('ingresso')
    const alRitornoOnline = () => { void aggiornaRegistroFornitori('ingresso') }
@@ -174,6 +173,7 @@ export default function RegistroFattureFornitoriPanel({
 
  const noteCredito = useMemo(() => new Set(fattureFornitori
    .filter(notaCredito).map(f => f.id)), [fattureFornitori])
+ const spese = useSpeseFattura(fattureFornitori, true, noteCredito)
  const notaInAnteprima = notaCredito({ xml_testo: fatturaXmlOriginale })
  const testataAperta = fattureFornitori.find(f => f.id === fatturaApertaId)
  const notaAperta = noteCredito.has(fatturaApertaId)
@@ -184,8 +184,8 @@ export default function RegistroFattureFornitoriPanel({
    if (spese.caricamento) return { titolo: 'Verifica in corso…' }
    if (spese.errore) return { titolo: 'Apri per verificare' }
    const dettaglio = spese.perFattura.get(f.id)
-   if (!dettaglio) return { titolo: etichettaStatoFattura(f.stato) }
-   return { ...statoClassificazione(dettaglio), voci: [...dettaglio.voci].join(' · ') }
+   if (!dettaglio) return { titolo: f.stato === 'assegnata' ? 'Completata' : etichettaStatoFattura(f.stato) }
+   return { ...statoClassificazione(dettaglio), voci: dettaglioClassificazione(dettaglio), verifica: dettaglio.assegnate === 'verifica' }
  }
  const visibili = fattureOrdinate.filter(f => {
    if (filtroFattureStato && f.stato !== filtroFattureStato) return false
@@ -620,7 +620,7 @@ const input = e.currentTarget
                 return <>
                   <strong>{stato.titolo}</strong>
                   <div>{stato.voci}</div>
-                  {!stato.completo && <small>Apri per controllare le altre righe</small>}
+                  {!stato.completo && !stato.verifica && <small>Apri per controllare le altre righe</small>}
                 </>
               })()}
             </td>

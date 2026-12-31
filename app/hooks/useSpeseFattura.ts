@@ -2,7 +2,8 @@
 
 import { useState, useEffect } from 'react'
 import { supabase } from '../../lib/supabaseClient'
-import { contaClassificazione, type ClassificazioneFattura } from '../engines/fatture/statoRigheFattura'
+import { leggiDisponibilitaMaterialiFattura } from '../engines/economia/fattureMateriali'
+import { contaAssegnate, contaClassificazione, type ClassificazioneFattura } from '../engines/fatture/statoRigheFattura'
 import { leggiSpesa, PREFISSO_SPESA, suggerimentiMezzi, type VoceSpesa } from '../engines/fatture/speseMezzi'
 
 async function leggiVoci(conStato: boolean | 'costi', signal: AbortSignal) {
@@ -36,14 +37,14 @@ async function leggiVoci(conStato: boolean | 'costi', signal: AbortSignal) {
       lette.add(r.id)
       if (!spesa) {
         if (costi) throw Error('Classificazione della spesa non verificata')
-        if (conStato === true) contaClassificazione(perFattura, r.fattura_id, r.categoria_economica)
+        if (conStato === true) contaClassificazione(perFattura, r.fattura_id, r.categoria_economica, undefined, r.id)
         continue
       }
       const { voce, mezzo } = spesa
       const descrizione = 'descrizione' in r && typeof r.descrizione === 'string' ? r.descrizione : undefined
       perRiga.set(r.id, { fatturaId: r.fattura_id, voce, mezzo, descrizione })
       contaClassificazione(perFattura, r.fattura_id, r.categoria_economica,
-        [voce.nome, mezzo.trim()].filter(Boolean).join(' · '))
+        [voce.nome, mezzo.trim()].filter(Boolean).join(' · '), r.id)
     }
     if (data.length < passo) break
   }
@@ -54,11 +55,15 @@ async function leggiVoci(conStato: boolean | 'costi', signal: AbortSignal) {
     const ids = [...perFattura.keys()]
     for (let i = 0; i < ids.length; i += 50) {
       const { data, error } = await supabase.from('fatture_fornitori')
-        .select('id,fatture_fornitori_righe(count)').in('id', ids.slice(i, i + 50)).abortSignal(signal)
+        .select('id,stato,fatture_fornitori_righe(count)').in('id', ids.slice(i, i + 50)).abortSignal(signal)
       if (error) break
       for (const r of data || []) {
         const f = perFattura.get(r.id)
-        if (f) f.totale = r.fatture_fornitori_righe?.[0]?.count
+        if (!f) continue
+        f.totale = r.fatture_fornitori_righe?.[0]?.count
+        if (f.totale && f.righe < f.totale && r.stato !== 'da_assegnare') {
+          f.assegnate = r.stato === 'parzialmente_assegnata' || r.stato === 'assegnata' ? 'verifica' : null
+        }
       }
     }
   }
@@ -67,22 +72,51 @@ async function leggiVoci(conStato: boolean | 'costi', signal: AbortSignal) {
 
 type Voci = Awaited<ReturnType<typeof leggiVoci>>
 const vuoto: Voci = { perRiga: new Map(), perFattura: new Map(), mezzi: [] }
-export function useSpeseFattura(fonte: readonly unknown[] | null, conStato: boolean | 'costi' = false) {
+export function useSpeseFattura(fonte: readonly unknown[] | null, conStato: boolean | 'costi' = false, noteCredito?: ReadonlySet<string>) {
   const [stato, setStato] = useState<{ fonte: readonly unknown[]; voci: Voci; errore: boolean }>()
   useEffect(() => {
     if (!fonte?.length) return
     const controller = new AbortController()
+    let ultime: Voci | undefined
+    const aggiorna = (voci: Voci) => {
+      ultime = voci
+      setStato({ fonte, voci, errore: false })
+    }
     const timer = window.setTimeout(() => {
       controller.abort()
-      setStato({ fonte, voci: vuoto, errore: true })
+      if (!ultime) return setStato({ fonte, voci: vuoto, errore: true })
+      const perFattura = new Map(ultime.perFattura)
+      for (const [id, f] of perFattura) {
+        if (f.assegnate === 'verifica') perFattura.set(id, { ...f, assegnate: null })
+      }
+      aggiorna({ ...ultime, perFattura })
     }, 30000)
-    void leggiVoci(conStato, controller.signal).then(voci => {
-      if (!controller.signal.aborted) setStato({ fonte, voci, errore: false })
+    void leggiVoci(conStato, controller.signal).then(async voci => {
+      if (controller.signal.aborted) return
+      aggiorna(voci)
+      if (conStato !== true) return
+      // Leggi i residui solo sulle fatture miste con movimenti. Un errore su
+      // un documento non deve nascondere le classificazioni di tutti gli altri.
+      const miste = [...voci.perFattura].filter(([id, f]) => f.assegnate === 'verifica' && !noteCredito?.has(id))
+      for (let i = 0; i < miste.length; i += 4) {
+        const perFattura = new Map(voci.perFattura)
+        await Promise.all(miste.slice(i, i + 4).map(async ([id, f]) => {
+          try {
+            const dati = await leggiDisponibilitaMaterialiFattura(supabase, id, null)
+            perFattura.set(id, { ...f, assegnate: contaAssegnate(f, dati) })
+          } catch {
+            perFattura.set(id, { ...f, assegnate: null })
+          }
+        }))
+        if (controller.signal.aborted) return
+        voci = { ...voci, perFattura }
+        aggiorna(voci)
+      }
     }).catch(() => {
       if (!controller.signal.aborted) setStato({ fonte, voci: vuoto, errore: true })
     }).finally(() => window.clearTimeout(timer))
     return () => { window.clearTimeout(timer); controller.abort() }
-  }, [fonte, conStato])
+  }, [fonte, conStato, noteCredito])
   const attuale = stato?.fonte === fonte ? stato : undefined
   return { ...(attuale?.voci ?? vuoto), errore: !!attuale?.errore, caricamento: !!fonte?.length && !attuale }
 }
