@@ -1,8 +1,9 @@
 'use client'
 
 import { CATEGORIE_FATTURA, type CategoriaFattura } from './categorieFattura'
+import { opzioniCantieriFattura } from './OpzioniCantieriFattura'
 import { IconaApp } from '../design/IconaApp'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { LIMITE_MEZZO, VOCI_SPESE, leggiSpesa, riferimentoSpesa, voceSpesa, type VoceSpesa } from '../engines/fatture/speseMezzi'
 import { unitaOriginaliXml } from '../engines/fatture/unitaOriginaliXml'
 import { supabase } from '../../lib/supabaseClient'
@@ -56,6 +57,8 @@ const stepNames = ['Validazione', 'Salvataggio classificazione', 'Rilettura dati
 
 type Props = { fatturaId: string; cantieri: { id?: string; nome?: string }[]; documento: DocumentoOperativo; onAggiornamentoFattura?: () => void | Promise<void>; onDisponibilita?: (v: { fatturaId: string; righe: Record<string, DisponibilitaMateriale> }) => void }
 export default function FatturaOperativa({ fatturaId, cantieri, documento, onAggiornamentoFattura, onDisponibilita }: Props) {
+  const opzioniPerId = useMemo(() => opzioniCantieriFattura(cantieri.filter(c => uuidFattura(c.id)), 'id'), [cantieri])
+  const opzioniPerNome = useMemo(() => opzioniCantieriFattura(cantieri, 'nome'), [cantieri])
   const [righe, setRighe] = useState<RigaMaterialeFattura[]>([]), [configs, setConfigs] = useState<Record<string, Config>>({})
   const [defaultConfig, setDefaultConfig] = useState<Config>(initial), [unitaDefault, setUnitaDefault] = useState('')
   const [unita, setUnita] = useState<Record<string,string>>({}), [quantita, setQuantita] = useState<Record<string,string>>({}), [selected, setSelected] = useState<string[]>([])
@@ -321,7 +324,7 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
       </label>}
     </div>
     const assegnata = id && statoRigaMateriale(globalContext?.disponibilita[id]) === 'Assegnata'
-    return <><label>Cantiere <select aria-label={`Cantiere ${label}`} style={input} value={c.cantiere} disabled={busy} onChange={e=>change({cantiere:e.target.value})}><option value="">{assegnata ? 'Consulta storico per cantiere' : 'Scegli cantiere'}</option>{cantieri.filter(c=>uuidFattura(c.id)).map(c=><option key={c.id} value={c.id}>{c.nome}</option>)}</select></label>{c.destinazione==='economia'&&<label>Raccolta Economia <select aria-label={`Raccolta ${label}`} style={input} value={c.raccolta} disabled={busy||!c.cantiere} onChange={e=>change({raccolta:e.target.value})}><option value="">Scegli raccolta</option>{(raccolte[c.cantiere]||[]).map(r=><option key={r.id} value={r.id}>{r.titolo} — {r.stato}</option>)}</select></label>}</>
+    return <><label>Cantiere <select aria-label={`Cantiere ${label}`} style={input} value={c.cantiere} disabled={busy} onChange={e=>change({cantiere:e.target.value})}><option value="">{assegnata ? 'Consulta storico per cantiere' : 'Scegli cantiere'}</option>{opzioniPerId}</select></label>{c.destinazione==='economia'&&<label>Raccolta Economia <select aria-label={`Raccolta ${label}`} style={input} value={c.raccolta} disabled={busy||!c.cantiere} onChange={e=>change({raccolta:e.target.value})}><option value="">Scegli raccolta</option>{(raccolte[c.cantiere]||[]).map(r=><option key={r.id} value={r.id}>{r.titolo} — {r.stato}</option>)}</select></label>}</>
   }
   function destination(c: Config, change: (p: Partial<Config>) => void, label: string, id?: string) {
     const gruppo = c.destinazione === 'impresa' ? voceSpesa(c.categoria)?.gruppo : null
@@ -375,7 +378,7 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
       <td style={cell}>{senzaDestinazioneUnica ? 'Assegnazione completata' : operativa ? destination(c,p=>changeRow(id,p),`riga ${i+1}`,id) : 'Solo documento'}</td>
       <td style={{...cell,minWidth:170}}>
         {senzaDestinazioneUnica ? 'Vedi assegnazioni' : (operativa || documentale) && references(c,p=>changeRow(id,p),`riga ${i+1}`,id)}
-        {!operativa && <select aria-label={`Riferimento documento riga ${i+1}`} style={input} value={documento.righe.find(r=>r.id===id)?.cantiere||''} disabled={busy} onChange={e=>{if(!lock.current){documento.onRiferimento(id,e.target.value);setConfirmed(null)}}}><option value="">Nessun riferimento</option><option value="Generale impresa">Generale impresa</option>{cantieri.map(c=><option key={c.id||c.nome} value={c.nome}>{c.nome}</option>)}</select>}{!documentale&&v?.statoRaccolta==='chiusa'&&c.destinazione==='economia'&&<label><input type="checkbox" aria-label={`Conferma integrazione riga ${i+1}`} disabled={busy} checked={c.integra} onChange={e=>changeRow(id,{integra:e.target.checked})}/>Conferma integrazione raccolta chiusa</label>}</td>
+        {!operativa && <select aria-label={`Riferimento documento riga ${i+1}`} style={input} value={documento.righe.find(r=>r.id===id)?.cantiere||''} disabled={busy} onChange={e=>{if(!lock.current){documento.onRiferimento(id,e.target.value);setConfirmed(null)}}}><option value="">Nessun riferimento</option><option value="Generale impresa">Generale impresa</option>{opzioniPerNome}</select>}{!documentale&&v?.statoRaccolta==='chiusa'&&c.destinazione==='economia'&&<label><input type="checkbox" aria-label={`Conferma integrazione riga ${i+1}`} disabled={busy} checked={c.integra} onChange={e=>changeRow(id,{integra:e.target.checked})}/>Conferma integrazione raccolta chiusa</label>}</td>
       <td style={cell}>{documentale ? <small>Intera riga</small> : <input aria-label={`Quantità riga ${i+1}`} style={{...input,width:85,textAlign:'right'}} value={quantita[id]||''} disabled={busy||documentale||!selectable(r)} onChange={e=>{if(!lock.current){clearBlocks([id]);setQuantita(old=>({...old,[id]:e.target.value}));setConfirmed(null)}}}/>}</td>
       <td style={cell}>{euro(documentale ? r.prezzo_unitario : values?.prezzo)}</td>
       <td style={cell}>{euro(documentale ? r.totale_riga : values?.totale)}</td>
