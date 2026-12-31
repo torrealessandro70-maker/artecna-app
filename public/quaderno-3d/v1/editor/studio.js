@@ -1918,7 +1918,7 @@ export function studio({initial,preview,choose,validRoom}){
    e.preventDefault();zoom(Math.exp(clamp(-e.deltaY*.0017,-.45,.45)),local(e))
  },{passive:false})
 
- async function apriJSON(file,iniziale=false){
+ async function leggiJSON(file){
    if(file.size>16e6)throw Error('Il modello 3D supera il limite di 16 MB.')
    const obj=JSON.parse(await file.text())
    const modified=obj?.formato==='ARTECNA-STANZA-1'&&validRoom(obj.stanza)
@@ -1935,14 +1935,47 @@ export function studio({initial,preview,choose,validRoom}){
        for(const face of mesh.faces)convexParts(face.map(k=>mesh.vertices[k]))
      }
    }
+   return {scene:next,modified}
+ }
+ async function leggiSketchUp(file,iniziale){
+   const controller=new AbortController()
+   const attesa=iniziale?null:modal('Apri SketchUp','<p role="status">Preparo gli oggetti sul dispositivo…</p>')
+   const annulla=()=>controller.abort()
+   attesa?.addEventListener('close',annulla)
+   try{
+     const {apriSKP}=await import('./apri-skp.js')
+     const risultato=await apriSKP(file,controller.signal)
+     if(!attesa||attesa.open)return risultato
+   }catch(e){
+     if(!controller.signal.aborted)throw e
+   }finally{
+     attesa?.removeEventListener('close',annulla)
+     attesa?.close()
+   }
+ }
+ async function apriModello(file,iniziale=false){
+   const skp=/\.skp$/i.test(file.name)
+   const risultato=skp?await leggiSketchUp(file,iniziale):await leggiJSON(file)
+   if(!risultato)return
+   const {scene:next,modified=false,spostato}=risultato
+   const nota=skp?'Geometrie modificabili con colori di base. '+(spostato?'Modello ricentrato senza cambiare scala. ':'')+
+     'Usa Salva con nome per creare una copia.':''
+   function apri(){
+     if(replace(next,{modified})===false)return false
+     if(skp){
+       nomeJSON=next.name.replace(/[<>:"/\\|?*]/g,'-')+'.json'
+       toast('SketchUp · '+nota)
+     }
+   }
    if(iniziale){
      // Solo all’avvio locale si sostituisce l’esempio senza conferma.
-     if(!demo||scene!==saved||gestore||remoto||replace(next,{modified})===false)
+     if(!demo||scene!==saved||gestore||remoto||apri()===false)
        throw Error('Impossibile aprire il modello 3D. Il file originale è invariato.')
      return
    }
    if(gestore)return gestore.nuovo('importa',next)
-   modal('Apri modello','<p>Aprire <strong>'+esc(next.name)+'</strong> al posto del disegno attuale?'+(scene!==saved?' Le modifiche non salvate andranno perse.':'')+'</p>','Apri',()=>replace(next,{modified}))
+   modal('Apri modello','<p>Aprire <strong>'+esc(next.name)+'</strong> al posto del disegno attuale?'+(scene!==saved?' Le modifiche non salvate andranno perse.':'')+'</p>'+
+     (nota?'<p>'+nota+'</p>':''),'Apri',apri)
  }
  async function openPDF(file){
    if(!file&&!scene.underlay){q('#cadPdfFile').click();return}
@@ -1972,7 +2005,7 @@ export function studio({initial,preview,choose,validRoom}){
    try{
      if(file.name.toLowerCase().endsWith('.pdf'))return openPDF(file)
      if(file.name.toLowerCase().endsWith('.artecna')){choose(await leggiStanze(file));return}
-     await apriJSON(file)
+     await apriModello(file)
    }catch(e){modal('File non aperto','<p>'+esc(e instanceof SyntaxError?'JSON non valido.':e.message)+'</p>')}
  }
  function snapshot(){
@@ -2826,7 +2859,7 @@ export function studio({initial,preview,choose,validRoom}){
  return {
    escape,
    inviaModello,
-   apriFileLocale:file=>apriJSON(file,true),
+   apriFileLocale:file=>apriModello(file,true),
    collega:async c=>{
      servizi={cercaPrezzi:(testo,fonte)=>richiesta({azione:'prezzi',testo,fonte}),
        trasferisci:(destinazione,testo)=>richiesta({azione:'trasferisci',destinazione,testo})}

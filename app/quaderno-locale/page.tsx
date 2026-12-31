@@ -60,13 +60,15 @@ function Banco(){
     avvisa('')
     try{
       const nome=documento.name.toLowerCase()
-      if(nome.endsWith('.json')){
-        if(documento.size>16e6)throw Error('Il modello 3D supera il limite di 16 MB.')
+      const sketchup=nome.endsWith('.skp')
+      if(sketchup||nome.endsWith('.json')){
+        if(sketchup&&documento.size>32*1024*1024)throw Error('Il file SketchUp supera 32 MB. Esporta una parte del modello.')
+        if(!sketchup&&documento.size>16e6)throw Error('Il modello 3D supera il limite di 16 MB.')
         // Il lettore 3D verifica e apre il file direttamente, senza una seconda lettura.
         apri3D({file:documento})
         return
       }
-      if(!nome.endsWith('.artecna'))throw Error('Scegli un Quaderno .artecna o un modello 3D ARTECNA .json.')
+      if(!nome.endsWith('.artecna'))throw Error('Scegli un Quaderno .artecna, un modello 3D .json o un file SketchUp .skp.')
       if(documento.size>150*1024*1024)throw Error('Il file supera il limite di 150 MB.')
       const {apriArteCna}=await import('../engines/quaderno/fileNativo')
       cambia(await apriArteCna(new Uint8Array(await documento.arrayBuffer())))
@@ -102,10 +104,10 @@ function Banco(){
         <div className={css.etichetta}>ARTECNA OS · Sul dispositivo</div>
         <h1 id="titolo-locale">Quaderno locale</h1>
         <div className={css.azioni}>
-          <input ref={file} type="file" accept=".artecna,.json,application/json" hidden aria-label="File del Quaderno 2D o 3D"
+          <input ref={file} type="file" accept=".artecna,.json,.skp,application/json,application/vnd.sketchup.skp" hidden aria-label="File del Quaderno 2D, 3D o SketchUp"
             onChange={e=>{const f=e.currentTarget.files?.[0];e.currentTarget.value='';if(f)void apri(f)}}/>
           <button type="button" disabled={lettura} className={css.online} onClick={()=>file.current?.click()}>
-            <FolderOpen size={24}/><span><b>Apri da file</b><small>Apri un Quaderno 2D (.artecna) o un modello 3D (.json).</small></span><ChevronRight size={20}/>
+            <FolderOpen size={24}/><span><b>Apri da file</b><small>Quaderno 2D (.artecna), 3D (.json) o SketchUp (.skp).</small></span><ChevronRight size={20}/>
           </button>
           <button type="button" disabled={lettura} onClick={crea}>
             <FilePlus2 size={24}/><span><b>Nuovo Quaderno 2D</b><small>Disegna, prendi appunti e salva su file.</small></span><ChevronRight size={20}/>

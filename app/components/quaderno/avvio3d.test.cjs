@@ -187,7 +187,7 @@ test('Avvio 3D · il JSON passa dallo stesso lettore di Apri, senza sostituire u
     demo:true, scene, saved:scene, gestore:null, remoto:null, check,
     replace:s=>aperture.push(s.name), modal:t=>conferme.push(t), esc:s=>s,
   }
-  const apri = vm.runInNewContext('('+src.slice(src.indexOf('async function apriJSON('),src.indexOf('async function openPDF('))+')',contesto)
+  const apri = vm.runInNewContext(src.slice(src.indexOf('async function leggiJSON('),src.indexOf('async function openPDF('))+'\napriModello',contesto)
   const file = (versione,items=[]) => new File([JSON.stringify({
     formato:'ARTECNA-MODELLO-'+versione,scene:{name:'Piano '+versione,items}
   })], 'progetto.json')

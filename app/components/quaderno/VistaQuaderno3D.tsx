@@ -21,6 +21,7 @@ export default function VistaQuaderno3D({ fogli, chiudi, sospesa, passaAl2D, col
   const [stato, impostaStato] = useState<'avvio' | 'pronto' | 'errore'>('avvio')
   const inviato = useRef(false)
   const file = !passaAl2D && !collegamento && !fogli ? fileLocale : undefined
+  const sketchup = !!file && /\.skp$/i.test(file.name)
   // Anche in locale, il caricamento dell’iframe può precedere il listener
   // del modello. Invia i fogli una sola volta, dopo il segnale del modulo.
   const apri = useCallback(() => {
@@ -43,13 +44,13 @@ export default function VistaQuaderno3D({ fogli, chiudi, sospesa, passaAl2D, col
     if (inviato.current) vista.current?.focus()
     const timer = window.setTimeout(() => {
       impostaStato(s => s === 'avvio' ? 'errore' : s)
-    }, 20000)
+    }, sketchup ? 50000 : 20000)
     return () => {
       window.clearTimeout(timer)
       nodo.close()
       document.body.style.overflow = overflow
     }
-  }, [sospesa])
+  }, [sospesa, sketchup])
 
   useLayoutEffect(() => {
     function ricevi(evento: MessageEvent) {
@@ -88,7 +89,8 @@ export default function VistaQuaderno3D({ fogli, chiudi, sospesa, passaAl2D, col
       <iframe ref={vista} title="Quaderno 3D" src="/quaderno-3d/v1/index.html"
         referrerPolicy="no-referrer" onError={() => impostaStato('errore')} />
       {stato !== 'pronto' && <div className={css.attesa}>
-        <p role="status">{stato === 'errore' ? 'La vista 3D non si è aperta. Chiudi e riprova.' : 'Preparo la vista 3D…'}</p>
+        <p role="status">{stato === 'errore' ? 'La vista 3D non si è aperta. Chiudi e riprova.' :
+          sketchup ? 'Preparo il modello SketchUp sul dispositivo…' : 'Preparo la vista 3D…'}</p>
         <button type="button" onClick={()=>chiudi()}>Chiudi 3D</button>
       </div>}
     </dialog>, document.body)
