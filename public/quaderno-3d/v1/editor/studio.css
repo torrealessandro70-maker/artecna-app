@@ -755,3 +755,11 @@ body:has(#studio[hidden]) #disegni3D,body:has(#pagina[hidden]) #daStanza{display
  #studio #cadAxis :is([data-act=moveSurface],[data-act=deleteSurface]) span{display:none}
  #studio #cadAxis :is([data-act=moveSurface],[data-act=deleteSurface]) svg{display:block}
 }
+
+/* Un solo fianco del muro, con le stesse unità di Area e perimetro. */
+.cadWallMeasures{margin:10px 0;padding:9px 10px;border:1px solid #d5e5ee;border-radius:8px;background:#f4f9fc}
+.cadWallMeasures small{display:block;color:#45617a;font-size:12px;font-weight:560}
+.cadWallMeasures dl{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:4px 8px;margin:6px 0 0}
+.cadWallMeasures dt{font-size:13px;color:#334f69}
+.cadWallMeasures dd{margin:0;text-align:right;font-size:14px;font-weight:650;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cadWallMeasures [data-wall-measure=net]{color:#075b60}

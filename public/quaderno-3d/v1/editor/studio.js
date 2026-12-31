@@ -37,6 +37,7 @@ import {wallSnap} from './wall-snap.js'
 import {wallAxisPoints,joinWallAxes} from './wall-side.js'
 import {prepareParallel} from './parallel.js'
 import {setupToolbar} from './toolbar.js'
+import {preparaBarre} from './barre.js'
 import {preferences,savePreferences,gridValue} from './scatto.js'
 import {activeStorey,levelChange,syncStoreys} from './livelli.js'
 import {measuredGuide,guideEnds,along3} from './riferimenti.js'
@@ -539,7 +540,7 @@ export function studio({initial,preview,choose,validRoom}){
  }
  function setMenu(k){
    qa('#studio [data-menu]').forEach(b=>b.classList.toggle('active',b.dataset.menu===k))
-   qa('[data-ribbon]').forEach(b=>{b.hidden=b.dataset.ribbon!==k})
+   qa('[data-ribbon]').forEach(b=>{b.hidden=!b.dataset.staccata&&b.dataset.ribbon!==k})
    q('.ribbonScroll').scrollLeft=0
  }
  function showTab(k,scroll=false){
@@ -588,8 +589,12 @@ export function studio({initial,preview,choose,validRoom}){
      const data=currentFloor?{...scene,meta:{...scene.meta,marks:state.meta.marks,groups:scene.meta.groups.filter(g=>currentFloor.has(g.ids[0]))}}:scene
      more.innerHTML=exitEdit+side(tab,data,keys,opts)
    }
+   const selected=selectedItems()
+   const surfaces=selected.filter(i=>i.kind!=='path')
+   for(const id of clickedSides.keys())if(!keys.includes(id))clickedSides.delete(id)
+   const sides=selectedSides(surfaces)
    const g=groupOf(current())
-   q('#cadProps').innerHTML=exitEdit+(keys.length>1||(g&&g.id!==edit)?'<h2>'+esc(g&&g.ids.length===keys.length?g.name:'Selezione')+'</h2><p>'+keys.length+' elementi selezionati</p><div class="cadOptions">'+(g?action('editGroup','Pencil','Modifica gruppo','Modifica gruppo'):action('group','Group','Crea gruppo','Raggruppa'))+action('duplicate','Copy','Duplica','Duplica')+action('remove','Trash2','Rimuovi','Elimina')+'</div>':properties(active(),defaults,state,tool))
+   q('#cadProps').innerHTML=exitEdit+(keys.length>1||(g&&g.id!==edit)?'<h2>'+esc(g&&g.ids.length===keys.length?g.name:'Selezione')+'</h2><p>'+keys.length+' elementi selezionati</p><div class="cadOptions">'+(g?action('editGroup','Pencil','Modifica gruppo','Modifica gruppo'):action('group','Group','Crea gruppo','Raggruppa'))+action('duplicate','Copy','Duplica','Duplica')+action('remove','Trash2','Rimuovi','Elimina')+'</div>':properties(active(),defaults,state,tool,sides))
    if(selectedGuide)q('#cadProps').innerHTML='<h2>Guida</h2><p>Trascina la linea tratteggiata oppure scegli un comando. Serie crea più copie alla stessa distanza.</p><div class="cadOptions">'+guideCommands()+'</div>'
    if(tool==='surface'||selectedSurface){
      const measurement=pendingSurface||selectedSurface
@@ -597,10 +602,6 @@ export function studio({initial,preview,choose,validRoom}){
      const help=selectedSurface?(selectedSurface.source?'Misura collegata alla faccia. I valori seguono le modifiche della geometria.':'Misura fissa. Misura di nuovo la faccia per collegarla al disegno.'):pendingSurface?'Tocca un punto per posare il testo collegato alla faccia.':tools.surface[3]
      q('#cadProps').innerHTML='<h2>Area e perimetro</h2>'+values+'<p>'+help+'</p><p>Sulle pareti, l’area netta esclude i vani e il vuoto per pieno li comprende. Il perimetro segue il bordo esterno.</p>'
    }
-   const selected=selectedItems()
-   const surfaces=selected.filter(i=>i.kind!=='path')
-   for(const id of clickedSides.keys())if(!keys.includes(id))clickedSides.delete(id)
-   const sides=selectedSides(surfaces)
    if(surfaces.length&&!selectedGuide&&!selectedSurface&&tool!=='surface'){
      const sample=surfaces[0].kind==='wall'?finituraLato(surfaces[0],sides):surfaces[0]
      const summary=descrizioneSKP(surfaces,scene.meta?.skp)||(surfaces.length===1?descriviFinitura(sample):'Formato, colore e posa della selezione')
@@ -2780,7 +2781,7 @@ export function studio({initial,preview,choose,validRoom}){
      tips();draw();return
    }
    if((d.org||d.id||d.paint)&&tracing()&&!finish())return
-   if(d.menu){root.classList.remove('wide');setMenu(d.menu);sync()}
+   if(d.menu){root.classList.remove('wide');setMenu(d.menu);barre.mostra(d.menu);sync()}
    if(d.tab)showTab(d.tab)
    if(d.tool)chooseTool(d.tool)
    if(d.act)act(d.act)
@@ -2871,6 +2872,7 @@ export function studio({initial,preview,choose,validRoom}){
  const customizeToolbar=setupToolbar(q('#cadTools'),sync)
  new ResizeObserver(draw).observe(canvas)
  setMenu('Disegna');sync()
+ const barre=preparaBarre(root,azione=>azione==='open'?q('#cadFile'):azione==='pdf'&&!scene.underlay?q('#cadPdfFile'):null)
  return {
    escape,
    inviaModello,

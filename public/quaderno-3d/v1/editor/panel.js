@@ -7,6 +7,9 @@ import {esc} from '../ui.js'
 import {classic,finishes,pointsOf,lineLength,distance3,displayModes} from './project.js'
 import {descriviFinitura} from './proprieta-materiale.js'
 import {planeArea} from './kernel.js'
+import {destinazione,facceMuro} from './destinazione-muro.js'
+import {misuraFaccia} from './misura-faccia.js'
+import {valore as valoreMisura} from './testo-misura.js'
 
 export const tools={
  select:['MousePointer2','Seleziona','V','Trascina verso destra per includere gli oggetti interi, verso sinistra anche quelli toccati. Maiusc aggiunge.'],
@@ -171,8 +174,23 @@ function windowFields(o){
  return numField('sill','Davanzale',o.sill)+(o.windowType?numField('depth','Profondità',o.depth):'')+
    '<label class="cadLeaf">Modello<select data-prop="windowType"><option value="">Finestra standard</option>'+options+'</select></label>'+profilo(o)
 }
+function misureMuro(w,scene,lati=destinazione(scene,[w],new Map())){
+ // Misura un solo fianco verticale anche in pianta, sulle testate o quando
+ // il rivestimento è destinato a tutto il muro. I raccordi variano per lato.
+ const facce=facceMuro(lati,w.id)
+ const {clic,interno}=lati.lati.get(w.id)||{}
+ const lato=[facce.length===1&&facce[0],clic,interno,'side+'].find(k=>k==='side+'||k==='side-')
+ const nome='Faccia '+(lato==='side+'?'destra':'sinistra')+(interno?(interno===lato?' · interna':' · esterna'):'')
+ const misura=misuraFaccia(w,lato,scene)
+ if(!misura)return '<p>'+nome+' · Nessuna superficie misurabile</p>'
+ const riga=(id,titolo,n,u)=>'<dt>'+titolo+'</dt><dd data-wall-measure="'+id+'">'+esc(valoreMisura(n))+' '+u+'</dd>'
+ return '<div class="cadWallMeasures" data-side="'+lato+'"><small>'+nome+'</small><dl>'+
+   riga('net','Area netta',misura.area,'m²')+
+   riga('gross','Vuoto per pieno',misura.grossArea,'m²')+
+   riga('perimeter','Perimetro esterno',misura.perimeter,'m')+'</dl></div>'
+}
 const palette=['#f2ede4','#ffffff','#e0c3a7','#a3b8a2','#a1bbd3','#d18b70']
-export function properties(item,defaults,scene,tool){
+export function properties(item,defaults,scene,tool,lati){
  let title='Strumento', content='',fields='',desc='',buttons=''
  const list=scene.items,walls=list.filter(i=>i.kind==='wall')
  if(!item){
@@ -236,7 +254,8 @@ export function properties(item,defaults,scene,tool){
     }
     buttons+='<div class="cadEdit">'+(!opening?action('duplicate','Copy','Duplica elemento','Duplica'):'')+action('remove','Trash2','Elimina elemento','Elimina')+'</div>'
  }
- return '<div class="spread"><h2>'+title+'</h2>'+(item?action('clear','X','Deseleziona'):glyph(tools[tool][0],21))+'</div>'+content+'<p>'+desc+'</p><div class="cadFields">'+fields+'</div>'+buttons
+ const misure=item?.kind==='wall'?misureMuro(item,scene,lati):''
+ return '<div class="spread"><h2>'+title+'</h2>'+(item?action('clear','X','Deseleziona'):glyph(tools[tool][0],21))+'</div>'+content+'<p>'+desc+'</p>'+misure+'<div class="cadFields">'+fields+'</div>'+buttons
 }
 export function extent(i,k){
  const a=pointsOf(i).map(p=>p[k]);return Math.max(...a)-Math.min(...a)

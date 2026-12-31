@@ -1,7 +1,11 @@
 // Le annotazioni collegate vengono ricalcolate nel modello. Le unità del
 // testo restano metri e metri quadrati anche cambiando l'unità dell'editor.
 const numero=new Intl.NumberFormat('it-IT',{minimumFractionDigits:2,maximumFractionDigits:2})
-const valore=n=>n>0&&n<.005?'< 0,01':numero.format(n)
+export function valore(n){
+  // Elimina il residuo binario dei raccordi prima dell'arrotondamento a due decimali.
+  const misura=Number(Number(n).toFixed(10))
+  return n>0&&misura<.005?'< 0,01':numero.format(misura)
+}
 export function formatoMisura({area,grossArea,perimeter}){
   const superficie=grossArea>area?
     'Area netta '+valore(area)+' m²\nVuoto per pieno '+valore(grossArea)+' m²':

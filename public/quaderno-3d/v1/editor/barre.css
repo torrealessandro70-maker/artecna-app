@@ -1,0 +1,141 @@
+/* Le prese restano separate dal trascinamento degli strumenti personalizzati. */
+#cadBarre { min-height:36px; gap:7px; padding:6px 11px; font-size:14px; font-weight:650 }
+#top:has(+ #studio[hidden]) #cadBarre { display:none }
+#studio [data-bar-grip], #studio .cadRibbon [data-bar-grip] {
+  flex:0 0 16px; width:16px; min-width:16px; min-height:30px; height:32px;
+  padding:0; color:#728ca5; cursor:grab; touch-action:none; user-select:none;
+}
+#studio .cadRibbon [data-bar-grip] svg { width:12px; height:22px; color:inherit }
+#studio .cadActions [data-bar-grip] { color:#b0c9df }
+#studio button[data-bar-grip]:hover { color:#0757af; background:#deedfc }
+#studio .barBinario {
+  grid-column:1; grid-row:3; display:flex; flex-direction:column; min-height:0;
+  background:#fbfcfe;
+}
+#studio .barBinario [data-bar-grip] {
+  width:100%; min-height:19px; height:19px; flex-basis:19px;
+  border-radius:0; border-right:1px solid var(--stroke); background:#eff4f9;
+}
+.barBinario [data-bar-grip] svg { transform:rotate(90deg) }
+.barBinario #cadTools { flex:1; min-height:0 }
+#studio.senzaBinario { --rail:0px; --rail-h:0px }
+#studio.senzaNastro { --tools-h:0px }
+#studio:is(.senzaBinario,.wide) .barBinario, #studio.senzaNastro .cadRibbon { display:none }
+#studio .barraAssente { display:flex; align-items:center; gap:6px }
+#studio .cadRibbon .barraAssente button { flex-direction:row; min-width:0; height:36px; background:#eef4fa; color:#154476 }
+#studio .cadRibbon .barraAssente button svg { width:16px; height:16px }
+#studio .cadCluster:only-child:has([data-act=fit],[data-act=reset]) { margin-left:auto }
+@container (max-width:930px) {
+  #studio .cadCluster [data-bar-grip] { display:none }
+}
+@media (max-width:800px) {
+  #studio .barBinario { display:contents }
+  #studio [data-bar-grip] { display:none }
+  #studio .cadRibbon .barraAssente button { font-size:11px; padding:0 5px }
+  #studio .cadRibbon .barraAssente button svg { display:none }
+}
+@media (max-width:1140px) {
+  #top:has(#disegni3D) .brand b { display:none }
+  #top:has(#disegni3D) .about { gap:5px }
+  #top:has(#disegni3D) #cadBarre span { display:none }
+}
+@media (max-width:740px) {
+  #top #cadBarre { padding-inline:6px }
+  #top #cadBarre span { display:none }
+  #top .about { min-width:0 }
+  #top:has(#disegni3D) .about { gap:1px }
+}
+@media (max-width:482px) {
+  #top:has(#disegni3D) .brand { display:none }
+  #top:has(#disegni3D) .about { width:100%; justify-content:space-between }
+  #top:has(#disegni3D) .about button { padding-inline:4px; min-width:30px; font-size:12px }
+}
+@media (max-width:365px) {
+  #top .brand b { display:none }
+  #top #esci { padding-inline:5px }
+}
+
+/* Finestre interne e pannelli del secondo monitor usano gli stessi comandi. */
+#studio [data-bar-window] {
+  position:fixed; display:flex; flex-direction:column; width:316px; max-width:calc(100vw - 12px);
+  max-height:calc(100dvh - var(--head) - 12px); border:1px solid #aebfd1; border-radius:11px;
+  background:white; box-shadow:0 8px 26px #0e30452e,0 1px 5px #163e5c1c;
+  overflow:hidden; color:#143754; text-align:left;
+}
+#studio [data-bar-window="strumenti"] { width:238px }
+#studio [data-bar-window="zoom"], #studio [data-bar-window="navigazione"] { width:256px }
+#studio [data-bar-window="vista"] { width:345px }
+#studio [data-bar-window="agganci"] { width:358px }
+#studio [data-bar-window="file"] { width:338px }
+#studio [data-bar-window].inMovimento { box-shadow:0 13px 36px #13395640; border-color:#3678b9 }
+#studio [data-bar-window].inMovimento:not([data-aggancio=""]) { box-shadow:0 0 0 3px #f28a36,0 12px 30px #082a5933 }
+#studio [data-bar-window]>header,#studio.barEsterna>header {
+  background:#143b5e; color:white; display:flex; align-items:center; gap:1px; min-height:34px;
+  flex:none; padding:1px 3px;
+}
+#studio [data-bar-window]:not([data-aggancio=""]) [data-bar-cmd=move] svg { color:#ffac59 }
+#studio [data-bar-window]>header button,#studio.barEsterna>header button {
+  color:inherit; justify-content:center; min-height:30px; min-width:30px; padding:0 6px; border-radius:5px
+}
+#studio [data-bar-window]>header [data-bar-cmd=move] {
+  flex:1; justify-content:flex-start; font-size:13px; font-weight:620; gap:8px;
+  cursor:grab; user-select:none; touch-action:none; text-align:left;
+}
+#studio [data-bar-window]>header span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+#studio [data-bar-window] [data-bar-cmd=move]:active { cursor:grabbing }
+#studio [data-bar-window]>header button:hover, #studio.barEsterna>header button:hover { color:white; background:#315a7e }
+#studio .barBody { overflow:auto; overscroll-behavior:contain; min-height:0; scrollbar-width:thin }
+#studio .barBody [data-bar-grip],#studio .barBody .cadDiv { display:none }
+#studio .barBody>div,#studio .barBody #cadTools {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(min(88px,100%),1fr));
+  grid-auto-rows:minmax(48px,auto); grid-template-rows:none; grid-column:auto; width:100%;
+  height:auto; max-height:none; gap:3px; padding:6px; background:#fff; color:#173b5b;
+  border:none; box-shadow:none; align-items:stretch; align-content:start; overflow:visible
+}
+#studio .barBody #cadTools { grid-template-columns:repeat(auto-fit,minmax(min(72px,100%),1fr)) }
+#studio .barBody .cadCluster { grid-template-columns:repeat(auto-fit,minmax(min(74px,100%),1fr)) }
+#studio .barBody button,#studio .barBody #cadTools button,#studio .barBody .cadActions [data-act=saveAs] {
+  min-width:0; width:auto; height:auto; gap:3px; flex-direction:column; justify-content:center;
+  text-align:center; font-size:12px; font-weight:560; border-radius:6px; white-space:normal;
+  line-height:1.16; padding:5px 3px; background:#f6f9fc; color:#1e4263; grid-column:auto
+}
+#studio .barBody button svg,#studio .barBody .cadActions [data-act=saveAs] svg { display:block; height:19px; width:19px; color:#285985 }
+#studio .barBody button span,#studio .barBody #cadTools button span,#studio .barBody .cadActions [data-act=saveAs] span {
+  display:inline; font-size:11px; white-space:normal; overflow-wrap:anywhere; letter-spacing:0; max-width:100%;
+}
+#studio .barBody #cadTools button[data-tool=pan] span:after { content:none }
+#studio .barBody button:hover:not(:disabled),#studio .barBody #cadTools button:hover:not(:disabled) { background:#e6f1ff; color:#0957a7 }
+#studio .barBody button[aria-pressed=true],#studio .barBody #cadTools button[aria-pressed=true] {
+  color:#024b9b; background:#ddecff; box-shadow:inset 0 0 0 1px #8eb6e2
+}
+#studio .barBody [data-act=xray] b { font-size:10px }
+#studio .barBody .cadCluster:has(#cadUnit) { grid-template-columns:repeat(4,1fr); grid-auto-rows:48px }
+#studio .barBody #cadUnit { width:100%; padding:3px; text-align:center; font-size:13px; min-height:34px; background-image:none }
+#studio.barEsterna { background:white; min-height:100dvh; display:block; height:auto }
+#studio.barEsterna>header { position:sticky; top:0; padding:5px 9px; justify-content:space-between; font-size:14px }
+#studio.barEsterna>header button { font-size:12px; background:#325a80 }
+#studio.barEsterna p:not(:empty) { font-size:13px; padding:10px; color:#154674; background:#e9f4fe }
+
+/* Gestione accessibile anche senza trascinamento e sui dispositivi touch. */
+#cadGestioneBarre { width:min(580px,96vw); max-height:92dvh; overflow:auto; border-radius:14px; font-size:14px }
+#cadGestioneBarre header,#cadGestioneBarre footer { display:flex; align-items:center; justify-content:space-between; padding:10px 16px; position:sticky; background:#fff; z-index:1 }
+#cadGestioneBarre header { top:0; border-bottom:1px solid #dde6ef }
+#cadGestioneBarre footer { bottom:0; border-top:1px solid #dde6ef }
+#cadGestioneBarre h2 { font-size:19px }
+#cadGestioneBarre p { margin:9px 16px; font-size:13px; color:#425e78 }
+#cadGestioneBarre .barElenco { margin:12px 14px }
+#cadGestioneBarre [data-bar-id] { display:grid; grid-template-columns:1fr 96px 146px 38px; gap:5px; align-items:center; border-top:1px solid #e3ebf2; padding:6px 0 }
+#cadGestioneBarre strong { font-weight:620; font-size:13px }
+#cadGestioneBarre small { display:block; color:#647b93; font-size:11px; font-weight:500 }
+#cadGestioneBarre button { min-height:36px; min-width:34px; border-radius:7px; color:#1a507f; background:#edf4fa; padding:4px 8px; font-size:13px; gap:6px }
+#cadGestioneBarre button:disabled { background:transparent }
+#cadGestioneBarre button:hover:not(:disabled) { background:#daeafa }
+#cadGestioneBarre [data-bar-cmd=reset] { padding-inline:12px }
+@media(max-width:515px) {
+  #cadGestioneBarre [data-bar-id] { grid-template-columns:minmax(0,1fr) 83px 43px 37px; gap:3px }
+  #cadGestioneBarre [data-bar-cmd=out] span { display:none }
+  #cadGestioneBarre button { padding:3px 4px; font-size:12px; min-height:40px }
+  #cadGestioneBarre strong { font-size:12px; overflow-wrap:anywhere }
+  #cadGestioneBarre [data-bar-cmd=float] svg { display:none }
+}
+@media print { #cadBarre,#studio [data-bar-window],#studio [data-bar-grip] { display:none!important } }
