@@ -57,13 +57,20 @@ for (const [q,d] of [
 test('metadati preservati e classificazioni ricalcolate, non fidate dal client', () => {
   const kb = [{ codice: 'TEST', descrizione: 'Fornitura e posa pavimento con collante', unita_misura: 'mq', prezzo_unitario: 100, fonte: 'Test locale' }]
   const input = api.preparaInputStimeDocumento([voce('Posa pavimento con collante')], kb)
-  const r = input.righe[0].riferimenti[0]
-  assert.equal(r.comprende_fornitura, true); assert.equal(r.sola_posa_non_equivalente, true)
-  assert.equal(r.classificazione, 'solo_informativo'); assert.equal(typeof r.similarity, 'number'); assert(r.avvisi.length)
-  r.classificazione = 'trasferibile'; r.utilizzabile_come_ancoraggio = true
+  // La ricerca locale esclude questa tariffa prima dell'invio. Il validatore
+  // deve riconoscere il conflitto anche se un altro client la invia comunque.
+  assert.equal(input.righe[0].riferimenti.length, 0)
+  input.righe[0].riferimenti = [{ ...ref(kb[0].descrizione, kb[0].unita_misura, kb[0].prezzo_unitario),
+    similarity: 0.85, avvisi: ['Verificare il materiale'], comprende_fornitura: false, sola_posa_non_equivalente: false,
+    solo_informativo_non_trasferibile: false, classificazione: 'trasferibile', utilizzabile_come_ancoraggio: true }]
   const parsed = api.validaInputStimeDocumento(input)
-  assert.equal(parsed.righe[0].riferimenti[0].classificazione, 'solo_informativo')
-  assert.equal(parsed.righe[0].riferimenti[0].utilizzabile_come_ancoraggio, false)
+  const r = parsed.righe[0].riferimenti[0]
+  assert.equal(r.prezzo, 100); assert.equal(r.fonte, 'Test locale')
+  assert.equal(r.similarity, 0.85); assert(r.avvisi.includes('Verificare il materiale'))
+  assert(r.avvisi.some(a => a.includes('non equivale alla sola posa')))
+  assert.equal(r.comprende_fornitura, true); assert.equal(r.sola_posa_non_equivalente, true)
+  assert.equal(r.classificazione, 'solo_informativo'); assert.equal(r.solo_informativo_non_trasferibile, true)
+  assert.equal(r.utilizzabile_come_ancoraggio, false)
 })
 test('trasferibile, comparabile, informativo e incompatibile sono stati distinti', () => {
   const r = riga(voce())

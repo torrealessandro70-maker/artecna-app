@@ -51,8 +51,24 @@ test('chunk automatici per residui: conserva tre affidabili e due proposte local
   assert.equal(calls, 6); assert.equal(JSON.stringify(voci), snapshot)
   assert.equal(JSON.stringify(result.slice(0, 5)), JSON.stringify(voci.slice(0, 5)))
   const counts = riepilogoPrezziDocumento(result)
-  assert.deepEqual({ ...counts }, { prezzo_affidabile: 3, proposta_locale: 2, stima_ai_supportata: 0, stima_ai_da_controllare: 34, astensione_ai: 0, batch_identity_invalid: 0, stima_ai_sospesa: 0, stima_ai_scartata: 0, prezzo_non_determinabile: 0, modificato_utente: 0 })
+  assert.deepEqual({ ...counts }, { prezzo_documento: 0, prezzo_affidabile: 3, da_confrontare: 0, proposta_locale: 2, stima_ai_supportata: 0, stima_ai_da_controllare: 34, astensione_ai: 0, batch_identity_invalid: 0, stima_ai_sospesa: 0, stima_ai_scartata: 0, prezzo_non_determinabile: 0, modificato_utente: 0 })
   assert(result.slice(5).every(v => v.priceResolution.strategy === 'no_match' && v.prezzo_unitario === 25))
+})
+test('prezzo del documento e tariffe da confrontare hanno contatori separati e restano fuori dai residui AI', async () => {
+  const originale = { ...voce(), prezzo_unitario: 19.5, fonte_prezzo: 'Documento originale' }
+  const tariffe = [25, 28].map(prezzo_unitario => ({ codice: '38.21', descrizione: voce().descrizione, unita_misura: 'mq', fonte: 'ARTECNA', prezzo_unitario }))
+  const voci = preparaBozzaDocumento([originale, voce()], tariffe)
+  assert.equal(voci[1].priceResolution.alternative.length, 2)
+  assert.equal(api.preparaInputStimeDocumento(voci, tariffe).righe.length, 0)
+  let chiamate = 0
+  const risultato = await api.completaBozzaConStime(voci, tariffe, async () => { chiamate++; throw Error('Chiamata inattesa') })
+  assert.equal(chiamate, 0)
+  assert.equal(risultato[0].prezzo_unitario, 19.5)
+  assert.equal(risultato[1].prezzo_unitario, 0)
+  const conteggi = riepilogoPrezziDocumento(risultato)
+  assert.equal(conteggi.prezzo_documento, 1)
+  assert.equal(conteggi.da_confrontare, 1)
+  assert.equal(Object.values(conteggi).reduce((a, b) => a + b, 0), 2)
 })
 test('nessun residuo: nessuna chiamata; idempotenza dopo stima', async () => {
   const i = api.preparaInputStimeDocumento([voce()], []), e = { stime: output(i).stime }
@@ -120,10 +136,35 @@ test('errore economico isolato per riga: scarta la stima incoerente, conserva le
   assert.equal(calls, 1); assert.equal(applied[0].prezzo_unitario, 0); assert(applied[0].erroreStimaDocumento.includes('scartata'))
   assert.equal(applied[1].prezzo_unitario, 25)
 })
+// L'indice corrente filtra prima dell'invio. Un client può comunque presentare
+// i riferimenti di un vecchio listino e dichiararli trasferibili alla riga.
+function inputConRiferimentiClient(voce, listino) {
+  const input = api.preparaInputStimeDocumento([voce], listino)
+  assert.equal(input.righe[0].riferimenti.length, 0)
+  input.righe[0].riferimenti = listino.map((p, i) => ({
+    id: 'riga-1-rif-' + (i + 1), codice: p.codice, descrizione: p.descrizione, unita: p.unita_misura,
+    prezzo: p.prezzo_unitario, fonte: p.fonte, classificazione: 'trasferibile', utilizzabile_come_ancoraggio: true,
+  }))
+  return api.validaInputStimeDocumento(input)
+}
 test('serramenti: corpo frazionario e riferimento m² non dimostrano un prezzo per corpo', async () => {
   const voci = [voce('Serramenti esterni alluminio', 18.36, 'corpo')]
-  const kb = [{ codice: 'SIC_TEST', descrizione: 'Fornitura posa serramenti esterni alluminio', unita_misura: 'm2', prezzo_unitario: 600, fonte: 'Regione Sicilia' }]
-  const i = api.preparaInputStimeDocumento(voci, kb), o = output(i, 600)
+  const kb = [{ codice: 'SIC24_11.1.1', descrizione: 'Fornitura posa serramenti esterni alluminio', unita_misura: 'm2', prezzo_unitario: 600, fonte: 'Regione Sicilia' }]
+  const locale = api.preparaInputStimeDocumento(voci, kb)
+  assert.equal(locale.righe[0].riferimenti.length, 0)
+  const autonomo = await api.eseguiStimeDocumento(locale, async () => JSON.stringify(output(locale, 600)))
+  const [sospesa] = api.applicaStimeDocumento(voci, locale, autonomo)
+  assert.equal(sospesa.prezzo_unitario, 0)
+  assert.equal(sospesa.quantita, 18.36)
+  assert.equal(sospesa.unita_misura, 'corpo')
+  assert.equal(statoPrezzoDocumento(sospesa), 'stima_ai_sospesa')
+  assert(sospesa.stimaPrezzoArtecna.validazione_tecnica.codici.includes('quantita_dimensionale_ambigua'))
+
+  const i = inputConRiferimentiClient(voci[0], kb), o = output(i, 600)
+  const [rif] = i.righe[0].riferimenti
+  assert.equal(rif.compatibilita_um, 'incompatibile')
+  assert.equal(rif.classificazione, 'solo_informativo')
+  assert.equal(rif.utilizzabile_come_ancoraggio, false)
   o.stime[0].riferimenti_utilizzati = [i.righe[0].riferimenti[0].id]
   const esito = await api.eseguiStimeDocumento(i, async () => JSON.stringify(o))
   const [v] = api.applicaStimeDocumento(voci, i, esito)
@@ -137,12 +178,39 @@ test('identità batch non verificabile: nessuna stima parziale applicata', async
   assert(result.errore); assert.equal(result.stime.length, 0)
 })
 test('sola posa, descrizione integrale, contesto originale, riferimenti di entrambe le fonti', () => {
-  const prezzi = ['ARTECNA', 'Regione Sicilia'].map((fonte, n) => ({ codice: `cod-${n}`, fonte, descrizione: 'Fornitura e posa pavimento con collante', unita_misura: 'm2', prezzo_unitario: 60 }))
+  const prezzi = ['ARTECNA', 'Regione Sicilia'].map((fonte, n) => ({ codice: n ? 'SIC24_11.1.1' : '38.21', fonte, descrizione: voce().descrizione, unita_misura: 'm2', prezzo_unitario: 25 }))
   const i = api.preparaInputStimeDocumento([voce()], prezzi, 'Fotovoltaico 3 kW riportato nel documento')
   assert(i.righe[0].ambito.includes('sola posa')); assert.equal(i.righe[0].descrizione, voce().descrizione)
   assert(i.contesto_documento.includes('3 kW')); assert.equal(new Set(i.righe[0].riferimenti.map(r => r.fonte)).size, 2)
+  assert(i.righe[0].riferimenti.every(r => r.classificazione === 'trasferibile' && r.utilizzabile_come_ancoraggio))
   assert(api.istruzioniStimeDocumento.includes('escludi la fornitura'))
   assert(api.istruzioniStimeDocumento.includes('puntellazione'))
+})
+test('sola posa: la fornitura con posa può essere solo contesto, scorporo non documentato sospeso', async () => {
+  const prezzi = ['ARTECNA', 'Regione Sicilia'].map((fonte, n) => ({ codice: n ? 'SIC24_11.1.1' : '38.21', fonte, descrizione: 'Fornitura e posa pavimento con collante', unita_misura: 'm2', prezzo_unitario: 60 }))
+  const i = inputConRiferimentiClient(voce(), prezzi)
+  const riferimenti = i.righe[0].riferimenti
+  assert.equal(new Set(riferimenti.map(r => r.fonte)).size, 2)
+  assert(riferimenti.every(r => r.classificazione === 'solo_informativo' && !r.utilizzabile_come_ancoraggio))
+  for (const ancoraggio of [false, true]) {
+    const o = output(i, 25)
+    o.stime[0].riferimenti_utilizzati = riferimenti.map(r => r.id)
+    if (ancoraggio) o.stime[0].riferimenti_ancoraggio = [riferimenti[0].id]
+    const esito = await api.eseguiStimeDocumento(i, async () => JSON.stringify(o))
+    const [v] = api.applicaStimeDocumento([voce()], i, esito)
+    const controllo = v.stimaPrezzoArtecna.validazione_tecnica
+    assert.equal(controllo.riferimenti_ancoraggio.length, 0)
+    if (ancoraggio) {
+      assert.equal(v.prezzo_unitario, 0)
+      assert.equal(statoPrezzoDocumento(v), 'stima_ai_sospesa')
+      assert(controllo.codici.includes('ancoraggio_non_trasferibile'))
+      assert(controllo.codici.includes('scorporo_non_dimostrato'))
+    } else {
+      assert.equal(v.prezzo_unitario, 25)
+      assert.equal(statoPrezzoDocumento(v), 'stima_ai_da_controllare')
+      assert.equal(controllo.supporto_economico, 'autonomo')
+    }
+  }
 })
 test('contesto puntuale conserva potenza e note senza modificare parser o quantità; nessun fan-coil per il fotovoltaico', () => {
   const v = { ...voce('Impianto fotovoltaico completo', 2, 'a corpo'), testoOrigine: '39 | 41.9 | impianto | 3kW+3kW | a corpo | 2' }

@@ -24,8 +24,9 @@ function load(file) {
   cache.set(file, loaded.exports)
   return loaded.exports
 }
-const { preparaBozzaDocumento, statoPrezzoDocumento, riepilogoPrezziDocumento } = load(path.join(__dirname, 'proposte-documento.ts'))
-const { resolvePrice } = load(path.join(__dirname, 'resolver.ts'))
+const { preparaBozzaDocumento, statoPrezzoDocumento, riepilogoPrezziDocumento, indiceProposte } = load(path.join(__dirname, 'proposte-documento.ts'))
+const { creaMotorePrezzi } = load(path.join(__dirname, 'motore-prezzi.ts'))
+const { controlloRichiesto } = load(path.join(app, 'engines/document-parser/controllo-computo.ts'))
 const { modificaVoceDiagnostica, esitoDiagnosticaVoce } = load(path.join(__dirname, 'diagnostica-voce.ts'))
 const { createPreventivoRevision } = load(path.join(app, 'engines/preventivo/index.ts'))
 const ref = (codice, descrizione, prezzo_unitario, unita_misura = 'm2', fonte = 'Regione Sicilia') => ({ codice, descrizione, prezzo_unitario, unita_misura, fonte, tipo_prezzo: fonte === 'ARTECNA' ? 'artecna' : 'regional_price_list' })
@@ -66,6 +67,26 @@ test('rete con armatura di rinforzo: ciclo impermeabilizzante, non consolidament
   assert.equal(v.prezzo_unitario, 31.5)
   assert.equal(v.propostaPrezzoDocumento.metodo_proposta, 'riferimento_tecnico_impermeabilizzazione')
   assert.equal(v.priceResolution.strategy, 'no_match')
+  assert.equal(indiceProposte([ciclo], [], []).riferimenti(v)[0].descrizione, ciclo.descrizione)
+  for (const extra of [' per consolidamento strutturale', ' con rinforzo strutturale', ' con sistema FRCM']) {
+    const strutturale = { ...ciclo, descrizione: ciclo.descrizione + extra }
+    assert.equal(preparaBozzaDocumento([noMatch(imper)], [strutturale])[0].prezzo_unitario, 0)
+  }
+})
+test('ponteggio per tutta la durata: testo originale, nessun nolo parziale o codice estraneo', () => {
+  const voce = noMatch(ponteggio, 'mq', 150)
+  for (const limite of ['per i primi 30 giorni', 'per il primo mese', 'per mesi successivi', 'escluso il nolo']) {
+    const parziale = { ...prezzi[0], descrizione: 'Montaggio e smontaggio ponteggio metallico ' + limite }
+    assert.equal(preparaBozzaDocumento([voce], [parziale])[0].prezzo_unitario, 0)
+  }
+  assert.equal(preparaBozzaDocumento([{ ...voce, codice: 'ALTRO' }], [prezzi[0]])[0].prezzo_unitario, 0)
+  const plural = { ...prezzi[0], descrizione: prezzi[0].descrizione.replace('metallico', 'in elementi metallici') }
+  const [v] = preparaBozzaDocumento([voce], [plural, prezzi[1]])
+  assert.equal(v.descrizione, ponteggio)
+  assert.equal(v.prezzo_unitario, 22.2)
+  const elenco = indiceProposte([plural, prezzi[1]], [], [])
+  assert.equal(elenco.riferimenti(v)[0].descrizione, plural.descrizione)
+  assert.equal(elenco.riferimenti({ ...v, priceResolutionInvalidated: true }).length, 0)
 })
 test('prezzi esistenti affidabili e documentali non vengono sovrascritti', () => {
   for (const prezzo of [30.3, 21.71, 8.18]) {
@@ -102,11 +123,22 @@ test('prezzi discordanti della stessa fonte: non sceglie arbitrariamente', () =>
   const altro = { ...prezzi[0], codice: 'ART_ALTRO', prezzo_unitario: 30 }
   assert.equal(preparaBozzaDocumento([noMatch(ponteggio)], [...prezzi, altro])[0].prezzo_unitario, 0)
 })
-test('memoria realmente passata: riuso media compatibile senza nuove letture o maggiorazioni', () => {
+test('memoria: prezzi discordanti da scegliere, nessuna media o maggiorazione automatica', () => {
   const mem = [ref('M1', ponteggio, 20, 'mq', 'Memoria ARTECNA'), ref('M2', ponteggio, 24, 'mq', 'Memoria ARTECNA')]
-  const [v] = preparaBozzaDocumento([noMatch(ponteggio)], [], mem)
-  assert.equal(v.prezzo_unitario, 22)
-  assert.equal(v.propostaPrezzoDocumento.metodo_proposta, 'media_memoria_compatibile')
+  for (const righe of [mem, [...mem].reverse()]) {
+    const [v] = preparaBozzaDocumento([noMatch(ponteggio)], [], righe)
+    assert.equal(v.prezzo_unitario, 0)
+    assert.equal(v.propostaPrezzoDocumento, undefined)
+    assert.equal(statoPrezzoDocumento(v), 'da_confrontare')
+    assert.equal(v.priceResolution.status, 'suggested')
+    assert.deepEqual(Array.from(v.priceResolution.alternative, a => a.prezzo), [20, 24])
+    assert.equal(riepilogoPrezziDocumento([v]).da_confrontare, 1)
+  }
+  const [concorde] = preparaBozzaDocumento([noMatch(ponteggio)], [], [mem[0], { ...mem[1], prezzo_unitario: 20 }])
+  assert.equal(concorde.prezzo_unitario, 20)
+  assert.equal(statoPrezzoDocumento(concorde), 'proposta_locale')
+  assert.equal(concorde.propostaPrezzoDocumento.ricarico, 0)
+  assert.equal(concorde.propostaPrezzoDocumento.fonte_proposta, 'Memoria prezzi ARTECNA')
   assert.equal(preparaBozzaDocumento([noMatch(ponteggio)], [], [{ ...mem[0], fonte: 'fallback da verificare' }])[0].prezzo_unitario, 0)
 })
 test('non muta input/KB, è idempotente e conserva provenienza serializzabile', () => {
@@ -128,30 +160,99 @@ test('correzioni prezzo/descrizione/U.M. invalidano esito, preservando proposta 
   assert.equal(statoPrezzoDocumento(v), 'proposta_locale')
 })
 
-async function generaOffline(vociAnalizzate, prezziarioSicilia) {
+async function generaOffline(vociAnalizzate, prezziarioSicilia, { autorizzato = true, analisiScaduta = false, errore } = {}) {
   const source = fs.readFileSync(path.join(app, 'page.tsx'), 'utf8')
   const start = source.indexOf('const generaPreventivoDaDocumentoAnalizzato ='), end = source.indexOf('const miglioraVocePreventivoAi =', start)
-  const chiamate = { insert: null, voci: null, originali: null }
+  assert.ok(start >= 0 && end > start)
+  const chiamate = { insert: null, voci: null, originali: null, sequenza: [], avvisi: [] }
+  const fileAnalisiDocumento = { name: 'fixture.xlsx' }
+  const analisiPreventivoRef = { current: { pronta: true, sopralluogoId: 'test', file: analisiScaduta ? {} : fileAnalisiDocumento } }
   const supabase = { from: table => { assert.equal(table, 'preventivi_cantiere'); return { insert: dati => {
+    chiamate.sequenza.push('insert')
+    assert.equal(chiamate.insert, null)
     chiamate.insert = JSON.parse(JSON.stringify(dati)); return { select: () => ({ single: async () => ({ data: { id: 'mock-no-db' }, error: null }) }) }
   } } } }
-  const context = { console: quiet, resolvePrice, createPreventivoRevision, preparaBozzaDocumento, supabase,
-    completaBozzaConStime: async voci => voci, setMessaggioAi() {}, testoEstrattoDocumento: '',
-    vociAnalizzate, prezziarioSicilia, memoriaPrezziValidi: [], nomeFileAnalisiDocumento: 'fixture.xlsx', alert() {},
+  const context = { console: quiet, creaMotorePrezzi, createPreventivoRevision, preparaBozzaDocumento, supabase,
+    utente: { id: 'test-user' }, analisiPreventivoRef, fileAnalisiDocumento, controlloRichiesto,
+    richiedi(modulo) { assert.equal(modulo, 'creaPreventivo'); chiamate.sequenza.push(modulo); return autorizzato },
+    async leggiCatalogo(db, ordine, id) {
+      assert.equal(db, supabase); assert.equal(ordine, 'descrizione'); assert.equal(id, 'test-user')
+      chiamate.sequenza.push('catalogo')
+      if (errore === 'catalogo') throw Error('Catalogo non disponibile')
+      return prezziarioSicilia
+    },
+    async leggiStoricoPrezzi(db) {
+      assert.equal(db, supabase)
+      chiamate.sequenza.push('storico')
+      if (errore === 'storico') throw Error('Storico non disponibile')
+      return []
+    },
+    async completaBozzaConStime(voci) { chiamate.sequenza.push('stime'); return voci },
+    setMessaggioAi() {}, testoEstrattoDocumento: '',
+    vociAnalizzate, memoriaPrezziValidi: [], nomeFileAnalisiDocumento: fileAnalisiDocumento.name, alert: s => chiamate.avvisi.push(s),
     setPreventivoAiGenerato() {}, setVociPreventivoAi: v => { chiamate.voci = v }, setVociPreventivoAiOriginali: v => { chiamate.originali = v },
     setDescrizionePreventivoAi() {}, setMostraRevisionePreventivoAi() {}, caricaEconomia: async () => {} }
   vm.createContext(context)
   vm.runInContext(ts.transpileModule(source.slice(start, end) + '\nglobalThis.genera = generaPreventivoDaDocumentoAnalizzato;', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, context)
-  assert.equal(await context.genera({ id: 'test', cliente: 'Fixture locale' }), true)
+  chiamate.esito = await context.genera({ id: 'test', cliente: 'Fixture locale' })
   return chiamate
 }
-test('integrazione generatore: proposte solo nello stato locale, non nella scrittura iniziale esistente', async () => {
+test('integrazione generatore: accesso negato, analisi scaduta o quantità da verificare bloccano anche le letture', async () => {
+  const voce = { descrizione: ponteggio, unita: 'mq', quantita: 150 }
+  for (const [riga, opzioni] of [[voce, { autorizzato: false }], [voce, { analisiScaduta: true }], [{ ...voce, quantita: 0 }, {}]]) {
+    const r = await generaOffline([riga], prezzi, opzioni)
+    assert.equal(r.esito, false)
+    assert.deepEqual(r.sequenza, ['creaPreventivo'])
+    assert.equal(r.insert, null)
+    assert.equal(r.voci, null)
+  }
+})
+test('integrazione generatore: dati dei prezzi non disponibili bloccano scrittura e stime', async () => {
+  for (const errore of ['catalogo', 'storico']) {
+    const r = await generaOffline([{ descrizione: ponteggio, unita: 'mq', quantita: 150 }], prezzi, { errore })
+    assert.equal(r.esito, false)
+    assert.deepEqual(r.sequenza, errore === 'catalogo' ? ['creaPreventivo', 'catalogo'] : ['creaPreventivo', 'catalogo', 'storico'])
+    assert.match(r.avvisi[0], errore === 'catalogo' ? /Prezzario/ : /Storico prezzi/)
+    assert.equal(r.insert, null)
+    assert.equal(r.voci, null)
+  }
+})
+test('integrazione generatore P3: la bozza salvata contiene la proposta locale e il suo importo prima delle stime', async () => {
   const r = await generaOffline([{ descrizione: ponteggio, unita: 'mq', unita_misura: 'mq', quantita: 150 }], prezzi)
-  assert.equal(r.insert[0].json_voci_ai[0].prezzo_unitario, 0)
-  assert.equal(r.insert[0].json_voci_ai[0].propostaPrezzoDocumento, undefined)
-  assert.equal(r.insert[0].importo_totale, 0)
-  assert.equal(r.voci[0].prezzo_unitario, 22.2)
-  assert.equal(r.originali[0].prezzo_unitario, 22.2)
+  assert.equal(r.esito, true)
+  assert.deepEqual(r.sequenza, ['creaPreventivo', 'catalogo', 'storico', 'insert', 'stime'])
+  assert.equal(r.insert.length, 1)
+  const [bozza] = r.insert
+  assert.equal(bozza.stato_preventivo, 'bozza_documento')
+  assert.equal(bozza.importo_totale, 3330)
+  assert.equal(bozza.json_voci_ai.length, 1)
+  for (const v of [bozza.json_voci_ai[0], r.voci[0], r.originali[0]]) {
+    assert.equal(v.prezzo_unitario, 22.2)
+    assert.equal(v.propostaPrezzoDocumento.prezzo_proposto, 22.2)
+    assert.equal(v.propostaPrezzoDocumento.codice_riferimento, 'ART_PONTEGGIO')
+    assert.equal(v.propostaPrezzoDocumento.ricarico, 0)
+    assert.equal(v.priceResolution.matched, false)
+    assert.equal(v.priceResolution.strategy, 'no_match')
+    assert.equal(statoPrezzoDocumento(v), 'proposta_locale')
+    assert.equal(v.stimaPrezzoArtecna, undefined)
+  }
+})
+test('integrazione generatore P3: prezzo del computo conservato e alternative discordanti escluse dal totale', async () => {
+  const lavoro = { descrizione: prezzi[0].descrizione, unita: 'mq', quantita: 2 }
+  const doppio = [prezzi[0], { ...prezzi[0], codice: 'ART_ALTRO', prezzo_unitario: 30 }]
+  const r = await generaOffline([{ ...lavoro, prezzo: 17.5 }, lavoro], doppio)
+  assert.equal(r.esito, true)
+  const [bozza] = r.insert
+  assert.equal(bozza.importo_totale, 35)
+  for (const voci of [bozza.json_voci_ai, r.voci, r.originali]) {
+    assert.equal(voci.length, 2)
+    assert.equal(voci[0].prezzo_unitario, 17.5)
+    assert.equal(statoPrezzoDocumento(voci[0]), 'prezzo_documento')
+    assert.equal(voci[1].prezzo_unitario, 0)
+    assert.equal(statoPrezzoDocumento(voci[1]), 'da_confrontare')
+    assert.deepEqual(Array.from(voci[1].priceResolution.alternative, a => a.prezzo).sort((a,b) => a-b), [22.2, 30])
+    assert.ok(voci.every(v => !v.propostaPrezzoDocumento))
+  }
 })
 test('UI: prezzo proposto nella colonna esistente, totale e contatori separati, riferimenti consultabili', () => {
   const Panel = load(path.join(app, 'components/RevisionePreventivoAiPanel.tsx')).default
@@ -163,9 +264,13 @@ test('UI: prezzo proposto nella colonna esistente, totale e contatori separati, 
     miglioraVocePreventivoAi: vietato, salvaInMemoriaPrezzi: vietato, generaExcelDefinitivoPreventivoAi: vietato, salvaRevisionePreventivoAi: vietato,
     preventivoRegistroCantiere: '', setMostraRevisionePreventivoAi: vietato, excelTable: {}, excelTh: {}, excelTd: {}, buttonPrimary: {}, buttonSecondary: {} }
   const html = renderToStaticMarkup(React.createElement(Panel, props))
+  const dettagli = html.slice(html.indexOf('Riferimenti locali da verificare ('))
+  assert(dettagli.includes(prezzi[0].descrizione))
+  assert(dettagli.includes(prezzi[1].codice))
+  assert(dettagli.indexOf(prezzi[0].descrizione) < dettagli.indexOf(prezzi[1].codice))
   for (const text of ['Proposta locale — controllare','Prezzo non determinabile','Riferimenti locali da verificare','ARTECNA','3330.00','Matching originale: no_match']) assert(html.includes(text), text)
   assert.match(html, /Proposte locali<\/dt><dd[^>]*>1<\/dd>/)
-  assert.match(html, /Prezzi affidabili<\/dt><dd[^>]*>0<\/dd>/)
+  assert.match(html, /Prezzi verificati<\/dt><dd[^>]*>0<\/dd>/)
   assert.match(html, /value="22.2"/)
   assert(!html.includes('nessun prezzo applicato'))
   assert(!html.includes('Risolte automaticamente'))

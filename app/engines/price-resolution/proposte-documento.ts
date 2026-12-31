@@ -3,7 +3,7 @@ import { normalizePriceDescription, tokenizePriceDescription } from './normalize
 import { analizzaAmbitoPrezzoSic24, confrontaDescrizioniEdilizie, specializzazioniTecnicheNonRichieste } from './descrizione-semantica'
 import type { AlternativaPrezzo } from './motore-prezzi'
 import { prezzoConRicarico, prezzoListino } from './politica-prezzi'
-import { candidatiLocali, creaIndiceRiferimentiLocali, type OrigineLocale } from './riferimenti-locali'
+import { candidatiLocali, creaIndiceRiferimentiLocali, riferimentiLocaliDaVerificare, type OrigineLocale } from './riferimenti-locali'
 import type { PriceKnowledgeItem, PriceResolutionInput } from './types'
 import type { StimaApplicata } from './stima-documento-ai'
 
@@ -47,7 +47,8 @@ function riferimentoProponibile(query: PriceResolutionInput, item: PriceKnowledg
   const oggetto = c.split(/\b(?:compres[oaie]|esclus[oaie])\b/)[0]
   if (/ponteggi/.test(q)) {
     if (!/^(?:montaggio(?: e smontaggio)?|approntamento)\b.*ponteggi/.test(oggetto)) return null
-    if (/tutto il tempo|durata/.test(q) && /primi 30 giorni|successivi mesi/.test(c)) return null
+    if (/tutto il tempo|durata/.test(q) &&
+        /\b(?:primo mese|mesi successivi|successivi mesi|mensile|al mese|(?:primi )?\d+ (?:giorni|mesi)|(?:esclus[oa]|senza) (?:il )?nolo)\b/.test(c)) return null
     return 'riferimento_tecnico_ponteggio'
   }
   if (/impermeabil/.test(q) && /malta/.test(q) && /rete/.test(q)) {
@@ -68,11 +69,62 @@ function riferimentoProponibile(query: PriceResolutionInput, item: PriceKnowledg
 
 const ordineFonti: OrigineLocale[] = ['storico', 'azienda', 'regionale', 'memoria']
 
+// Solo per la ricerca in bozza. La rete annegata nella malta impermeabilizzante
+// è un accessorio del ciclo. Un rinforzo strutturale resta una lavorazione distinta.
+function testoPerConfronto(testo: string) {
+  if (/\bponteggi[oi]\b/i.test(testo)) return testo.replace(/\bmetallici\b/gi, 'metallico')
+  if (/\bimpermeabilizzazion[ei]\b/i.test(testo) && /\bmalta\b/i.test(testo) &&
+      !/\b(?:consolidament\w*|struttural\w*|frcm)\b/i.test(testo)) {
+    return testo.replace(/\barmatura\s+di\s+rinforzo\s+(?=(?:una\s+)?rete\s+in\s+fibra\s+di\s+vetro\b)/gi, 'armatura ')
+  }
+  return testo
+}
+
+export function indiceProposte(prezzi: readonly PriceKnowledgeItem[], storico: readonly PriceKnowledgeItem[], memoria: readonly PriceKnowledgeItem[]) {
+  let ordinario: ReturnType<typeof creaIndiceRiferimentiLocali> | undefined
+  let tecnico: ReturnType<typeof creaIndiceRiferimentiLocali> | undefined
+  const indiceOrdinario = () => ordinario ??= creaIndiceRiferimentiLocali(prezzi, storico, memoria)
+  const casoTecnico = (testo: string) => /ponteggi/i.test(testo) ||
+    (/impermeabil/i.test(testo) && /malta/i.test(testo) && /rete/i.test(testo))
+  const originali = new Map<PriceKnowledgeItem, PriceKnowledgeItem>()
+  const perRicerca = (fonte: readonly PriceKnowledgeItem[]) => fonte.filter(item => casoTecnico(item.descrizione)).map(item => {
+    const descrizione = testoPerConfronto(item.descrizione)
+    if (descrizione === item.descrizione) return item
+    const copia = { ...item, descrizione }
+    originali.set(copia, item)
+    return copia
+  })
+  function candidati(voce: VoceDocumento) {
+    if (!voce.descrizione || !casoTecnico(voce.descrizione)) return candidatiLocali(voce, indiceOrdinario())
+    tecnico ??= creaIndiceRiferimentiLocali(perRicerca(prezzi), perRicerca(storico), perRicerca(memoria))
+    const descrizione = testoPerConfronto(voce.descrizione)
+    return candidatiLocali({ ...voce, descrizione }, tecnico).map(c => {
+      // Valutazione finale e alternative in interfaccia usano il testo integrale del listino.
+      const item = originali.get(c.item)
+      return item ? { ...c, item, riferimento: { ...c.riferimento, descrizione: item.descrizione } } : c
+    })
+  }
+  function riferimenti(voce: VoceDocumento) {
+    const proposta = voce.propostaPrezzoDocumento
+    if (!proposta?.metodo_proposta?.startsWith('riferimento_tecnico_')) {
+      return riferimentiLocaliDaVerificare(voce, indiceOrdinario())
+    }
+    // Anche quando il testo della tariffa a tempo è più simile, mostra prima
+    // la voce effettivamente proposta, se ancora presente nel listino.
+    const elenco = candidati(voce).map(c => c.riferimento)
+    const i = elenco.findIndex(r => r.fonte === proposta.fonte_proposta &&
+      r.codice === proposta.codice_riferimento && r.prezzo === (proposta.prezzo_base ?? proposta.prezzo_proposto))
+    if (i > 0) elenco.unshift(...elenco.splice(i, 1))
+    return elenco.slice(0, 5)
+  }
+  return { candidati, riferimenti }
+}
+
 export function preparaBozzaDocumento<T extends VoceDocumento>(
   voci: readonly T[], prezzi: readonly PriceKnowledgeItem[], memoria: readonly PriceKnowledgeItem[] = [],
   storico: readonly PriceKnowledgeItem[] = [],
 ) {
-  let indice: ReturnType<typeof creaIndiceRiferimentiLocali> | undefined
+  let cerca: ReturnType<typeof indiceProposte> | undefined
   return voci.map(voce => {
     const base = { ...voce, bozzaDocumento: true }
     if (voce.priceResolutionInvalidated || voce.propostaPrezzoDocumento || voce.stimaPrezzoArtecna ||
@@ -90,8 +142,8 @@ export function preparaBozzaDocumento<T extends VoceDocumento>(
         voce.priceResolution?.strategy !== 'no_match' || voce.priceResolution.matched !== false ||
         voce.priceResolution.status === 'suggested' || !voce.descrizione || prestazioneComposita(voce.descrizione)) return base
     const query = { descrizione: voce.descrizione, unitaMisura: voce.unita_misura, quantita: voce.quantita }
-    indice ??= creaIndiceRiferimentiLocali(prezzi, storico, memoria)
-    const candidati = candidatiLocali(voce, indice)
+    cerca ??= indiceProposte(prezzi, storico, memoria)
+    const candidati = cerca.candidati(voce)
     for (const origine of ordineFonti) {
       const validi = candidati.flatMap(c => {
         if (c.origine !== origine) return []

@@ -7,8 +7,7 @@ import PulsanteGuida from '../guida/PulsanteGuida'
 import { IconaApp } from '../design/IconaApp'
 import { Fragment, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import RiferimentiLocaliPrezzo from './RiferimentiLocaliPrezzo'
-import { creaIndiceRiferimentiLocali, riferimentiLocaliDaVerificare } from '../engines/price-resolution/riferimenti-locali'
-import { riepilogoPrezziDocumento, statoPrezzoDocumento } from '../engines/price-resolution/proposte-documento'
+import { indiceProposte, riepilogoPrezziDocumento, statoPrezzoDocumento } from '../engines/price-resolution/proposte-documento'
 import RicercaPrezziPreventivo from './RicercaPrezziPreventivo'
 import type { VoceBozza } from '../engines/preventivo-generation/revisione-variante'
 import { confrontaBozza, creaConfrontoBozza } from '../engines/preventivo-generation/doppioni'
@@ -308,10 +307,10 @@ useEffect(() => {
   }
 
   const ripetizioni = useMemo(() => verificaRipetizioni(vociPreventivoAi), [vociPreventivoAi])
-  const indiceRiferimentiLocali = useMemo(() => creaIndiceRiferimentiLocali(prezziRiferimento, storicoRiferimento, memoriaRiferimento),
+  const indiceRiferimentiLocali = useMemo(() => indiceProposte(prezziRiferimento, storicoRiferimento, memoriaRiferimento),
     [prezziRiferimento, storicoRiferimento, memoriaRiferimento])
   const riferimentiLocali = useMemo(() => vociPreventivoAi.map(voce =>
-    riferimentiLocaliDaVerificare(voce, indiceRiferimentiLocali)), [vociPreventivoAi, indiceRiferimentiLocali])
+    indiceRiferimentiLocali.riferimenti(voce)), [vociPreventivoAi, indiceRiferimentiLocali])
   const vociConRiferimenti = riferimentiLocali.filter(r => r.length > 0).length
 
   const esitoCalcolo = calcolatrice
