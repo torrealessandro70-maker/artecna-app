@@ -2,6 +2,7 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { IconaApp } from '../design/IconaApp'
+import DettaturaNote from './DettaturaNote'
 import {
   nuovoIntervento, prezzoMateriale, valoriIntervento,
   type Intervento, type Materiale, type StatoIntervento,
@@ -117,6 +118,8 @@ function decimale(testo: string, campo: Campo) {
   return /^\d+(?:[.,]\d{1,2})?$/.test(testo.trim()) && n <= (campo === 'ore' ? 9999.99 : 999999999.99) ? n : NaN
 }
 
+const limiteDescrizione = 1000
+
 export function ModuloIntervento({ voce, materiali, clienti, onSalva, onChiudi }: FormProps) {
   const id = useId()
   const [bozza, setBozza] = useState(voce)
@@ -127,6 +130,16 @@ export function ModuloIntervento({ voce, materiali, clienti, onSalva, onChiudi }
   const [invio, setInvio] = useState(false)
   const [errore, setErrore] = useState('')
   const [modificato, setModificato] = useState(false)
+  const [dettatura, setDettatura] = useState(false)
+  const troppoLunga = bozza.descrizione.length > limiteDescrizione
+  function aggiungiFrase(frase: string) {
+    setBozza(prev => {
+      const testo = prev.descrizione
+      return { ...prev, descrizione: testo + (testo && !/\s$/.test(testo) ? ' ' : '') + frase }
+    })
+    setModificato(true)
+    setErrore('')
+  }
   const nuova = !voce.revisione
   const aggiornato = { ...bozza }
   for (const k of chiaviCampo) aggiornato[k] = decimale(testi[k], k)
@@ -141,7 +154,7 @@ export function ModuloIntervento({ voce, materiali, clienti, onSalva, onChiudi }
   async function salva(e: FormEvent) {
     e.preventDefault()
     e.stopPropagation()
-    if (blocco.current || invalidi.length) return
+    if (blocco.current || dettatura || troppoLunga || invalidi.length) return
     if (!bozza.cliente.trim() || !bozza.descrizione.trim() || !bozza.giorno) {
       setErrore('Indica cliente, data e descrizione del lavoro.')
       return
@@ -174,8 +187,15 @@ export function ModuloIntervento({ voce, materiali, clienti, onSalva, onChiudi }
           <option value="da_eseguire">Da eseguire</option><option value="da_fatturare">Eseguito · da fatturare</option>
           <option value="fatturato">Fatturato · da incassare</option><option value="incassato">Incassato</option>
         </select></label>
-        <label className={css.largo}>Descrizione del lavoro<textarea required maxLength={1000} rows={2} value={bozza.descrizione}
-          onChange={e => setBozza({ ...bozza, descrizione: e.target.value })} /></label>
+        <div className={css.largo}>
+          <label>Descrizione del lavoro<textarea required maxLength={limiteDescrizione} rows={3} value={bozza.descrizione}
+            aria-invalid={troppoLunga} aria-describedby={troppoLunga ? id + '-limite' : undefined}
+            onChange={e => setBozza({ ...bozza, descrizione: e.target.value })} /></label>
+          <DettaturaNote key={voce.id} campo="descrizione" className={css.dettatura}
+            disabled={invio || bozza.descrizione.length >= limiteDescrizione}
+            onActiveChange={setDettatura} onText={aggiungiFrase} />
+          {troppoLunga && <p role="alert" id={id + '-limite'}>Il testo dettato è completo. Prima di salvare, riduci la descrizione da {bozza.descrizione.length} a {limiteDescrizione} caratteri.</p>}
+        </div>
         <label>Telefono<input type="tel" maxLength={60} value={bozza.telefono} onChange={e => setBozza({ ...bozza, telefono: e.target.value })} /></label>
         <label>Indirizzo<input maxLength={250} value={bozza.indirizzo} onChange={e => setBozza({ ...bozza, indirizzo: e.target.value })} /></label>
         <label>Riferimento fattura emessa<input maxLength={100} value={bozza.fattura} onChange={e => setBozza({ ...bozza, fattura: e.target.value })} /></label>
@@ -194,7 +214,7 @@ export function ModuloIntervento({ voce, materiali, clienti, onSalva, onChiudi }
     {!invalidi.length && <Conti voce={aggiornato} materiali={materiali} />}
     {errore && <p role="alert">{errore}</p>}
     <div className={css.azioni}>
-      <button type="submit" disabled={invio || !!invalidi.length} data-visual-action="primary"><IconaApp nome="Save" />
+      <button type="submit" disabled={invio || dettatura || troppoLunga || !!invalidi.length} data-visual-action="primary"><IconaApp nome="Save" />
         {invio ? 'Salvataggio…' : riapre ? 'Conferma riapertura' : chiude ? 'Conferma stato e salva' : 'Salva intervento'}
       </button>
     </div>

@@ -10,6 +10,7 @@ import {renderToStaticMarkup as render} from 'react-dom/server'
 const js=buildSync({stdin:{resolveDir:fileURLToPath(new URL('../app',import.meta.url)),contents:`
   export * from './engines/interventi/chiamate'
   export * from './components/InterventiChiamata'
+  export {default as DettaturaNote} from './components/DettaturaNote'
   export {totaliPersonali} from './engines/fatture/spesePersonali'
 `},write:false,bundle:true,platform:'node',format:'cjs',packages:'external',jsx:'automatic',outfile:'interventi.js'})
 const modulo={exports:{}}
@@ -22,6 +23,23 @@ const i={...nuovoIntervento(),cliente:'Cliente demo',numero:'INT-2026-001',revis
 const r={fattura_id:uuid(),riga_id:uuid(),originale:3,totale:23.97,personale:1,origine:'personale',descrizione:'Ricambio demo'}
 const s={...r,tipo:'personale',quota:0,uscita:null}
 const m={...r,id:uuid(),intervento_id:i.id,data:'2026-12-12T12:15:00Z',unita:'PZ',costo:7.99,ricarico:20,quantita:1,annullato:false}
+test('Dettatura nella descrizione di un intervento nuovo o esistente, anche senza servizio vocale',()=>{
+  for(const voce of [nuovoIntervento(),i]){
+    const form=render(h(modulo.exports.ModuloIntervento,{voce,materiali:[],onChiudi(){},onSalva(){}}))
+    assert.match(form,/Descrizione del lavoro<textarea[^>]*maxLength="1000"[^>]*>/i)
+    assert.match(form,/<\/textarea><\/label><div[^>]*><button type="button" data-guida="ho-detta-intervento"[^>]+disabled=""/)
+    assert.equal(form.match(/Detta descrizione/g)?.length,1)
+    assert.match(form,/Dettatura non disponibile.*microfono della tastiera/)
+    assert.doesNotMatch(form,/Detta note/)
+    if(voce.revisione) assert.match(form,/Riparazione<\/textarea>/)
+  }
+})
+test('Nelle Attività rimangono il pulsante e la guida per le note',()=>{
+  const note=render(h(modulo.exports.DettaturaNote,{onText(){},onActiveChange(){}}))
+  assert.match(note,/data-guida="at-detta"/)
+  assert.match(note,/Detta note/)
+  assert.doesNotMatch(note,/Detta descrizione/)
+})
 test('Trasferimento parziale personale, seconda chiamata, annullamento e ripristino delle quote',()=>{
   const secondo={...m,id:uuid(),intervento_id:uuid(),quantita:2,costo:15.98}
   const residuo=movimenti=>residuoPersonale(s,perRiga(movimenti).get(r.riga_id))

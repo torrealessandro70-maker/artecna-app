@@ -55,6 +55,9 @@
 .campi, .importi { display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit,minmax(min(100%,14rem),1fr)); }
 .importi { grid-template-columns: repeat(auto-fit,minmax(min(100%,10rem),1fr)); }
 .largo { grid-column: 1 / -1; }
+.dettatura { display: flex; align-items: center; gap: .4rem .8rem; margin-block: .45rem; }
+.dettatura small { color: var(--ao-muted); font-size: .85rem; }
+.dettatura button[aria-pressed=true] { color: var(--ao-negative); background: var(--ao-negative-bg); border-color: currentColor; }
 .nota, .area dt { font-size: .875rem; color: var(--ao-muted); font-weight: 400; }
 .area dd { font-weight: 700; }
 .area [role=alert], .avviso, .conferma { border-radius: var(--ao-radius-small); padding: .7rem; }

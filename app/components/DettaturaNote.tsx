@@ -3,6 +3,8 @@ import { Mic, Square } from 'lucide-react'
 
 type Props = {
   disabled?: boolean
+  campo?: 'note' | 'descrizione'
+  className?: string
   onText: (chunk: string) => void
   onActiveChange: (active: boolean) => void
 }
@@ -38,12 +40,13 @@ const errors: Record<string, string> = {
   'service-not-allowed': 'Il browser ha bloccato la dettatura. Puoi usare il microfono della tastiera.',
   'audio-capture': 'Microfono non disponibile. Controlla se è in uso e riprova.',
   'no-speech': 'Nessuna voce rilevata. Riprova parlando vicino al microfono.',
-  network: 'Servizio vocale non raggiungibile. Controlla la connessione o scrivi nelle note.',
+  network: 'Servizio vocale non raggiungibile. Controlla la connessione o scrivi a mano.',
 }
 const unavailable = 'Dettatura non disponibile. Puoi scrivere o usare il microfono della tastiera.'
-const interrupted = 'Dettatura interrotta. Verifica le note prima di continuare.'
 
-export default function DettaturaNote({ disabled, onText, onActiveChange }: Props) {
+export default function DettaturaNote({ disabled, campo = 'note', className = 'act-row', onText, onActiveChange }: Props) {
+  const campoEsteso = campo === 'descrizione' ? 'la descrizione' : 'le note'
+  const interrupted = 'Dettatura interrotta. Verifica ' + campoEsteso + ' prima di continuare.'
   const available = useSyncExternalStore(subscribe, supported, server)
   const description = useId()
   const session = useRef<{ stop(): void; cancel(): void } | null>(null)
@@ -127,7 +130,7 @@ export default function DettaturaNote({ disabled, onText, onActiveChange }: Prop
       }
     }
     recognition.onerror = event => finish(errors[event?.error] || interrupted, true)
-    recognition.onend = () => finish(received ? 'Testo aggiunto. Controlla le note.' : errors['no-speech'])
+    recognition.onend = () => finish(received ? 'Testo aggiunto. Controlla ' + campoEsteso + '.' : errors['no-speech'])
     setPhase('starting')
     setMessage('Avvio del microfono…')
     onActiveChange(true)
@@ -136,14 +139,14 @@ export default function DettaturaNote({ disabled, onText, onActiveChange }: Prop
   }
 
   return (
-    <div className="act-row" style={{ flexWrap: 'wrap' }}>
-      <button type="button" data-guida="at-detta" onClick={toggle} aria-describedby={description}
+    <div className={className} style={{ flexWrap: 'wrap' }}>
+      <button type="button" data-guida={campo === 'descrizione' ? 'ho-detta-intervento' : 'at-detta'} onClick={toggle} aria-describedby={description}
         aria-pressed={active} disabled={!available || phase === 'stopping' || (!active && disabled)}>
         {active ? <Square aria-hidden="true" /> : <Mic aria-hidden="true" />}
-        {active ? 'Ferma dettatura' : 'Detta note'}
+        {active ? 'Ferma dettatura' : 'Detta ' + campo}
       </button>
       <div id={description} style={{ flex: '1 1 190px' }}>
-        <small role="status">{available ? message : unavailable}</small>
+        <small role="status" style={{ display: 'block' }}>{available ? message : unavailable}</small>
         {available && !active && <small>Il browser può inviare l’audio al servizio di riconoscimento vocale.</small>}
       </div>
     </div>
