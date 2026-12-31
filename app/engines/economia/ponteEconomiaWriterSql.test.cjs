@@ -1,10 +1,10 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test CommonJS eseguiti da Node. */
 // Tutti i dati sono sintetici. PostgreSQL locale isolato, mai Supabase.
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
-const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),net=require('node:net')
-const {randomUUID}=require('node:crypto'),{spawnSync}=require('node:child_process')
-const {PGlite}=require('@electric-sql/pglite'),{Client}=require('pg')
-const production=require('./ponteEconomiaProduction.fixture.json')
+const fs=require('node:fs'),path=require('node:path')
+const {randomUUID}=require('node:crypto')
+const {PGlite}=require('@electric-sql/pglite')
 const root=path.resolve(__dirname,'../../..'),read=n=>fs.readFileSync(path.join(root,'supabase/migrations',n),'utf8')
 const schema=read('20261005_ponte_economia_schema.sql'),sql=read('20261005_ponte_economia_writer.sql')
 // Riusa senza modificarlo il setup certificato del micro-step 3.
@@ -340,50 +340,38 @@ test('Ponte 4: installazione postgres NOSUPERUSER e membership storiche preserva
 })
 
 test('Ponte 4: PostgreSQL reale concorrenza e revisione concorrente',async t=>{
- const bin=path.join(os.tmpdir(),'artecna-postgres-test-runtime/pgsql/bin'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'artecna-ponte-writer-'))
- const port=await new Promise(resolve=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p))})})
- let started=false;const clients=[]
- const run=(exe,args)=>{const r=spawnSync(path.join(bin,exe+'.exe'),args,{encoding:'utf8',windowsHide:true,timeout:30000});assert.equal(r.status,0,r.stderr||r.stdout)}
- const client=async()=>{const c=new Client({host:'127.0.0.1',port,user:'postgres',database:'postgres',connectionTimeoutMillis:5000});clients.push(c);await c.connect();await c.query("SET statement_timeout='15s'");return c}
- try{
-  run('initdb',['-D',dir,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C'])
-  run('pg_ctl',['-D',dir,'-l',path.join(dir,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -F`,'-w','start']);started=true
-  const admin=await client(),db={exec:s=>admin.query(s),query:(s,p)=>admin.query(s,p)}
-  await setup(db);const s=await seed(db),c1=await client(),c2=await client()
-  await t.test('due chiamate simultanee: unica acquisizione, converge senza deadlock',async()=>{
-   const results=await Promise.all([call({query:(s,p)=>c1.query(s,p)},s),call({query:(s,p)=>c2.query(s,p)},s)])
-   assert.equal(results[0].variante_id,results[1].variante_id);assert.equal(results[0].variante_sorgente_id,results[1].variante_sorgente_id)
-   assert.deepEqual(results.map(x=>x.riutilizzata).sort(),[false,true])
-   const persisted=await counts(db,s)
-   assert.equal(persisted.varianti,2) // Una bozza fixture preesistente + una sola nuova Variante.
-   assert.equal(persisted.sorgenti,1);assert.equal(persisted.righe,2)
-  })
-  await t.test('modifica prima del lock: PT409 senza acquisizione',async()=>{
-   const x=await seed(db)
-   await c1.query('BEGIN');await c1.query('SELECT id FROM cantieri WHERE id=$1 FOR UPDATE',[x.c])
-   await c1.query('UPDATE economia_raccolte SET revisione=1 WHERE id=$1',[x.r])
-   const pending=call({query:(s,p)=>c2.query(s,p)},x).then(()=>null,e=>e)
-   await c1.query('COMMIT');assert.equal((await pending).code,'PT409');assert.equal((await counts(db,x)).sorgenti,0)
-  })
-  await t.test('risposta persa: stessa identita dopo COMMIT e nessun DML',async()=>{
-   const before=await counts(db,s);const result=await call(db,s);assert.equal(result.riutilizzata,true);assert.deepEqual(await counts(db,s),before)
-  })
-  await t.test('guardia aggiornata: storico senza nuovi lock, Economia protetta',async()=>{
-   const x=await seed(db)
-   await admin.query('ALTER TABLE variante_lavorazioni DISABLE TRIGGER guardia_variante_lavorazioni')
-   await c1.query('BEGIN');await c1.query('SELECT id FROM varianti_cantiere WHERE id=$1 FOR NO KEY UPDATE',[x.v])
-   await c2.query("SET lock_timeout='150ms'; SET statement_timeout='5s'")
-   await reject(()=>c2.query('SELECT id FROM varianti_cantiere WHERE id=$1 FOR UPDATE',[x.v]),'55P03')
-   const [row]=(await c2.query("INSERT INTO variante_lavorazioni(variante_id,numero_riga,operazione,descrizione,quantita_delta,prezzo_unitario,delta_contratto) VALUES($1,1,'nuova','Storica',1,1,1) RETURNING id",[x.v])).rows
-   await c2.query("UPDATE variante_lavorazioni SET descrizione='Storica aggiornata' WHERE id=$1",[row.id]);await c2.query('DELETE FROM variante_lavorazioni WHERE id=$1',[row.id])
-   const [file]=(await c2.query("INSERT INTO variante_sorgenti(variante_id,tipo,titolo,nome_file,formato,snapshot) VALUES($1,'file','File','x','excel','{}') RETURNING id",[x.v])).rows
-   await c2.query('DELETE FROM variante_sorgenti WHERE id=$1',[file.id])
-   await c1.query('ROLLBACK');await admin.query('ALTER TABLE variante_lavorazioni ENABLE TRIGGER guardia_variante_lavorazioni')
-  })
- }finally{
-  for(const c of clients)await c.end().catch(()=>{})
-  if(started)run('pg_ctl',['-D',dir,'-m','immediate','-w','stop'])
-  const target=path.resolve(dir),base=path.resolve(os.tmpdir())+path.sep
-  assert.ok(target.startsWith(base)&&path.basename(target).startsWith('artecna-ponte-writer-'));fs.rmSync(target,{recursive:true,force:true})
- }
+ const { postgresLocale } = await import('../../../tests/support/postgresLocale.mjs')
+ const client = await postgresLocale(t)
+ const admin=await client(),db={exec:s=>admin.query(s),query:(s,p)=>admin.query(s,p)}
+ await setup(db);const s=await seed(db),c1=await client(),c2=await client()
+ await t.test('due chiamate simultanee: unica acquisizione, converge senza deadlock',async()=>{
+  const results=await Promise.all([call({query:(s,p)=>c1.query(s,p)},s),call({query:(s,p)=>c2.query(s,p)},s)])
+  assert.equal(results[0].variante_id,results[1].variante_id);assert.equal(results[0].variante_sorgente_id,results[1].variante_sorgente_id)
+  assert.deepEqual(results.map(x=>x.riutilizzata).sort(),[false,true])
+  const persisted=await counts(db,s)
+  assert.equal(persisted.varianti,2) // Una bozza fixture preesistente + una sola nuova Variante.
+  assert.equal(persisted.sorgenti,1);assert.equal(persisted.righe,2)
+ })
+ await t.test('modifica prima del lock: PT409 senza acquisizione',async()=>{
+  const x=await seed(db)
+  await c1.query('BEGIN');await c1.query('SELECT id FROM cantieri WHERE id=$1 FOR UPDATE',[x.c])
+  await c1.query('UPDATE economia_raccolte SET revisione=1 WHERE id=$1',[x.r])
+  const pending=call({query:(s,p)=>c2.query(s,p)},x).then(()=>null,e=>e)
+  await c1.query('COMMIT');assert.equal((await pending).code,'PT409');assert.equal((await counts(db,x)).sorgenti,0)
+ })
+ await t.test('risposta persa: stessa identita dopo COMMIT e nessun DML',async()=>{
+  const before=await counts(db,s);const result=await call(db,s);assert.equal(result.riutilizzata,true);assert.deepEqual(await counts(db,s),before)
+ })
+ await t.test('guardia aggiornata: storico senza nuovi lock, Economia protetta',async()=>{
+  const x=await seed(db)
+  await admin.query('ALTER TABLE variante_lavorazioni DISABLE TRIGGER guardia_variante_lavorazioni')
+  await c1.query('BEGIN');await c1.query('SELECT id FROM varianti_cantiere WHERE id=$1 FOR NO KEY UPDATE',[x.v])
+  await c2.query("SET lock_timeout='150ms'; SET statement_timeout='5s'")
+  await reject(()=>c2.query('SELECT id FROM varianti_cantiere WHERE id=$1 FOR UPDATE',[x.v]),'55P03')
+  const [row]=(await c2.query("INSERT INTO variante_lavorazioni(variante_id,numero_riga,operazione,descrizione,quantita_delta,prezzo_unitario,delta_contratto) VALUES($1,1,'nuova','Storica',1,1,1) RETURNING id",[x.v])).rows
+  await c2.query("UPDATE variante_lavorazioni SET descrizione='Storica aggiornata' WHERE id=$1",[row.id]);await c2.query('DELETE FROM variante_lavorazioni WHERE id=$1',[row.id])
+  const [file]=(await c2.query("INSERT INTO variante_sorgenti(variante_id,tipo,titolo,nome_file,formato,snapshot) VALUES($1,'file','File','x','excel','{}') RETURNING id",[x.v])).rows
+  await c2.query('DELETE FROM variante_sorgenti WHERE id=$1',[file.id])
+  await c1.query('ROLLBACK');await admin.query('ALTER TABLE variante_lavorazioni ENABLE TRIGGER guardia_variante_lavorazioni')
+ })
 })

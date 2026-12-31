@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test CommonJS eseguiti da Node. */
 // PostgreSQL/PGlite isolato. Nessuna connessione Supabase o dato della Raccolta n.1.
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
@@ -183,67 +184,44 @@ test('Ponte Economia 3: schema Production, CHECK, fail-closed e compatibilita',a
 })
 
 test('Guardia Economia selettiva: prova reale dei lock su PostgreSQL locale',async t=>{
-  const os=require('node:os'),net=require('node:net'),{spawnSync}=require('node:child_process')
-  const {Client}=require('pg')
-  const bin=path.join(os.tmpdir(),'artecna-postgres-test-runtime/pgsql/bin')
-  if(!fs.existsSync(path.join(bin,'initdb.exe')))throw new Error('Runtime PostgreSQL locale richiesto')
-  const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'artecna-ponte-lock-'))
-  const port=await new Promise((resolve,reject)=>{
-    const server=net.createServer();server.on('error',reject)
-    server.listen(0,'127.0.0.1',()=>{const p=server.address().port;server.close(()=>resolve(p))})
+  const { postgresLocale } = await import('../../../tests/support/postgresLocale.mjs')
+  const connect = await postgresLocale(t)
+  const admin=await connect(),locker=await connect(),worker=await connect()
+  const db={exec:s=>admin.query(s),query:(s,p)=>admin.query(s,p)}
+  await fixture(db);const s=await seed(db);await db.exec(sql)
+  // Solo nella fixture: isola la guardia nuova. Quella storica esegue gia
+  // FOR UPDATE sulle lavorazioni e viene verificata attiva dagli altri test.
+  await db.exec('ALTER TABLE variante_lavorazioni DISABLE TRIGGER guardia_variante_lavorazioni')
+  await worker.query("SET lock_timeout='150ms'; SET statement_timeout='5s'")
+  await locker.query('BEGIN')
+  await locker.query('SELECT id FROM varianti_cantiere WHERE id=$1 FOR NO KEY UPDATE',[s.v])
+  await t.test('controllo positivo: FOR UPDATE bloccato; FK KEY SHARE compatibile',async()=>{
+    await assert.rejects(()=>worker.query('SELECT id FROM varianti_cantiere WHERE id=$1 FOR UPDATE',[s.v]),e=>e.code==='55P03')
+    assert.equal((await worker.query('SELECT id FROM varianti_cantiere WHERE id=$1 FOR KEY SHARE',[s.v])).rows.length,1)
   })
-  const clients=[];let started=false
-  const ctl=(exe,args)=>{
-    const r=spawnSync(path.join(bin,exe),args,{encoding:'utf8',windowsHide:true,timeout:30000})
-    if(r.status!==0)throw new Error(`Runtime locale ${exe} non avviabile: ${r.error?.message||r.stderr}`)
-  }
-  const connect=async()=>{const c=new Client({host:'127.0.0.1',port,user:'postgres',database:'postgres',connectionTimeoutMillis:5000});await c.connect();clients.push(c);return c}
-  try{
-    ctl('initdb.exe',['-D',scratch,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C'])
-    ctl('pg_ctl.exe',['-D',scratch,'-l',path.join(scratch,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -F`,'-w','start']);started=true
-    const admin=await connect(),locker=await connect(),worker=await connect()
-    const db={exec:s=>admin.query(s),query:(s,p)=>admin.query(s,p)}
-    await fixture(db);const s=await seed(db);await db.exec(sql)
-    // Solo nella fixture: isola la guardia nuova. Quella storica esegue gia
-    // FOR UPDATE sulle lavorazioni e viene verificata attiva dagli altri test.
-    await db.exec('ALTER TABLE variante_lavorazioni DISABLE TRIGGER guardia_variante_lavorazioni')
-    await worker.query("SET lock_timeout='150ms'; SET statement_timeout='5s'")
-    await locker.query('BEGIN')
-    await locker.query('SELECT id FROM varianti_cantiere WHERE id=$1 FOR NO KEY UPDATE',[s.v])
-    await t.test('controllo positivo: FOR UPDATE bloccato; FK KEY SHARE compatibile',async()=>{
-      await assert.rejects(()=>worker.query('SELECT id FROM varianti_cantiere WHERE id=$1 FOR UPDATE',[s.v]),e=>e.code==='55P03')
-      assert.equal((await worker.query('SELECT id FROM varianti_cantiere WHERE id=$1 FOR KEY SHARE',[s.v])).rows.length,1)
-    })
-    let workId,fileId
-    await t.test('INSERT manuale normale: nessun nuovo lock Economia',async()=>{
-      workId=(await worker.query("INSERT INTO variante_lavorazioni(variante_id,numero_riga,operazione,descrizione,quantita_delta,prezzo_unitario,delta_contratto) VALUES($1,1,'nuova','Fixture',1,10,10) RETURNING id",[s.v])).rows[0].id
-    })
-    await t.test('UPDATE manuale normale: nessun nuovo lock Economia',()=>worker.query("UPDATE variante_lavorazioni SET descrizione='Modificata' WHERE id=$1",[workId]))
-    await t.test('DELETE manuale normale: nessun nuovo lock Economia',()=>worker.query('DELETE FROM variante_lavorazioni WHERE id=$1',[workId]))
-    const workerDb={query:(query,params)=>worker.query(query,params)}
-    await t.test('INSERT file normale: nessun nuovo lock Economia',async()=>{fileId=(await insert(workerDb,file(s.v))).id})
-    await t.test('UPDATE file normale: nessun nuovo lock Economia',()=>worker.query("UPDATE variante_sorgenti SET titolo='Modificato' WHERE id=$1",[fileId]))
-    await t.test('DELETE file normale: nessun nuovo lock Economia',()=>worker.query('DELETE FROM variante_sorgenti WHERE id=$1',[fileId]))
-    await t.test('tipo NULL non Economia: errore storico NOT NULL, nessun nuovo lock',()=>
-      assert.rejects(()=>insert(workerDb,file(s.v,{tipo:null})),e=>e.code==='23502'))
-    await t.test('INSERT/DELETE preventivo storico: nessun nuovo lock Economia',async()=>{
-      const row=await insert(workerDb,{id:randomUUID(),variante_id:s.v,tipo:'preventivo_artecna',titolo:'Fixture',preventivo_sorgente_id:s.p,snapshot:{}})
-      await worker.query('DELETE FROM variante_sorgenti WHERE id=$1',[row.id])
-    })
-    await t.test('dominio Economia coinvolto: il nuovo lock viene acquisito',async()=>{
-      // Inserimento fixture del proprietario, non un bypass della migration.
-      await ownerFixture(db,()=>insert(db,economy(s)))
-      await assert.rejects(()=>worker.query("INSERT INTO variante_lavorazioni(variante_id,numero_riga,operazione,descrizione,quantita_delta,prezzo_unitario,delta_contratto) VALUES($1,1,'nuova','Fixture',1,10,10)",[s.v]),e=>e.code==='55P03')
-    })
-    await locker.query('ROLLBACK')
-    await db.exec('ALTER TABLE variante_lavorazioni ENABLE TRIGGER guardia_variante_lavorazioni')
-  }finally{
-    await Promise.allSettled(clients.map(c=>c.end()))
-    if(started)ctl('pg_ctl.exe',['-D',scratch,'-m','immediate','-w','stop'])
-    const resolved=path.resolve(scratch),root=path.resolve(os.tmpdir())+path.sep
-    if(!resolved.startsWith(root)||!path.basename(resolved).startsWith('artecna-ponte-lock-'))throw new Error('Percorso cleanup test inatteso')
-    fs.rmSync(resolved,{recursive:true,force:true})
-  }
+  let workId,fileId
+  await t.test('INSERT manuale normale: nessun nuovo lock Economia',async()=>{
+    workId=(await worker.query("INSERT INTO variante_lavorazioni(variante_id,numero_riga,operazione,descrizione,quantita_delta,prezzo_unitario,delta_contratto) VALUES($1,1,'nuova','Fixture',1,10,10) RETURNING id",[s.v])).rows[0].id
+  })
+  await t.test('UPDATE manuale normale: nessun nuovo lock Economia',()=>worker.query("UPDATE variante_lavorazioni SET descrizione='Modificata' WHERE id=$1",[workId]))
+  await t.test('DELETE manuale normale: nessun nuovo lock Economia',()=>worker.query('DELETE FROM variante_lavorazioni WHERE id=$1',[workId]))
+  const workerDb={query:(query,params)=>worker.query(query,params)}
+  await t.test('INSERT file normale: nessun nuovo lock Economia',async()=>{fileId=(await insert(workerDb,file(s.v))).id})
+  await t.test('UPDATE file normale: nessun nuovo lock Economia',()=>worker.query("UPDATE variante_sorgenti SET titolo='Modificato' WHERE id=$1",[fileId]))
+  await t.test('DELETE file normale: nessun nuovo lock Economia',()=>worker.query('DELETE FROM variante_sorgenti WHERE id=$1',[fileId]))
+  await t.test('tipo NULL non Economia: errore storico NOT NULL, nessun nuovo lock',()=>
+    assert.rejects(()=>insert(workerDb,file(s.v,{tipo:null})),e=>e.code==='23502'))
+  await t.test('INSERT/DELETE preventivo storico: nessun nuovo lock Economia',async()=>{
+    const row=await insert(workerDb,{id:randomUUID(),variante_id:s.v,tipo:'preventivo_artecna',titolo:'Fixture',preventivo_sorgente_id:s.p,snapshot:{}})
+    await worker.query('DELETE FROM variante_sorgenti WHERE id=$1',[row.id])
+  })
+  await t.test('dominio Economia coinvolto: il nuovo lock viene acquisito',async()=>{
+    // Inserimento fixture del proprietario, non un bypass della migration.
+    await ownerFixture(db,()=>insert(db,economy(s)))
+    await assert.rejects(()=>worker.query("INSERT INTO variante_lavorazioni(variante_id,numero_riga,operazione,descrizione,quantita_delta,prezzo_unitario,delta_contratto) VALUES($1,1,'nuova','Fixture',1,10,10)",[s.v]),e=>e.code==='55P03')
+  })
+  await locker.query('ROLLBACK')
+  await db.exec('ALTER TABLE variante_lavorazioni ENABLE TRIGGER guardia_variante_lavorazioni')
 })
 
 test('Ponte Economia 3: preflight e postcheck annullano DDL parziali',async t=>{

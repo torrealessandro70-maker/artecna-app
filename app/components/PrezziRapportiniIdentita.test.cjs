@@ -17,8 +17,17 @@ function loader(extra = {}) {
     file = path.resolve(file)
     if (cache[file]) return cache[file]
     const loadedModule = { exports: {} }; cache[file] = loadedModule.exports
-    const code = ts.transpileModule(fs.readFileSync(file, 'utf8') + suffix, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText
-    vm.runInNewContext(code, { module: loadedModule, exports: loadedModule.exports, console, Error, Set, Map, require: n => extra[n] ?? (n.includes('supabaseClient') ? { supabase: extra.client } : n.startsWith('.') ? load(path.resolve(path.dirname(file), n) + '.ts') : require(n)) })
+    const code = ts.transpileModule(fs.readFileSync(file, 'utf8') + suffix, { fileName: file, compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText
+    function resolveImport(n) {
+      if (Object.hasOwn(extra, n)) return extra[n]
+      if (n.includes('supabaseClient')) return { supabase: extra.client }
+      if (!n.startsWith('.')) return require(n)
+      const base = path.resolve(path.dirname(file), n)
+      const source = [base, base + '.ts', base + '.tsx'].find(p => fs.statSync(p, { throwIfNoEntry: false })?.isFile())
+      if (!source) throw Error(`Modulo locale non trovato: ${n} da ${file}`)
+      return load(source)
+    }
+    vm.runInNewContext(code, { module: loadedModule, exports: loadedModule.exports, console, Error, Set, Map, require: resolveImport })
     return loadedModule.exports
   }
 }
@@ -38,7 +47,7 @@ function harness(righe = rows) {
     assert.equal(name, 'valorizza_manodopera_economia')
     return { error: null, data: { raccolta: { id: R, revisione: p.p_revisione_attesa + 1 }, riga: { id: p.p_riga_id, raccolta_id: R, prezzo_unitario: Number(p.p_prezzo_cliente), prezzo_cliente_confermato_at: '2026-11-01T10:00:00Z' } } }
   } }
-  const jsx = (type, props, key) => ({ type, props, key })
+  const jsx = (type, props, key) => typeof type === 'function' ? type(props) : { type, props, key }
   const Component = loader({ react, 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' }, client })(path.join(root, 'app/components/PrezziRapportiniEconomia.tsx')).default
   const props = { raccolta: { id: R, revisione: 1, stato: 'bozza' }, righe, onRileggi: async () => { reads++ } }
   function render() { index = 0; const tree = Component(props); effects.splice(0).forEach(fn => fn()); return tree }

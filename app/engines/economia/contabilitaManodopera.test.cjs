@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test CommonJS eseguiti da Node. */
 // Eseguire: node --test app/engines/economia/contabilitaManodopera.test.cjs
 // Usa il TypeScript già installato: nessuna dipendenza o modifica a package.json.
 const { test } = require('node:test')
@@ -6,12 +7,14 @@ const fs = require('node:fs')
 const path = require('node:path')
 const vm = require('node:vm')
 const ts = require('typescript')
-const exportsHelper = {}
-vm.runInNewContext(ts.transpileModule(
-  fs.readFileSync(path.join(__dirname, 'contabilitaManodopera.ts'), 'utf8'),
-  { compilerOptions: { target: ts.ScriptTarget.ES2017, module: ts.ModuleKind.CommonJS } }
-).outputText, { exports: exportsHelper })
-const { contabilizzaManodopera, classificaTimbraturaContabile } = exportsHelper
+require('../preventivo-generation/supporto-tsx.cjs')
+const { contabilizzaManodopera, classificaTimbraturaContabile } = require('./contabilitaManodopera')
+const contratti = require('./contrattiAggiornati')
+const { riepilogoContrattiHome } = require('./classificazioneCantieri')
+const React = require('react')
+const { renderToStaticMarkup } = require('react-dom/server')
+const fornitori = require('../../components/CostiFornitoriRettificati')
+const HomeEconomiaGeneraleCard = require('../../components/HomeEconomiaGeneraleCard').default
 const calcola = (rapportini, timbrature, callback = t => t.costoOperativo) =>
   contabilizzaManodopera({ rapportini, timbrature, calcolaCostoOperativoTimbratura: callback })
 
@@ -72,31 +75,53 @@ test('costo salvato numerico stringa preservato; dati invalidi rifiutati', () =>
   assert.throws(() => calcola([], [{ costoOperativo: NaN }]), /Costo manodopera non valido/)
 })
 
-// Esegue le sette espressioni reali della pagina, senza montare React o usare DB.
-// L'estrazione AST evita di copiare nei test le formule e i filtri implementati.
+// Esegue le dichiarazioni della pagina in ordine di origine, senza copiare formule o filtri.
+// La scheda selezionata e la dashboard hanno perimetri distinti per i costi della manodopera.
 const pagina = ts.createSourceFile('page.tsx', fs.readFileSync(path.join(__dirname, '../../page.tsx'), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-const nomiKpi = ['calcoloEconomiaCantiere','storicoGiornaliero','controlloCostiPro','utileRealePerCantiere','calcolaTotaleManodoperaCantiere','dashboardCantieri','storicoUtileCantieri']
-const nomiDerivati = ['totalePreventiviImpresa','totaleCostiImpresa','utileTotaleImpresa','margineMedioImpresa']
+const app = pagina.statements.find(n => ts.isFunctionDeclaration(n) && n.name?.text === 'AppAutenticata')
+assert.ok(app?.body, 'Componente AppAutenticata assente')
+const nomiKpi = [
+  'storicoGiornaliero', 'controlloCostiPro', 'utileRealePerCantiere', 'storicoUtileCantieri',
+  'calcolaTotaleManodoperaCantiere', 'totaleCostiCantiere', 'gestioneSchedaEconomia',
+  'dashboardCantieri', 'totaleCostiImpresa', 'riepilogoHomeEconomia',
+]
+const daEstrarre = new Set([...nomiKpi,
+  'costiRegistratiDisponibili', 'cantiereSelezionatoDaId', 'contrattiBase', 'calcolaContratto', 'contrattoEconomia',
+  'occorrenzeNomi', 'esitoCosto', 'inclusoCostoEconomia', 'costiEconomiaAttribuibili',
+  'totaleMaterialiEconomia', 'totaleAttrezziEconomia', 'totaleVociAnalizzate', 'totaleManodoperaCantiere',
+  'riepilogoContratti', 'commercialiHome', 'statoContrattiImpresa',
+])
 const dichiarazioni = new Map()
-function raccogli(nodo) {
-  if (ts.isVariableDeclaration(nodo) && ts.isIdentifier(nodo.name) && [...nomiKpi,...nomiDerivati].includes(nodo.name.text)) {
-    assert(!dichiarazioni.has(nodo.name.text), 'Dichiarazione KPI ambigua')
+for (const istruzione of app.body.statements.filter(ts.isVariableStatement)) {
+  for (const nodo of istruzione.declarationList.declarations) {
+    if (!ts.isIdentifier(nodo.name) || !daEstrarre.has(nodo.name.text)) continue
+    assert(!dichiarazioni.has(nodo.name.text), 'Dichiarazione KPI ambigua: ' + nodo.name.text)
     dichiarazioni.set(nodo.name.text, 'const ' + nodo.getText(pagina) + ';')
   }
-  ts.forEachChild(nodo, raccogli)
 }
-raccogli(pagina)
-for (const nome of [...nomiKpi,...nomiDerivati]) assert(dichiarazioni.has(nome), 'KPI assente: ' + nome)
-const codiceKpi = ts.transpileModule([...nomiKpi,...nomiDerivati].map(n => dichiarazioni.get(n)).join('\n') +
-  '\nglobalThis.kpi = {' + [...nomiKpi,...nomiDerivati].join(',') + '};',
-  { compilerOptions: { target: ts.ScriptTarget.ES2017, module: ts.ModuleKind.CommonJS } }).outputText
+for (const nome of daEstrarre) assert(dichiarazioni.has(nome), 'KPI assente: ' + nome)
+const codiceKpi = ts.transpileModule([...dichiarazioni.values()].join('\n') +
+  '\nglobalThis.kpi = {' + nomiKpi.join(',') + '};', {
+  fileName: 'kpi.tsx', compilerOptions: { target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.React },
+}).outputText
+
 function eseguiKpi(rapportini, timbrature, opzioni = {}) {
+  const cantieri = ['A', 'B'].map(nome => ({
+    id: 'c-' + nome, nome, preventivo: 1000, preventivo_contrattuale_id: 'p-' + nome,
+    destinazione_amministrativa: 'cantiere_lavori', fase_lavori: 'in_corso',
+  }))
+  const preventivi = cantieri.map(c => ({ id: c.preventivo_contrattuale_id, cantiere_id: c.id, importo_totale: c.preventivo }))
+  const statiContratti = new Map(preventivi.map(p => [
+    contratti.chiaveContratto({ cantiereId: p.cantiere_id, preventivoId: p.id }),
+    { stato: 'verificato', scomposizione: { totale: 0 } },
+  ]))
   const contesto = {
-    contabilizzaManodopera,
-    cantieri: [{ nome: 'A', preventivo: 1000 }, { nome: 'B', preventivo: 1000 }],
-    rapportini, timbrature, preventivi: [], materialiCantiere: [], attrezziCantiere: [],
+    ...contratti, contabilizzaManodopera, riepilogoContrattiHome,
+    cantieri, preventivi, statiContratti, statoCantieri: 'pronto', cantiereScheda: 'A', cantiereIdScheda: 'c-A',
+    rapportini, timbrature, materialiCantiere: [], attrezziCantiere: [], vociAnalizzate: [], includiVociAnalizzateNeiCosti: false,
+    fontiCosti: { rapportini: true, operai: true, timbrature: true, economia: true },
+    React, HomeEconomiaGeneraleCard, useMemo: calcolo => calcolo(), cardStyle: {}, supabase: null, formatMoney: String,
     calcolaCostoTimbratura: t => t.costoOperativo,
-    parseImporto: v => Number(v || 0),
     economiaDataDa: '', economiaDataA: '', dataDa: '', dataA: '',
     dataStoricoUtile: '2026-09-30', oggi: '2026-09-21',
     ...opzioni,
@@ -114,21 +139,28 @@ for (const [nome, r, t, atteso] of [
 ]) test('KPI reali: '+nome, () => {
   const k = eseguiKpi(r,t)
   assert.equal(k.calcolaTotaleManodoperaCantiere('A'), atteso)
-  assert.equal(k.calcoloEconomiaCantiere('A').costoTotale, atteso)
+  assert.equal(k.totaleCostiCantiere, atteso)
+  assert.equal(k.gestioneSchedaEconomia.utile, 1000-atteso)
   assert.equal(k.controlloCostiPro()[0].costoTotale, atteso)
-  assert.equal(k.dashboardCantieri[0].costi, atteso)
+  assert.equal(k.dashboardCantieri[0].costoTotale, atteso)
   assert.equal(k.storicoGiornaliero()[0].costo, -atteso)
   assert.equal(k.utileRealePerCantiere().A[0].utile, 1000-atteso)
   assert.equal(k.storicoUtileCantieri[0].manodoperaGiorno, atteso)
 })
-test('KPI reali: due cantieri separati e totale impresa sommato una volta', () => {
+test('KPI reali: due cantieri separati e totale impresa sommato una volta', t => {
   const k = eseguiKpi([rapporto(),rapporto('B','2026-09-21',200)], [presenza(100,{rapportino_id:'rap-A'}),presenza(60,{cantiere:'B'})])
   assert.equal(k.calcolaTotaleManodoperaCantiere('A'),100)
   assert.equal(k.calcolaTotaleManodoperaCantiere('B'),260)
-  assert.equal(k.dashboardCantieri[0].costi,100)
-  assert.equal(k.dashboardCantieri[1].costi,260)
+  assert.equal(k.dashboardCantieri[0].costoTotale,100)
+  assert.equal(k.dashboardCantieri[1].costoTotale,260)
   assert.equal(k.totaleCostiImpresa,360)
-  assert.equal(k.utileTotaleImpresa,1640)
+  // L'utile e il margine ora sono calcolati dalla scheda Home. Simula solo la lettura delle rettifiche.
+  t.mock.method(fornitori, 'useCostiFornitori', () => ({ dati: { quote: [], rettifiche: [] }, errore: '' }))
+  const scheda = renderToStaticMarkup(k.riepilogoHomeEconomia)
+  assert.match(scheda, /Totale contratti aggiornati: 2000</)
+  assert.match(scheda, /Totale costi cantieri: 360</)
+  assert.match(scheda, /Utile gestionale: 1640</)
+  assert.match(scheda, /Margine gestionale: 82\.0%</)
 })
 test('KPI reali: storico separato per giorno e limite storico utile', () => {
   const k = eseguiKpi([rapporto()], [presenza(100,{rapportino_id:'rap-1'}),presenza(60,{data:'2026-09-22'})], {dataStoricoUtile:'2026-09-21'})
@@ -143,11 +175,12 @@ test('KPI reali: filtri periodo inclusivi e indipendenti dai totali dashboard', 
   const t = [presenza(500,{data:'2026-09-20'}),presenza(100,{rapportino_id:'rap-1'}),presenza(60,{data:'2026-09-22'}),presenza(400,{data:'2026-09-23'})]
   const k = eseguiKpi(r,t,{economiaDataDa:'2026-09-21',economiaDataA:'2026-09-22',dataDa:'2026-09-21',dataA:'2026-09-22'})
   assert.equal(k.calcolaTotaleManodoperaCantiere('A'),160)
+  assert.equal(k.totaleCostiCantiere,160)
   assert.equal(k.storicoGiornaliero().length,2)
   assert.equal(k.storicoGiornaliero()[0].costo,-100)
   assert.equal(k.storicoGiornaliero()[1].costo,-60)
   assert.equal(k.utileRealePerCantiere().A[1].utile,840)
-  assert.equal(k.dashboardCantieri[0].costi,2760)
+  assert.equal(k.dashboardCantieri[0].costoTotale,2760)
 })
 test('KPI reali: timbrature restano disponibili, legacy non sommata, Economia ignorata', () => {
   const r = Object.freeze([Object.freeze(rapporto())])
@@ -156,6 +189,21 @@ test('KPI reali: timbrature restano disponibili, legacy non sommata, Economia ig
   assert.equal(t.length,2)
   assert.equal(t[0].costoOperativo,100)
   assert.equal(k.calcolaTotaleManodoperaCantiere('A'),100)
-  assert.equal(k.dashboardCantieri[0].costi,100)
+  assert.equal(k.dashboardCantieri[0].costoTotale,100)
   assert.equal(k.totaleCostiImpresa,100)
+})
+
+test('KPI reali: la scheda segue l’ID cantiere anche con il vecchio nome nelle presenze', () => {
+  const k = eseguiKpi([rapporto()], [presenza(60, { cantiere_id: 'c-B' })], { cantiereIdScheda: 'c-B', cantiereScheda: 'B' })
+  assert.equal(k.totaleCostiCantiere, 60)
+  assert.equal(k.dashboardCantieri[0].costoTotale, 100)
+  assert.equal(k.dashboardCantieri[1].costoTotale, 60)
+  assert.equal(k.totaleCostiImpresa, 160)
+})
+
+test('KPI reali: fonti della manodopera non pronte non producono un utile fittizio', () => {
+  const k = eseguiKpi([rapporto()], [], { fontiCosti: { rapportini: true, operai: true, timbrature: false, economia: true } })
+  assert.equal(k.gestioneSchedaEconomia.utile, null)
+  assert.equal(k.dashboardCantieri[0].costoTotale, null)
+  assert.equal(k.totaleCostiImpresa, null)
 })
