@@ -1,4 +1,5 @@
 export const aiutiHome: Record<string, readonly [string, string]> = {
+  'ho-mappa-intervento': ['Apri in Google Maps', 'Inserisci via, civico e comune. Tocca «Apri in Google Maps» o l’indirizzo nella scheda salvata per vedere il percorso. Controlla la destinazione prima di partire.'],
   'ho-detta-intervento': ['Detta descrizione', 'Consenti il microfono, parla in italiano e premi «Ferma dettatura». Le frasi si aggiungono alla descrizione del lavoro. Controlla il testo prima di salvare. Il browser può inviare l’audio al servizio vocale.'],
   'ho-aggiorna': ['Aggiorna fonti', 'Rileggi le fonti economiche della Home. Per sapere quando è terminata la lettura, apri «Fonti, aggiornamento e limiti» in fondo alla pagina.'],
   'ho-personalizza': ['Personalizza Home', 'Scegli quali riquadri e scorciatoie mostrare. Usa le frecce per riordinarli. Il dispositivo salva automaticamente le tue preferenze.'],

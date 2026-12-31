@@ -127,8 +127,19 @@ function Telefono({ numero, inModifica = false }: { numero: string; inModifica?:
   if (!/^(?:\+|00)?\d{3,15}$/.test(destinazione)) {
     return inModifica ? (numero.trim() ? <small className={css.nota}>Inserisci un solo numero per chiamare.</small> : null) : <span>{numero}</span>
   }
-  return <a className={css.telefono} href={'tel:' + destinazione} aria-label={'Chiama ' + numero.trim()}>
+  return <a className={css.collegamento} href={'tel:' + destinazione} aria-label={'Chiama ' + numero.trim()}>
     <IconaApp nome="Phone" /> {inModifica ? 'Chiama' : numero}
+  </a>
+}
+
+function Indicazioni({ indirizzo, inModifica = false }: { indirizzo: string; inModifica?: boolean }) {
+  const destination = indirizzo.trim()
+  if (!destination) return null
+  const parametri = new URLSearchParams({ api: '1', destination })
+  return <a className={css.collegamento} data-guida="ho-mappa-intervento"
+    href={'https://www.google.com/maps/dir/?' + parametri} target="_blank" rel="noopener noreferrer"
+    aria-label={'Apri in Google Maps le indicazioni per ' + destination}>
+    <IconaApp nome="MapPin" /> <span>{inModifica ? 'Apri in Google Maps' : destination}</span>
   </a>
 }
 
@@ -232,12 +243,18 @@ export function ModuloIntervento({ voce, materiali, clienti, addetti, altreSched
             onChange={e => setBozza({ ...bozza, addetto: e.target.value })} /></label>
           {!!addetti?.length && <datalist id={id + '-addetti'}>{addetti.map(nome => <option key={nome} value={nome} />)}</datalist>}
         </div>
-        <div className={css.contatto}>
-          <label>Telefono<input type="tel" maxLength={60} value={bozza.telefono} onChange={e => setBozza({ ...bozza, telefono: e.target.value })} /></label>
-          {!invio && <Telefono numero={bozza.telefono} inModifica />}
+        <div className={css.largo + ' ' + css.campi}>
+          <div className={css.contatto}>
+            <label>Telefono<input type="tel" maxLength={60} value={bozza.telefono} onChange={e => setBozza({ ...bozza, telefono: e.target.value })} /></label>
+            {!invio && <Telefono numero={bozza.telefono} inModifica />}
+          </div>
+          <label>Riferimento fattura emessa<input maxLength={100} value={bozza.fattura} onChange={e => setBozza({ ...bozza, fattura: e.target.value })} /></label>
         </div>
-        <label>Indirizzo<input maxLength={250} value={bozza.indirizzo} onChange={e => setBozza({ ...bozza, indirizzo: e.target.value })} /></label>
-        <label>Riferimento fattura emessa<input maxLength={100} value={bozza.fattura} onChange={e => setBozza({ ...bozza, fattura: e.target.value })} /></label>
+        <div className={css.largo + ' ' + css.contatto}>
+          <label>Indirizzo<input maxLength={250} placeholder="Via, numero civico e comune" value={bozza.indirizzo}
+            onChange={e => setBozza({ ...bozza, indirizzo: e.target.value })} /></label>
+          {!invio && <Indicazioni indirizzo={bozza.indirizzo} inModifica />}
+        </div>
       </div>
       <p className={css.nota}>Stato e riferimento fattura sono promemoria. Il salvataggio non emette fatture e non registra incassi.</p>
       {chiude && <p className={css.avviso}>Con questo stato i materiali saranno bloccati. Verifica prima di avere inserito tutti i materiali della chiamata.</p>}
@@ -323,7 +340,7 @@ function Scheda({ i, materiali, onAgenda, onFatture, onAnnulla, indietro, modifi
       </div>
       {(i.indirizzo || i.telefono) && <div className={css.azioni}>
         {i.telefono && <Telefono numero={i.telefono} />}
-        {i.indirizzo && <span><IconaApp nome="MapPin" /> {i.indirizzo}</span>}
+        <Indicazioni indirizzo={i.indirizzo} />
       </div>}
       <p className={css.testo}>{i.descrizione}</p>
       {i.addetto && <p><b>{i.ruolo === 'tecnico' ? 'Tecnico' : 'Operaio'}</b> · {i.addetto}</p>}

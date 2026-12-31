@@ -113,10 +113,12 @@
 .sintesi { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .contatto { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .45rem; }
 .contatto label { flex: 1 1 9rem; }
-.area .telefono {
+.area .collegamento {
   display: inline-flex; gap: .4rem; align-items: center; padding: .5rem .65rem;
-  min-height: 44px; min-width: 44px; box-sizing: border-box;
+  min-height: 44px; min-width: 44px; max-width: 100%; box-sizing: border-box;
   color: var(--ao-action); background: var(--ao-soft); border: 1px solid currentColor;
   border-radius: var(--ao-radius-small); font-weight: 650; text-decoration: underline;
 }
-.telefono:focus-visible { outline: 2px solid var(--ao-focus); outline-offset: 3px; }
+.collegamento svg { flex: none; }
+.collegamento span { min-width: 0; overflow-wrap: anywhere; }
+.collegamento:focus-visible { outline: 2px solid var(--ao-focus); outline-offset: 3px; }

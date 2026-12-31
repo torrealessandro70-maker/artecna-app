@@ -55,6 +55,34 @@ test('Il telefono apre il numero nel dialer dal modulo e dalla scheda senza chia
     assert.doesNotMatch(render(h(modulo.exports.ModuloIntervento,{...props,voce:{...tecnico,telefono}})),/href="tel:/)
   }
 })
+test('Google Maps riceve solo la destinazione nel modulo e nella scheda salvata',()=>{
+  const indirizzo="Via dell’Unità & Libertà, 15/A + 2 #3, Città di prova"
+  const voce={...tecnico,indirizzo:'  '+indirizzo+'  ',note:'Nota interna'}
+  const props={voce,interventi:[voce],apri:voce.id,materiali:[],onSalva(){},onChiudi(){}}
+  for(const component of [modulo.exports.ModuloIntervento,InterventiChiamata]){
+    const testo=render(h(component,props))
+    const links=testo.match(/<a\b[^>]*data-guida="ho-mappa-intervento"[^>]*>[\s\S]*?<\/a>/g)
+    assert.equal(links?.length,1)
+    const link=links[0].replaceAll('&amp;','&')
+    const url=new URL(link.match(/href="([^"]+)"/)[1])
+    assert.equal(url.origin+url.pathname,'https://www.google.com/maps/dir/')
+    assert.equal(url.hash,'')
+    assert.deepEqual([...url.searchParams],[['api','1'],['destination',indirizzo]])
+    assert.match(link,/target="_blank"/)
+    assert.match(link,/rel="noopener noreferrer"/)
+    assert.ok(link.includes(component===InterventiChiamata ? '>'+indirizzo+'<' : '>Apri in Google Maps<'))
+    assert.equal(testo.match(/href="tel:/g)?.length,1)
+  }
+})
+test('Con indirizzo vuoto o composto solo da spazi il collegamento a Maps è assente',()=>{
+  for(const indirizzo of ['', '  ', '\t\u00a0']){
+    const voce={...i,indirizzo}
+    for(const component of [modulo.exports.ModuloIntervento,InterventiChiamata]){
+      const testo=render(h(component,{voce,interventi:[voce],apri:i.id,materiali:[],onSalva(){},onChiudi(){}}))
+      assert.doesNotMatch(testo,/google\.com\/maps|ho-mappa-intervento/)
+    }
+  }
+})
 test('Registro, filtri, importazione in scheda e collegamento successivo',()=>{
   const props={interventi:[tecnico],materiali:[],onSalva(){},onAnnulla(){},onFatture(){}}
   const registro=render(h(InterventiChiamata,props))
