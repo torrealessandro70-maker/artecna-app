@@ -228,6 +228,31 @@ test('unrelated economic calculators/readers/writers/schema remain unchanged; co
     ['public.quaderno_target_accessibile', 'artecna_notifiche.puo_ricevere_sopralluoghi'])
   assert.doesNotMatch(protezione, /\b(?:GRANT|DROP|DISABLE|MERGE|TRUNCATE TABLE|ALTER FUNCTION|SECURITY DEFINER|CREATE TABLE|INSERT INTO|DELETE FROM)\b/i)
   assert.equal((protezione.match(/ENABLE ROW LEVEL SECURITY/gi) || []).length, 2)
+  // Permessi di impresa e portale. Non sono ammesse modifiche ai registri economici.
+  const accessi = [
+    'supabase/migrations/20270101000100_timbra_privata.sql',
+    'supabase/migrations/20270101000200_portale_legacy_privato.sql',
+    'supabase/migrations/20270101000300_protezione_aziendale.sql',
+  ].map(file => {
+    migrations.add(file)
+    return fs.readFileSync(path.join(root, file), 'utf8')
+  })
+  for (const [i, sql] of accessi.entries()) {
+    assert.match(sql, /SET LOCAL lock_timeout='3s'/)
+    assert.doesNotMatch(sql, /(?:DROP TABLE|DROP FUNCTION|DISABLE ROW LEVEL SECURITY|GRANT ALL|ALTER ROLE|CREATE ROLE|ALTER DEFAULT PRIVILEGES)/i)
+    assert.doesNotMatch(sql, /(?:INSERT INTO|UPDATE|DELETE FROM|ALTER TABLE)\s+(?:artecna_contabilita|artecna_distruzione)\./i)
+    const modifiche = [...sql.matchAll(/(?:INSERT INTO|UPDATE|DELETE FROM|ALTER TABLE)\s+public\.(\w+)/gi)].map(m => m[1])
+    const previste = [['timbrature'], ['rapportini','timbrature','foto_cantiere'], []][i]
+    assert.deepEqual([...new Set(modifiche)].sort(), previste.sort())
+  }
+  assert.match(accessi[2], /REVOKE ALL ON TABLE public\.%I FROM PUBLIC,anon/)
+  assert.match(accessi[2], /ALTER TABLE public\.%I ENABLE ROW LEVEL SECURITY/)
+  validators.add('app/engines/contabilita-ditta/riconciliazioneUnificata.test.cjs')
+  validators.add('app/engines/price-resolution/perimetro-contatori.cjs')
+  validators.add('app/engines/rapportini/adapterPortalePostgres.server.ts')
+  validators.add('app/engines/rapportini/materialiLettura.test.cjs')
+  validators.add('app/engines/rapportini/servizioHttpStep3.test.cjs')
+  validators.add('app/engines/rapportini/servizioStep3.test.cjs')
   validators.add('app/engines/rapportini/f3c3LegacyViews.test.cjs')
   validators.add('supabase/diagnostics/test-incassi-fatturazione.cjs')
   validators.add('app/engines/contabilita-ditta/incassiFatturazione.ts')

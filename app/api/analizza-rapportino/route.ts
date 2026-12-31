@@ -1,10 +1,14 @@
 import { misuraAI } from '../../../lib/misuraAI.server'
 import OpenAI from 'openai'
 import { NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
+import { sessioneRapportinoAI } from './sessione'
 
 export async function POST(req: Request) {
   try {
+    const accesso = await sessioneRapportinoAI(req)
+    if (accesso.status !== 200) {
+      return NextResponse.json({ error: accesso.status === 503 ? 'Verifica accesso non disponibile' : 'Accesso aziendale richiesto' }, { status: accesso.status })
+    }
     const openai = new OpenAI({ apiKey: process.env.OPENAI_API_KEY })
     const { testo, cantieri, operai, modello } = await req.json()
 
@@ -51,43 +55,29 @@ ${operai.join(', ')}
       temperature: 0.2,
     })
 
-    misuraAI(req)(completion)
+    misuraAI(accesso.utente)(completion)
 
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-    const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    const { error: erroreUtilizzoAi } = await accesso.supabase
+      .from('utilizzo_ai')
+      .insert([
+        {
+          tipo: 'rapportino',
+          modello: modelloUsato,
+          token_input: completion.usage?.prompt_tokens || 0,
+          token_output: completion.usage?.completion_tokens || 0,
+          costo_stimato: 0,
+        },
+      ])
 
-    if (supabaseUrl && supabaseKey) {
-      const supabase = createClient(supabaseUrl, supabaseKey)
-
-      const { error: erroreUtilizzoAi } = await supabase
-        .from('utilizzo_ai')
-        .insert([
-          {
-            tipo: 'rapportino',
-            modello: modelloUsato,
-            token_input: completion.usage?.prompt_tokens || 0,
-            token_output: completion.usage?.completion_tokens || 0,
-            costo_stimato: 0,
-          },
-        ])
-
-      if (erroreUtilizzoAi) {
-        console.error(
-          'Errore salvataggio utilizzo AI:',
-          erroreUtilizzoAi.message
-        )
-      }
-    } else {
-      console.error('Variabili Supabase mancanti per utilizzo_ai')
-    }
+    if (erroreUtilizzoAi) console.error('Registrazione utilizzo AI non riuscita')
 
     const contenuto = completion.choices[0]?.message?.content || '{}'
     const json = JSON.parse(contenuto)
 
     return NextResponse.json(json)
-  } catch (error: unknown) {
+  } catch {
     return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Errore analisi rapportino' },
+      { error: 'Errore analisi rapportino' },
       { status: 500 }
     )
   }

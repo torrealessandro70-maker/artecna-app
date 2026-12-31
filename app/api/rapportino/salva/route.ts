@@ -1,380 +1,96 @@
 import { NextResponse } from 'next/server'
-import { ErroreServizioRapportini, verificaSessioneRapportino, verificaOrigineRapportino } from '../../../engines/rapportini/servizioRapportini.server'
-// LEGACY temporaneo: non scrive rapportino_prestazioni.
 import { createClient } from '@supabase/supabase-js'
+import { ErroreServizioRapportini, tokenSessioneRapportino, verificaOrigineRapportino } from '../../../engines/rapportini/servizioRapportini.server'
+import { rapportinoV0Postgres } from '../../../engines/rapportini/adapterPortalePostgres.server'
 import { buildPhotoRecordsWithStorage } from '../../../engines/photo-storage/photo-manager'
-type OperaioRapportinoInput = {
-  id: string
-  nome: string
-  ora_inizio?: string
-  ora_fine?: string
-  pausa_minuti?: number
-  ore?: number
+
+const risposta = (body: object, status = 200) =>
+  NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
+
+const testo = (valore: unknown) => typeof valore === 'string' ? valore.trim() : ''
+
+function esitoErrore(error: unknown) {
+  const code = error && typeof error === 'object' && 'code' in error ? error.code : null
+  if (code === 'PR401') return risposta({ error: 'Sessione scaduta, accedi nuovamente' }, 401)
+  if (code === '42501' || code === 'PR403') return risposta({ error: 'Accesso al rapportino non consentito' }, 403)
+  if (code === 'PR412') return risposta({ error: 'Rapportino non appartenente alla data selezionata' }, 409)
+  if (code === 'PR409' || code === '23505') return risposta({ error: 'Rapportino cambiato o già presente, aggiorna i dati' }, 409)
+  if (['22023', '22P02', '22007', '22008', '23514', '23503'].includes(String(code))) {
+    return risposta({ error: 'Verifica la data, gli operai e gli orari' }, 400)
+  }
+  return null
 }
 
 export async function POST(req: Request) {
   try {
     verificaOrigineRapportino(req)
-    const body = await req.json()
-
-    const cantiereId = String(body?.cantiereId || '').trim()
-const rapportinoId = String(body?.rapportinoId || '').trim()
-// compilatoDaOperaioId del browser non è autorevole.
-    const data = String(body?.data || '').trim()
-    const note = String(body?.note || '').trim()
-    const materiali = String(body?.materiali || '').trim()
-    const quantitaMateriali = String(
-      body?.quantitaMateriali || ''
-    ).trim()
-
-    const operai = Array.isArray(body?.operai)
-      ? (body.operai as OperaioRapportinoInput[])
-      : []
-const foto = Array.isArray(body?.foto)
-  ? body.foto.filter(
-      (item: unknown): item is string =>
-        typeof item === 'string' && item.startsWith('data:image/')
-    )
-  : []
-
-    if (!cantiereId || !data) {
-      return NextResponse.json(
-        { error: 'Cantiere e data sono obbligatori' },
-        { status: 400 }
-      )
+    const sessione = tokenSessioneRapportino(req.headers.get('cookie'))
+    if (!sessione) return risposta({ error: 'Accedi nuovamente al portale' }, 401)
+    const body = await req.json().catch(() => null)
+    const cantiere_id = testo(body?.cantiereId)
+    const data = testo(body?.data)
+    const rapportino_id = testo(body?.rapportinoId) || null
+    if (!cantiere_id || !data || (body.rapportinoId != null && typeof body.rapportinoId !== 'string')
+      || !Array.isArray(body.operai) || !body.operai.length || (body.foto != null && !Array.isArray(body.foto))) {
+      return risposta({ error: 'Dati del rapportino incompleti' }, 400)
     }
 
-    const compilatore = await verificaSessioneRapportino(req, cantiereId)
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-    const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+    // Nessun nome, costo, ora totale, URL o identificativo del compilatore dal client.
+    const contesto = { cantiere_id, data, rapportino_id }
+    const operai = body.operai.map((op: Record<string, unknown> | null) => ({
+      id: testo(op?.id), ora_inizio: testo(op?.ora_inizio), ora_fine: testo(op?.ora_fine),
+      pausa_minuti: op?.pausa_minuti ?? 0,
+    }))
+    const documento = {
+      ...contesto, operai, note: testo(body.note), materiali: testo(body.materiali),
+      quantita_materiali: String(body.quantitaMateriali ?? '').trim(),
+    }
+    const immagini: unknown[] = body.foto ?? []
+    let foto: Array<{ file_path: string; file_url: string }> = []
+    let nuovo_id: string | null = null
+    let annullaUpload: (() => Promise<void>) | undefined
+    if (immagini.length) {
+      const dataUrls = immagini.filter((s): s is string =>
+        typeof s === 'string' && /^data:image\/(?:jpeg|jpg|png|webp|gif|heic|heif|bmp|tiff);base64,[A-Za-z0-9+/]+=*$/i.test(s))
+      if (dataUrls.length !== immagini.length) return risposta({ error: 'Formato foto non valido' }, 400)
 
-    if (!supabaseUrl || !supabaseKey) {
-      return NextResponse.json(
-        { error: 'Configurazione Supabase non disponibile' },
-        { status: 500 }
-      )
+      // Solo Storage continua a utilizzare il client precedente. La funzione privata
+      // verifica la sessione prima dell'upload e di nuovo nella transazione di scrittura.
+      const esito = await rapportinoV0Postgres(sessione, 'prepara_foto', contesto) as { id: string; cantiere: string }
+      if (!esito?.id || !esito.cantiere || (rapportino_id && esito.id !== rapportino_id)) {
+        return risposta({ error: 'Contesto rapportino non disponibile' }, 409)
+      }
+      if (!rapportino_id) nuovo_id = esito.id
+      const url = process.env.NEXT_PUBLIC_SUPABASE_URL
+      const key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+      if (!url || !key) return risposta({ error: 'Servizio foto non disponibile' }, 503)
+      const storage = createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } })
+      const upload = await buildPhotoRecordsWithStorage(storage, {
+        cantiere: esito.cantiere, categoria: 'rapportino', dataFoto: data, rapportinoId: esito.id,
+        dataUrls, bucket: 'preventivi', folder: `rapportini/${esito.id}`,
+      })
+      if (!upload.success) return risposta({ error: 'Caricamento foto non riuscito' }, 503)
+      foto = upload.photos.map(({ file_path, file_url }) => ({ file_path, file_url }))
+      annullaUpload = async () => { await storage.storage.from('preventivi').remove(upload.uploadedPaths) }
     }
 
-    const supabase = createClient(supabaseUrl, supabaseKey)
-
-    const { data: cantieri, error: erroreCantiere } = await supabase
-      .from('cantieri')
-      .select('id,nome')
-      .eq('id', cantiereId)
-      .limit(2)
-
-    if (erroreCantiere) {
-      console.error(
-        'Errore salvataggio rapportino - cantiere:',
-        erroreCantiere.message
-      )
-
-      return NextResponse.json(
-        { error: 'Cantiere non disponibile' },
-        { status: 500 }
-      )
+    try {
+      const rapportino = await rapportinoV0Postgres(sessione, 'salva', { ...documento, nuovo_id, foto }) as {
+        id: string; cantiere: string; data: string
+      }
+      if (!rapportino?.id || !rapportino.cantiere || rapportino.data !== data
+        || ((rapportino_id || nuovo_id) && rapportino.id !== (rapportino_id || nuovo_id))) {
+        return risposta({ error: 'Esito non confermato, rileggi il rapportino' }, 503)
+      }
+      return risposta({ success: true, rapportino: { id: rapportino.id, cantiere: rapportino.cantiere, data } })
+    } catch (error) {
+      // Un errore di rete può seguire un commit riuscito. Rimuovi solo gli upload
+      // di questa richiesta in caso di rifiuto esplicito da PostgreSQL.
+      if (annullaUpload && esitoErrore(error)) await annullaUpload().catch(() => {})
+      throw error
     }
-
-    if (!cantieri || cantieri.length !== 1) {
-      return NextResponse.json(
-        { error: 'Cantiere non valido' },
-        { status: 400 }
-      )
-    }
-
-    const cantiere = cantieri[0]
-    if (rapportinoId) {
-  const { data: rapportinoDaModificare, error: erroreVerifica } =
-    await supabase
-      .from('rapportini')
-      .select('id,cantiere_id,data,versione_prestazioni')
-      .eq('id', rapportinoId)
-      .eq('cantiere_id', cantiere.id)
-      .maybeSingle()
-
-  if (erroreVerifica) {
-    console.error(
-      'Errore verifica rapportino da modificare:',
-      erroreVerifica.message
-    )
-
-    return NextResponse.json(
-      { error: 'Impossibile verificare il rapportino da modificare' },
-      { status: 500 }
-    )
-  }
-
-  if (!rapportinoDaModificare) {
-    return NextResponse.json(
-      { error: 'Rapportino da modificare non valido' },
-      { status: 404 }
-    )
-  }
-  if (rapportinoDaModificare.versione_prestazioni !== 0) {
-    return NextResponse.json({ error: 'Rapportino strutturato: usare il servizio unico' }, { status: 409 })
-  }
-  if (rapportinoDaModificare.data !== data) {
-    return NextResponse.json({ error: 'Rapportino non appartenente alla data selezionata' }, { status: 409 })
-  }
-} else {
-  const { data: rapportiniEsistenti, error: erroreControllo } =
-    await supabase
-      .from('rapportini')
-      .select('id')
-      .eq('cantiere_id', cantiere.id)
-      .eq('data', data)
-      .limit(1)
-
-  if (erroreControllo) {
-    console.error(
-      'Errore controllo duplicato rapportino:',
-      erroreControllo.message
-    )
-
-    return NextResponse.json(
-      { error: 'Impossibile verificare il rapportino' },
-      { status: 500 }
-    )
-  }
-
-  if (rapportiniEsistenti && rapportiniEsistenti.length > 0) {
-    return NextResponse.json(
-      { error: 'Rapportino già presente per questa data' },
-      { status: 409 }
-    )
-  }
-}
-const idsOperai = operai
-  .map((operaio) => String(operaio.id || '').trim())
-  .filter(Boolean)
-
-let costiOrari = new Map<string, number>()
-
-if (idsOperai.length > 0) {
-  const { data: operaiDb, error: erroreOperai } = await supabase
-    .from('operai')
-    .select('id,costo_orario')
-    .in('id', idsOperai)
-
-  if (erroreOperai) {
-    console.error(
-      'Errore recupero operai rapportino:',
-      erroreOperai.message
-    )
-
-    return NextResponse.json(
-      { error: 'Dati operai non disponibili' },
-      { status: 500 }
-    )
-  }
-
-  costiOrari = new Map(
-    (operaiDb || []).map((operaio) => [
-      String(operaio.id),
-      Number(operaio.costo_orario || 0),
-    ])
-  )
-}
-
-    const operaiValidi = operai.filter(
-      (operaio) =>
-        operaio.nome &&
-        Number(operaio.ore || 0) > 0
-    )
-
-    const oreTotali = operaiValidi.reduce(
-      (totale, operaio) =>
-        totale + Number(operaio.ore || 0),
-      0
-    )
-const costoManodopera = operaiValidi.reduce(
-  (totale, operaio) =>
-    totale +
-    Number(operaio.ore || 0) *
-      Number(costiOrari.get(String(operaio.id)) || 0),
-  0
-)
-    const riepilogoOperai = operaiValidi
-      .map(
-        (operaio) =>
-          `${operaio.nome} (` +
-          `${operaio.ora_inizio || '-'} / ` +
-          `${operaio.ora_fine || '-'} - ` +
-          `${Number(operaio.ore || 0)}h)`
-      )
-      .join(', ')
-
-    const nuovoRapportino = {
-      cantiere_id: cantiere.id,
-      cantiere: cantiere.nome,
-      data,
-      ore: String(oreTotali),
-      note,
-      operai: riepilogoOperai,
-      materiali,
-      quantita_materiali: quantitaMateriali,
-      costo_manodopera: costoManodopera,
-    }
-
-   const queryRapportino = rapportinoId
-  ? supabase
-      .from('rapportini')
-      .update(nuovoRapportino)
-      .eq('id', rapportinoId)
-      .eq('cantiere_id', cantiere.id)
-      .eq('data', data)
-  : supabase
-      .from('rapportini')
-      .insert([
-        {
-          ...nuovoRapportino,
-          compilato_da_operaio_id: compilatore!.id,
-          compilato_da_nome: compilatore!.nome,
-        },
-      ])
-
-const { data: rapportinoCreato, error: erroreSalvataggio } =
-  await queryRapportino
-    .select('id')
-    .single()
-
-    if (erroreSalvataggio) {
-      console.error(
-        'Errore salvataggio rapportino:',
-        erroreSalvataggio.message
-      )
-
-      return NextResponse.json(
-        { error: 'Salvataggio rapportino non riuscito' },
-        { status: 500 }
-      )
-    }
-if (rapportinoId) {
-  const { error: erroreRimozioneTimbrature } = await supabase
-    .from('timbrature')
-    .delete()
-    .eq('rapportino_id', rapportinoCreato.id)
-    .eq('stato', 'da rapportino')
-
-  if (erroreRimozioneTimbrature) {
-    console.error(
-      'Errore rimozione timbrature rapportino:',
-      erroreRimozioneTimbrature.message
-    )
-
-    return NextResponse.json(
-      {
-        error:
-          'Rapportino aggiornato, ma aggiornamento timbrature non riuscito',
-        rapportinoId: rapportinoCreato.id,
-      },
-      { status: 500 }
-    )
-  }
-}
-
-if (operaiValidi.length > 0) {
-  const timbratureDaSalvare = operaiValidi.map((operaio) => ({
-rapportino_id: rapportinoCreato.id,
-operaio_id: operaio.id,
-    operaio_nome: operaio.nome,
-    cantiere_id: cantiere.id,
-    cantiere: cantiere.nome,
-    data,
-    ora_entrata: operaio.ora_inizio || null,
-    ora_uscita: operaio.ora_fine || null,
-    pausa_minuti: Number(operaio.pausa_minuti || 0),
-    stato: 'da rapportino',
-  }))
-
-  const { error: erroreTimbrature } = await supabase
-    .from('timbrature')
-    .insert(timbratureDaSalvare)
-
-  if (erroreTimbrature) {
-    console.error(
-      'Rapportino salvato ma errore timbrature:',
-      erroreTimbrature.message
-    )
-
-    return NextResponse.json(
-      {
-        error:
-          'Rapportino salvato, ma inserimento timbrature non riuscito',
-        rapportinoId: rapportinoCreato.id,
-      },
-      { status: 500 }
-    )
-  }
-}
-
-if (foto.length > 0) {
-  const risultatoFoto = await buildPhotoRecordsWithStorage(supabase, {
-    cantiere: cantiere.nome,
-    categoria: 'rapportino',
-    dataFoto: data,
-    rapportinoId: String(rapportinoCreato.id),
-    dataUrls: foto,
-    bucket: 'preventivi',
-    folder: `rapportini/${String(rapportinoCreato.id)}`,
-  })
-
-  if (!risultatoFoto.success) {
-    console.error(
-      'Rapportino salvato ma errore upload foto:',
-      risultatoFoto.error
-    )
-
-    return NextResponse.json(
-      {
-        error: 'Rapportino salvato, ma caricamento foto non riuscito',
-        rapportinoId: rapportinoCreato.id,
-      },
-      { status: 500 }
-    )
-  }
-
-  const { error: erroreFotoDb } = await supabase
-    .from('foto_cantiere')
-    .insert(risultatoFoto.photos)
-
-  if (erroreFotoDb) {
-    if (risultatoFoto.uploadedPaths.length > 0) {
-      await supabase.storage
-        .from('preventivi')
-        .remove(risultatoFoto.uploadedPaths)
-    }
-
-    console.error(
-      'Rapportino salvato ma errore registrazione foto:',
-      erroreFotoDb.message
-    )
-
-    return NextResponse.json(
-      {
-        error: 'Rapportino salvato, ma registrazione foto non riuscita',
-        rapportinoId: rapportinoCreato.id,
-      },
-      { status: 500 }
-    )
-  }
-}
-    return NextResponse.json({
-      success: true,
-      rapportino: {
-        id: rapportinoCreato.id,
-        cantiere: cantiere.nome,
-        data,
-      },
-    })
   } catch (error) {
-    if (error instanceof ErroreServizioRapportini) return NextResponse.json({ error: error.message }, { status: error.status })
-
-    console.error('Errore richiesta salvataggio rapportino:', error)
-
-    return NextResponse.json(
-      { error: 'Richiesta non valida' },
-      { status: 400 }
-    )
+    if (error instanceof ErroreServizioRapportini) return risposta({ error: error.message }, error.status)
+    return esitoErrore(error) ?? risposta({ error: 'Servizio non disponibile, rileggi il rapportino' }, 503)
   }
 }

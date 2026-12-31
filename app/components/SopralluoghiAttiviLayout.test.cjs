@@ -33,6 +33,15 @@ test('logica della lista e Archivio invariati rispetto alla versione locale', ()
     ':(exclude)supabase/migrations/20261231000500_diritto_interventi.sql',
     ':(exclude)supabase/migrations/20261231000600_anteprime_sopralluoghi.sql',
     ':(exclude)supabase/migrations/20261231000700_sincronizza_avvio.sql',
+    ':(exclude)supabase/migrations/20270101000100_timbra_privata.sql',
+    ':(exclude)supabase/migrations/20270101000200_portale_legacy_privato.sql',
+    ':(exclude)supabase/migrations/20270101000300_protezione_aziendale.sql',
+    ':(exclude)app/engines/contabilita-ditta/riconciliazioneUnificata.test.cjs',
+    ':(exclude)app/engines/price-resolution/perimetro-contatori.cjs',
+    ':(exclude)app/engines/rapportini/adapterPortalePostgres.server.ts',
+    ':(exclude)app/engines/rapportini/materialiLettura.test.cjs',
+    ':(exclude)app/engines/rapportini/servizioHttpStep3.test.cjs',
+    ':(exclude)app/engines/rapportini/servizioStep3.test.cjs',
     ':(exclude)supabase/migrations/20261231000800_protezione_sopralluoghi.sql']
   const git = (...args) => cp.execFileSync('git', [...args, '--', ...percorsi], { encoding: 'utf8' })
   a.equal(git('diff', '--name-only', 'HEAD'), '')

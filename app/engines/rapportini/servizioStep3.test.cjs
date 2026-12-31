@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test PostgreSQL in CommonJS. */
 // PostgreSQL reale in memoria: nessun ENV, rete o database remoto.
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
@@ -12,7 +13,11 @@ const {fixture,A,B,OP,OP2,RAP,V,USER,TOKEN}=require('./fixtureStep3.cjs')
 const row=(changes={})=>({prestazione_id:null,chiave_client:'riga-a',operaio_id:OP,ora_inizio:'07:30',ora_fine:'12:30',pausa_minuti:0,lavoro_in_economia:false,variante_id:null,...changes})
 const payload=(changes={})=>({versione_contratto:1,richiesta_id:randomUUID(),rapportino_id:null,revisione_attesa:null,cantiere_id:A,data:'2026-10-03',prestazioni:{nuove:[row()],aggiornate:[],rimosse:[]},...changes})
 const edit=(r,ops,changes={})=>payload({rapportino_id:r.rapportino_id,revisione_attesa:r.revisione,prestazioni:{nuove:[],aggiornate:[],rimosse:[],...ops},...changes})
-const updated=(r,changes={})=>{const {ore,revisione,rimossa_at,operaio_nome,...x}=r.prestazioni[0]; return {...x,...changes}}
+const updated=(r,changes={})=>{
+  const x={...r.prestazioni[0]}
+  for (const campo of ['ore','revisione','rimossa_at','operaio_nome']) delete x[campo]
+  return {...x,...changes}
+}
 
 
 test('STEP 3: servizio unico, sessioni, atomicità e costo storico', async t=>{
@@ -343,18 +348,20 @@ test('STEP 3: servizio unico, sessioni, atomicità e costo storico', async t=>{
   } finally { await db.close() }
 })
 
-test('STEP 3 installabile come postgres NOSUPERUSER senza ownership/SET ROLE aggiuntivi',async()=>{
-  const db=new PGlite()
-  try {
-    await db.exec(`CREATE ROLE test_supervisor SUPERUSER NOLOGIN; SET SESSION AUTHORIZATION test_supervisor;
+test('STEP 3 installabile come postgres NOSUPERUSER senza ownership/SET ROLE aggiuntivi',async t=>{
+  // PostgreSQL 17 separato. PGlite non gestisce il GRANT su template1.
+  const {postgresLocale}=await import('../../../tests/support/postgresLocale.mjs')
+  const connetti=await postgresLocale(t)
+  const db=await connetti()
+  await db.query(`CREATE ROLE test_supervisor SUPERUSER NOLOGIN; SET SESSION AUTHORIZATION test_supervisor;
       ALTER ROLE postgres RENAME TO test_bootstrap;
       CREATE ROLE postgres NOSUPERUSER CREATEROLE NOLOGIN NOBYPASSRLS NOINHERIT;
       ALTER SCHEMA public OWNER TO postgres`)
-    const database=(await db.query('SELECT current_database() d')).rows[0].d.replaceAll('"','""')
-    await db.exec(`GRANT CREATE ON DATABASE "${database}" TO postgres; SET SESSION AUTHORIZATION postgres`)
-    await db.exec(fixture); await db.exec(step2); await db.exec(step3)
-    assert.equal((await db.query("SELECT pg_has_role('postgres','artecna_rapportini_rpc','SET') v")).rows[0].v,false)
-    assert(!/ALTER\s+FUNCTION[\s\S]*?OWNER\s+TO/i.test(step3))
-    assert(!/^\s*(?:SET\s+(?:LOCAL\s+)?ROLE|GRANT\s+artecna_rapportini_rpc\s+TO)\b/im.test(step3))
-  } finally { await db.close() }
+  const database=(await db.query('SELECT current_database() d')).rows[0].d.replaceAll('"','""')
+  await db.query(`GRANT CREATE ON DATABASE "${database}" TO postgres; SET SESSION AUTHORIZATION postgres`)
+  assert.equal((await db.query('SELECT rolsuper FROM pg_roles WHERE rolname=current_user')).rows[0].rolsuper,false)
+  await db.query(fixture); await db.query(step2); await db.query(step3)
+  assert.equal((await db.query("SELECT pg_has_role('postgres','artecna_rapportini_rpc','SET') v")).rows[0].v,false)
+  assert(!/ALTER\s+FUNCTION[\s\S]*?OWNER\s+TO/i.test(step3))
+  assert(!/^\s*(?:SET\s+(?:LOCAL\s+)?ROLE|GRANT\s+artecna_rapportini_rpc\s+TO)\b/im.test(step3))
 })

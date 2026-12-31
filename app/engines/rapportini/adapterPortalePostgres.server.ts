@@ -161,3 +161,31 @@ export async function attestaDocumentoFiscalePostgres(user: string, impresa: str
   if (result.rows.length !== 1) throw new Error('Attestazione documentale non disponibile')
   return result.rows[0].result
 }
+
+// Due sole operazioni private. I valori sono sempre parametri del driver.
+// Il pool dedicato non riceve privilegi diretti sulle tabelle aziendali.
+const operazioniPrivate = {
+  presenza: "SELECT artecna_presenze.timbra($1::text,$2::text,$3::uuid,$4::text) AS result WHERE session_user='artecna_rapportini_backend' AND current_user='artecna_rapportini_backend'",
+  legacy: "SELECT artecna_portale_v0.rapportino($1::text,$2::text,$3::jsonb) AS result WHERE session_user='artecna_rapportini_backend' AND current_user='artecna_rapportini_backend'",
+} as const
+
+async function operazionePrivata(tipo: keyof typeof operazioniPrivate, values: (string | null)[]): Promise<unknown> {
+  try {
+    const result = await poolPortale(() => {}).query({ text: operazioniPrivate[tipo], values })
+    if (result.rows.length === 1) return result.rows[0].result
+  } catch (error) {
+    if (error instanceof DatabaseError && error.code &&
+      ['42501','PR401','PR403','PR409','PR412','22023','22P02','22007','22008','23514','23503','23505'].includes(error.code)) {
+      throw Object.assign(new Error('Operazione non consentita o dati non validi'), { code: error.code })
+    }
+  }
+  throw new Error('Servizio non disponibile')
+}
+
+export async function presenzaPostgres(pin: string, azione: string, cantiere: string | null, origine: string) {
+  return operazionePrivata('presenza', [pin, azione, cantiere, origine])
+}
+
+export async function rapportinoV0Postgres(sessione: string, azione: string, payload: unknown) {
+  return operazionePrivata('legacy', [sessione, azione, JSON.stringify(payload)])
+}

@@ -22,8 +22,26 @@ function conContatori(file, testo) {
         .replace(/^(    if ?\(auth\.error.*\n)/m, '$1    if (!auth.data.user.is_anonymous) account = auth.data.user.id\n')
         .replace('  let input\n', '  const misura = misuraAI(account)\n  let input\n')
         .replace(/^(\s*)if( ?)\(response\.status/gm, '$1misura(response)\n$1if$2(response.status')
-    case 'app/api/analizza-rapportino/route.ts':
-      return comune + testo.replace('    const supabaseUrl =', '    misuraAI(req)(completion)\n\n    const supabaseUrl =')
+    case 'app/api/analizza-rapportino/route.ts': {
+      // Stessa richiesta al provider. Solo sessione, misurazione e messaggi
+      // di errore passano dal nuovo percorso con identità verificata.
+      const inserimento = testo.slice(testo.indexOf('      const { error: erroreUtilizzoAi }'), testo.indexOf('      if (erroreUtilizzoAi)'))
+        .replace(/^  /gm, '').replace('await supabase', 'await accesso.supabase').trimEnd()
+      return comune + testo
+        .replace("import { createClient } from '@supabase/supabase-js'", "import { sessioneRapportinoAI } from './sessione'")
+        .replace('    const openai =', [
+          '    const accesso = await sessioneRapportinoAI(req)',
+          '    if (accesso.status !== 200) {',
+          "      return NextResponse.json({ error: accesso.status === 503 ? 'Verifica accesso non disponibile' : 'Accesso aziendale richiesto' }, { status: accesso.status })",
+          '    }', '    const openai =',
+        ].join('\n'))
+        .replace(/    const supabaseUrl =[\s\S]*?(?=    const contenuto =)/, [
+          '    misuraAI(accesso.utente)(completion)', '', inserimento, '',
+          "    if (erroreUtilizzoAi) console.error('Registrazione utilizzo AI non riuscita')", '', '',
+        ].join('\n'))
+        .replace('catch (error: unknown)', 'catch')
+        .replace('error instanceof Error ? error.message : ', '')
+    }
     case 'app/api/analizza-nota-ai/route.ts':
       return comune + testo.replace('await req.json(), openai)', 'await req.json(), openai, fetch, misuraAI(req))')
     case 'app/api/varianti/osservatore/route.ts':

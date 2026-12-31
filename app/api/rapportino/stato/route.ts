@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server'
-import { createClient } from '@supabase/supabase-js'
-import { ErroreServizioRapportini, verificaOrigineRapportino } from '../../../engines/rapportini/servizioRapportini.server'
+import { rapportinoV0Postgres } from '../../../engines/rapportini/adapterPortalePostgres.server'
+import { ErroreServizioRapportini, tokenSessioneRapportino, verificaOrigineRapportino } from '../../../engines/rapportini/servizioRapportini.server'
 import { leggiStatoRapportinoPortale, leggiStatoRapportinoPortaleV2 } from '../../../engines/rapportini/servizioLetturaPortale.server'
 import type { StatoRapportinoV2 } from '../../../engines/rapportini/contrattoMaterialiRapportino'
-import type { StatoRapportinoPortale, TimbraturaStatoLegacy } from '../../../engines/rapportini/contrattoLetturaPortale'
+import type { StatoRapportinoPortale, RapportinoStatoLegacy, TimbraturaStatoLegacy } from '../../../engines/rapportini/contrattoLetturaPortale'
 
 const risposta = (body: StatoRapportinoPortale | StatoRapportinoV2 | { error: string }, status = 200) =>
   NextResponse.json(body, { status, headers: { 'Cache-Control': 'no-store' } })
@@ -45,27 +45,19 @@ export async function POST(req: Request) {
     }
 
     // Soltanto V0: il riferimento è deciso dalla RPC, mai da una query legacy.
-    const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
-    const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-    if (!supabaseUrl || !supabaseKey) return risposta({ error: 'Configurazione Supabase non disponibile' }, 503)
-    const supabase = createClient(supabaseUrl, supabaseKey)
-    const { data: rapportino, error } = await supabase.from('rapportini')
-      .select('id,cantiere_id,data,created_at,note,operai,ore,materiali,quantita_materiali,versione_prestazioni')
-      .eq('id', lettura.rapportino_id)
-      .eq('cantiere_id', lettura.cantiere_id)
-      .eq('data', lettura.data)
-      .eq('versione_prestazioni', 0)
-      .maybeSingle()
-    if (error) return risposta({ error: 'Stato rapportino non disponibile' }, 503)
+    const sessione = tokenSessioneRapportino(req.headers.get('cookie'))
+    if (!sessione) return risposta({ error: 'Accedi nuovamente al portale' }, 401)
+    const { rapportino, timbrature } = await rapportinoV0Postgres(sessione, 'leggi', {
+      rapportino_id: lettura.rapportino_id, cantiere_id: lettura.cantiere_id, data: lettura.data,
+    }) as {
+      rapportino: RapportinoStatoLegacy & { cantiere_id: string; versione_prestazioni: number }
+      timbrature: TimbraturaStatoLegacy[]
+    }
     if (!rapportino || rapportino.id !== lettura.rapportino_id || rapportino.cantiere_id !== lettura.cantiere_id
       || rapportino.data !== lettura.data || rapportino.versione_prestazioni !== 0) {
       return risposta({ error: 'UUID o contesto Rapportino incoerente: ripeti il controllo' }, 409)
     }
-    const { data: timbrature, error: erroreTimbrature } = await supabase.from('timbrature')
-      .select('operaio_id,operaio_nome,ora_entrata,ora_uscita')
-      .eq('rapportino_id', lettura.rapportino_id)
-      .eq('stato', 'da rapportino')
-    if (erroreTimbrature) return risposta({ error: 'Timbrature rapportino non disponibili' }, 503)
+    if (!Array.isArray(timbrature)) return risposta({ error: 'Timbrature non disponibili' }, 503)
     return risposta({
       data: lettura.data, presente: true, versione_prestazioni: 0,
       rapportino: {
@@ -73,10 +65,16 @@ export async function POST(req: Request) {
         note: rapportino.note || '', operai: rapportino.operai || '', ore: rapportino.ore || '',
         materiali: rapportino.materiali || '', quantita_materiali: rapportino.quantita_materiali || '',
       },
-      timbrature: (timbrature || []) as TimbraturaStatoLegacy[],
+      timbrature: timbrature.map(({ operaio_id, operaio_nome, ora_entrata, ora_uscita }) => ({
+        operaio_id, operaio_nome, ora_entrata, ora_uscita,
+      })),
     })
   } catch (error) {
     if (error instanceof ErroreServizioRapportini) return risposta({ error: error.message }, error.status)
+    const code = error && typeof error === 'object' && 'code' in error ? error.code : null
+    if (code === 'PR401') return risposta({ error: 'Sessione scaduta, accedi nuovamente' }, 401)
+    if (code === '42501' || code === 'PR403') return risposta({ error: 'Accesso al rapportino non consentito' }, 403)
+    if (code === 'PR409') return risposta({ error: 'Rapportino cambiato, aggiorna i dati' }, 409)
     return risposta({ error: 'Servizio stato Rapportini non disponibile' }, 503)
   }
 }

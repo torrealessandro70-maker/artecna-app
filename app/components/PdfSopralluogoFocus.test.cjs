@@ -24,6 +24,14 @@ test('Preventivo, workflow economici e responsive non modificati',()=>{a.equal(c
   ':(exclude)supabase/migrations/20261231000500_diritto_interventi.sql',
   ':(exclude)supabase/migrations/20261231000600_anteprime_sopralluoghi.sql',
   ':(exclude)supabase/migrations/20261231000700_sincronizza_avvio.sql',
+  ':(exclude)supabase/migrations/20270101000100_timbra_privata.sql',
+  ':(exclude)supabase/migrations/20270101000200_portale_legacy_privato.sql',
+  ':(exclude)supabase/migrations/20270101000300_protezione_aziendale.sql',
+  ':(exclude)app/api/analizza-rapportino/route.ts',
+  ':(exclude)app/api/analizza-rapportino/sessione.ts',
+  ':(exclude)app/api/rapportino/salva/route.ts',
+  ':(exclude)app/api/rapportino/stato/route.ts',
+  ':(exclude)app/api/timbra/route.ts',
   ':(exclude)supabase/migrations/20261231000800_protezione_sopralluoghi.sql',
   ':(exclude)app/api/sopralluoghi/anteprima/route.ts']).status,0);const file='app/components/SopralluoghiList.tsx',b=cp.execFileSync('git',['show','HEAD:'+file],{encoding:'utf8'}),n=fs.readFileSync(file,'utf8');a.equal(n.match(/<style>[\s\S]*?<\/style>/)[0],b.match(/<style>[\s\S]*?<\/style>/)[0])})
 

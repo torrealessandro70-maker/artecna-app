@@ -15,7 +15,7 @@ test('Lettore: un solo RPC, nessun fallback su dati incompleti',async()=>{let ca
 test('Build senza credenziali: le route AI non costruiscono client all’importazione',async()=>{
  for(const file of ['app/api/analizza-nota-ai/route.ts','app/api/genera-preventivo-ai/route.ts','app/api/analizza-rapportino/route.ts']){
   let built=0;const exports={};const source=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText;
-  vm.runInNewContext(source,{exports,process:{env:{}},require:n=>n==='openai'?class {constructor(){built++;throw Error('Must not instantiate without key')}}:n==='next/server'?{NextResponse:{json:(data,options)=>({data,status:options?.status??200})}}:{}});
-  assert.equal(built,0);const response=await exports.POST({json:()=>{throw Error('Request body must not be read')}});assert.equal(response.status,500);assert.equal(built,file.includes('analizza-rapportino')?1:0);
+  vm.runInNewContext(source,{exports,process:{env:{}},require:n=>n==='./sessione'?{sessioneRapportinoAI:async()=>({status:401})}:n==='openai'?class {constructor(){built++;throw Error('Must not instantiate without key')}}:n==='next/server'?{NextResponse:{json:(data,options)=>({data,status:options?.status??200})}}:{}});
+  assert.equal(built,0);const response=await exports.POST({json:()=>{throw Error('Request body must not be read')}});assert.equal(response.status,file.includes('analizza-rapportino')?401:500);assert.equal(built,0);
  }
 });

@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Harness CommonJS per le route simulate. */
 // Contratto HTTP/server verificato con Supabase finto: nessun ENV/rete reale.
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
@@ -33,6 +34,12 @@ function harness({rpcTransport,pgTransport,legacyTransport,logSink=console}={}) 
       constructor(options){calls.push({poolOptions:options})}
       on(event,handler){calls.push({poolEvent:event,handler});return this}
       async query(query){
+        if(query.text.includes('artecna_portale_v0.rapportino(')) {
+          assert.equal(query.name,undefined)
+          if(pgTransport) return pgTransport(query)
+          assert(legacyTransport)
+          return legacyTransport.query(query)
+        }
         const name=query.text.match(/SELECT public\.([a-z_]+)\(/)[1]
         assert(signatures[name]); assert.equal(query.name,undefined)
         const args=Object.fromEntries(signatures[name].map((key,i)=>[key,key==='p_payload' ? JSON.parse(query.values[i]) : query.values[i]]))
@@ -62,12 +69,12 @@ function harness({rpcTransport,pgTransport,legacyTransport,logSink=console}={}) 
     return require(name)
   })
   const route=relative=>load(relative,name=>{
+    if(name.includes('adapterPortalePostgres.server')) return adapter
     if(name.includes('servizioLetturaPortale.server')) return letturaService
     if(name.includes('servizioRapportini.server')) return service
     if(name.includes('photo-storage/photo-manager')) return {buildPhotoRecordsWithStorage:()=>{throw Error('Foto non previste dal test')}}
     if(name==='@supabase/supabase-js') return {createClient:()=>{
-      if(legacyTransport) return legacyTransport
-      throw Error('Nessun client legacy senza sessione')
+      throw Error('Nessun client legacy per leggere o salvare i dati')
     }}
     return require(name)
   })
@@ -274,15 +281,11 @@ test('/stato: assente e V1 non interrogano tabelle legacy; no-store',async()=>{
 
 function legacyStatoMock({row,clocks=[],error=null,clockError=null,fail=null}) {
   const queries=[]
-  return {queries,from(table){
-    const query={table,filters:[]};queries.push(query)
-    const execute=async()=>{
-      if(fail) throw new Error(fail)
-      return table==='rapportini'?{data:row,error}:{data:clocks,error:clockError}
-    }
-    const builder={select(columns){query.columns=columns;return builder},eq(key,value){query.filters.push([key,value]);return builder},
-      maybeSingle:execute,then(resolve,reject){return execute().then(resolve,reject)}}
-    return builder
+  return {queries,async query(query){
+    const [sessione,azione,payload]=query.values
+    queries.push({sessione,azione,payload:JSON.parse(payload)})
+    if(fail || error || clockError) throw Error(fail || error?.message || clockError.message)
+    return {rows:[{result:{rapportino:row,timbrature:clocks}}]}
   }}
 }
 
@@ -297,11 +300,12 @@ test('/stato: V0 usa esattamente UUID RPC, cantiere, data; campi e timbrature le
     {cantiereId:contestoLettura.cantiere_id,data:contestoLettura.data,rapportinoId:idLettura}))
   assert.equal(response.status,200);assert.equal(response.headers.get('cache-control'),'no-store')
   const body=await response.json()
-  const {cantiere_id,versione_prestazioni,...expected}=row
+  const expected={...row}
+  delete expected.cantiere_id
+  delete expected.versione_prestazioni
   assert.deepEqual(body,{data:contestoLettura.data,presente:true,versione_prestazioni:0,rapportino:expected,timbrature:clocks})
-  assert.deepEqual(legacy.queries[0].filters,[['id',idLettura],['cantiere_id',contestoLettura.cantiere_id],
-    ['data',contestoLettura.data],['versione_prestazioni',0]])
-  assert.deepEqual(legacy.queries[1].filters,[['rapportino_id',idLettura],['stato','da rapportino']])
+  assert.deepEqual(legacy.queries,[{sessione:token,azione:'leggi',payload:{
+    rapportino_id:idLettura,cantiere_id:contestoLettura.cantiere_id,data:contestoLettura.data}}])
 })
 
 test('/stato: incoerenza V0 dopo RPC → 409 senza selezionare un altro UUID',async()=>{
@@ -559,68 +563,30 @@ test('E2E reale isolato: login → cookie → verifica → save/retry → legacy
   const db=new PGlite()
   const logs=[]
   const q=async(sql,params=[]) => (await db.query(sql,params)).rows
-  async function asRole(role,fn) {
-    await db.exec(`SET ROLE ${role}`)
-    try { return await fn() } finally { await db.exec('RESET ROLE') }
-  }
   const pgTransport=async(query)=>{
     await db.exec('SET SESSION AUTHORIZATION artecna_rapportini_backend')
     try {return {rows:await q(query.text,query.values)}}
     catch(error) {const pgError=new (require('pg').DatabaseError)(error.message,0,'error');pgError.code=error.code;throw pgError}
     finally {await db.exec('SET SESSION AUTHORIZATION postgres; RESET ROLE')}
   }
-  // Builder minimo per esercitare le API LEGACY reali sullo stesso database.
-  const legacyTransport={from(table){
-    assert(['cantieri','operai','rapportini','timbrature'].includes(table))
-    let operation='select',columns='*',values,limit,order,single=false
-    const filters=[]
-    const ident=name=>{assert(/^[a-z_][a-z_0-9]*$/.test(name));return `"${name}"`}
-    const selected=()=>columns==='*' ? '*' : columns.split(',').map(x=>ident(x.trim())).join(',')
-    async function execute() {
-      const params=[]
-      const bind=value=>{params.push(value);return `$${params.length}`}
-      let sql
-      if(operation==='insert') {
-        const items=Array.isArray(values)?values:[values],keys=Object.keys(items[0])
-        sql=`INSERT INTO public.${ident(table)}(${keys.map(ident).join(',')}) VALUES ${items.map(item=>
-          `(${keys.map(key=>bind(item[key])).join(',')})`).join(',')}`
-      } else if(operation==='update') {
-        sql=`UPDATE public.${ident(table)} SET ${Object.entries(values).map(([key,value])=>`${ident(key)}=${bind(value)}`).join(',')}`
-      } else sql=operation==='delete' ? `DELETE FROM public.${ident(table)}` : `SELECT ${selected()} FROM public.${ident(table)}`
-      if(filters.length) sql+=' WHERE '+filters.map(([kind,key,value])=>kind==='in'
-        ? `${ident(key)} IN (${value.map(bind).join(',')})` : `${ident(key)}=${bind(value)}`).join(' AND ')
-      if(operation==='select') {
-        if(order) sql+=` ORDER BY ${ident(order[0])} ${order[1]?'ASC':'DESC'}`
-        if(limit) sql+=` LIMIT ${limit}`
-      } else sql+=` RETURNING ${selected()}`
-      try {
-        const rows=await asRole('anon',()=>q(sql,params))
-        // PostgREST serializza PostgreSQL date come YYYY-MM-DD, non Date JS.
-        if(table==='rapportini') for(const row of rows) {
-          if(row.data instanceof Date) row.data=row.data.toISOString().slice(0,10)
-        }
-        return {error:null,data:single ? rows[0]||null : rows}
-      } catch(error) { return {data:null,error:{code:error.code,message:error.message}} }
-    }
-    const builder={
-      select(x){columns=x;return builder},insert(x){operation='insert';values=x;return builder},
-      update(x){operation='update';values=x;return builder},delete(){operation='delete';return builder},
-      eq(k,v){filters.push(['eq',k,v]);return builder},in(k,v){filters.push(['in',k,v]);return builder},
-      limit(x){limit=x;return builder},order(k,{ascending=true}={}){order=[k,ascending];return builder},
-      single(){single=true;return execute()},maybeSingle(){single=true;return execute()},
-      then(resolve,reject){return execute().then(resolve,reject)},
-    }
-    return builder
-  }}
   try {
     await db.exec(fixture)
     await db.exec(fs.readFileSync(path.join(root,'supabase/migrations/20261003_rapportino_prestazioni_step2.sql'),'utf8'))
+    await db.exec('ALTER TABLE public.rapportini ADD COLUMN versione_materiali smallint DEFAULT 0 NOT NULL')
     const storico=(await q('SELECT to_jsonb(r) v FROM public.rapportini r WHERE id=$1',[RAP]))[0].v
     const storica=(await q('SELECT to_jsonb(t) v FROM public.timbrature t WHERE id=$1',[OP]))[0].v
     await db.exec(fs.readFileSync(path.join(root,'supabase/migrations/20261003_rapportino_servizio_step3.sql'),'utf8'))
     await db.exec(fs.readFileSync(path.join(root,'supabase/migrations/20261003_rapportino_backend_pooler.sql'),'utf8'))
     await db.exec(fs.readFileSync(path.join(root,'supabase/migrations/20261004_rapportino_lettura_portale.sql'),'utf8'))
-    const h=harness({pgTransport,legacyTransport,logSink:{error:(...x)=>logs.push(x),log:(...x)=>logs.push(x)}})
+    // Aggiunte successive alla fixture Step3, come nella produzione con permessi privati.
+    await db.exec(`CREATE SCHEMA artecna_contabilita;
+      CREATE TABLE artecna_contabilita.imprese_contabili(id uuid PRIMARY KEY, attiva boolean);
+      INSERT INTO artecna_contabilita.imprese_contabili VALUES('${A}',true);
+      ALTER TABLE public.cantieri ADD COLUMN contabilita_impresa_id uuid DEFAULT '${A}';
+      CREATE TABLE public.foto_cantiere(allegato_v1_id uuid);
+      REVOKE ALL ON public.cantieri,public.rapportini,public.operai,public.timbrature,public.foto_cantiere FROM anon;`)
+    await db.exec(fs.readFileSync(path.join(root,'supabase/migrations/20270101000200_portale_legacy_privato.sql'),'utf8'))
+    const h=harness({pgTransport,logSink:{error:(...x)=>logs.push(x),log:(...x)=>logs.push(x)}})
     const accesso=await h.route('app/api/rapportino/accesso/route.ts').POST(request({origin:'https://app.example'},{pin:'1234'}))
     assert.equal(accesso.status,200)
     const loginBody=await accesso.json(),cookie=accesso.headers.get('set-cookie').split(';')[0]
