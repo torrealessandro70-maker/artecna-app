@@ -220,6 +220,14 @@ test('unrelated economic calculators/readers/writers/schema remain unchanged; co
   assert.deepEqual(scritture(nuovi[2]), [])
   assert.match(nuovi[2], /STABLE SECURITY INVOKER/)
   assert.doesNotMatch(nuovi.join('\n'), /\b(?:DROP|DISABLE|MERGE|OR REPLACE|TRUNCATE TABLE|ALTER FUNCTION)\b/i)
+  const archivio = 'supabase/migrations/20261231000800_protezione_sopralluoghi.sql'
+  migrations.add(archivio)
+  const protezione = fs.readFileSync(path.join(root, archivio), 'utf8')
+  assert.deepEqual(scritture(protezione), ['public.sopralluoghi', 'public.foto_sopralluogo'])
+  assert.deepEqual([...protezione.matchAll(/CREATE OR REPLACE FUNCTION ([\w.]+)/gi)].map(m => m[1]),
+    ['public.quaderno_target_accessibile', 'artecna_notifiche.puo_ricevere_sopralluoghi'])
+  assert.doesNotMatch(protezione, /\b(?:GRANT|DROP|DISABLE|MERGE|TRUNCATE TABLE|ALTER FUNCTION|SECURITY DEFINER|CREATE TABLE|INSERT INTO|DELETE FROM)\b/i)
+  assert.equal((protezione.match(/ENABLE ROW LEVEL SECURITY/gi) || []).length, 2)
   validators.add('app/engines/rapportini/f3c3LegacyViews.test.cjs')
   validators.add('supabase/diagnostics/test-incassi-fatturazione.cjs')
   validators.add('app/engines/contabilita-ditta/incassiFatturazione.ts')

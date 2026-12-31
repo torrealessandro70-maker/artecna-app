@@ -32,7 +32,8 @@ test('logica della lista e Archivio invariati rispetto alla versione locale', ()
     ':(exclude)app/engines/rapportini/f3c3LegacyViews.test.cjs',
     ':(exclude)supabase/migrations/20261231000500_diritto_interventi.sql',
     ':(exclude)supabase/migrations/20261231000600_anteprime_sopralluoghi.sql',
-    ':(exclude)supabase/migrations/20261231000700_sincronizza_avvio.sql']
+    ':(exclude)supabase/migrations/20261231000700_sincronizza_avvio.sql',
+    ':(exclude)supabase/migrations/20261231000800_protezione_sopralluoghi.sql']
   const git = (...args) => cp.execFileSync('git', [...args, '--', ...percorsi], { encoding: 'utf8' })
   a.equal(git('diff', '--name-only', 'HEAD'), '')
   a.equal(git('ls-files', '--others', '--exclude-standard'), '')
