@@ -20,6 +20,8 @@ export type Materiale = {
 }
 export type Registro = {interventi: Intervento[]; materiali: Materiale[]}
 export type TariffaBaseCliente = {tariffa:number|null; revisione:number}
+type DirittoBase = {diritto:number|null; revisione_diritto:number}
+export type BasiIntervento = TariffaBaseCliente & DirittoBase
 export type Sorgente = {
   fattura_id:string; riga_id:string; personale:number; totale:number; originale:number
   descrizione:string; unita:string; origine:Materiale['origine']
@@ -133,17 +135,26 @@ async function invia(db:Client, nome:string, parametri:Record<string,unknown>) {
   }
   return data
 }
-export async function leggiTariffaBase(db:Client):Promise<TariffaBaseCliente>{
-  const v:TariffaBaseCliente=await invia(db,'leggi_tariffa_interventi',{})
-  if(!Number.isSafeInteger(v?.revisione)||v.revisione<0||
-    (v.tariffa!==null&&(!v.revisione||!valido(v.tariffa))))throw Error('Tariffa base non verificabile.')
+function preferenzaValida(importo:number|null,revisione:number){
+  return Number.isSafeInteger(revisione)&&revisione>=0&&(importo===null||(revisione>0&&valido(importo)))
+}
+export async function leggiBasiIntervento(db:Client):Promise<BasiIntervento>{
+  const v:BasiIntervento=await invia(db,'leggi_basi_interventi',{})
+  if(!v||!preferenzaValida(v.tariffa,v.revisione)||!preferenzaValida(v.diritto,v.revisione_diritto))
+    throw Error('Tariffa base o diritto di chiamata non verificabile.')
   return v
 }
 export async function salvaTariffaBase(db:Client,tariffa:number|null,revisione:number):Promise<TariffaBaseCliente>{
   if((tariffa!==null&&!valido(tariffa))||!Number.isSafeInteger(revisione)||revisione<0)throw Error('Controlla la tariffa base.')
   const v:TariffaBaseCliente=await invia(db,'salva_tariffa_interventi',{p_tariffa:tariffa,p_revisione:revisione})
   if(v?.revisione!==revisione+1||v.tariffa!==tariffa)throw Error(incerto)
-  return v
+  return {tariffa,revisione:v.revisione}
+}
+export async function salvaDirittoBase(db:Client,diritto:number|null,revisione:number):Promise<DirittoBase>{
+  if((diritto!==null&&!valido(diritto))||!Number.isSafeInteger(revisione)||revisione<0)throw Error('Controlla il diritto di chiamata.')
+  const v:DirittoBase=await invia(db,'salva_diritto_interventi',{p_diritto:diritto,p_revisione:revisione})
+  if(v?.revisione_diritto!==revisione+1||v.diritto!==diritto)throw Error(incerto)
+  return {diritto,revisione_diritto:v.revisione_diritto}
 }
 export async function leggiInterventi(db:Client):Promise<Registro>{
   const r:Registro=await invia(db,'leggi_interventi_chiamata',{})

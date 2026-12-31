@@ -3,7 +3,7 @@
 import {useEffect, useRef, useState} from 'react'
 import {supabase} from '../../lib/supabaseClient'
 import {InterventiChiamata, ModuloIntervento, RiepilogoChiamate, type BaseCliente} from './InterventiChiamata'
-import {leggiTariffaBase, salvaTariffaBase, type TariffaBaseCliente} from '../engines/interventi/chiamate'
+import {leggiBasiIntervento, salvaTariffaBase, salvaDirittoBase, type BasiIntervento} from '../engines/interventi/chiamate'
 import {useChiamate, type Chiamate, type OpzioneRiga, type RichiestaRighe} from '../hooks/useChiamate'
 import {anteprima, aperto, nuovoIntervento, prezzoMateriale, valoriIntervento, type Intervento, type Sorgente} from '../engines/interventi/chiamate'
 import css from './InterventiChiamata.module.css'
@@ -172,40 +172,43 @@ function Quota({registro:c,opzione:o,destinazione:i,fine,invio,setInvio}:{invio:
 }
 
 // Una sola lettura aprendo il registro o il modulo, nessuna richiesta aggiuntiva in Home.
-function useTariffaBase():BaseCliente {
-  const [valore,setValore]=useState<TariffaBaseCliente>()
+function useBasiIntervento():BaseCliente {
+  const [valore,setValore]=useState<BasiIntervento>()
   const [errore,setErrore]=useState('')
-  const [invio,setInvio]=useState(false)
+  const [inCorso,setInCorso]=useState<'tariffa'|'diritto'>()
   const [tentativo,riprova]=useState(0)
   const blocco=useRef(false)
   useEffect(()=>{
     let attivo=true
-    void leggiTariffaBase(supabase).then(v=>{
+    void leggiBasiIntervento(supabase).then(v=>{
       if(attivo){setValore(v);setErrore('')}
     }).catch(()=>{
-      if(attivo)setErrore('Tariffa base non disponibile. Ricarica o indica la tariffa cliente nella scheda.')
+      if(attivo)setErrore('Importi base non disponibili. Ricarica oppure indica tariffa e diritto di chiamata nella scheda, anche a zero.')
     })
     return ()=>{attivo=false}
   },[tentativo])
-  async function salva(tariffa:number|null){
-    if(blocco.current||!valore||errore)throw Error('Tariffa base non disponibile.')
+  async function salva(campo:'tariffa'|'diritto',importo:number|null){
+    if(blocco.current||!valore||errore)throw Error('Importi base non disponibili.')
     blocco.current=true
-    setInvio(true)
+    setInCorso(campo)
     try {
-      setValore(await salvaTariffaBase(supabase,tariffa,valore.revisione))
+      const confermato=campo==='tariffa'
+        ?await salvaTariffaBase(supabase,importo,valore.revisione)
+        :await salvaDirittoBase(supabase,importo,valore.revisione_diritto)
+      setValore({...valore,...confermato})
     } catch(e) {
-      setErrore('Salvataggio della tariffa base non confermato. Ricarica il valore aggiornato o indica la tariffa cliente nella scheda.')
+      setErrore('Salvataggio non confermato. Ricarica gli importi base o indica tariffa e diritto di chiamata nella scheda, anche a zero.')
       throw e
-    } finally {blocco.current=false;setInvio(false)}
+    } finally {blocco.current=false;setInCorso(undefined)}
   }
-  return {valore,errore,invio,salva,ricarica:()=>{setErrore('');setValore(undefined);riprova(t=>t+1)}}
+  return {valore,errore,invio:!!inCorso,inCorso,salva,ricarica:()=>{setErrore('');setValore(undefined);riprova(t=>t+1)}}
 }
 
 export function FinestraChiamate({registro:c,clienti,addetti=[],onFatture,onAgenda}:Base & {
   onFatture:()=>boolean; onAgenda:(i:Intervento)=>void
 }) {
   const dialogo=useRef<HTMLDialogElement>(null)
-  const base=useTariffaBase()
+  const base=useBasiIntervento()
   const nomi=Array.from(new Set([...addetti,...c.interventi.map(i=>i.addetto)].filter(Boolean))).sort((a,b)=>a.localeCompare(b,'it'))
   useEffect(()=>{
     const d=dialogo.current

@@ -34,7 +34,7 @@ type Props = {
 
   eliminaSopralluogo: (id?: string) => void | Promise<void>
 
-  supabase: any
+  caricaFotoSopralluoghi: (id: string) => Promise<void>
   buttonPrimary: CSSProperties
   buttonSecondary: CSSProperties
 }
@@ -56,7 +56,7 @@ export default function SopralluoghiList({
 
   eliminaSopralluogo,
 
-  supabase,
+  caricaFotoSopralluoghi,
   buttonPrimary,
   buttonSecondary,
 }: Props) {
@@ -505,18 +505,8 @@ onKeyDown={(event) => {
                       setMostraGestioneFotoSopralluogo(false)
                       setMostraFotoPreventivoSopralluogo(false)
 
-                      const { data } = await supabase
-                        .from('foto_sopralluogo')
-                        .select('id,sopralluogo_id,nota,immagine_base64,tag,includi_preventivo,created_at')
-                        .eq('sopralluogo_id', s.id)
-
-                      setFotoSopralluoghi(
-                        [...(data || [])].sort((prima, seconda) =>
-                          String(seconda.created_at || '').localeCompare(
-                            String(prima.created_at || '')
-                          )
-                        )
-                      )
+                      setFotoSopralluoghi([])
+                      await caricaFotoSopralluoghi(s.id)
                     }}
                     style={{
                       ...buttonPrimary,

@@ -1,4 +1,5 @@
 "use client";
+import { originaliQuaderno } from './fotoSopralluogoSuRichiesta'
 import { richiestaAI } from '../../lib/richiestaAI'
 import { useModulo, useAvvisoModulo } from './avvio/ModuliAbbonamento'
 import PulsanteGuida from '../guida/PulsanteGuida'
@@ -6346,7 +6347,14 @@ useEffect(() => {
         .includes("smart-note"),
   );
 
-  const fotoGalleriaMemoria = fotoCollegate.map(fotoGalleriaToArtecnaPhoto);
+  const [fotoStampa, setFotoStampa] = useState<FotoGalleriaNota[]>([]);
+  const letturaFotoNota = useRef<AbortController | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    letturaFotoNota.current = controller;
+    return () => controller.abort();
+  }, [documentoId, notaVisibile]);
+  const fotoGalleriaMemoria = fotoStampa.filter(f => f.sopralluogo_id === documentoId).map(fotoGalleriaToArtecnaPhoto);
 
   const fotoSopralluogo = mergePhotoMemory(fotoMemoria, fotoGalleriaMemoria);
 
@@ -7391,9 +7399,19 @@ setWorkspaceCadEntities([])
     setStato("L’AI osserva la nota…");
     osservaNotaConDecisionEngine();
 
+    const signal = letturaFotoNota.current?.signal;
+    if (!signal || signal.aborted) return;
+    let originali: FotoGalleriaNota[];
+    try {
+      originali = await originaliQuaderno(supabase, documentoId, fotoCollegate, signal);
+    } catch {
+      if (!signal.aborted) setStato("Impossibile leggere le foto collegate. Analisi non avviata.");
+      return;
+    }
+    if (signal.aborted) return;
     const immagini = fotoMemoria
       .map((foto) => foto.url)
-      .concat(fotoCollegate.map((foto) => foto.immagine_base64));
+      .concat(originali.map((foto) => foto.immagine_base64));
 
     const audio = allegati
       .filter((allegato) => allegato.tipo === "audio")
@@ -7443,7 +7461,23 @@ setWorkspaceCadEntities([])
     checklistDaFocalizzareRef.current = null;
   };
 
-  const stampaNota = () => window.print();
+  const stampaNota = async () => {
+    const signal = letturaFotoNota.current?.signal;
+    if (!signal || signal.aborted) return;
+    if (!fotoCollegate.length) { window.print(); return; }
+    setStato("Preparazione foto per la stampa…");
+    try {
+      const originali = await originaliQuaderno(supabase, documentoId, fotoCollegate, signal);
+      if (signal.aborted) return;
+      flushSync(() => setFotoStampa(originali));
+      const immagini = exportRootRef.current?.querySelectorAll<HTMLImageElement>('.smart-note-print [data-foto-nota]');
+      if (!immagini || immagini.length < originali.length) throw Error();
+      await Promise.all(Array.from(immagini, img => img.decode()));
+      if (!signal.aborted) { setStato("Nota pronta"); window.print(); }
+    } catch {
+      if (!signal.aborted) setStato("Impossibile preparare le foto collegate. Stampa annullata.");
+    } finally { setFotoStampa([]); }
+  };
 
   const dataSopralluogo = sopralluogoAperto.data_sopralluogo
     ? new Intl.DateTimeFormat("it-IT", {
@@ -15801,7 +15835,7 @@ polarTolerance={8}
                   <figure key={foto.id || indice} style={{ margin: 0 }}>
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={foto.url}
+                      data-foto-nota="" src={foto.url}
                       alt={foto.nome || `Foto ${indice + 1}`}
                       style={{
                         display: "block",

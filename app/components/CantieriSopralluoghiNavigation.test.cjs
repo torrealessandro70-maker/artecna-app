@@ -128,8 +128,7 @@ test('Pannelli e archivio locale mantengono solo gli effetti e la lettura foto p
     CantieriSchedaPanel: ['useEffect'],
     CantieriEconomiaPanel: [],
     CantieriElencoPanel: [],
-    SopralluoghiList: ['useEffect', 'useEffect', 'useEffect', 'useEffect', 'from foto_sopralluogo',
-      'select id,sopralluogo_id,nota,immagine_base64,tag,includi_preventivo,created_at', 'eq sopralluogo_id'],
+    SopralluoghiList: ['useEffect', 'useEffect', 'useEffect', 'useEffect'], // Lettura centralizzata in caricaFotoSopralluoghiPerId.
   }
   for (const [nome, previste] of Object.entries(attese)) {
     const file = nome + '.tsx'

@@ -7,6 +7,8 @@ import AccessoTraffico, { PulsanteTraffico } from './components/avvio/AccessoTra
 import BackupOnline from './components/avvio/BackupOnline'
 import { Phone } from 'lucide-react'
 import { ContestoChiamate, useRegistroChiamate } from './hooks/useChiamate'
+import { sincronizzaAvvio } from './hooks/sincronizzaAvvio'
+import { preparaAnteprimeSopralluogo } from './components/preparaAnteprimeSopralluogo'
 import { ChiamateHome, FinestraChiamate } from './components/RegistroChiamate'
 import { useAgendaIntervento } from './components/agenda/useAgendaIntervento'
 import { useNavigazionePiano } from './hooks/useNavigazionePiano'
@@ -137,7 +139,7 @@ import SopralluoghiList from './components/SopralluoghiList'
 import SopralluogoDettaglioHeader from './components/SopralluogoDettaglioHeader'
 import SopralluogoFirmaCliente from './components/SopralluogoFirmaCliente'
 import SopralluogoAppunti from './components/SopralluogoAppunti'
-import SopralluogoFotoGallery from './components/SopralluogoFotoGallery'
+import { fotoDocumentoSopralluogo } from './components/fotoSopralluogoSuRichiesta'
 import PopupFotoSopralluogo from './components/PopupFotoSopralluogo'
 import SopralluogoAzioniPreventivo from './components/SopralluogoAzioniPreventivo'
 import SopralluogoFotoPreventivo from './components/SopralluogoFotoPreventivo'
@@ -1184,13 +1186,15 @@ const caricaSopralluoghi = async () => {
   setStatoSopralluoghi(true)
 }
 
+const sequenzaFotoSopralluogo = useRef(0)
 const caricaFotoSopralluoghiPerId = useCallback(async (id: string, signal?: AbortSignal) => {
+  const sequenza = ++sequenzaFotoSopralluogo.current
   const richiesta = supabase
     .from('foto_sopralluogo')
-    .select('id,sopralluogo_id,nota,immagine_base64,tag,includi_preventivo,created_at')
+    .select('id,sopralluogo_id,nota,tag,includi_preventivo,created_at')
     .eq('sopralluogo_id', id)
   const { data, error } = await (signal ? richiesta.abortSignal(signal) : richiesta)
-  if (signal?.aborted) return
+  if (signal?.aborted || sequenza !== sequenzaFotoSopralluogo.current) return
   if (error) {
     alert('Errore caricamento foto sopralluoghi: ' + error.message)
     return
@@ -1198,7 +1202,7 @@ const caricaFotoSopralluoghiPerId = useCallback(async (id: string, signal?: Abor
   const fotoOrdinate = [...(data || [])].sort((prima, seconda) =>
     String(seconda.created_at || '').localeCompare(String(prima.created_at || ''))
   )
-  setFotoSopralluoghi(fotoOrdinate)
+  setFotoSopralluoghi(fotoOrdinate.map(f => ({ ...f, immagine_base64: '' })))
 }, [setFotoSopralluoghi])
 
 const caricaFotoSopralluoghi = async (sopralluogoId?: string) => {
@@ -1375,10 +1379,13 @@ console.groupEnd()
     ...s,
     note: memoriaSopralluogo.testoUnificato,
   }
-  const fotoDelSopralluogo = fotoSopralluoghi.filter(
-
-    (f) => f.sopralluogo_id === s.id && f.includi_preventivo === true
-  )
+  let fotoDelSopralluogo: FotoSopralluogo[]
+  try {
+    fotoDelSopralluogo = await fotoDocumentoSopralluogo(supabase, s.id, 'preventivo')
+  } catch {
+    alert('Impossibile leggere le foto selezionate. Preventivo non generato.')
+    return false
+  }
 
   let prezziarioSicilia
   try { prezziarioSicilia = await leggiCatalogo(supabase, 'descrizione', utente.id) }
@@ -1997,6 +2004,7 @@ const salvaFotoSopralluogo = async () => {
   }))
 
   setFotoSopralluoghi((correnti) => [...nuoveFoto.reverse(), ...correnti])
+  void preparaAnteprimeSopralluogo(supabase, nuoveFoto, utente.id)
   setFotoSopralluogoTemp([])
   setNotaFotoSopralluogo('')
 
@@ -4604,23 +4612,6 @@ useEffect(() => {
   void caricaFattureFornitori('avvio')
 }, [registroFornitoriNecessario])
 
-useEffect(() => {
-caricaSopralluoghi()
-  caricaCantieri()
-  caricaRapportini()
-  caricaOperai()
-  caricaTimbrature()
-  caricaEconomia()
-
-  caricaPagamentiOperai()
-  caricaPagamentiFornitori()
-  caricaFattureEmesse()
-caricaIncassiNonFatturati()
-  caricaSalLavorazioni()
-  caricaPreventivoLavorazioni()
-caricaSpeseImpresa()
-caricaMemoriaPrezzi()
-}, [])
 
 useEffect(() => {
   const aggiornaRapportiniAlFocus = () => {
@@ -5053,6 +5044,70 @@ const [mostraAttrezziCantiere, setMostraAttrezziCantiere] = useState(false)
     setAttrezziCantiere((a || []) as AttrezzoCantiere[])
     setFontiCosti(fonti => ({ ...fonti, economia: true }))
   }
+
+// AppAutenticata è rimontata per account. Conserva soltanto i riferimenti iniziali
+// per riconoscere una lettura più recente senza risincronizzare a ogni modifica.
+const elenchiIniziali = useRef({
+  sopralluoghi, cantieri, rapportini, operaiAnagrafica,
+  timbrature, preventivi, materialiOriginali, attrezziCantiere,
+  pagamentiOperai, pagamentiFornitori, fattureEmesse, incassiNonFatturati,
+  salLavorazioni, preventivoLavorazioni, speseOriginali, memoriaPrezzi,
+})
+useEffect(() => {
+  let attivo = true
+  void sincronizzaAvvio(supabase, utente.id).then(dati => {
+    if (!attivo) return
+    if (!dati) {
+      // I lettori originali mantengono le singole verifiche di accesso ed errore.
+      void caricaSopralluoghi()
+      void caricaCantieri()
+      void caricaRapportini()
+      void caricaOperai()
+      void caricaTimbrature()
+      void caricaEconomia()
+      void caricaPagamentiOperai()
+      void caricaPagamentiFornitori()
+      void caricaFattureEmesse()
+      void caricaIncassiNonFatturati()
+      void caricaSalLavorazioni()
+      void caricaPreventivoLavorazioni()
+      void caricaSpeseImpresa()
+      void caricaMemoriaPrezzi()
+      return
+    }
+
+    // Non rimpiazzare un elenco che una modifica o una rilettura ha già aggiornato.
+    const {
+      sopralluoghi, cantieri, rapportini, operaiAnagrafica,
+      timbrature, preventivi, materialiOriginali, attrezziCantiere,
+      pagamentiOperai, pagamentiFornitori, fattureEmesse, incassiNonFatturati,
+      salLavorazioni, preventivoLavorazioni, speseOriginali, memoriaPrezzi,
+    } = elenchiIniziali.current
+    const iniziale = <T,>(prima: T[], righe: Record<string, unknown>[]) =>
+      (correnti: T[]) => correnti === prima ? righe as T[] : correnti
+    setSopralluoghi(iniziale(sopralluoghi, dati.sopralluoghi))
+    setStatoSopralluoghi(prima => prima ?? true)
+    setCantieri(iniziale(cantieri, dati.cantieri.filter(c => !cantieriEliminatiRef.current.has(String(c.id)))))
+    setStatoCantieri(prima => prima === 'caricamento' ? 'pronto' : prima)
+    setRapportini(iniziale(rapportini, dati.rapportini))
+    setUltimoRapportino(prima => prima ?? (dati.rapportini[0] as Rapportino | undefined) ?? null)
+    setOperaiAnagrafica(iniziale(operaiAnagrafica, dati.operai))
+    setTimbrature(iniziale(timbrature, dati.timbrature))
+    setPreventivi(iniziale(preventivi, dati.preventivi_cantiere))
+    setMaterialiCantiere(iniziale(materialiOriginali, dati.materiali_cantiere))
+    setAttrezziCantiere(iniziale(attrezziCantiere, dati.attrezzi_cantiere))
+    setPagamentiOperai(iniziale(pagamentiOperai, dati.pagamenti_operai))
+    setPagamentiFornitori(iniziale(pagamentiFornitori, dati.pagamenti_fornitori))
+    setFattureEmesse(iniziale(fattureEmesse, dati.fatture_emesse))
+    setIncassiNonFatturati(iniziale(incassiNonFatturati, dati.incassi_non_fatturati))
+    setSalLavorazioni(iniziale(salLavorazioni, dati.sal_lavorazioni))
+    setPreventivoLavorazioni(iniziale(preventivoLavorazioni, dati.preventivo_lavorazioni))
+    setSpeseImpresa(iniziale(speseOriginali, dati.spese_impresa))
+    setMemoriaPrezzi(iniziale(memoriaPrezzi, dati.memoria_prezzi))
+    setFontiCosti(precedenti => ({ rapportini: true, operai: true, timbrature: true, economia: true, ...precedenti }))
+  })
+  return () => { attivo = false }
+}, [utente.id])
 
   const resetFormRapportino = () => {
     setSquadraRapportino([])
@@ -6911,11 +6966,14 @@ pdf.setFontSize(12)
 
   y += note.length * 6 + 10
 
-  const fotoDelSopralluogo =
-    contestoPdf ? contestoPdf.foto : fotoSopralluoghi.filter(
-      (f) =>
-        f.sopralluogo_id === sopralluogo.id
-    )
+  let fotoDelSopralluogo: readonly FotoSopralluogo[]
+  try {
+    fotoDelSopralluogo = contestoPdf ? contestoPdf.foto :
+      await fotoDocumentoSopralluogo(supabase, sopralluogo.id || '', 'pdf')
+  } catch {
+    alert('Impossibile leggere le foto del sopralluogo. PDF non generato.')
+    return
+  }
 
 if (fotoDelSopralluogo.length > 0) {
   if (y > 230) {

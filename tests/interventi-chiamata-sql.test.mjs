@@ -9,6 +9,7 @@ import { postgresLocale } from './support/postgresLocale.mjs'
 const leggi = file => readFileSync(new URL('../supabase/' + file, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 const migrazione = nome => leggi('migrations/' + nome + '.sql')
 const tariffe = migrazione('20261231000400_tariffa_interventi')
+const diritti = migrazione('20261231000500_diritto_interventi')
 const documenti = migrazione('20261231000300_documenti_interventi')
 const chiamata = migrazione('20261231000200_interventi_chiamata')
 const sql = migrazione('20261231000100_spese_personali')
@@ -478,6 +479,51 @@ test('PostgreSQL 17 · interventi su chiamata', async t => {
     await assert.rejects(db.query('DELETE FROM artecna_contabilita.tariffe_interventi'),{code:'23514'})
     assert.deepEqual((await db.query('SELECT tariffa::float8 FROM artecna_contabilita.tariffe_interventi ORDER BY revisione')).rows,
       [{tariffa:31.75},{tariffa:0},{tariffa:null}])
+    assert.deepEqual(await leggi(),primaTariffe)
+  })
+
+  const oraria = await imposta(30,3)
+  await db.query(diritti)
+  const basi = (c=api)=>interroga(c,'SELECT public.leggi_basi_interventi() esito')
+  const fisso = (v,rev,c=api)=>interroga(c,'SELECT public.salva_diritto_interventi($1,$2) esito',[v,rev])
+  await t.test('diritto di chiamata riservato al titolare, tariffa oraria già impostata invariata',async()=>{
+    assert.deepEqual(await basi(),{...oraria,diritto:null,revisione_diritto:0})
+    assert.deepEqual(await tariffa(),{tariffa:30,revisione:4})
+    assert.equal(await interroga(db,'SELECT artecna_distruzione.hard_delete_catalog() esito'),prima)
+    const tabella='artecna_contabilita.diritti_interventi'
+    assert.equal(await interroga(db,'SELECT relrowsecurity esito FROM pg_class WHERE oid=$1::regclass',[tabella]),true)
+    for (const ruolo of ['anon','authenticated','service_role']) {
+      assert.equal(await interroga(db,"SELECT has_table_privilege($1,$2,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') esito",[ruolo,tabella]),false)
+      for (const fn of ['leggi_basi_interventi()','salva_diritto_interventi(numeric,integer)']) {
+        assert.equal(await interroga(db,"SELECT has_function_privilege($1,$2,'execute') esito",[ruolo,'public.'+fn]),ruolo==='authenticated')
+      }
+    }
+    for (const id of [altro,randomUUID(),'']) {
+      const estraneo=await utente(id)
+      await assert.rejects(basi(estraneo),{code:'42501'})
+      await assert.rejects(fisso(8,0,estraneo),{code:'42501'})
+    }
+  })
+  await t.test('diritto fisso per impresa, due dispositivi, due revisioni indipendenti e nessun ricalcolo retroattivo',async()=>{
+    for(const valore of [-0.01,1e9,12.345,'NaN','Infinity']) await assert.rejects(fisso(valore,0),{code:'23514'})
+    await assert.rejects(fisso(8,null),{code:'40001'})
+    await api.query('BEGIN')
+    try {
+      assert.deepEqual(await fisso(12.50,0),{diritto:12.50,revisione_diritto:1})
+      await assert.rejects(fisso(5,0,secondo),{code:'40001'})
+      assert.deepEqual(await basi(secondo),{...oraria,diritto:null,revisione_diritto:0})
+      await api.query('COMMIT')
+    } catch (e) { await api.query('ROLLBACK'); throw e }
+    await assert.rejects(fisso(5,0,secondo),{code:'40001'})
+    assert.deepEqual(await basi(secondo),{...oraria,diritto:12.50,revisione_diritto:1})
+    assert.deepEqual(await tariffa(),oraria)
+    const altra=await imposta(40,4,secondo)
+    assert.deepEqual(await basi(),{...altra,diritto:12.50,revisione_diritto:1})
+    assert.deepEqual(await fisso(0,1),{diritto:0,revisione_diritto:2})
+    assert.deepEqual(await basi(secondo),{...altra,diritto:0,revisione_diritto:2})
+    assert.deepEqual(await fisso(null,2,secondo),{diritto:null,revisione_diritto:3})
+    assert.deepEqual(await basi(),{...altra,diritto:null,revisione_diritto:3})
+    await assert.rejects(db.query('DELETE FROM artecna_contabilita.diritti_interventi'),{code:'23514'})
     assert.deepEqual(await leggi(),primaTariffe)
   })
 })

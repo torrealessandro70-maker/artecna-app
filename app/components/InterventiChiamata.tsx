@@ -6,16 +6,18 @@ import DettaturaNote from './DettaturaNote'
 import DocumentiIntervento from './DocumentiIntervento'
 import {
   nuovoIntervento, prezzoMateriale, valoriIntervento,
-  type Intervento, type Materiale, type StatoIntervento, type TariffaBaseCliente,
+  type Intervento, type Materiale, type StatoIntervento, type BasiIntervento,
 } from '../engines/interventi/chiamate'
 import css from './InterventiChiamata.module.css'
 
 type Dati = { interventi: readonly Intervento[]; materiali: readonly Materiale[] }
+type CampoBase = 'tariffa' | 'diritto'
 export type BaseCliente = {
-  valore?: TariffaBaseCliente
+  valore?: BasiIntervento
   errore: string
   invio: boolean
-  salva: (tariffa: number | null) => Promise<void>
+  inCorso?: CampoBase
+  salva: (campo: CampoBase, importo: number | null) => Promise<void>
   ricarica: () => void
 }
 type Salvataggio = { clienti?: readonly string[]; addetti?: readonly string[]; onSalva: (i: Intervento) => Promise<void>; base?: BaseCliente }
@@ -127,49 +129,60 @@ function decimale(testo: string, campo: Campo) {
   return /^\d+(?:[.,]\d{1,2})?$/.test(testo.trim()) && n <= (campo === 'ore' ? 9999.99 : 999999999.99) ? n : NaN
 }
 
-function TariffaBase({ base }: { base: BaseCliente }) {
+function ImportoBase({ base, campo }: { base: BaseCliente; campo: CampoBase }) {
   const [modifica, setModifica] = useState<string>()
   const [esito, setEsito] = useState('')
-  const tariffa = base.valore?.tariffa
-  const testo = modifica ?? (tariffa == null ? '' : numero(tariffa))
-  const valore = decimale(testo, 'tariffa')
+  const oraria = campo === 'tariffa'
+  const nome = oraria ? 'tariffa base' : 'diritto di chiamata base'
+  const importo = base.valore?.[campo]
+  const testo = modifica ?? (importo == null ? '' : numero(importo))
+  const valore = decimale(testo, campo)
   const invalida = !Number.isFinite(valore)
   const blocco = base.invio || !base.valore || !!base.errore
-  const modificata = modifica !== undefined && (!testo.trim() || valore !== tariffa)
+  const modificata = modifica !== undefined && (testo.trim() ? valore !== importo : importo != null)
   async function salva(n: number | null) {
     if (blocco) return
     setEsito('')
     try {
-      await base.salva(n)
+      await base.salva(campo, n)
       setModifica(undefined)
-      setEsito(n === null ? 'Tariffa base rimossa.' : 'Tariffa base salvata per le nuove schede.')
+      setEsito(oraria
+        ? n === null ? 'Tariffa base rimossa.' : 'Tariffa base salvata per le nuove schede.'
+        : n === null ? 'Diritto di chiamata base rimosso.' : 'Diritto di chiamata base salvato per le nuove schede.')
     } catch {
       // L’errore e il comando per rileggere il dato sono gestiti insieme dal registro.
     }
   }
-  if (base.errore) return <div role="alert" className={css.azioni}>
-    {base.errore} <button type="button" onClick={() => {
-      setModifica(undefined)
-      setEsito('')
-      base.ricarica()
-    }}>Ricarica tariffa base</button>
-  </div>
-  if (!base.valore) return <p role="status">Lettura tariffa base…</p>
-  return <details className={css.tariffa} aria-busy={base.invio} data-modifiche={modificata}>
-    <summary data-guida="ho-tariffa-intervento">Tariffa base · {tariffa == null ? 'Da impostare' : euro(tariffa) + '/ora'}</summary>
-    <p className={css.nota}>La tariffa dell’impresa vale per le nuove schede su PC e telefono. Per un singolo lavoro cambia solo «Tariffa cliente».</p>
+  return <div data-modifiche={modificata}>
     <div className={css.contatto}>
-      <label>Tariffa base cliente (€/ora)
+      <label>{oraria ? 'Tariffa base cliente (€/ora)' : 'Diritto di chiamata base (€)'}
         <input inputMode="decimal" maxLength={14} disabled={blocco} value={testo} aria-invalid={invalida}
           onKeyDown={e => { if (e.key === 'Enter') e.preventDefault() }}
           onChange={e => { e.stopPropagation(); setModifica(e.target.value); setEsito('') }} />
       </label>
       <button type="button" disabled={blocco || !testo.trim() || invalida || !modificata}
-        onClick={() => void salva(valore)}>{base.invio ? 'Salvataggio…' : 'Salva tariffa base'}</button>
-      {tariffa != null && <button type="button" disabled={blocco} onClick={() => void salva(null)}>Rimuovi tariffa base</button>}
+        onClick={() => void salva(valore)}>{base.inCorso === campo ? 'Salvataggio…' : 'Salva ' + nome}</button>
+      {importo != null && <button type="button" disabled={blocco} onClick={() => void salva(null)}>Rimuovi {nome}</button>}
     </div>
     {invalida && <p role="alert">Inserisci da 0 a 999.999.999,99 € con al massimo due decimali, senza separatori delle migliaia.</p>}
     {esito && <p role="status" className={css.conferma}>{esito}</p>}
+  </div>
+}
+
+function TariffaBase({ base }: { base: BaseCliente }) {
+  if (base.errore) return <div role="alert" className={css.azioni}>
+    {base.errore} <button type="button" onClick={base.ricarica}>Ricarica importi base</button>
+  </div>
+  if (!base.valore) return <p role="status">Lettura tariffa base e diritto di chiamata…</p>
+  const { tariffa, diritto } = base.valore
+  return <details className={css.tariffa} aria-busy={base.invio}>
+    <summary data-guida="ho-tariffa-intervento">
+      Tariffa base · {tariffa == null ? 'Da impostare' : euro(tariffa) + '/ora'}
+      {' · Diritto di chiamata · '}{diritto == null ? 'Da impostare' : euro(diritto)}
+    </summary>
+    <p className={css.nota}>Salva separatamente gli importi per le nuove schede su PC e telefono. Il diritto di chiamata si aggiunge una sola volta per intervento. Per un singolo lavoro modifica i campi della scheda.</p>
+    <ImportoBase base={base} campo="tariffa" />
+    <ImportoBase base={base} campo="diritto" />
   </details>
 }
 
@@ -217,11 +230,16 @@ export function ModuloIntervento({ voce, materiali, clienti, addetti, altreSched
   const id = useId()
   const [bozza, setBozza] = useState(voce)
   const [inseriti, setTesti] = useState(() => Object.fromEntries(chiaviCampo
-    .filter(k => k !== 'tariffa' || voce.revisione > 0 || voce.tariffa !== 0)
+    .filter(k => (k !== 'tariffa' && k !== 'diritto') || voce.revisione > 0 || voce[k] !== 0)
     .map(k => [k, voce[k] === null || (!voce.revisione && voce[k] === 0 && k !== 'prezzo') ? '' : numero(voce[k])])))
   // Anche una cancellazione manuale del campo ha precedenza su una lettura tardiva.
   const tariffa = base?.valore?.tariffa
-  const testi: Record<string,string> = { tariffa: tariffa == null ? '' : numero(tariffa), ...inseriti }
+  const diritto = base?.valore?.diritto
+  const testi: Record<string,string> = {
+    tariffa: tariffa == null ? '' : numero(tariffa),
+    diritto: diritto == null ? '' : numero(diritto),
+    ...inseriti,
+  }
   const blocco = useRef(false)
   const [invio, setInvio] = useState(false)
   const [errore, setErrore] = useState('')
@@ -244,7 +262,8 @@ export function ModuloIntervento({ voce, materiali, clienti, addetti, altreSched
   const invalidi = chiaviCampo.filter(k => Number.isNaN(aggiornato[k]))
   const riapre = fatturato(voce.stato) && !fatturato(bozza.stato)
   const chiude = !fatturato(voce.stato) && fatturato(bozza.stato)
-  const attesaBase = nuova && base && (!base.valore || !!base.errore) && inseriti.tariffa === undefined
+  const attesaBase = nuova && base && (!base.valore || !!base.errore) &&
+    (inseriti.tariffa === undefined || inseriti.diritto === undefined)
   const bloccato = invio || base?.invio || attesaBase || dettatura || anteprima || troppoLunga || !!invalidi.length
   const campo = (k: Campo) => <label key={k}>{campi[k]}
     <input inputMode="decimal" value={testi[k]} maxLength={14} placeholder={k === 'prezzo' ? 'Automatico' : '0'}

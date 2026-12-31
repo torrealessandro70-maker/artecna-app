@@ -16,7 +16,7 @@ test('PDF fotografico V0: funzione reale, immagine e documento jsPDF reale',()=>
  const photo={id:'foto',rapportino_id:'rapportino',immagine_base64:'data:image/png;base64,'+Buffer.from(png).toString('base64'),nota:'Nota legacy'}
  const linked=callback('page.tsx','fotoCollegataAlRapportino',{})
  function Pdf(...args){const d=new jsPDF(...args),add=d.addImage;d.addImage=(...a)=>{const v=add.apply(d,a);images++;return v};d.save=()=>{bytes=Buffer.from(d.output('arraybuffer'))};return d}
- callback('page.tsx','generaPdfRapportinoFotografico',{jsPDF:Pdf,fotoCantiere:[photo],fotoCollegataAlRapportino:linked})({id:'rapportino',cantiere:'Cantiere',data:'2026-10-07',note:'Lavori',ore:8})
+ callback('page.tsx','generaPdfRapportinoFotografico',{jsPDF:Pdf,testataPdf:()=>false,modelloDocumenti:null,fotoCantiere:[photo],fotoCollegataAlRapportino:linked})({id:'rapportino',cantiere:'Cantiere',data:'2026-10-07',note:'Lavori',ore:8})
  assert.equal(images,1);assert.equal(bytes.subarray(0,5).toString(),'%PDF-');assert(bytes.length>1000)
 })
 test('galleria V0: callback reale rimuove Storage legacy e record, poi rilegge',async()=>{

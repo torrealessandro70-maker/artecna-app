@@ -148,7 +148,7 @@ test('Tariffa base nelle nuove schede, anche a zero. Prezzi salvati e costi indi
   const moduloPrezzi=(voce,base)=>render(h(modulo.exports.ModuloIntervento,{...props,voce,base}))
   const campo=html=>html.match(/Tariffa cliente \(€\/ora\)<input[^>]*value="([^"]*)"/)[1]
   for(const [tariffa,prevista] of [[null,''],[0,'0'],[32.25,'32,25']]){
-    const base={valore:{tariffa,revisione:2},invio:false,errore:''}
+    const base={valore:{tariffa,revisione:2,diritto:null,revisione_diritto:0},invio:false,errore:''}
     const lista=render(h(InterventiChiamata,{...props,base}))
     assert.match(lista,/Salva tariffa base/)
     assert.equal(lista.includes('Rimuovi tariffa base'),tariffa!==null)
@@ -165,29 +165,65 @@ test('Tariffa base nelle nuove schede, anche a zero. Prezzi salvati e costi indi
   for(const errore of ['','Lettura fallita']){
     const html=moduloPrezzi(nuovoIntervento(),{errore,invio:false})
     assert.match(html,/<button type="submit" disabled=""/)
-    assert.match(html,errore?/Ricarica tariffa base/:/Lettura tariffa base/)
+    assert.match(html,errore?/Ricarica importi base/:/Lettura tariffa base/)
+  }
+})
+test('Diritto di chiamata automatico una sola volta, eccezioni locali e schede pregresse indipendenti',()=>{
+  const props={interventi:[i],materiali:[],onSalva(){},onChiudi(){}}
+  const importo=html=>html.match(/Diritto di chiamata \(€\)<input[^>]*value="([^"]*)"/)[1]
+  for(const [diritto,atteso] of [[null,''],[0,'0'],[15.75,'15,75']]){
+    const base={valore:{tariffa:30,revisione:1,diritto,revisione_diritto:2},invio:false,errore:''}
+    const moduloCon=voce=>render(h(modulo.exports.ModuloIntervento,{...props,base,voce}))
+    const lista=render(h(InterventiChiamata,{...props,base}))
+    assert.match(lista,/Salva diritto di chiamata base/)
+    assert.equal(lista.includes('Rimuovi diritto di chiamata base'),diritto!==null)
+    assert.equal(importo(render(h(InterventiChiamata,{...props,base,apri:'nuovo'}))),atteso)
+    const nuova=moduloCon({...nuovoIntervento(),ore:2})
+    assert.equal(importo(nuova),atteso)
+    assert.match(nuova,/Manodopera al cliente<\/dt><dd>60,00/)
+    assert.match(nuova,diritto?/Prezzo calcolato<\/dt><dd>75,75/:/Prezzo calcolato<\/dt><dd>60,00/)
+    assert.match(moduloCon({...nuovoIntervento(),ore:2,prezzo:50}),/Prezzo concordato<\/dt><dd>50,00/)
+    assert.equal(importo(moduloCon(i)),'20')
+    assert.equal(importo(moduloCon({...i,diritto:0})),'0')
+    assert.equal(importo(moduloCon({...nuovoIntervento(),diritto:4.5})),'4,5')
   }
 })
 test('La preferenza cliente accetta solo importi e revisioni verificati, con rimozione esplicita',async()=>{
-  const {leggiTariffaBase,salvaTariffaBase}=modulo.exports
+  const {leggiBasiIntervento,salvaTariffaBase,salvaDirittoBase}=modulo.exports
   let valore={tariffa:null,revisione:0}
+  let quota={diritto:null,revisione_diritto:0}
   const db={rpc:async(nome,p)=>{
-    if(nome==='leggi_tariffa_interventi')return {data:valore}
+    if(nome==='leggi_basi_interventi')return {data:{...valore,...quota}}
+    if(nome==='salva_diritto_interventi'){
+      assert.equal(p.p_revisione,quota.revisione_diritto)
+      quota={diritto:p.p_diritto,revisione_diritto:quota.revisione_diritto+1}
+      return {data:quota}
+    }
     assert.equal(nome,'salva_tariffa_interventi')
     assert.equal(p.p_revisione,valore.revisione)
     valore={tariffa:p.p_tariffa,revisione:valore.revisione+1}
     return {data:valore}
   }}
-  assert.deepEqual(await leggiTariffaBase(db),{tariffa:null,revisione:0})
-  for(const importo of [-1,0.001,NaN,1e9,'30',undefined])await assert.rejects(salvaTariffaBase(db,importo,0),/Controlla/)
+  assert.deepEqual(await leggiBasiIntervento(db),{...valore,...quota})
+  for(const importo of [-1,0.001,NaN,1e9,'30',undefined]){
+    await assert.rejects(salvaTariffaBase(db,importo,0),/Controlla/)
+    await assert.rejects(salvaDirittoBase(db,importo,0),/Controlla/)
+  }
   for(const tariffa of [35.55,0,null]){
     const revisione=valore.revisione
     assert.deepEqual(await salvaTariffaBase(db,tariffa,revisione),{tariffa,revisione:revisione+1})
-    assert.deepEqual(await leggiTariffaBase(db),valore)
+    for(const diritto of [15.25,0,null]){
+      const rev=quota.revisione_diritto
+      assert.deepEqual(await salvaDirittoBase(db,diritto,rev),{diritto,revisione_diritto:rev+1})
+      assert.deepEqual(await leggiBasiIntervento(db),{...valore,...quota})
+    }
   }
-  for(const data of [null,{}, {tariffa:30,revisione:0},{tariffa:-1,revisione:1},{tariffa:30,revisione:1.2}]){
-    await assert.rejects(leggiTariffaBase({rpc:async()=>({data})}),/verificabile/)
+  for(const data of [null,{},valore,quota,{...quota,tariffa:30,revisione:0},{...quota,tariffa:-1,revisione:1},
+    {...quota,tariffa:30,revisione:1.2},{...valore,diritto:1,revisione_diritto:0},{...valore,diritto:-1,revisione_diritto:2}]){
+    await assert.rejects(leggiBasiIntervento({rpc:async()=>({data})}),/verificabile/)
   }
+  await assert.rejects(salvaDirittoBase({rpc:async()=>({data:quota})},15,9),/verificare/)
+  await assert.rejects(salvaDirittoBase({rpc:async()=>({error:{code:'40001'}})},15,2),/cambiati/)
   await assert.rejects(salvaTariffaBase({rpc:async()=>({data:valore})},30,3),/verificare/)
   await assert.rejects(salvaTariffaBase({rpc:async()=>({error:{code:'40001'}})},30,2),/cambiati/)
 })

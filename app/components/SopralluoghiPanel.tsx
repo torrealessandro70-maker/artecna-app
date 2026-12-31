@@ -155,7 +155,7 @@ export default function SopralluoghiPanel(props: Props) {
         setMostraFotoPreventivoSopralluogo={props.setMostraFotoPreventivoSopralluogo}
         setFotoSopralluoghi={props.setFotoSopralluoghi}
         eliminaSopralluogo={props.eliminaSopralluogo}
-        supabase={props.supabase}
+        caricaFotoSopralluoghi={props.caricaFotoSopralluoghi}
         buttonPrimary={props.buttonPrimary}
         buttonSecondary={props.buttonSecondary}
       />

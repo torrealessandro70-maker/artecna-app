@@ -206,6 +206,21 @@ test('unrelated economic calculators/readers/writers/schema remain unchanged; co
     ['public.leggi_tariffa_interventi','public.salva_tariffa_interventi'])
   assert.doesNotMatch(preferenza.replace('BEFORE UPDATE OR DELETE OR TRUNCATE',''), /\b(?:DROP|DELETE|TRUNCATE|UPDATE|DISABLE|MERGE|REPLACE)\b/i)
 
+  const diritto = 'supabase/migrations/20261231000500_diritto_interventi.sql'
+  const foto = 'supabase/migrations/20261231000600_anteprime_sopralluoghi.sql'
+  const avvio = 'supabase/migrations/20261231000700_sincronizza_avvio.sql'
+  const nuovi = [diritto, foto, avvio].map(file => {
+    migrations.add(file)
+    return fs.readFileSync(path.join(root, file), 'utf8')
+  })
+  const scritture = sql => [...sql.matchAll(/(?:CREATE\s+TABLE|ALTER\s+TABLE|INSERT\s+INTO|DELETE\s+FROM|UPDATE)\s+([\w.]+)/gi)]
+    .map(m => m[1]).filter(nome => nome !== 'SET' && nome !== 'OR')
+  assert.deepEqual(scritture(nuovi[0]), Array(3).fill('artecna_contabilita.diritti_interventi'))
+  assert.deepEqual(scritture(nuovi[1]), Array(4).fill('artecna_anteprime.foto'))
+  assert.deepEqual(scritture(nuovi[2]), [])
+  assert.match(nuovi[2], /STABLE SECURITY INVOKER/)
+  assert.doesNotMatch(nuovi.join('\n'), /\b(?:DROP|DISABLE|MERGE|OR REPLACE|TRUNCATE TABLE|ALTER FUNCTION)\b/i)
+  validators.add('app/engines/rapportini/f3c3LegacyViews.test.cjs')
   validators.add('supabase/diagnostics/test-incassi-fatturazione.cjs')
   validators.add('app/engines/contabilita-ditta/incassiFatturazione.ts')
   validators.add('app/engines/contabilita-ditta/incassiFatturazione.test.cjs')
@@ -292,6 +307,11 @@ test('existing page writers/readers and period/source hooks are byte-equivalent 
   }
   const page = read('../page.tsx')
   const current = handlers(page)
+  // La nuova derivata viene creata solo dopo l'inserimento dell'originale.
+  // L'impronta continua a proteggere l'intero gestore di salvataggio preesistente.
+  const anteprima = '\n  void preparaAnteprimeSopralluogo(supabase, nuoveFoto, utente.id)'
+  assert.ok(current.salvaFotoSopralluogo.includes('...nuoveFoto.reverse(), ...correnti])' + anteprima))
+  current.salvaFotoSopralluogo = current.salvaFotoSopralluogo.replace(anteprima, '')
   // I 98 gestori sono stati confrontati uno per uno con la versione pubblicata
   // ee75e8a0 prima di introdurre le quote personali. Manteniamo distinti i due gruppi.
   assert.equal(Object.keys(current).length, 98)
@@ -312,7 +332,7 @@ test('existing page writers/readers and period/source hooks are byte-equivalent 
   assert.match(current.caricaFotoSopralluoghi, /caricaFotoSopralluoghiPerId\(id\)/)
   function calls(s, match) { const result = [], ast = ts.createSourceFile('source.tsx', s, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX); function visit(n) { if (ts.isCallExpression(n) && match(n.expression.getText(ast))) result.push(n.getText(ast)); ts.forEachChild(n, visit) } visit(ast); return result }
   const from = "supabase\n    .from('foto_sopralluogo')"
-  const select = from + "\n    .select('id,sopralluogo_id,nota,immagine_base64,tag,includi_preventivo,created_at')"
+  const select = from + "\n    .select('id,sopralluogo_id,nota,tag,includi_preventivo,created_at')"
   const letturaFotoPerId = page.slice(page.indexOf('const caricaFotoSopralluoghiPerId ='), page.indexOf('const caricaFotoSopralluoghi ='))
   assert.deepEqual(calls(letturaFotoPerId, x => /\.(from|select|eq)$/.test(x)),
     [select + "\n    .eq('sopralluogo_id', id)", select, from])

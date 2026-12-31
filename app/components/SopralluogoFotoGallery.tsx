@@ -1,5 +1,6 @@
 'use client'
 
+import AnteprimaFotoSopralluogo from './AnteprimaFotoSopralluogo'
 import { IconaApp } from '../design/IconaApp'
 import '../field-workspace/field.css'
 
@@ -258,25 +259,22 @@ export default function SopralluogoFotoGallery({
               )}
 
               <div style={{ position: 'relative' }}>
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img data-guida="so-anteprima-foto"
-                  role="button" tabIndex={0} onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();e.currentTarget.click();}}} src={foto.immagine_base64}
-                  alt={foto.nota || `Foto sopralluogo ${indice + 1}`}
-                  onClick={() =>
-                    setFotoFullscreen({
-                      id: foto.id,
-                      cantiere: '',
-                      nota: foto.nota || '',
-                      immagine_base64: foto.immagine_base64,
-                      created_at: foto.created_at,
-                    })
-                  }
-                  style={{ width: '100%', height: 180, display: 'block', objectFit: 'cover', cursor: 'pointer' }}
+                <AnteprimaFotoSopralluogo
+                  key={String(foto.sopralluogo_id) + '/' + foto.id}
+                  db={supabase} foto={foto} nome={foto.nota || `Foto sopralluogo ${indice + 1}`}
+                  apri={originale => setFotoFullscreen({
+                    id: foto.id,
+                    cantiere: '',
+                    nota: foto.nota || '',
+                    immagine_base64: originale,
+                    created_at: foto.created_at,
+                  })}
                 />
 
                 {tagTecniciAttivi.length > 0 && (
                   <div
                     style={{
+                      pointerEvents: 'none',
                       position: 'absolute',
                       right: 8,
                       bottom: 8,

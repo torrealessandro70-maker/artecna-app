@@ -7,7 +7,12 @@ test('label e badge leggibili senza cambiare il valore server',()=>{const {activ
 test('altri stati noti hanno label UI e stati sconosciuti restano consultabili',()=>{for(const [state,label]of [['preventivo_creato','Preventivo creato'],['convertito_in_cantiere','Convertito in cantiere'],['futuro','futuro'],[null,'-']]){const {active,row}=render(state);a.equal(text(nodes(active).find(n=>n.props.className==='sopralluoghi-attivi-stato')),label);a.equal(row.stato,state)}})
 test('cliente, indirizzo e note lunghi completi, quantità record e dati invariati',()=>{const {active,row,snapshot}=render();for(const s of [row.cliente,row.indirizzo,row.tipo_lavoro,row.note])a(text(active).includes(s));a.equal(nodes(active).filter(n=>n.type==='tr').length,2);a.equal(JSON.stringify(row),snapshot)})
 test('mobile resta impilato alla soglia esistente e colgroup non occupa spazio',()=>{const s=read(),before=old(),start='@container sopralluoghi-lista (max-width: 1100px) {\n        .sopralluoghi-tabella thead';const block=x=>{x=x.replace(/\r/g,'');const p=x.indexOf(start);return x.slice(p,x.indexOf('      }',p)+7)};a.equal(block(s),block(before));a(s.includes('.sopralluoghi-attivi-tabella colgroup { display: none; }'));a(s.includes('min-width: 1100.01px'));a(!s.includes('innerWidth'))})
-test('azioni desktop adattive e touch target; handler invariati rispetto al parent',()=>{a(read().includes('grid-template-columns: repeat(2, minmax(0, 1fr))'));a(read().includes('min-height: 44px'));const handlers=s=>{const ast=ts.createSourceFile(file,s,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),out=[];function walk(n){if(ts.isJsxAttribute(n)&&/^on/.test(n.name.getText(ast))){const h=n.getText(ast).replace(/\s/g,'');if(!h.includes('onApriPdf')&&!h.includes('PDFsopralluogo:azioneinarrivo')&&!h.includes('onApriPreventivo')&&!h.includes('PreventivoAI:azioneinarrivo'))out.push(h)};ts.forEachChild(n,walk)}walk(ast);return out.sort()};a.deepEqual(handlers(read()),handlers(old()))})
+// L'apertura della riga delega la lettura al medesimo gestore di Home e Notifiche.
+// Il test di interazione in fondo controlla sia la delega sia la query effettiva.
+const atteso = () => old().replace('  supabase: any','  caricaFotoSopralluoghi: (id: string) => Promise<void>')
+  .replace('  supabase,','  caricaFotoSopralluoghi,')
+  .replace(/const \{ data \} = await supabase[\s\S]*?(?=\n                    \}\})/,'setFotoSopralluoghi([])\n                      await caricaFotoSopralluoghi(s.id)')
+test('azioni desktop adattive e touch target; handler invariati rispetto al parent',()=>{a(read().includes('grid-template-columns: repeat(2, minmax(0, 1fr))'));a(read().includes('min-height: 44px'));const handlers=s=>{const ast=ts.createSourceFile(file,s,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),out=[];function walk(n){if(ts.isJsxAttribute(n)&&/^on/.test(n.name.getText(ast))){const h=n.getText(ast).replace(/\s/g,'');if(!h.includes('onApriPdf')&&!h.includes('PDFsopralluogo:azioneinarrivo')&&!h.includes('onApriPreventivo')&&!h.includes('PreventivoAI:azioneinarrivo'))out.push(h)};ts.forEachChild(n,walk)}walk(ast);return out.sort()};a.deepEqual(handlers(read()),handlers(atteso()))})
 test('logica della lista e Archivio invariati rispetto alla versione locale', () => {
   const parti = input => {
     const s = input.replace(/\r/g, '')
@@ -18,10 +23,16 @@ test('logica della lista e Archivio invariati rispetto alla versione locale', ()
     a(archivio > render.getStart(ast))
     return [s.slice(0, render.getStart(ast)), s.slice(archivio)]
   }
-  a.deepEqual(parti(read()), parti(old()))
+  a.deepEqual(parti(read()), parti(atteso()))
   const percorsi = ['supabase', 'lib', 'app/engines',
     ':(exclude)supabase/migrations/20261106_preflight_eliminazione_readonly.sql',
-    ':(exclude)supabase/validators/preflight-eliminazione/**']
+    ':(exclude)supabase/validators/preflight-eliminazione/**',
+    // La verifica del perimetro di queste funzionalità è in EconomiaGeneraleVista.
+    ':(exclude)app/engines/interventi/chiamate.ts',
+    ':(exclude)app/engines/rapportini/f3c3LegacyViews.test.cjs',
+    ':(exclude)supabase/migrations/20261231000500_diritto_interventi.sql',
+    ':(exclude)supabase/migrations/20261231000600_anteprime_sopralluoghi.sql',
+    ':(exclude)supabase/migrations/20261231000700_sincronizza_avvio.sql']
   const git = (...args) => cp.execFileSync('git', [...args, '--', ...percorsi], { encoding: 'utf8' })
   a.equal(git('diff', '--name-only', 'HEAD'), '')
   a.equal(git('ls-files', '--others', '--exclude-standard'), '')
@@ -65,6 +76,14 @@ test('filtri, ordinamento e toggle lavorano sui dati locali, Archivio carica sol
   }
   for (const k of ['UltimoSopralluogo', 'SopralluogoAperto', 'MostraElencoSopralluoghi', 'FirmaCliente',
     'MostraGestioneFotoSopralluogo', 'MostraFotoPreventivoSopralluogo', 'FotoSopralluoghi']) props['set' + k] = v => { state[k] = v }
+  const pagina = fs.readFileSync('app/page.tsx','utf8')
+  const caricatori = pagina.slice(pagina.indexOf('const sequenzaFotoSopralluogo ='),pagina.indexOf('const eliminaSopralluogo ='))
+  const js = ts.transpileModule(caricatori+';exports.leggi=caricaFotoSopralluoghi', {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 }
+  }).outputText
+  vm.runInNewContext(js, { exports, useRef: current => ({current}), useCallback: f => f,
+    supabase: props.supabase, setFotoSopralluoghi: props.setFotoSopralluoghi })
+  props.caricaFotoSopralluoghi = exports.leggi
   function mostra() {
     cursor = 0
     const tree = exports.default(props)
@@ -95,7 +114,18 @@ test('filtri, ordinamento e toggle lavorano sui dati locali, Archivio carica sol
   a.strictEqual(state.SopralluogoAperto, sopralluoghi[1])
   a.strictEqual(state.UltimoSopralluogo, sopralluoghi[1])
   a.equal(state.MostraElencoSopralluoghi, false)
-  a.deepEqual(queries, [{ table: 'foto_sopralluogo', columns: 'id,sopralluogo_id,nota,immagine_base64,tag,includi_preventivo,created_at', key: 'sopralluogo_id', id: 'B' }])
+  a.deepEqual(queries, [{ table: 'foto_sopralluogo', columns: 'id,sopralluogo_id,nota,tag,includi_preventivo,created_at', key: 'sopralluogo_id', id: 'B' }])
   a.deepEqual(Array.from(state.FotoSopralluoghi, f => f.id), ['ultima', 'prima'])
+  a(state.FotoSopralluoghi.every(f => f.immagine_base64 === ''))
+  let prima
+  props.supabase.from = () => ({ select: () => ({ eq: async (_, id) => {
+    if (id === 'A') return new Promise(ok => { prima = ok })
+    return {data:[{id:'foto B', sopralluogo_id:id}]}
+  } }) })
+  const apertaA = props.caricaFotoSopralluoghi('A')
+  await props.caricaFotoSopralluoghi('B')
+  prima({data:[{id:'foto A', sopralluogo_id:'A'}]})
+  await apertaA
+  a.equal(state.FotoSopralluoghi[0].id,'foto B')
   a.equal(JSON.stringify(sopralluoghi), snapshot)
 })

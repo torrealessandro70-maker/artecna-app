@@ -41,6 +41,7 @@
     "react-signature-canvas": "^1.1.0-alpha.2",
     "react-webcam": "^7.2.0",
     "recharts": "^3.8.1",
+    "sharp": "0.35.5",
     "tesseract.js": "^7.0.0",
     "web-ifc": "0.0.81",
     "web-push": "3.6.7",
