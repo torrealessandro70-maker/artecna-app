@@ -1,4 +1,6 @@
 export const aiutiHome: Record<string, readonly [string, string]> = {
+  'ho-tariffa-intervento': ['Tariffa base', 'Indica la tariffa oraria da proporre al cliente e premi «Salva tariffa base». Nelle nuove schede puoi cambiare «Tariffa cliente» per un solo lavoro. Le schede già salvate mantengono il loro prezzo.'],
+  'ho-whatsapp-intervento': ['WhatsApp', 'Tocca «WhatsApp» accanto al telefono per aprire la chat. Per i numeri italiani il prefisso +39 è automatico. Per quelli esteri inserisci anche il prefisso internazionale. Scrivi e invia tu il messaggio.'],
   'ho-mappa-intervento': ['Apri in Google Maps', 'Inserisci via, civico e comune. Tocca «Apri in Google Maps» o l’indirizzo nella scheda salvata per vedere il percorso. Controlla la destinazione prima di partire.'],
   'ho-detta-intervento': ['Detta descrizione', 'Consenti il microfono, parla in italiano e premi «Ferma dettatura». Le frasi si aggiungono alla descrizione del lavoro. Controlla il testo prima di salvare. Il browser può inviare l’audio al servizio vocale.'],
   'ho-aggiorna': ['Aggiorna fonti', 'Rileggi le fonti economiche della Home. Per sapere quando è terminata la lettura, apri «Fonti, aggiornamento e limiti» in fondo alla pagina.'],

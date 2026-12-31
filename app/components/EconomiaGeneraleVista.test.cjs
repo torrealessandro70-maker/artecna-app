@@ -196,6 +196,16 @@ test('unrelated economic calculators/readers/writers/schema remain unchanged; co
     ['public.salva_intervento_chiamata','public.collega_materiale_chiamata'])
   assert.doesNotMatch(estensione, /\b(?:DROP|DELETE|TRUNCATE|UPDATE|DISABLE|MERGE)\b/i)
 
+  // La tariffa base ha una tabella separata e non riscrive contabilità o interventi.
+  const tariffa = 'supabase/migrations/20261231000400_tariffa_interventi.sql'
+  migrations.add(tariffa)
+  const preferenza = fs.readFileSync(path.join(root, tariffa), 'utf8')
+  assert.deepEqual([...preferenza.matchAll(/(?:CREATE\s+TABLE|ALTER\s+TABLE|INSERT\s+INTO)\s+(\S+)/gi)].map(m=>m[1]),
+    Array(3).fill('artecna_contabilita.tariffe_interventi'))
+  assert.deepEqual([...preferenza.matchAll(/CREATE\s+FUNCTION\s+([^(]+)/gi)].map(m=>m[1]),
+    ['public.leggi_tariffa_interventi','public.salva_tariffa_interventi'])
+  assert.doesNotMatch(preferenza.replace('BEFORE UPDATE OR DELETE OR TRUNCATE',''), /\b(?:DROP|DELETE|TRUNCATE|UPDATE|DISABLE|MERGE|REPLACE)\b/i)
+
   validators.add('supabase/diagnostics/test-incassi-fatturazione.cjs')
   validators.add('app/engines/contabilita-ditta/incassiFatturazione.ts')
   validators.add('app/engines/contabilita-ditta/incassiFatturazione.test.cjs')

@@ -2,7 +2,8 @@
 
 import {useEffect, useRef, useState} from 'react'
 import {supabase} from '../../lib/supabaseClient'
-import {InterventiChiamata, ModuloIntervento, RiepilogoChiamate} from './InterventiChiamata'
+import {InterventiChiamata, ModuloIntervento, RiepilogoChiamate, type BaseCliente} from './InterventiChiamata'
+import {leggiTariffaBase, salvaTariffaBase, type TariffaBaseCliente} from '../engines/interventi/chiamate'
 import {useChiamate, type Chiamate, type OpzioneRiga, type RichiestaRighe} from '../hooks/useChiamate'
 import {anteprima, aperto, nuovoIntervento, prezzoMateriale, valoriIntervento, type Intervento, type Sorgente} from '../engines/interventi/chiamate'
 import css from './InterventiChiamata.module.css'
@@ -22,7 +23,7 @@ export function ChiamateHome(){
   </div>
 }
 
-function ScegliRiga({registro:c,clienti,addetti,richiesta}:{richiesta:RichiestaRighe}&Base) {
+function ScegliRiga({registro:c,clienti,addetti,richiesta,base}:{richiesta:RichiestaRighe;base:BaseCliente}&Base) {
   const [indice,setIndice]=useState(0)
   const [invio,setInvio]=useState(false)
   const [destinazione,setDestinazione]=useState(c.preferito)
@@ -39,7 +40,7 @@ function ScegliRiga({registro:c,clienti,addetti,richiesta}:{richiesta:RichiestaR
   const elenco=c.interventi.filter(aperto)
   const selezionato=elenco.find(i=>i.id===destinazione)
   return <>
-    {nuovo && <ModuloIntervento voce={nuovo} clienti={clienti} addetti={addetti} materiali={[]} altreSchede={c.interventi}
+    {nuovo && <ModuloIntervento base={base} voce={nuovo} clienti={clienti} addetti={addetti} materiali={[]} altreSchede={c.interventi}
     onChiudi={()=>setNuovo(undefined)} onSalva={async i=>{
       if(!aperto(i))throw Error('Per aggiungere materiali scegli un intervento da eseguire o da fatturare.')
       await c.salva(i);setDestinazione(i.id);setNuovo(undefined)
@@ -170,10 +171,41 @@ function Quota({registro:c,opzione:o,destinazione:i,fine,invio,setInvio}:{invio:
   </div>
 }
 
+// Una sola lettura aprendo il registro o il modulo, nessuna richiesta aggiuntiva in Home.
+function useTariffaBase():BaseCliente {
+  const [valore,setValore]=useState<TariffaBaseCliente>()
+  const [errore,setErrore]=useState('')
+  const [invio,setInvio]=useState(false)
+  const [tentativo,riprova]=useState(0)
+  const blocco=useRef(false)
+  useEffect(()=>{
+    let attivo=true
+    void leggiTariffaBase(supabase).then(v=>{
+      if(attivo){setValore(v);setErrore('')}
+    }).catch(()=>{
+      if(attivo)setErrore('Tariffa base non disponibile. Ricarica o indica la tariffa cliente nella scheda.')
+    })
+    return ()=>{attivo=false}
+  },[tentativo])
+  async function salva(tariffa:number|null){
+    if(blocco.current||!valore||errore)throw Error('Tariffa base non disponibile.')
+    blocco.current=true
+    setInvio(true)
+    try {
+      setValore(await salvaTariffaBase(supabase,tariffa,valore.revisione))
+    } catch(e) {
+      setErrore('Salvataggio della tariffa base non confermato. Ricarica il valore aggiornato o indica la tariffa cliente nella scheda.')
+      throw e
+    } finally {blocco.current=false;setInvio(false)}
+  }
+  return {valore,errore,invio,salva,ricarica:()=>{setErrore('');setValore(undefined);riprova(t=>t+1)}}
+}
+
 export function FinestraChiamate({registro:c,clienti,addetti=[],onFatture,onAgenda}:Base & {
   onFatture:()=>boolean; onAgenda:(i:Intervento)=>void
 }) {
   const dialogo=useRef<HTMLDialogElement>(null)
+  const base=useTariffaBase()
   const nomi=Array.from(new Set([...addetti,...c.interventi.map(i=>i.addetto)].filter(Boolean))).sort((a,b)=>a.localeCompare(b,'it'))
   useEffect(()=>{
     const d=dialogo.current
@@ -198,9 +230,9 @@ export function FinestraChiamate({registro:c,clienti,addetti=[],onFatture,onAgen
       {c.errore&&<p role="alert">{c.errore}</p>}
       {!c.disponibile&&!c.errore&&<p role="status">Apertura registro…</p>}
       {c.disponibile&&(typeof c.finestra==='object'
-        ?<ScegliRiga registro={c} clienti={clienti} addetti={nomi} richiesta={c.finestra}/>
+        ?<ScegliRiga registro={c} clienti={clienti} addetti={nomi} richiesta={c.finestra} base={base}/>
         :<InterventiChiamata interventi={c.interventi} materiali={c.materiali} clienti={clienti} addetti={nomi}
-          apri={c.finestra} onSalva={c.salva} onAnnulla={c.annulla} onAgenda={onAgenda}
+          base={base} apri={c.finestra} onSalva={c.salva} onAnnulla={c.annulla} onAgenda={onAgenda}
           onFatture={id=>{if(onFatture()){c.setPreferito(id);c.chiudi()}}}/>)}
     </div>
   </dialog>

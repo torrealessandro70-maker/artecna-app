@@ -113,6 +113,12 @@
 .sintesi { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .contatto { display: flex; flex-wrap: wrap; align-items: flex-end; gap: .45rem; }
 .contatto label { flex: 1 1 9rem; }
+.tariffa { padding: 0 .8rem; border-radius: var(--ao-radius-small); background: var(--ao-soft); }
+.tariffa[open] { padding-bottom: .8rem; }
+.tariffa .contatto { margin-block: .7rem; }
+.tariffa .contatto label { max-width: 17rem; }
+.contatto .azioni { gap: .35rem; max-width: 100%; }
+.contatto .azioni a { padding-inline: .5rem; gap: .3rem; }
 .area .collegamento {
   display: inline-flex; gap: .4rem; align-items: center; padding: .5rem .65rem;
   min-height: 44px; min-width: 44px; max-width: 100%; box-sizing: border-box;

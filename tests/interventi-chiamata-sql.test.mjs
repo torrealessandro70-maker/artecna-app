@@ -8,6 +8,7 @@ import { postgresLocale } from './support/postgresLocale.mjs'
 
 const leggi = file => readFileSync(new URL('../supabase/' + file, import.meta.url), 'utf8').replaceAll('\r\n', '\n')
 const migrazione = nome => leggi('migrations/' + nome + '.sql')
+const tariffe = migrazione('20261231000400_tariffa_interventi')
 const documenti = migrazione('20261231000300_documenti_interventi')
 const chiamata = migrazione('20261231000200_interventi_chiamata')
 const sql = migrazione('20261231000100_spese_personali')
@@ -433,5 +434,50 @@ test('PostgreSQL 17 · interventi su chiamata', async t => {
     await annulla(collegata.id,3)
     assert.deepEqual(await rileggi(id),{...aggiornata,revisione:4})
     assert.equal((await archivio(13)).tipo,'ripristina')
+  })
+
+  const primaTariffe=await leggi()
+  await db.query(tariffe)
+  const tariffa=(c=api)=>interroga(c,'SELECT public.leggi_tariffa_interventi() esito')
+  const imposta=(valore,revisione,c=api)=>interroga(c,'SELECT public.salva_tariffa_interventi($1,$2) esito',[valore,revisione])
+  await t.test('tariffa base inizialmente assente, accesso solo dalle due funzioni e solo al titolare',async()=>{
+    assert.deepEqual(await tariffa(),{tariffa:null,revisione:0})
+    assert.equal(await interroga(db,'SELECT artecna_distruzione.hard_delete_catalog() esito'),prima)
+    const tabella='artecna_contabilita.tariffe_interventi'
+    assert.equal(await interroga(db,'SELECT relrowsecurity esito FROM pg_class WHERE oid=$1::regclass',[tabella]),true)
+    await assert.rejects(api.query('SELECT * FROM '+tabella),{code:'42501'})
+    for (const ruolo of ['anon','authenticated','service_role']) {
+      assert.equal(await interroga(db,`SELECT has_table_privilege($1,$2,'SELECT,INSERT,UPDATE,DELETE,TRUNCATE') esito`,[ruolo,tabella]),false)
+      for (const fn of ['leggi_tariffa_interventi()','salva_tariffa_interventi(numeric,integer)']) {
+        assert.equal(await interroga(db,"SELECT has_function_privilege($1,$2,'execute') esito",[ruolo,'public.'+fn]),ruolo==='authenticated')
+      }
+    }
+    for (const id of [altro,randomUUID(),'']) {
+      const estraneo=await utente(id)
+      await assert.rejects(tariffa(estraneo),{code:'42501'})
+      await assert.rejects(imposta(31,0,estraneo),{code:'42501'})
+    }
+  })
+  await t.test('tariffa base condivisa, conflitto tra dispositivi, zero e rimozione senza alterare le schede',async()=>{
+    for(const valore of [-0.01,1e9,12.345,'NaN','Infinity']) await assert.rejects(imposta(valore,0),{code:'23514'})
+    await assert.rejects(imposta(31,null),{code:'40001'})
+    await api.query('BEGIN')
+    try {
+      assert.deepEqual(await imposta(31.75,0),{tariffa:31.75,revisione:1})
+      await assert.rejects(imposta(45,0,secondo),{code:'40001'})
+      assert.deepEqual(await tariffa(secondo),{tariffa:null,revisione:0})
+      await api.query('COMMIT')
+    } catch (e) { await api.query('ROLLBACK'); throw e }
+    assert.deepEqual(await tariffa(secondo),{tariffa:31.75,revisione:1})
+    await assert.rejects(imposta(45,0,secondo),{code:'40001'})
+    assert.deepEqual(await imposta(0,1,secondo),{tariffa:0,revisione:2})
+    assert.deepEqual(await tariffa(),{tariffa:0,revisione:2})
+    assert.deepEqual(await imposta(null,2),{tariffa:null,revisione:3})
+    await assert.rejects(imposta(45,0,secondo),{code:'40001'})
+    assert.deepEqual(await tariffa(secondo),{tariffa:null,revisione:3})
+    await assert.rejects(db.query('DELETE FROM artecna_contabilita.tariffe_interventi'),{code:'23514'})
+    assert.deepEqual((await db.query('SELECT tariffa::float8 FROM artecna_contabilita.tariffe_interventi ORDER BY revisione')).rows,
+      [{tariffa:31.75},{tariffa:0},{tariffa:null}])
+    assert.deepEqual(await leggi(),primaTariffe)
   })
 })

@@ -55,6 +55,31 @@ test('Il telefono apre il numero nel dialer dal modulo e dalla scheda senza chia
     assert.doesNotMatch(render(h(modulo.exports.ModuloIntervento,{...props,voce:{...tecnico,telefono}})),/href="tel:/)
   }
 })
+test('WhatsApp accanto a Chiama usa solo il numero, anche con prefissi e zeri dei fissi',()=>{
+  for(const [telefono,previsto] of [
+    ['320 000-0000','393200000000'],['391 000 0000','393910000000'],['095/1234567','390951234567'],
+    ['+39 (095) 123 4567','390951234567'],['0039 3200000000','393200000000'],['393200000000','393200000000'],
+    ['+44 7700 900123','447700900123'],['0049 (30) 0000000','49300000000']
+  ]) {
+    const voce={...tecnico,telefono,indirizzo:'Via di prova',note:'Nota privata'}
+    const props={voce,interventi:[voce],apri:i.id,materiali:[],onSalva(){},onChiudi(){}}
+    for (const component of [modulo.exports.ModuloIntervento,InterventiChiamata]) {
+      const testo=render(h(component,props))
+      const links=testo.match(/<a\b[^>]*data-guida="ho-whatsapp-intervento"[^>]*>/g)
+      assert.equal(links?.length,1)
+      assert.equal(links[0].match(/href="([^"]+)"/)[1],'https://wa.me/'+previsto)
+      assert.match(links[0],/target="_blank" rel="noopener noreferrer"/)
+      assert.ok(testo.indexOf('href="tel:')>=0 && testo.indexOf('href="tel:')<testo.indexOf(links[0]))
+    }
+  }
+})
+test('WhatsApp assente con recapiti incompleti, ambigui o non numerici',()=>{
+  for(const telefono of ['','123','320 123','+39','+39 123456','0039 095','+00 00000000','+44 1234567890123456',
+    '3201234567 / 3207654321','3201234567#','3201234567?text=abc','3201234567 int. 5','1234567890']){
+    const voce={...nuovoIntervento(),telefono}
+    assert.doesNotMatch(render(h(modulo.exports.ModuloIntervento,{voce,materiali:[]})),/wa\.me|ho-whatsapp-intervento/)
+  }
+})
 test('Google Maps riceve solo la destinazione nel modulo e nella scheda salvata',()=>{
   const indirizzo="Via dell’Unità & Libertà, 15/A + 2 #3, Città di prova"
   const voce={...tecnico,indirizzo:'  '+indirizzo+'  ',note:'Nota interna'}
@@ -117,6 +142,54 @@ test('Trasferimento parziale personale, seconda chiamata, annullamento e riprist
   assert.equal(residuo([{...m,annullato:true}]).totale,23.97)
   assert.equal(residuo([{...m,origine:'libera'}]),undefined)
   assert.throws(()=>perRiga([m,secondo,{...m,id:uuid()}]),/incoerenti/)
+})
+test('Tariffa base nelle nuove schede, anche a zero. Prezzi salvati e costi indipendenti',()=>{
+  const props={interventi:[i],materiali:[],onSalva(){},onChiudi(){}}
+  const moduloPrezzi=(voce,base)=>render(h(modulo.exports.ModuloIntervento,{...props,voce,base}))
+  const campo=html=>html.match(/Tariffa cliente \(€\/ora\)<input[^>]*value="([^"]*)"/)[1]
+  for(const [tariffa,prevista] of [[null,''],[0,'0'],[32.25,'32,25']]){
+    const base={valore:{tariffa,revisione:2},invio:false,errore:''}
+    const lista=render(h(InterventiChiamata,{...props,base}))
+    assert.match(lista,/Salva tariffa base/)
+    assert.equal(lista.includes('Rimuovi tariffa base'),tariffa!==null)
+    assert.equal(campo(render(h(InterventiChiamata,{...props,apri:'nuovo',base}))),prevista)
+    const nuova=moduloPrezzi({...nuovoIntervento(),ore:2},base)
+    assert.equal(campo(nuova),prevista)
+    assert.match(nuova,/Costo orario \(€\)<input[^>]*value=""/)
+    assert.match(nuova,/Diritto di chiamata \(€\)<input[^>]*value=""/)
+    assert.equal(campo(moduloPrezzi(i,base)),'30')
+    assert.equal(campo(moduloPrezzi({...i,tariffa:0},base)),'0')
+    assert.equal(campo(moduloPrezzi({...nuovoIntervento(),tariffa:15},base)),'15')
+    if(tariffa===32.25)assert.match(nuova,/Manodopera al cliente<\/dt><dd>64,50/)
+  }
+  for(const errore of ['','Lettura fallita']){
+    const html=moduloPrezzi(nuovoIntervento(),{errore,invio:false})
+    assert.match(html,/<button type="submit" disabled=""/)
+    assert.match(html,errore?/Ricarica tariffa base/:/Lettura tariffa base/)
+  }
+})
+test('La preferenza cliente accetta solo importi e revisioni verificati, con rimozione esplicita',async()=>{
+  const {leggiTariffaBase,salvaTariffaBase}=modulo.exports
+  let valore={tariffa:null,revisione:0}
+  const db={rpc:async(nome,p)=>{
+    if(nome==='leggi_tariffa_interventi')return {data:valore}
+    assert.equal(nome,'salva_tariffa_interventi')
+    assert.equal(p.p_revisione,valore.revisione)
+    valore={tariffa:p.p_tariffa,revisione:valore.revisione+1}
+    return {data:valore}
+  }}
+  assert.deepEqual(await leggiTariffaBase(db),{tariffa:null,revisione:0})
+  for(const importo of [-1,0.001,NaN,1e9,'30',undefined])await assert.rejects(salvaTariffaBase(db,importo,0),/Controlla/)
+  for(const tariffa of [35.55,0,null]){
+    const revisione=valore.revisione
+    assert.deepEqual(await salvaTariffaBase(db,tariffa,revisione),{tariffa,revisione:revisione+1})
+    assert.deepEqual(await leggiTariffaBase(db),valore)
+  }
+  for(const data of [null,{}, {tariffa:30,revisione:0},{tariffa:-1,revisione:1},{tariffa:30,revisione:1.2}]){
+    await assert.rejects(leggiTariffaBase({rpc:async()=>({data})}),/verificabile/)
+  }
+  await assert.rejects(salvaTariffaBase({rpc:async()=>({data:valore})},30,3),/verificare/)
+  await assert.rejects(salvaTariffaBase({rpc:async()=>({error:{code:'40001'}})},30,2),/cambiati/)
 })
 test('Il costo e il ricarico non si sommano due volte e un prezzo fisso prevale sul calcolato',()=>{
   const movimenti=[m,{...m,annullato:true},{...m,intervento_id:uuid()}]
