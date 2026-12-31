@@ -472,7 +472,15 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
         <td style={cell}>Archivio personale</td><td style={cell}>{privata.riferimento}</td>
         <td style={cell}>Intera riga</td><td style={cell}>{euro(r.prezzo_unitario)}</td><td style={cell}>{euro(r.totale_riga)}</td>
         <td style={cell}>Rev. {privata.revisione} · {privata.motivo}
-          <details><summary>Storico assegnazioni ({h.length})</summary>{h.map(a=><div key={a.id}>{a.cantiere || a.categoria} · {num(a.quantita)} {a.unita_misura} · {euro(a.totale)}</div>)}</details>
+          {assegnata && <details>
+            <summary>Storico assegnazioni · quantità {num(d?.quantita_assegnata)}</summary>
+            {Number(d?.quantita_assegnata_cantiere)>0 && <div>Cantiere · {num(d?.quantita_assegnata_cantiere)}</div>}
+            {Number(d?.quantita_assegnata_impresa)>0 && <div>Generale impresa · {num(d?.quantita_assegnata_impresa)}</div>}
+            {Number(d?.quantita_assegnata_economia)>0 && <div>Lavori in economia · {num(d?.quantita_assegnata_economia)}</div>}
+            {h.length>0 && <div>Dettagli disponibili</div>}
+            {h.map(a=><div key={a.id}>{a.cantiere || (a.categoria==='magazzino'?'Magazzino':a.categoria==='attrezzo_ditta'?'Attrezzi ditta':'Cantiere')} · {num(a.quantita)} {a.unita_misura} · {euro(a.totale)}</div>)}
+            <small>Quantità originarie conservate per lo storico.</small>
+          </details>}
         </td></tr>
       const costo = spesa(id), registrata = registrate.get(id)?.[1] === 'spesa_generale'
       const documentale = soloDocumento(cat(id))
