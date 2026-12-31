@@ -7,6 +7,7 @@ import AccessoTraffico, { PulsanteTraffico } from './components/avvio/AccessoTra
 import BackupOnline from './components/avvio/BackupOnline'
 import { useNavigazionePiano } from './hooks/useNavigazionePiano'
 import { useRegistroFornitori } from './hooks/useRegistroFornitori'
+import { cambiaOrdineFatture, leggiOrdineFatture, type CampoFatture } from './engines/fatture/ordineFattureFornitori'
 import { IconaApp } from './design/IconaApp'
 import ApplicationNavigation, { NavigationNotifications } from './navigation/ApplicationNavigation'
 import { NavIcon, NavChevron } from './navigation/NavIcon'
@@ -475,19 +476,6 @@ const ordinaSpeseImpresa = (campo: string) => {
   } else {
     setOrdineSpeseCampo(campo)
     setOrdineSpeseDirezione('asc')
-  }
-}
-
-const ordinaFatture = (campo: string) => {
-  if (ordineFattureCampo === campo) {
-    setOrdineFattureDirezione(
-      ordineFattureDirezione === 'asc'
-        ? 'desc'
-        : 'asc'
-    )
-  } else {
-    setOrdineFattureCampo(campo)
-    setOrdineFattureDirezione('asc')
   }
 }
 
@@ -1030,12 +1018,10 @@ const [ordineBilancioCampo, setOrdineBilancioCampo] =
 const [ordineBilancioDirezione, setOrdineBilancioDirezione] =
   useState<'asc' | 'desc'>('asc')
 
-const [ordineFattureCampo, setOrdineFattureCampo] =
-  useState('fornitore')
-
-const [ordineFattureDirezione, setOrdineFattureDirezione] =
-  useState<'asc' | 'desc'>('asc')
-
+const [ordineFatture, setOrdineFatture] = useState(() => leggiOrdineFatture(utente.id))
+const ordinaFatture = (campo: CampoFatture) => {
+  setOrdineFatture(cambiaOrdineFatture(utente.id, ordineFatture, campo))
+}
 
 const [nuovaFatturaEmessa, setNuovaFatturaEmessa] = useState<any>({
   numero_fattura: '',
@@ -4427,32 +4413,6 @@ const excelTable: CSSProperties = {
   tableLayout: 'auto',
   fontSize: 14,
 }
-
-const cellaTabellaResponsive: CSSProperties = {
-  border: '1px solid var(--ao-divider)',
-  padding: '6px 8px',
-  whiteSpace: 'normal',
-  wordBreak: 'break-word',
-  overflowWrap: 'anywhere',
-  verticalAlign: 'top',
-}
-
-const thOrdinabile = (campo: string, label: string) => (
-  <th
-    onClick={() => ordinaFatture(campo)}
-    style={{
-      ...cellaTabellaResponsive,
-      cursor: 'pointer',
-      background: 'var(--ao-soft)',
-      userSelect: 'none',
-      position: 'sticky',
-      top: 0,
-      zIndex: 1,
-    }}
-  >
-    {label}
-  </th>
-)
 
 const excelTh = {
   background: 'var(--ao-soft)',
@@ -10391,6 +10351,7 @@ if (erroreRighe) {
 }
 
 
+const { campo: ordineFattureCampo, direzione: ordineFattureDirezione } = ordineFatture
 const fattureOrdinate = [...fattureFornitori].sort((a: any, b: any) => {
   const valoreA = String(a[ordineFattureCampo] || '').toLowerCase()
   const valoreB = String(b[ordineFattureCampo] || '').toLowerCase()
@@ -12959,6 +12920,7 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
   importaFatturaSilenziosa={importaFatturaSilenziosa}
   numeroXml={numeroXml}
   salvaFatturaFornitore={salvaFatturaFornitore}
+  ordineFatture={ordineFatture}
   ordinaFatture={ordinaFatture}
   apriFatturaFornitore={apriFatturaFornitore}
   eliminaFatturaFornitore={eliminaFatturaFornitore}

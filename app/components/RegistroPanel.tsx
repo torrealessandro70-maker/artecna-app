@@ -356,6 +356,7 @@ salvaRevisionePreventivoAi={p.salvaRevisionePreventivoAi}
     numeroXml={p.numeroXml}
     formatMoney={p.formatMoney}
     salvaFatturaFornitore={p.salvaFatturaFornitore}
+    ordineFatture={p.ordineFatture}
     ordinaFatture={p.ordinaFatture}
     apriFatturaFornitore={p.apriFatturaFornitore}
     eliminaFatturaFornitore={p.eliminaFatturaFornitore}

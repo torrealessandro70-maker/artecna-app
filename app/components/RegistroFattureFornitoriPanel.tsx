@@ -1,6 +1,7 @@
 'use client'
 import { CATEGORIE_FATTURA } from './categorieFattura'
 import { IconaApp } from '../design/IconaApp'
+import { colonneFatture, type CampoFatture, type OrdineFatture } from '../engines/fatture/ordineFattureFornitori'
 import DateLabel from '../design/final/DateLabel'
 import PagamentiFornitoriPanel from './PagamentiFornitoriPanel'
 
@@ -79,7 +80,8 @@ type Props = {
   numeroXml: (valore: string) => number
   formatMoney: (valore: any) => string
   salvaFatturaFornitore: () => Promise<void> | void
-  ordinaFatture: (campo: string) => void
+  ordineFatture: OrdineFatture
+  ordinaFatture: (campo: CampoFatture) => void
   apriFatturaFornitore: (id: string) => Promise<void> | void
   eliminaFatturaFornitore: (fattura: any) => Promise<void> | void
   salvaModificheFatturaAperta: (righeIds?: string[]) => Promise<void> | void
@@ -152,6 +154,7 @@ export default function RegistroFattureFornitoriPanel({
   numeroXml,
   formatMoney,
   salvaFatturaFornitore,
+  ordineFatture,
   ordinaFatture,
   apriFatturaFornitore,
   eliminaFatturaFornitore,
@@ -560,24 +563,25 @@ const input = e.currentTarget
   >
     <thead>
       <tr>
-        <th onClick={() => ordinaFatture('data_fattura')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
-          Data 
-        <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
-        <th onClick={() => ordinaFatture('numero_fattura')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
-          Numero 
-        <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
-        <th onClick={() => ordinaFatture('fornitore')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
-          Fornitore 
-        <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
-        <th onClick={() => ordinaFatture('importo_totale')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
-          Totale 
-        <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
-        <th onClick={() => ordinaFatture('stato')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
-          Stato 
-        <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
-        <th onClick={() => ordinaFatture('nome_file')} style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}><button type="button" className="e9-sort-control">
-          File 
-        <span aria-hidden="true" className="e9-sort-indicator"><IconaApp nome="ArrowUpDown" /></span></button></th>
+        {colonneFatture.map(([campo, titolo]) => {
+          const attiva = ordineFatture.campo === campo
+          const crescente = ordineFatture.direzione === 'asc'
+          const azione = campo === 'data_fattura'
+            ? (attiva && crescente ? 'Mostra prima le più recenti' : 'Mostra prima le meno recenti')
+            : (attiva && crescente ? 'Ordina in modo decrescente' : 'Ordina in modo crescente')
+          return (
+            <th key={campo} scope="col" aria-sort={attiva ? (crescente ? 'ascending' : 'descending') : undefined}
+              onClick={() => ordinaFatture(campo)}
+              style={{ ...excelTh, cursor: 'pointer', padding: '6px 8px', whiteSpace: 'normal' }}>
+              <button type="button" className="e9-sort-control" title={azione}>
+                {titolo}
+                <span aria-hidden="true" className="e9-sort-indicator">
+                  <IconaApp nome={attiva ? (crescente ? 'ArrowUp' : 'ArrowDown') : 'ArrowUpDown'} />
+                </span>
+              </button>
+            </th>
+          )
+        })}
         <th style={{ ...excelTh, padding: '6px 8px', whiteSpace: 'normal' }}>
           Azioni
         </th>
