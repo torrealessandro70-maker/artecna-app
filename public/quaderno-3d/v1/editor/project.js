@@ -36,7 +36,15 @@ const plain=(o,k)=>obj(o)&&Object.keys(o).every(t=>k.includes(t))
 const pt=p=>plain(p,['x','y'])&&number(p.x,-200,200)&&number(p.y,-200,200)
 const vec=p=>plain(p,['x','y','z'])&&number(p.x,-200,200)&&number(p.y,-200,200)&&number(p.z,-200,200)
 const list=(l,max)=>Array.isArray(l)&&l.length<=max
-const exact=(xs,ids,empty=false)=>list(xs,640)&&(empty||xs.length>0)&&xs.every(x=>ids.has(x))&&new Set(xs).size===xs.length
+// Le superfici e le linee importate possono essere numerose e leggere.
+// Restano separati il limite per gli elementi parametrici e il costo geometrico.
+export const maxElementi=5000
+const maxParametrici=640
+export function spazioMuri(scene){
+ const n=scene.items.filter(i=>['wall','solid','floor'].includes(i.kind)).length
+ return Math.max(0,Math.min(maxElementi-scene.items.length,maxParametrici-n))
+}
+const exact=(xs,ids,empty=false)=>list(xs,maxElementi)&&(empty||xs.length>0)&&xs.every(x=>ids.has(x))&&new Set(xs).size===xs.length
 const complexity='Progetto troppo complesso. Salva un gruppo in un file separato.'
 function validDisplay(i){
  const d=i.display
@@ -145,8 +153,8 @@ export function classic(s){
  return toRoom({name:s.name,items:s.items.map(base)})
 }
 function checkItems(s,ids){
- if(!list(s.items,640))return complexity
- let n=0
+ if(!list(s.items,maxElementi))return complexity
+ let n=0,parametrici=0
  function unique(keyId){
    if(!key(keyId)||ids.has(keyId))return false
    ids.add(keyId);return true
@@ -184,6 +192,7 @@ function checkItems(s,ids){
        !list(i.faces,2048)||i.faces.length<4||!i.faces.every(f=>list(f,256)&&f.length>=3&&new Set(f).size===f.length&&f.every(j=>Number.isInteger(j)&&j>=0&&j<i.vertices.length)))return 'Geometria del solido non valida o troppo complessa.'
      n+=i.vertices.length+i.faces.reduce((sum,f)=>sum+f.length,0)
    }else{
+     if(++parametrici>maxParametrici)return complexity
      const issue=validate({name:s.name,items:[b.kind==='solid'&&b.h===0?{...b,h:.02}:b]})
      if(issue)return issue
      for(const o of (i.openings||[]))if(!unique(o.id))return 'Apertura ripetuta.'
@@ -245,7 +254,7 @@ export function check(s){
    const assigned=new Map()
    for(const level of m.storeys){
      if(!plain(level,['id','name','z','ids','hidden'])||!key(level.id)||names.has(level.id)||!text(level.name,70)||
-       typeof level.hidden!=='boolean'||!list(level.ids,640))return 'Verifica nome, identificativo e visibilità dei piani.'
+       typeof level.hidden!=='boolean'||!list(level.ids,maxElementi))return 'Verifica nome, identificativo e visibilità dei piani.'
      if(!number(level.z,-200,200))return 'Indica una quota del piano compresa tra −200 e 200 m.'
      names.add(level.id)
      for(const k of level.ids){

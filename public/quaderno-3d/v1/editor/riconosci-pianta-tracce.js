@@ -1,7 +1,7 @@
 import {dist,makeWall} from './geometry.js'
 import {pageBox} from './base-pdf.js'
 import {activeStorey,syncStoreys} from './livelli.js'
-import {check} from './project.js'
+import {check,spazioMuri} from './project.js'
 
 const min=(a,b)=>Math.min(a,b)
 const max=(a,b)=>Math.max(a,b)
@@ -160,7 +160,8 @@ export function tracceNuove(scene,traces){
 export function creaMuriLetti(scene,selected,height){
   if(!selected.length)throw Error('Seleziona almeno una traccia.')
   if(!between(height,.1,20))throw Error('Indica un’altezza compresa tra 10 cm e 20 m.')
-  if(selected.length+scene.items.length>640)throw Error('Resta spazio per '+(640-scene.items.length)+' elementi nel modello. Riduci la selezione.')
+  const disponibili=spazioMuri(scene)
+  if(selected.length>disponibili)throw Error('Puoi aggiungere fino a '+disponibili+' muri. Riduci la selezione.')
   if(tracceNuove(scene,selected).list.length!==selected.length)
     throw Error('Alcune tracce coincidono con muri esistenti o sono fuori dai limiti del disegno.')
   const walls=selected.map(t=>makeWall(t.a,t.b,height,t.t))

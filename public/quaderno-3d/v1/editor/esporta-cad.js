@@ -197,13 +197,14 @@ function prismi(w,profili){
 
 // Coordinate assolute in metri, Z verso l'alto. Ogni oggetto ha i propri
 // indici a base zero. Conserva anche le facce senza diagonali per SketchUp.
-export function geometriaScambio(scene){
+export function geometriaScambio(scene,{conservaFacce=false}={}){
   return piani(scene).map(({livello,oggetti,profili})=>{
     const elementi=[]
     function aggiungi(i,corpi,fase){
       const indici=new Map(),vertici=[],poligoni=[],tri=[],linee=[]
       function indice({x,y,z=0}){
-        const punto={x:+metri(x),y:+metri(y),z:+metri(z+livello.z)}
+        const punto=conservaFacce?{x,y,z:z+livello.z}:{x:+metri(x),y:+metri(y),z:+metri(z+livello.z)}
+        if(![punto.x,punto.y,punto.z].every(Number.isFinite))throw Error('Sono presenti coordinate non valide.')
         const k=punto.x+','+punto.y+','+punto.z
         if(!indici.has(k))indici.set(k,vertici.push(punto)-1)
         return indici.get(k)
@@ -211,6 +212,10 @@ export function geometriaScambio(scene){
       if(i.kind==='path'){
         const ids=i.points.map(indice)
         for(let j=1;j<ids.length;j++)if(ids[j-1]!==ids[j])linee.push([ids[j-1],ids[j]])
+      }else if(conservaFacce&&(i.kind==='mesh'||i.kind==='face')){
+        // In SKP le facce concave sono ammesse. Se divise in triangoli
+        // possono perdere i vertici intermedi condivisi con una faccia vicina.
+        for(const faccia of facce(i))poligoni.push(faccia.map(indice))
       }else{
         for(const corpo of corpi)for(const faccia of facce(corpo))for(const parte of convexParts(faccia)){
           const ids=parte.map(indice),prima=tri.length
@@ -224,7 +229,7 @@ export function geometriaScambio(scene){
           if(tri.length>prima)poligoni.push(ids)
         }
       }
-      if(!tri.length&&!linee.length)return
+      if(!poligoni.length&&!linee.length)return
       const base={wall:'#efede4',floor:'#dfc39f',door:'#ae805e',window:'#aed4e2',path:'#124d76'}
       const colore=i.color||i.frameColor||finishes[i.material||i.frameFinish]?.[1]||base[i.kind]||'#a7c3d6'
       if(!/^#[0-9a-f]{6}$/i.test(colore))throw Error('Colore non valido nel disegno.')

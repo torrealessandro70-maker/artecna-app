@@ -1,8 +1,8 @@
 import {parseSkp,looseEdgeRuns,unzipSync} from '../vendor/lettori/skp-reader.js'
-import {Vector2,ShapeUtils} from '../vendor/three.triangulation.min.js'
-import {faceNormal,planeArea} from './kernel.js'
+import {poligoni} from './poligoni-skp.js'
+import {ricomponi} from './contorni-skp.js'
 import {id} from './geometry.js'
-import {group,meta,check,visible} from './project.js'
+import {group,meta,check,visible,maxElementi} from './project.js'
 import {partiSKP} from './parti-skp.js'
 
 const invalid='File SketchUp non valido o incompleto. Verifica il file .skp originale.'
@@ -60,35 +60,12 @@ function colore(model,key){
   return '#'+rgb.map(v=>Math.max(0,Math.min(255,Math.round(v))).toString(16).padStart(2,'0')).join('')
 }
 
-// Conserva i poligoni nativi per poter modificare le facce senza diagonali.
-// Se c'è un foro, triangola nel piano della superficie e controlla l'area netta.
-function poligoni(loops,vertices){
-  const punti=loop=>loop.map(i=>vertices[i])
-  if(loops.length===1&&loops[0].length<=256){
-    try{planeArea(punti(loops[0]));return loops}catch{ /* superfici lievemente fuori piano */ }
-  }
-  const rings=loops.map(punti)
-  const n=faceNormal(rings[0])
-  const assi=axes.slice().sort((a,b)=>Math.abs(n[a])-Math.abs(n[b]))
-  const [u,v]=assi
-  const flat=rings.map(ps=>ps.map(p=>new Vector2(p[u],p[v])))
-  const area=ps=>Math.abs(ShapeUtils.area(ps))
-  const netta=area(flat[0])-flat.slice(1).reduce((a,r)=>a+area(r),0)
-  const ids=loops.flat(),ps=flat.flat()
-  const triangles=ShapeUtils.triangulateShape(flat[0],flat.slice(1))
-  const somma=triangles.reduce((s,t)=>s+area(t.map(i=>ps[i])),0)
-  verifica(netta>0&&triangles.length&&Math.abs(netta-somma)<Math.max(1e-10,netta*1e-6),
-    'Non riesco a ricostruire una superficie SketchUp con i suoi fori.')
-  const inverti=ShapeUtils.area(flat[0])<0
-  return triangles.map(t=>(inverti?t.reverse():t).map(i=>ids[i]))
-}
-
 function partiModello(model){
   const parts=[],active=new Set(),hiddenTags=new Set(model.layers.filter(l=>l.hidden).map(l=>l.name))
   let count=0,cost=0
   function visita(def,transform,label,layer,material,hidden){
     verifica(def&&!active.has(def))
-    verifica(++count<=4000&&active.size<64,complex)
+    verifica(++count<=maxElementi*2&&active.size<64,complex)
     active.add(def)
     cost+=def.vertices.length+def.edges.length+def.faces.length
     verifica(cost<=160000,complex)
@@ -131,7 +108,8 @@ function partiModello(model){
         return ids
       })
       const color=colore(model,f.materialId??material??f.backMaterialId)
-      for(const face of poligoni(loops,part.vertices)){
+      const facce=poligoni(loops,part.vertices)
+      for(const face of ricomponi(facce,part.vertices)){
         part.faces.push(face)
         part.colors.push(color)
       }
@@ -184,7 +162,7 @@ export function leggiSKP(buffer,fileName){
   const tags=new Map()
   for(const part of parts){
     const {items}=partiSKP(part)
-    verifica(scene.items.length+items.length<=640,complex)
+    verifica(scene.items.length+items.length<=maxElementi,complex)
     const ids=items.map(i=>i.id)
     if(part.hidden)for(const i of items)i.hidden=true
     scene.items.push(...items)

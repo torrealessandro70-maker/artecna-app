@@ -6,7 +6,7 @@ const pollici=m=>m/.0254
 const rgb=hex=>hex.slice(1).match(/../g).map(c=>parseInt(c,16))
 
 export function esportaSKP(scene,create){
-  const piani=geometriaScambio(scene)
+  const piani=geometriaScambio(scene,{conservaFacce:true})
   if(!piani.some(p=>p.oggetti.length))throw Error('Inserisci prima una geometria.')
   const modello=create()
   modello.setDocumentOptions({lengthUnit:4,lengthPrecision:3})

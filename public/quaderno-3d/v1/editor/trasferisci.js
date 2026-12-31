@@ -1,4 +1,4 @@
-import { copy, fresh, group, meta, transform } from './project.js'
+import { copy, fresh, group, meta, transform, maxElementi } from './project.js'
 import { basePoint } from './agganci.js'
 
 // Solo memoria di questa finestra. Non sovrascrive gli appunti di sistema.
@@ -13,7 +13,7 @@ export function capture(scene, items, source, origin=basePoint(items)){
 // Prepara una sola volta gli identificativi della copia, mai durante il movimento.
 // I collegamenti interni al disegno non devono puntare a elementi di altri file.
 export function prepare(scene, clip, source, edit=null){
-  if(scene.items.length+clip.items.length>640)throw Error('Troppi elementi nel disegno per incollare questa selezione.')
+  if(scene.items.length+clip.items.length>maxElementi)throw Error('Troppi elementi nel disegno per incollare questa selezione.')
   const next=copy(scene),items=fresh(clip.items)
   const map=new Map(clip.items.map((item,k)=>[item.id,items[k].id]))
   const ids=[...map.values()],same=clip.source===source

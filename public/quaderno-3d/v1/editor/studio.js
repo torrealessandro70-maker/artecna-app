@@ -309,7 +309,20 @@ export function studio({initial,preview,choose,validRoom}){
    const state=allVisible(s,includeHidden,building)
    return includeHidden?state:quoteVisibili(vistaFasi(state,phaseView))
  }
- const levelIDs=()=>[...new Set(keys.map(key=>owner(scene,key)?.id).filter(Boolean))]
+ // Le selezioni importate possono contenere migliaia di elementi.
+ // Mantieni l'ordine dei clic anche quando usi un indice per le ricerche.
+ function indiceElementi(s,vani){
+   const index=new Map()
+   for(const i of s.items){
+     index.set(i.id,i)
+     if(vani&&i.openings)for(const o of i.openings)index.set(o.id,i)
+   }
+   return index
+ }
+ function levelIDs(){
+   const index=keys.length>8?indiceElementi(scene,true):null
+   return [...new Set(keys.map(k=>(index?index.get(k):owner(scene,k))?.id).filter(Boolean))]
+ }
  function levelButtons(){
    for(const b of qa('[data-act=levels],[data-act=levelPDF]',root)){
      b.setAttribute('aria-controls','cadLevels')
@@ -325,7 +338,10 @@ export function studio({initial,preview,choose,validRoom}){
  const current=()=>keys.at(-1), active=()=>find(scene,current())
  const groupOf=key=>scene.meta?.groups.find(g=>g.ids.includes(key))
  const editableLine=i=>i.kind==='path'&&(groupOf(i.id)?.id??null)===edit
- const selectedItems=(s=scene)=>keys.map(k=>s.items.find(i=>i.id===k)).filter(Boolean)
+ function selectedItems(s=scene){
+   const index=keys.length>8?indiceElementi(s,false):null
+   return keys.map(k=>index?index.get(k):s.items.find(i=>i.id===k)).filter(Boolean)
+ }
  const clickedSides=new Map()
  let wallChoice={}
  function selectedSides(items=selectedItems()){
@@ -477,10 +493,10 @@ export function studio({initial,preview,choose,validRoom}){
      controls.innerHTML='<b>'+openingSelection.length+' sel.</b>'+toWallButton
      q('#cadTip').textContent='Tocca una delle pareti selezionate per trasformarle insieme e inserire il vano solo qui.'
    }else if(tool==='select'&&(opts.multi||keys.length||clipboard||remainingWalls.length)){
-     const copyable=keys.length&&!keys.some(k=>open(find(scene,k)))
+     const selected=selectedItems(),copyable=keys.length&&keys.length===selected.length
      controls.innerHTML=(opts.multi||keys.length?'<b>'+keys.length+' sel.</b>':'')+
-       (selectedItems().some(trasformabile)?toWallButton:'')+
-       (selectedItems().some(i=>i.kind!=='path')?action('editMaterial','SwatchBook','Proprietà materiale','Materiale'):'')+
+       (selected.some(trasformabile)?toWallButton:'')+
+       (selected.some(i=>i.kind!=='path')?action('editMaterial','SwatchBook','Proprietà materiale','Materiale'):'')+
        (keys.length===1&&i?.kind==='wall'?action('divideFace','Slice','Dividi faccia','Dividi faccia'):'')+
        (keys.length===1&&open(i)?openingControls(i):'')+
        (remainingWalls.length?action('remainingWalls','BoxSelect','Seleziona le forme da verificare','Da verificare · '+remainingWalls.length):'')+
@@ -539,7 +555,8 @@ export function studio({initial,preview,choose,validRoom}){
    const state=visible(scene)
    if(selectedSurface&&!state.meta?.marks.includes(selectedSurface))selectedSurface=null
    if(pendingSurface&&pendingSurface.level!==activeStorey(scene).id)pendingSurface=null
-   keys=keys.filter(k=>find(state,k))
+   const index=keys.length>8?indiceElementi(state,true):null
+   keys=keys.filter(k=>index?index.has(k):find(state,k))
    if(partial&&(keys.length!==1||current()!==partial.id||(partial.facade?v.plan:!v.plan)))partial=null
    if(edit&&!scene.meta?.groups.some(g=>g.id===edit))edit=null
    if(!cambio)remoto?.modifica(scene)
@@ -891,13 +908,9 @@ export function studio({initial,preview,choose,validRoom}){
      q('#studio .cadStatus').scrollIntoView({block:'nearest'})
  }
  function remove(ids){
-   const s=copy(scene)
-   for(const key of ids){
-     const parent=owner(s,key)
-     if(!parent)continue
-     if(parent.id===key)s.items=s.items.filter(i=>i!==parent)
-     else parent.openings=parent.openings.filter(o=>o.id!==key)
-   }
+   const s=copy(scene),removed=new Set(ids)
+   s.items=s.items.filter(i=>!removed.has(i.id))
+   for(const i of s.items)if(i.openings)i.openings=i.openings.filter(o=>!removed.has(o.id))
    commit(cleanup(s),null)
  }
  function prop(el){
@@ -1091,7 +1104,8 @@ export function studio({initial,preview,choose,validRoom}){
    const s=copy(scene),items=selectedItems(s)
    if(!items.length)fail('Scegli un elemento oppure un gruppo.')
    transform(items,spec)
-   for(const g of s.meta?.groups||[])if(g.ids.every(k=>keys.includes(k))){
+   const selected=new Set(keys)
+   for(const g of s.meta?.groups||[])if(g.ids.every(k=>selected.has(k))){
      g.angle+=spec.angle||0;g.scale*=spec.scale||1
    }
    return s
@@ -2183,13 +2197,13 @@ export function studio({initial,preview,choose,validRoom}){
    const items=transform(fresh(requireItems()),{x:.35,y:.35})
    const s=copy(scene),ids=items.map(i=>i.id)
    s.items.push(...items)
-   const m=meta(s)
+   const m=meta(s),copies=new Map(keys.map((k,j)=>[k,ids[j]]))
    for(const g of [...m.groups]){
-     if(!g.ids.every(k=>keys.includes(k)))continue
-     const next=group(s,g.ids.map(k=>ids[keys.indexOf(k)]),g.name,g.component)
+     if(!g.ids.every(k=>copies.has(k)))continue
+     const next=group(s,g.ids.map(k=>copies.get(k)),g.name,g.component)
      next.angle=g.angle;next.scale=g.scale
    }
-   for(const t of m.tags)t.ids.push(...keys.flatMap((k,j)=>t.ids.includes(k)?[ids[j]]:[]))
+   for(const t of m.tags)t.ids.push(...t.ids.filter(k=>copies.has(k)).map(k=>copies.get(k)))
    if(commit(s,ids))chooseTool('move')
  }
  function refreshPhases(){

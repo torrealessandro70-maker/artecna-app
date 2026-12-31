@@ -3,6 +3,7 @@ import {formatLength,lengthText,parseLength,unit} from '../units.js'
 import {checkBase,pageImage,pageBox} from './base-pdf.js'
 import {activeStorey} from './livelli.js'
 import {dist} from './geometry.js'
+import {spazioMuri} from './project.js'
 import {rilevaMuri,tracceNuove,creaMuriLetti} from './riconosci-pianta-tracce.js'
 
 export function apriRiconoscimento(scene,{onApply}){
@@ -105,7 +106,8 @@ export function apriRiconoscimento(scene,{onApply}){
           threshold:Number(el('#scanLevel').value),auto:el('#scanAuto').checked,single:el('#scanSingle').checked}
         const {list,copies,outside}=tracceNuove(scene,rilevaMuri(pixels,base,options))
         focus=-1
-        lines=list.slice(0,640).map((t,i)=>({...t,included:i+scene.items.length<640}))
+        const disponibili=spazioMuri(scene)
+        lines=list.slice(0,640).map((t,i)=>({...t,included:i<disponibili}))
         stale=false
         el('#scanNote').textContent=[
           copies?copies+' sovrapposizioni escluse.':'',outside?outside+' tratti fuori disegno esclusi.':'',
