@@ -42,6 +42,30 @@ const percorsi: Record<Area, Passaggio[]> = {
   ...esempiG3,
   ...esempiG4,
   ...esempiPiani,
+  fattureFornitori: [
+    { schermata: 'Righe fattura aperta', titolo: 'Seleziona solo le piastrelle', comando: 'Seleziona riga 1',
+      dati: [['Riga 1', 'Piastrelle in gres'], ['Q.tà fattura', '12'], ['Già assegnata', '0'], ['Residuo', '12']],
+      testo: 'Spunta solo la prima riga. I 12 m² di piastrelle sono tutti disponibili per il cantiere Villa Aurora.' },
+    { schermata: 'Compilazione fattura', titolo: 'Completa l’unità di misura mancante',
+      campo: 'scelta', comando: 'Override U.M. selezionate', risposta: 'MQ', alternativa: 'PZ',
+      dati: [['U.M. riga 1', 'Scegli U.M.'], ['Quantità sul documento', '12 m²']],
+      testo: 'L’unità manca nella riga. Scegli «MQ» perché il documento indica metri quadrati. Se la riga ha già l’unità corretta, puoi saltare questa correzione.' },
+    { schermata: 'Compilazione fattura', titolo: 'Applica l’unità alla riga', comando: 'Applica U.M.',
+      dati: [['Righe selezionate', '1'], ['Override U.M. selezionate', 'MQ']],
+      testo: 'Premi «Applica U.M.». Controlla che nella colonna «U.M.» delle piastrelle compaia «MQ».' },
+    { schermata: 'Compilazione fattura', titolo: 'Assegna il materiale direttamente al cantiere',
+      campo: 'scelta', comando: 'Destinazione predefinita', risposta: 'Cantiere', alternativa: 'Lavori in economia',
+      testo: 'Scegli «Cantiere». Per questa destinazione basta indicare il cantiere. La raccolta serve solo per «Lavori in economia».' },
+    { ...sito, schermata: 'Compilazione fattura', titolo: 'Scegli Villa Aurora',
+      dati: [['Destinazione predefinita', 'Cantiere']],
+      testo: 'Apri l’elenco dei cantieri e scegli «Villa Aurora» tra i cantieri in corso.' },
+    { schermata: 'Compilazione fattura', titolo: 'Applica la destinazione alla selezione', comando: 'Applica a tutte',
+      dati: [['Righe selezionate', '1'], ['Cantiere', cantiere]],
+      testo: '«Applica a tutte» agisce sulle righe selezionate. Hai spuntato solo le piastrelle, quindi le altre righe restano invariate.' },
+    { schermata: 'Righe fattura aperta', titolo: 'Controlla la riga prima di salvare', comando: 'Salva e assegna selezionate',
+      dati: [['Categoria', 'Materiali cantiere'], ['Destinazione', 'Cantiere'], ['Riferimento', cantiere], ['Q.tà da assegnare', '12 MQ']],
+      testo: 'Verifica «Materiali cantiere», Villa Aurora e i 12 m². Qui il salvataggio è simulato. Nella fattura reale il comando avvia subito il salvataggio e l’assegnazione.' },
+  ],
   agenda: [
     { schermata: 'Agenda', titolo: 'Apri la scheda completa', comando: 'Apri in Attività',
       dati: [['Attività', lavoro], ['Cantiere', cantiere], ['Responsabile', 'Luca'], ['Orario', turno]],
@@ -126,6 +150,7 @@ function Esempio({ passo, auto, valore, modifica, avanti }: {
 }
 
 const risultati: Record<Area, string> = {
+  fattureFornitori: 'Nell’esempio hai assegnato a Villa Aurora i 12 m² di piastrelle della prima riga.',
   agenda: 'Luca ha lavorato 5 ore e 30 minuti, al netto della pausa.',
   attivita: 'Luca ha in programma 6 ore a Villa Aurora, dalle 08:00 alle 14:00.',
   rapportini: 'Luca ha lavorato 5 ore e 30 minuti, al netto della pausa.',

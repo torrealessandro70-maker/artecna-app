@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState, type ComponentType } from 'react'
 import { createPortal } from 'react-dom'
 import { CircleHelp } from 'lucide-react'
 
-export type Area = 'agenda' | 'attivita' | 'rapportini' | 'sopralluoghi' | 'quaderno' | 'preventivi' | 'cantieri' | 'varianti' | 'sal' | 'pos' | 'pimus'
+export type Area = 'agenda' | 'attivita' | 'rapportini' | 'sopralluoghi' | 'quaderno' | 'preventivi' | 'cantieri' | 'varianti' | 'sal' | 'pos' | 'pimus' | 'fattureFornitori'
 export type Origine = { area?: Area; contesto?: string }
 export type Richiesta = Origine & { origine: HTMLButtonElement }
 type Props = Richiesta & { chiudi: () => void }

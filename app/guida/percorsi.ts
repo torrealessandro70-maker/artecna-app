@@ -8,11 +8,13 @@ import { aiutiCantieri, passiCantieri } from './cantieri'
 import { aiutiVarianti, passiVarianti } from './varianti'
 import { aiutiSal, passiSal } from './sal'
 import { aiutiPiani, passiPiani } from './pianiSicurezza'
+import { aiutiFatture, passiFatture } from './fattureFornitori'
 import type { Area } from './PulsanteGuida'
 
 export const aiuti = { ...aiutiHome, ...aiutiAgenda, ...aiutiRapportini, ...aiutiSopralluoghi, ...aiutiQuaderno, ...aiutiPreventivi,
-  ...aiutiCantieri, ...aiutiVarianti, ...aiutiSal, ...aiutiPiani }
+  ...aiutiCantieri, ...aiutiVarianti, ...aiutiSal, ...aiutiPiani, ...aiutiFatture }
 export const sezioni: Record<Area, [string, string]> = {
+  fattureFornitori: ['Fatture fornitori', 'Classifica e assegna le righe della fattura'],
   agenda: ['Agenda', 'Dall’Agenda al rapportino'],
   attivita: ['Attività', 'Pianifica il lavoro della squadra'],
   rapportini: ['Rapportini', 'Registra la giornata in cantiere'],
@@ -30,7 +32,7 @@ export const prefissi: Record<Area, string> = {
   agenda: 'ag-', attivita: 'at-', rapportini: 'ra-',
   sopralluoghi: 'so-', quaderno: 'qu-', preventivi: 'pr-',
   cantieri: 'ca-', varianti: 'va-', sal: 'sa-',
-  pos: 'po-', pimus: 'pi-',
+  pos: 'po-', pimus: 'pi-', fattureFornitori: 'ff-',
 }
 
 export function areaAmbito(ambito?: HTMLElement | null) {
@@ -40,6 +42,7 @@ export function areaAmbito(ambito?: HTMLElement | null) {
 
 export function percorsoMenu(area: Area) {
   if (area === 'pos' || area === 'pimus') return 'Strumenti → Crea ' + sezioni[area][0]
+  if (area === 'fattureFornitori') return 'Registro → Fatture fornitori → Fatture salvate → Apri'
   if (area === 'cantieri') return 'Cantieri → Elenco'
   if (area === 'varianti') return 'Cantieri → Scheda cantiere → Varianti'
   if (area === 'sal') return 'Cantieri → Fascicolo cantiere → SAL'
@@ -50,6 +53,7 @@ export function percorsoMenu(area: Area) {
 
 // Le finestre hanno la precedenza sugli elenchi che rimangono montati sotto.
 const finestre = [
+  'ff-righe',
   'qu-anteprima', 'qu-richiamo', 'qu-disegno', 'so-foto', 'pr-calcolo', 'ra-editor', 'ra-scelta', 'at-form', 'ag-form',
   'so-pdf', 'so-documento', 'qu-archivio', 'qu-editor', 'pr-revisione', 'pr-manuale',
   'pr-registro', 'pr-sopralluogo', 'so-form', 'so-dettaglio',
@@ -59,6 +63,7 @@ const finestre = [
   'pr-variante', 'ca-nuovo', 'ca-modifica', 'ca-documento', 'ca-analisi', 'ca-fascicolo', 'ca-scheda',
 ]
 export const passi: Record<string, string[]> = {
+  'ff-righe': passiFatture,
   ...passiSopralluoghi, ...passiQuaderno, ...passiPreventivi,
   ...passiCantieri, ...passiVarianti, ...passiSal, ...passiPiani,
   agenda: ['ag-apri', 'ag-nuova', 'ag-filtro-cantiere'],

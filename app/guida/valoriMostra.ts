@@ -1,5 +1,17 @@
 // Testi fittizi per la dimostrazione. Restano nel livello grafico della guida.
 export const valoriMostra: Record<string, string> = {
+  // Righe fattura, solo nell'anteprima della guida
+  'ff-seleziona': 'Selezionata',
+  'ff-um': 'MQ',
+  'ff-destinazione': 'Lavori in economia',
+  'ff-cantiere': 'Villa Aurora',
+  'ff-raccolta': 'Pavimenti',
+  'ff-um-riga': 'MQ',
+  'ff-categoria': 'Materiali cantiere',
+  'ff-dest-riga': 'Lavori in economia',
+  'ff-sito-riga': 'Villa Aurora',
+  'ff-raccolta-riga': 'Pavimenti',
+  'ff-quantita': '12',
   // Agenda
   'ag-filtro-cantiere': 'Villa Aurora',
   'ag-filtro-categoria': 'Cantiere',

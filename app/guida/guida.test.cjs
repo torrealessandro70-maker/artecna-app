@@ -12,13 +12,13 @@ function modulo(nome,importati={}){
   }}).outputText,{exports,require:key=>importati[key]})
   return exports
 }
-const moduli=['agenda','rapportini','sopralluoghi','quaderno','preventivi','cantieri','varianti','sal','home','pianiSicurezza']
+const moduli=['agenda','rapportini','sopralluoghi','quaderno','preventivi','cantieri','varianti','sal','home','pianiSicurezza','fattureFornitori']
 const {aiuti,passi,areaAmbito,sezioni,percorsoMenu}=modulo('percorsi',
   Object.fromEntries(moduli.map(nome=>['./'+nome,modulo(nome)])))
 const cartelle=['components','components/agenda','components/quaderno','schedule','field-workspace','quotes','cantieri','home']
 const ui=leggi('page.tsx')+' '+cartelle.flatMap(d=>fs.readdirSync('app/'+d).filter(f=>f.endsWith('.tsx')).map(f=>leggi(d+'/'+f))).join(' ')
 const riferimenti=[...ui.matchAll(/(?:data-guida=|guida:)(?:"([a-z0-9-]+)"|'([a-z0-9-]+)'|\{([^}]+)\})/g)]
-  .flatMap(m=>m[1]??m[2]??Array.from(m[3].matchAll(/'((?:ag|at|ra|so|qu|pr|ca|va|sa|ho)-[a-z0-9-]+)'/g),key=>key[1]))
+  .flatMap(m=>m[1]??m[2]??Array.from(m[3].matchAll(/'((?:ag|at|ra|so|qu|pr|ca|va|sa|ho|ff)-[a-z0-9-]+)'/g),key=>key[1]))
 // Le due schede condividono il componente, ma mostrano gruppi e campi diversi.
 // Ricaviamo i comandi attesi dalle definizioni dell'editor, indipendenti dalla guida.
 const {schede,fase}=modulo('../engines/piani-sicurezza/piano')
@@ -46,6 +46,18 @@ test('Le due guide dei piani riconoscono i moduli e i rispettivi campi',()=>{
   }
   assert.ok(passi.pos.includes('po-fase-attivita'))
   assert.ok(passi.pimus.includes('pi-disegno'))
+})
+
+test('Fatture fornitori apre la guida sulle righe e accompagna fino al controllo della categoria',()=>{
+  assert.equal(areaAmbito({dataset:{guidaScope:'ff-righe'}}),'fattureFornitori')
+  assert.match(percorsoMenu('fattureFornitori'),/Registro.*Fatture fornitori.*Apri/)
+  const pannello=leggi('components/RegistroFattureFornitoriPanel.tsx')
+  assert.match(pannello,/data-guida-scope="ff-righe"[\s\S]+Righe fattura aperta[\s\S]+PulsanteGuida area="fattureFornitori"/)
+  const tappe=passi['ff-righe']
+  assert.deepEqual(tappe.filter(k=>['ff-seleziona','ff-cantiere','ff-raccolta','ff-applica','ff-categoria','ff-salva-assegna'].includes(k)).join(','),
+    'ff-seleziona,ff-cantiere,ff-raccolta,ff-applica,ff-categoria,ff-salva-assegna')
+  assert.match(aiuti['ff-errore'][1],/Categoria mancante/)
+  assert.match(aiuti['ff-applica'][1],/selezionate/)
 })
 
 test('Ogni comando della guida ha una spiegazione e ogni testo ha un comando',()=>{
