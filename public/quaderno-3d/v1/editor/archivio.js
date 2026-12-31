@@ -57,6 +57,19 @@ export function pacchetto(scene){
   if(new Blob([json]).size>16e6)throw Error('Modello oltre 16 MB. Riduci il progetto per archiviare.')
   return json
 }
+// Anche dal sopralluogo si esporta solo la scena già aperta, sul dispositivo.
+export async function fileModello(scene,formato){
+  if(formato==='json')return new Blob([pacchetto(scene)],{type:'application/json'})
+  if(formato==='skp'){
+    const [{esportaSKP},{create}]=await Promise.all([import('./esporta-skp.js'),import('../vendor/lettori/skp.js')])
+    return esportaSKP(scene,create)
+  }
+  const {esportaDXF,esportaIFC,esportaDAE}=await import('./esporta-cad.js')
+  if(formato==='dae')return esportaDAE(scene)
+  if(formato==='dxf')return esportaDXF(scene)
+  if(formato==='ifc')return esportaIFC(scene)
+  throw Error('Scegli un formato di esportazione.')
+}
 export function apriVersione(r,scope){
   if(r.ambito!==scope)throw Error('Versione di un altro sopralluogo.')
   return leggiPacchetto(r.json)
@@ -148,12 +161,7 @@ export function archivio({leggi,ripristina,comeNuovo}){
     })
     for(const b of el.querySelectorAll('[data-file]'))azione(b,async()=>{
       const ext=b.dataset.file
-      let file
-      if(ext==='json')file=new Blob([pacchetto(s)],{type:'application/json'})
-      else{
-        const {esportaDXF,esportaIFC}=await import('./esporta-cad.js')
-        file=ext==='dxf'?esportaDXF(s):esportaIFC(s)
-      }
+      const file=await fileModello(s,ext)
       save(file,nomeFile(s)+'.'+ext)
       esito.textContent='File preparato. Verifica le geometrie nel programma di destinazione.'
     })

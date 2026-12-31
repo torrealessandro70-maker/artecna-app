@@ -175,7 +175,7 @@ export function esportaIFC(scene){
     "FILE_SCHEMA(('IFC4'));\nENDSEC;\nDATA;\n",righe.join('\n'),'\nENDSEC;\nEND-ISO-10303-21;\n'],{type:'application/x-step'})
 }
 
-// In DXF il contorno è già forato. Due prismi diversi per architrave
+// Negli scambi geometrici il contorno è già forato. Due prismi diversi per architrave
 // e sottodavanzale evitano di ricoprire anche i vani senza infisso.
 function prismi(w,profili){
   const L=dist(w.a,w.b),corners=profili.spigoli(w),p=asse(w)
@@ -194,6 +194,106 @@ function prismi(w,profili){
   parte(x,L,0,w.h)
   return out
 }
+
+// Coordinate assolute in metri, Z verso l'alto. Ogni oggetto ha i propri
+// indici a base zero. Conserva anche le facce senza diagonali per SketchUp.
+export function geometriaScambio(scene){
+  return piani(scene).map(({livello,oggetti,profili})=>{
+    const elementi=[]
+    function aggiungi(i,corpi,fase){
+      const indici=new Map(),vertici=[],poligoni=[],tri=[],linee=[]
+      function indice({x,y,z=0}){
+        const punto={x:+metri(x),y:+metri(y),z:+metri(z+livello.z)}
+        const k=punto.x+','+punto.y+','+punto.z
+        if(!indici.has(k))indici.set(k,vertici.push(punto)-1)
+        return indici.get(k)
+      }
+      if(i.kind==='path'){
+        const ids=i.points.map(indice)
+        for(let j=1;j<ids.length;j++)if(ids[j-1]!==ids[j])linee.push([ids[j-1],ids[j]])
+      }else{
+        for(const corpo of corpi)for(const faccia of facce(corpo))for(const parte of convexParts(faccia)){
+          const ids=parte.map(indice),prima=tri.length
+          // Nei rilievi possono esserci punti intermedi sullo stesso lato.
+          for(let j=2;j<ids.length;j++){
+            const t=[ids[0],ids[j-1],ids[j]]
+            const [a,b,c]=t.map(k=>vertici[k])
+            const u=b.x-a.x,v=b.y-a.y,w=b.z-a.z,x=c.x-a.x,y=c.y-a.y,z=c.z-a.z
+            if(Math.hypot(v*z-w*y,w*x-u*z,u*y-v*x)>1e-14)tri.push(t)
+          }
+          if(tri.length>prima)poligoni.push(ids)
+        }
+      }
+      if(!tri.length&&!linee.length)return
+      const base={wall:'#efede4',floor:'#dfc39f',door:'#ae805e',window:'#aed4e2',path:'#124d76'}
+      const colore=i.color||i.frameColor||finishes[i.material||i.frameFinish]?.[1]||base[i.kind]||'#a7c3d6'
+      if(!/^#[0-9a-f]{6}$/i.test(colore))throw Error('Colore non valido nel disegno.')
+      elementi.push({nome:nome(i),fase:fasi[fase||'existing'],colore,vertici,facce:poligoni,triangoli:tri,linee})
+    }
+    for(const i of oggetti){
+      if(i.kind!=='wall')aggiungi(i,[i],i.phase)
+      else{
+        aggiungi(i,prismi(i,profili),i.phase)
+        for(const o of i.openings)if(o.kind!=='void')
+          aggiungi(o,[{kind:'solid',...infisso(i,o)}],i.phase)
+      }
+    }
+    return {nome:livello.name,z:livello.z,oggetti:elementi}
+  })
+}
+// In COLLADA 1.4.1 anche gli attributi name sono NCName, senza spazi o
+// punteggiatura libera. Gli identificativi XML non derivano dai nomi utente.
+const nomeDAE=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'')
+  .replace(/[^a-zA-Z0-9_-]+/g,'_').replace(/^(?![a-zA-Z_])/,'_')
+
+export function esportaDAE(scene){
+  const piani=geometriaScambio(scene)
+  const effetti=[],materiali=[],geometrie=[],nodi=[],colori=new Map()
+  function materiale(hex){
+    if(colori.has(hex))return colori.get(hex)
+    const id='m'+(colori.size+1)
+    const rgb=[1,3,5].map(k=>metri(parseInt(hex.slice(k,k+2),16)/255)).join(' ')
+    effetti.push(`<effect id="${id}-fx"><profile_COMMON><technique sid="common"><lambert>`+
+      `<diffuse><color>${rgb} 1</color></diffuse></lambert></technique></profile_COMMON></effect>`)
+    materiali.push(`<material id="${id}" name="Colore_${hex.slice(1)}"><instance_effect url="#${id}-fx"/></material>`)
+    colori.set(hex,id)
+    return id
+  }
+  for(const [j,piano] of piani.entries()){
+    nodi.push(`<node id="p${j}" name="${nomeDAE(piano.nome)}">`)
+    for(const o of piano.oggetti){
+      const id='g'+(geometrie.length+1),mat=materiale(o.colore)
+      const nome=nomeDAE(o.nome+'_'+o.fase),n=o.vertici.length
+      const pos=o.vertici.map(p=>[p.x,p.y,p.z].join(' ')).join(' ')
+      const tipo=o.linee.length?'lines':'triangles',celle=o.linee.length?o.linee:o.triangoli
+      geometrie.push(`<geometry id="${id}" name="${nome}"><mesh><source id="${id}-pos">`+
+        `<float_array id="${id}-xyz" count="${3*n}">${pos}</float_array>`+
+        `<technique_common><accessor source="#${id}-xyz" count="${n}" stride="3">`+
+        '<param name="X" type="float"/><param name="Y" type="float"/><param name="Z" type="float"/>'+
+        '</accessor></technique_common></source>'+
+        `<vertices id="${id}-v"><input semantic="POSITION" source="#${id}-pos"/></vertices>`+
+        `<${tipo} count="${celle.length}" material="${mat}"><input semantic="VERTEX" source="#${id}-v" offset="0"/>`+
+        `<p>${celle.map(f=>f.join(' ')).join(' ')}</p></${tipo}></mesh></geometry>`)
+      nodi.push(`<node id="n-${id}" name="${nome}"><instance_geometry url="#${id}">`+
+        `<bind_material><technique_common><instance_material symbol="${mat}" target="#${mat}"/>`+
+        '</technique_common></bind_material></instance_geometry></node>')
+    }
+    nodi.push('</node>')
+  }
+  if(!geometrie.length)throw Error('Inserisci prima una geometria.')
+  const data=new Date().toISOString()
+  return new Blob(['<?xml version="1.0" encoding="UTF-8"?>\n',
+    '<COLLADA xmlns="http://www.collada.org/2005/11/COLLADASchema" version="1.4.1">',
+    '<asset><contributor><authoring_tool>ARTECNA OS</authoring_tool></contributor>',
+    `<created>${data}</created><modified>${data}</modified><unit meter="1" name="meter"/><up_axis>Z_UP</up_axis></asset>`,
+    '<library_effects>',effetti.join('\n'),'</library_effects>',
+    '<library_materials>',materiali.join('\n'),'</library_materials>',
+    '<library_geometries>',geometrie.join('\n'),'</library_geometries>',
+    `<library_visual_scenes><visual_scene id="scena" name="${nomeDAE(scene.name||'Quaderno 3D')}">`,
+    nodi.join('\n'),'</visual_scene></library_visual_scenes>',
+    '<scene><instance_visual_scene url="#scena"/></scene></COLLADA>'],{type:'model/vnd.collada+xml'})
+}
+
 const layerName=s=>String(s).normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-zA-Z0-9_-]+/g,'_').slice(0,48).toUpperCase()
 export function esportaDXF(scene){
   const dati=piani(scene),layers=new Map([['0',7]]),entita=[]

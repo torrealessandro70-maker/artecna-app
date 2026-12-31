@@ -23,8 +23,12 @@
 #studio .cadTitle button{min-width:0;justify-content:flex-start;padding:0 4px;gap:10px;font-weight:600}
 .cadTitle button span{overflow:hidden;text-overflow:ellipsis}
 .cadTitle small{color:#c3d6e8;font-size:12px;white-space:nowrap}
-.cadActions{flex:0 1 32%;justify-content:flex-end}
+.cadActions{flex:0 0 auto;justify-content:flex-end}
 .cadActions button{padding:0 8px}
+#studio .cadActions [data-act=saveAs]{background:#244b70;color:#fff}
+#studio .cadActions [data-act=saveAs] span{display:inline}
+#studio .cadActions [data-act=saveAs] svg{color:#ffb36b}
+#studio .cadActions [data-act=saveAs]:hover{background:#35648e}
 @media(min-width:801px) and (max-width:1390px){#studio .cadActions [data-act=tavole] span{display:none}}
 @media(max-width:375px){#studio .cadActions [data-act=tavole]{display:none}}
 .cadDiv{flex:none;width:1px;height:20px;margin:0 5px;background:#486680}
@@ -236,6 +240,29 @@ body:has(#studio[hidden]) #disegni3D,body:has(#pagina[hidden]) #daStanza{display
 .qElenco small{color:#516579;font-size:13px;margin-top:3px}
 .qElenco b{color:#165ca9;font-size:14px}
 .qElenco button[aria-current] b{color:#126252}
+.cadSaveAs{font-size:14px}
+.cadFileName{display:flex;align-items:center;margin:5px 0 18px;border:1px solid #bacbdc;border-radius:9px;overflow:hidden}
+.cadFileName:focus-within{border-color:var(--blue);box-shadow:0 0 0 3px #dcecff}
+.cadFileName input{border:0;outline:none}
+.cadFileName b{padding:10px 14px;align-self:stretch;background:#eef4fa;color:#33546f}
+.cadSaveAs fieldset{margin:0;padding:0;border:none;min-width:0}
+.cadSaveAs legend{font-weight:600;padding:0 0 2px}
+.cadSaveAs fieldset label{display:flex;align-items:center;gap:10px;padding:9px 13px;border:1px solid #d6e1eb;border-radius:9px;margin-top:6px;cursor:pointer}
+.cadSaveAs fieldset label:hover{background:#f4f9ff}
+.cadSaveAs fieldset label:has(:checked){background:#eef6ff;color:#104d8e;border-color:#377ac4}
+.cadSaveAs fieldset input{margin:0;flex:none;width:17px;height:17px;accent-color:var(--blue)}
+.cadSaveAs fieldset b{margin-left:auto;font-size:13px;font-weight:600;color:#506981}
+.cadSaveAs .cadFileNote{margin-top:14px;color:#42546a;line-height:1.45}
+.cadSaveAs small,#cadEsitoFile:not(:empty){display:block;font-size:13px;margin-top:10px}
+#cadEsitoFile{color:#9e291c;overflow-wrap:anywhere}
+#modal:has(.cadSaveAs) footer{position:sticky;bottom:0;background:white;flex-wrap:wrap}
+#toast{overflow-wrap:anywhere}
+@media(max-width:500px),(max-height:680px){
+ #modal:has(.cadSaveAs) :is(header,footer,.modalBody){padding:12px 14px}
+ #modal:has(.cadSaveAs) footer button{font-size:13px;padding:8px 10px}
+ .cadSaveAs fieldset label{padding:8px 10px}
+ .cadFileName{margin-bottom:12px}
+}
 #erroreDisegni:not(:empty){margin-top:12px;color:#a52a21}
 #modal[aria-busy] #erroreDisegni{color:#244466}
 @media(max-width:980px){
@@ -267,6 +294,7 @@ body:has(#studio[hidden]) #disegni3D,body:has(#pagina[hidden]) #daStanza{display
 @media(min-width:1181px) and (max-width:1310px){
   .cadActions button{padding-inline:6px}
   .cadActions [data-act=png] span{display:none}
+  .cadActions [data-act=print] span{display:none}
 }
 @media(max-width:1180px){
  #studio{--side:280px;--rail:144px}
@@ -286,6 +314,13 @@ body:has(#studio[hidden]) #disegni3D,body:has(#pagina[hidden]) #daStanza{display
  .cadHelp b,.cadTitle svg{display:none}
  .cadHelp{font-size:13px}
  #studio .cadTabRow button{font-size:11px}
+}
+@media(min-width:801px) and (max-width:1100px){
+ #studio .cadFileBar{padding-inline:7px;gap:5px}
+ #studio .cadMenus button{font-size:13px;padding:0 6px}
+ .cadTitle svg{display:none}
+ #studio .cadActions [data-act=saveAs]{font-size:12px;padding:0 5px}
+ #studio .cadActions [data-act=saveAs] svg{display:none}
 }
 @media(min-width:801px) and (max-width:950px){
  #studio .cadRibbon button{min-width:50px;padding-inline:4px}
@@ -330,6 +365,8 @@ body:has(#studio[hidden]) #disegni3D,body:has(#pagina[hidden]) #daStanza{display
  #studio .cadInput label{font-size:12px}
  .cadActions button{padding:0 5px}
  .cadActions svg{width:17px}
+  #studio .cadActions [data-act=saveAs]{font-size:11px;line-height:1.1;white-space:normal;width:62px;padding:2px 4px}
+  #studio .cadActions [data-act=saveAs] svg{display:none}
  #studio .cadRibbon .pinned{display:grid;grid-template-columns:38px repeat(4,clamp(31px,9vw,35px));gap:1px;padding-left:4px}
  #studio .cadRibbon .pinned button{min-width:0;padding:0}
  #studio .cadRibbon .pinned button span{display:none}

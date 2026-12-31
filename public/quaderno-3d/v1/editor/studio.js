@@ -1,4 +1,5 @@
 import {archivio,ambito,apriVersione,pacchetto} from './archivio.js'
+import {salvaConNome} from './salva-con-nome.js'
 import {sincronizza} from './sync-sopralluogo.js'
 import {elencoIniziale,finestraDisegni,leggiVoce,suggerisciNome} from './disegni.js'
 import {unit,setUnit,parseLength,formatLength,lengthText} from '../units.js'
@@ -162,6 +163,7 @@ export function studio({initial,preview,choose,validRoom}){
  let lastPointer=null
  let scene=fromRoom(initial),saved=scene,history=[],future=[],demo=true,keys=[],hover=null,face=null
  let servizi={},remoto=null,presente=false,gestore=null,cambio=false,disegnoId=null
+ let nomeJSON=''
  const versioni=archivio({
    leggi:()=>scene,
    ripristina:next=>replace(remoto?{...next,name:scene.name}:next,{modified:true}),
@@ -860,6 +862,7 @@ export function studio({initial,preview,choose,validRoom}){
    clickedSides.clear();wallChoice={}
    cancel();history=[];future=[];keys=[];remainingWalls=[];face=null;edit=null;demo=false;axes=null;tab='info'
    phaseMode='existing';phaseView='compare'
+   nomeJSON=''
    sceneKey={};scene=next;if(!remoto)saved=modified?null:scene;v.plan=plan;v.az=.59;v.el=.55;opts.cut=true;opts.section=null;opts.multi=false
    tool=plan?'room':'select';setMenu('Disegna');reframe();sync()
  }
@@ -2438,6 +2441,18 @@ export function studio({initial,preview,choose,validRoom}){
    }catch(e){toast(e.message)}
  }
  function act(k){
+   if(k==='saveAs'){
+     if(cambio||partial||draft.length||placing()||drag)return toast('Termina il comando in corso prima di salvare con nome.')
+     const corrente=scene
+     return salvaConNome(corrente,!!remoto,(copia,nome)=>{
+       if(remoto||scene!==corrente)return
+       // Solo un progetto JSON locale conserva tutti i dati e può diventare la copia di lavoro.
+       nomeJSON=nome
+       scene=saved=copia
+       demo=false
+       sync()
+     })
+   }
    if(partial?.facade&&k==='bandFront')return editDivision(partial.side)
    if(partial?.facade&&k==='bandDirection'){
      partial.horizontal=!partial.horizontal;partial.end=null;tips();draw();return
@@ -2580,7 +2595,7 @@ export function studio({initial,preview,choose,validRoom}){
      const extended=scene.underlay||scene.meta||scene.items.some(i=>i.phase||i.kind==='mesh'||i.kind==='path'||!i.h||i.material||i.finish||i.strata||i.coatings||i.label||i.display||i.openings?.some(o=>o.kind==='void'||o.display||o.swing||o.hinge||o.glazing||o.windowType||o.doorType)||i.hidden||'z'in i||'cutA'in i)
      const file=new Blob([JSON.stringify({formato:extended?'ARTECNA-MODELLO-3':'ARTECNA-MODELLO-2',scene})],{type:'application/json'})
      if(file.size>16e6)fail('Modello oltre 16 MB. Riduci la complessità delle copie prima di esportare.')
-     save(file,'ARTECNA-modello-3D.json')
+     save(file,nomeJSON||'ARTECNA-modello-3D.json')
      saved=scene;demo=false;sync();toast('Modello esportato sul dispositivo.');return
    }
    if(k==='pngTitle')return snapshot()
@@ -2779,7 +2794,7 @@ export function studio({initial,preview,choose,validRoom}){
    }
    if(e.ctrlKey||e.metaKey){
      if(key==='z'||key==='y'){e.preventDefault();undo(key==='y'||e.shiftKey)}
-     else if(key==='s'){e.preventDefault();act('save')}
+     else if(key==='s'){e.preventDefault();if(!e.repeat)act(e.shiftKey?'saveAs':'save')}
      else if(key==='p'){e.preventDefault();if(!e.repeat)act('print')}
      else if(key==='a'){e.preventDefault();act('all')}
      else if(key==='d'){e.preventDefault();act('duplicate')}
