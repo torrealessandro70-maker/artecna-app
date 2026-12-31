@@ -23,6 +23,7 @@ import { numeroRigaProposta } from '../engines/economia/precheckProposta'
 import PrestazioniRapportiniEconomia from './PrestazioniRapportiniEconomia'
 import PrezziRapportiniEconomia from './PrezziRapportiniEconomia'
 import PrezziMaterialiEconomia from './PrezziMaterialiEconomia'
+import RicaricoMaterialiEconomia from './RicaricoMaterialiEconomia'
 import { documentoVariantiCliente, vociCliente, type ContestoStampaVarianti, type VarianteCliente } from '../engines/economia/stampaVariantiCliente'
 import { operativoPrestazioneAcquisita } from '../engines/economia/prestazioniRapportiniDesktop'
 import RaccoltaSorgenteVariante from './RaccoltaSorgenteVariante'
@@ -822,6 +823,7 @@ function RaccolteEconomiaRegistrate({ cantiereId, aggiornamento, varianti, elenc
   const [erroreDettaglio, setErroreDettaglio] = useState('')
   const [letturaDettaglio, setLetturaDettaglio] = useState(0)
   const [esitoValorizzazione, setEsitoValorizzazione] = useState<{ raccoltaId: string; messaggio: string } | null>(null)
+  const [anteprimaRicarico, setAnteprimaRicarico] = useState(false)
   const [valorizzazioneInCorso, setValorizzazioneInCorso] = useState(false)
   const [confermaCreazione, setConfermaCreazione] = useState(false)
   const [creazioneInCorso, setCreazioneInCorso] = useState(false)
@@ -942,7 +944,14 @@ function RaccolteEconomiaRegistrate({ cantiereId, aggiornamento, varianti, elenc
     </section>
   }
   const numero = (v: number) => Number.isFinite(v) ? v.toLocaleString('it-IT', { maximumFractionDigits: 6 }) : 'Non valido'
-  const tornaElenco = () => { tokenDettaglio.current += 1; setApertaId(null); setDettaglio(null); setErroreDettaglio(''); setCaricamentoDettaglio(false) }
+  const gestioneRicarico = {
+    setAnteprima: setAnteprimaRicarico,
+    bloccato: valorizzazioneInCorso || operazioneInCorso || creazioneInCorso || caricamentoDettaglio || !!erroreDettaglio,
+    onEsito: (messaggio: string) => { if (apertaId) setEsitoValorizzazione({ raccoltaId: apertaId, messaggio }) },
+    onInvio: (busy: boolean) => { if (busy) setEsitoValorizzazione(null); setValorizzazioneInCorso(busy); onInvio?.(busy) },
+    onRileggi: async () => { if (apertaId) { setRilettura(v => v + 1); await apri(apertaId, true) } },
+  }
+  const tornaElenco = () => { setEsitoValorizzazione(null); tokenDettaglio.current += 1; setApertaId(null); setDettaglio(null); setErroreDettaglio(''); setCaricamentoDettaglio(false) }
   return <section aria-label="Lavori in economia registrati" style={{ marginTop: 16 }}>
     {operativo && <button data-guida="va-raccolte" type="button" onClick={() => setElencoAperto(true)}>Raccolte lavori in economia</button>}
     <VistaOperativa icona="Files" attiva={operativo} visibile={elencoAperto && !apertaId && !confermaCreazione} titolo="Raccolte lavori in economia" etichettaRitorno="← Torna a Economia" onChiudi={() => setElencoAperto(false)} occupata={operazioneInCorso || creazioneInCorso}>
@@ -971,21 +980,26 @@ function RaccolteEconomiaRegistrate({ cantiereId, aggiornamento, varianti, elenc
       <button data-guida="va-elenco-raccolte" type="button" disabled={valorizzazioneInCorso} onClick={tornaElenco}>Torna all'elenco</button>
       {caricamentoDettaglio && <p role="status">Caricamento raccolta Economia...</p>}
       {erroreDettaglio && <div role="alert"><p>{erroreDettaglio}</p><button data-guida="va-riprova-raccolta" type="button" onClick={() => void apri(apertaId)}>Riprova</button></div>}
-      {dettaglio && <>
+      {erroreDettaglio && esitoValorizzazione?.raccoltaId === apertaId && <p role="status">{esitoValorizzazione.messaggio}</p>}
+      {dettaglio && !erroreDettaglio && <>
         {riepilogo(dettaglio.raccolta)}
         <p><strong>{dettaglio.righe.filter(r => r.tipo === 'manodopera').reduce((s,r) => s+r.quantita,0).toLocaleString('it-IT')} ore · Totale da fatturare: {importoConsultazioneEconomia(dettaglio.raccolta.totale)}</strong></p>
         {esitoValorizzazione?.raccoltaId === apertaId && <p role="status">{esitoValorizzazione.messaggio}</p>}
+        {operativo && <RicaricoMaterialiEconomia key={`ricarico:${dettaglio.raccolta.id}:${dettaglio.raccolta.revisione}:${letturaDettaglio}`}
+          raccolta={dettaglio.raccolta} righe={dettaglio.righe} {...gestioneRicarico} />}
+        <div inert={valorizzazioneInCorso}>
         <PrezziRapportiniEconomia key={dettaglio.raccolta.id + ':' + dettaglio.raccolta.revisione + ':' + letturaDettaglio} raccolta={dettaglio.raccolta} righe={dettaglio.righe}
           solaLettura={!operativo}
           onEsito={messaggio => setEsitoValorizzazione({ raccoltaId: dettaglio.raccolta.id, messaggio })}
           onInvio={busy => { setValorizzazioneInCorso(busy); onInvio?.(busy) }}
           onRileggi={async () => { setRilettura(v => v + 1); await apri(dettaglio.raccolta.id, true) }} />
+        </div>
         <UsaRaccoltaEconomiaInVariante key={dettaglio.raccolta.id} raccolta={dettaglio.raccolta} righe={dettaglio.righe}
           varianti={varianti} elencoPronto={elencoPronto} onApri={operativo ? id => { tornaElenco(); onApriVariante(id) } : onApriVariante} operativo={operativo} totale={dettaglio.raccolta.totale}
           statiVarianti={variantiInfo}
-          bloccato={valorizzazioneInCorso || operazioneInCorso || creazioneInCorso || caricamentoDettaglio || dettaglio.righe.length === 0 || dettaglio.raccolta.nonValorizzate > 0 || dettaglio.raccolta.totale === null || dettaglio.raccolta.totale <= 0}
+          bloccato={anteprimaRicarico || valorizzazioneInCorso || operazioneInCorso || creazioneInCorso || caricamentoDettaglio || dettaglio.righe.length === 0 || dettaglio.raccolta.nonValorizzate > 0 || dettaglio.raccolta.totale === null || dettaglio.raccolta.totale <= 0}
           onRileggi={async () => { setRilettura(v => v + 1); await apri(dettaglio.raccolta.id, true) }} />
-        <p>{dettaglio.righe.length} registrazioni · {dettaglio.righe.filter(r => r.tipo === 'manodopera').length} manodopera · {dettaglio.righe.filter(r => r.tipo === 'materiale').length} materiali. {dettaglio.raccolta.stato === 'bozza' && dettaglio.righe.some(r => r.origine === 'rapportino') ? dettaglio.righe.some(r => r.origine === 'rapportino' && r.prezzo === null) ? 'Ore e provenienza da Rapportino non modificabili; prezzi da confermare.' : 'Ore immutabili; prezzi fatturabili valorizzati.' : 'Consultazione in sola lettura.'}</p>
+        <p>{dettaglio.righe.length} registrazioni · {dettaglio.righe.filter(r => r.tipo === 'manodopera').length} manodopera · {dettaglio.righe.filter(r => r.tipo === 'materiale').length} materiali. {dettaglio.raccolta.stato === 'bozza' && dettaglio.righe.some(r => r.origine === 'rapportino') ? dettaglio.righe.some(r => r.origine === 'rapportino' && r.prezzo === null) ? 'Ore e provenienza da Rapportino non modificabili; prezzi da confermare.' : 'Ore immutabili; prezzi fatturabili valorizzati.' : operativo && dettaglio.raccolta.stato === 'bozza' && dettaglio.righe.some(r => r.tipo === 'materiale') ? 'Puoi modificare i prezzi dei materiali.' : 'Consultazione in sola lettura.'}</p>
         {tabella('manodopera','MANODOPERA',['Data','Descrizione','Operaio','Qualifica','Ora inizio','Ora fine','Pausa min','Ore','Tariffa €/h','Totale €','Riferimento','Note'],r => [dataConsultazioneEconomia(r.operativo.data),r.descrizione,testoConsultazioneEconomia(r.operativo.operaio),testoConsultazioneEconomia(r.operativo.qualifica),testoConsultazioneEconomia(r.operativo.ora_inizio),testoConsultazioneEconomia(r.operativo.ora_fine),testoConsultazioneEconomia(r.operativo.pausa_min),numero(r.quantita),importoConsultazioneEconomia(r.prezzo),importoConsultazioneEconomia(r.totale),testoConsultazioneEconomia(r.operativo.riferimento),testoConsultazioneEconomia(r.note)])}
         {tabella('materiale','MATERIALI',['Data','Materiale','UM','Quantità','Prezzo fatturabile €','Totale €','Fornitore','Documento','Riferimento rapportino','Note'],r => [dataConsultazioneEconomia(r.operativo.data),<div>{r.descrizione}{r.origine === 'fattura_fornitore' && dettaglio && <OrigineFatturaEconomia key={`${r.id}:${dettaglio.raccolta.revisione}:${letturaDettaglio}`} riga={r.origineFattura} raccoltaId={dettaglio.raccolta.id} cantiereId={cantiereId} />}{r.provenienzaFattura && <small style={{ display: 'block' }}>{r.provenienzaFattura}</small>}</div>,r.um,numero(r.quantita),importoConsultazioneEconomia(r.prezzo),importoConsultazioneEconomia(r.totale),testoConsultazioneEconomia(r.operativo.fornitore),testoConsultazioneEconomia(r.operativo.documento),testoConsultazioneEconomia(r.operativo.riferimento_rapportino),testoConsultazioneEconomia(r.note)])}
         {tabella('generica','REGISTRAZIONI GENERICHE',['Descrizione','UM','Quantità','Prezzo unitario €','Totale €','Note'],r => [r.descrizione,r.um,numero(r.quantita),importoConsultazioneEconomia(r.prezzo),importoConsultazioneEconomia(r.totale),testoConsultazioneEconomia(r.note)])}

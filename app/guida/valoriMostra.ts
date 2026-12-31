@@ -184,6 +184,7 @@ export const valoriMostra: Record<string, string> = {
   'va-titolo-raccolta': 'Lavori sul terrazzo',
   'va-tariffa': '30,00',
   'va-prezzo-orario': '30,00',
+  'va-ricarico': '20',
   'va-prezzo-materiale': '18,00',
 
   // SAL e acconti

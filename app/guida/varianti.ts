@@ -151,6 +151,10 @@ export const aiutiVarianti: Record<string, readonly [string, string]> = {
   'va-annulla-tariffe': ['Annulla conferma', 'Torna ai campi delle tariffe per correggere i valori prima del salvataggio.'],
   'va-rileggi-raccolta': ['Rileggi raccolta', 'Controlla lo stato aggiornato delle registrazioni. Verifica quali modifiche risultano già salvate prima di riprovare.'],
   'va-fattura': ['Origine fattura', 'Verifica a quale fattura e riga di acquisto corrisponde la quota registrata in Economia. La consultazione lascia invariata la contabilità.'],
+  'va-ricarico': ['Ricarico materiali', 'Inserisci la percentuale da aggiungere al prezzo originario delle righe incluse. Con 0% ripristini i prezzi originari. Controlla in anteprima il totale della bozza.'],
+  'va-applica-ricarico': ['Applica a tutti i materiali', 'Verifica i prezzi che verranno sostituiti. Le righe escluse, quelle senza un prezzo originario positivo e la manodopera restano invariate.'],
+  'va-conferma-ricarico': ['Conferma e salva il ricarico', 'Salva i prezzi cliente in sequenza. Se la connessione si interrompe, controlla il riepilogo. Puoi usare la stessa percentuale per completare le righe mancanti.'],
+  'va-annulla-ricarico': ['Annulla ricarico', 'Chiudi l’anteprima senza salvare i prezzi. Puoi poi inserire una nuova percentuale.'],
   'va-modifica-materiale': ['Modifica prezzo fatturabile', 'Apri la riga del materiale per impostare il prezzo da addebitare al cliente. Controlla quantità e provenienza.'],
   'va-prezzo-materiale': ['Nuovo prezzo fatturabile', 'Inserisci il prezzo per unità e verifica l’importo calcolato per il materiale.'],
   'va-salva-materiale': ['Salva prezzo cliente', 'Conferma il prezzo di vendita della riga. Verifica il totale della raccolta dopo il salvataggio.'],
@@ -195,6 +199,7 @@ export const passiVarianti: Record<string, string[]> = {
   'va-raccolte': ['va-crea-raccolta', 'va-apri-raccolta', 'va-riprova-elenco'],
   'va-raccolta-nuova': ['va-titolo-raccolta', 'va-suggerito', 'va-salva-raccolta', 'va-annulla-raccolta'],
   'va-raccolta': [
+    'va-ricarico', 'va-applica-ricarico', 'va-conferma-ricarico',
     'va-tariffa', 'va-applica-tariffa', 'va-prezzo-orario', 'va-totale', 'va-verifica-tariffe', 'va-conferma-tariffe', 'va-modifica-materiale', 'va-prezzo-materiale',
     'va-salva-materiale', 'va-classifica', 'va-blocco', 'va-usa-raccolta', 'va-apri-proposta', 'va-elenco-raccolte',
   ],
