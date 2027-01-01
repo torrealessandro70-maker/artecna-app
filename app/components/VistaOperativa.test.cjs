@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline presentation harness; every write RPC is forbidden. */
+const contesti = require('./contestiPannelliFixture.cjs')
 require('../engines/preventivo-generation/supporto-tsx.cjs')
 const { test } = require('node:test'), assert = require('node:assert/strict')
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript'), cp = require('node:child_process')
@@ -31,7 +32,7 @@ function mount({ rows = [{ id: 'storica', titolo: 'Storica', stato: 'approvata',
     if (id === './VistaOperativa') return focus
     if (id === '../lib/gruppiVarianti') return grouping
     if (id === '../engines/varianti/stampaSingolaVariante') return stampa
-    if (id === '../design/IconaApp') return { IconaApp: 'IconaApp' }
+    if (contesti[id]) return contesti[id]
     if (id.endsWith('/supabaseClient')) return { supabase: db }
     return {}
   } })
@@ -81,7 +82,7 @@ test('portal nel workspace esistente: intestazione, tutta larghezza, ripristino 
   vm.runInNewContext(compile(source('VistaOperativa.tsx')), { exports, document: { getElementById(id) { assert.equal(id, 'area-lavoro-principale'); return area } }, require(id) {
     if (id === 'react') return h.react
     if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx }
-    if (id === '../design/IconaApp') return { IconaApp: 'IconaApp' }
+    if (contesti[id]) return contesti[id]
     if (id === 'react-dom') return { createPortal(content, target) { assert.equal(target, area); return content } }
   } })
   const ritorno = { current: { focus(options) { calls.push(options) } } }, chiudi = () => calls.push('chiudi')

@@ -91,12 +91,22 @@ function chiudiGruppo(righe: DocumentRow[], inizio: number, somma: DocumentRow) 
 
 function leggiFoglio(sheet: XLSX.WorkSheet, foglio: string, indice: number, warnings: string[]) {
   // Il modello ARTECNA contiene rate e condizioni dopo il totale dell'offerta.
-  const fineOfferta = sheet.A1?.v === 'ARTECNA - OFFERTA TECNICO ECONOMICA' &&
+  // Anche il modello neutro e le intestazioni personalizzate hanno le stesse
+  // colonne. Un titolo generico o un totale intermedio non bastano per troncare
+  // un computo di terzi: verifichiamo le sezioni che seguono il totale.
+  const originale = sheet.A1?.v === 'ARTECNA - OFFERTA TECNICO ECONOMICA'
+  const personalizzato = sheet.A1?.v === 'OFFERTA TECNICO ECONOMICA'
+  const fineOfferta = (originale || personalizzato) &&
     sheet.B21?.v === 'Voce di capitolato' && sheet.F21?.v === 'Importo'
-    ? Object.keys(sheet).find(indirizzo =>
-        /^A\d+$/.test(indirizzo) && Number(indirizzo.slice(1)) > 21 &&
-        sheet[indirizzo].v === 'TOTALE OFFERTA IVA ESCLUSA',
-      )?.slice(1)
+    ? Object.keys(sheet).find(indirizzo => {
+        if (!/^A\d+$/.test(indirizzo) || sheet[indirizzo].v !== 'TOTALE OFFERTA IVA ESCLUSA') return false
+        const riga = Number(indirizzo.slice(1))
+        return riga > 21 && (originale || (
+          sheet['A' + (riga + 4)]?.v === 'Cronoprogramma lavori' &&
+          sheet['A' + (riga + 10)]?.v === 'Schema pagamenti' &&
+          sheet['A' + (riga + 16)]?.v === 'Garanzia'
+        ))
+      })?.slice(1)
     : undefined
   const origine = XLSX.utils.decode_range(sheet['!ref'] || 'A1').s
   const righe = XLSX.utils.sheet_to_json<unknown[]>(sheet, {

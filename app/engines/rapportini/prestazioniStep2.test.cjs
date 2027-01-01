@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Collaudo locale con node:test in CommonJS. */
 // PostgreSQL isolato: nessun ENV/login/Supabase o dato remoto.
 // NODE_PATH deve includere il runtime con @electric-sql/pglite.
 const { test } = require('node:test')
@@ -56,43 +57,44 @@ test('STEP 2: identità, revisioni, idempotenza, vincoli e ACL', async t=>{
     // PGlite usa normalmente postgres SUPERUSER e mascherava l'errore remoto.
     // Riproduciamo l'installer NOSUPERUSER/CREATEROLE, senza SET sull'owner
     // candidato. PostgreSQL non consente di demotare il bootstrap superuser:
-    // un secondo DB in memoria usa un NUOVO ruolo postgres non-superuser.
+    // un server PostgreSQL locale isolato usa un NUOVO ruolo postgres non-superuser.
     // Queste operazioni di harness non fanno parte della migration.
-    await t.test('installer non-superuser: errore ownership riprodotto e migration senza SET ROLE',async()=>{
+    await t.test('installer non-superuser: errore ownership riprodotto e migration senza SET ROLE',async sub=>{
       assert(!/ALTER\s+FUNCTION[\s\S]*?OWNER\s+TO/i.test(sql))
       assert(!/^\s*SET\s+(?:LOCAL\s+)?ROLE\b/im.test(sql))
       assert(!/^\s*GRANT\s+artecna_rapportini_rpc\s+TO\b/im.test(sql))
-      const installer=new PGlite()
-      try {
-        await installer.exec(`
-          CREATE ROLE step2_supervisor SUPERUSER NOLOGIN;
-          SET SESSION AUTHORIZATION step2_supervisor;
-          ALTER ROLE postgres RENAME TO step2_bootstrap;
-          CREATE ROLE postgres NOSUPERUSER CREATEROLE NOBYPASSRLS NOINHERIT NOLOGIN;
-          ALTER SCHEMA public OWNER TO postgres;
-        `)
-        await installer.exec(`GRANT CREATE ON DATABASE "${(await installer.query('SELECT current_database() d')).rows[0].d.replaceAll('"','""')}" TO postgres`)
-        await installer.exec('SET SESSION AUTHORIZATION postgres')
-        await installer.exec(fixture)
-        await installer.exec(`
-          CREATE ROLE step2_owner_probe NOLOGIN;
-          GRANT CREATE ON SCHEMA public TO step2_owner_probe;
-          CREATE FUNCTION public.step2_ownership_probe() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
-        `)
-        const context=(await installer.query("SELECT current_user,session_user,rolsuper,pg_has_role('postgres','step2_owner_probe','SET') can_set FROM pg_roles WHERE rolname='postgres'")).rows[0]
-        assert.deepEqual(context,{current_user:'postgres',session_user:'postgres',rolsuper:false,can_set:false})
-        await assert.rejects(()=>installer.exec('ALTER FUNCTION public.step2_ownership_probe() OWNER TO step2_owner_probe'),
-          e=>e.code==='42501' && /must be able to SET ROLE/.test(e.message))
-        await installer.exec(sql)
-        assert.equal((await installer.query("SELECT pg_has_role('postgres','artecna_rapportini_rpc','SET') can_set")).rows[0].can_set,false)
-        const owners=(await installer.query("SELECT pg_get_userbyid(proowner) owner FROM pg_proc WHERE pronamespace='artecna_rapportini'::regnamespace")).rows
-        assert.equal(owners.length,6); assert(owners.every(x=>x.owner==='postgres'))
-      } finally { await installer.close() }
+      // Il catalogo in memoria di PGlite non supporta GRANT CREATE su template1.
+      const {postgresLocale}=await import('../../../tests/support/postgresLocale.mjs')
+      const connetti=await postgresLocale(sub)
+      const installer=await connetti()
+      await installer.query(`
+        CREATE ROLE step2_supervisor SUPERUSER NOLOGIN;
+        SET SESSION AUTHORIZATION step2_supervisor;
+        ALTER ROLE postgres RENAME TO step2_bootstrap;
+        CREATE ROLE postgres NOSUPERUSER CREATEROLE NOBYPASSRLS NOINHERIT NOLOGIN;
+        ALTER SCHEMA public OWNER TO postgres;
+      `)
+      await installer.query(`GRANT CREATE ON DATABASE "${(await installer.query('SELECT current_database() d')).rows[0].d.replaceAll('"','""')}" TO postgres`)
+      await installer.query('SET SESSION AUTHORIZATION postgres')
+      await installer.query(fixture)
+      await installer.query(`
+        CREATE ROLE step2_owner_probe NOLOGIN;
+        GRANT CREATE ON SCHEMA public TO step2_owner_probe;
+        CREATE FUNCTION public.step2_ownership_probe() RETURNS integer LANGUAGE sql AS $$ SELECT 1 $$;
+      `)
+      const context=(await installer.query("SELECT current_user,session_user,rolsuper,pg_has_role('postgres','step2_owner_probe','SET') can_set FROM pg_roles WHERE rolname='postgres'")).rows[0]
+      assert.deepEqual(context,{current_user:'postgres',session_user:'postgres',rolsuper:false,can_set:false})
+      await assert.rejects(()=>installer.query('ALTER FUNCTION public.step2_ownership_probe() OWNER TO step2_owner_probe'),
+        e=>e.code==='42501' && /must be able to SET ROLE/.test(e.message))
+      await installer.query(sql)
+      assert.equal((await installer.query("SELECT pg_has_role('postgres','artecna_rapportini_rpc','SET') can_set")).rows[0].can_set,false)
+      const owners=(await installer.query("SELECT pg_get_userbyid(proowner) owner FROM pg_proc WHERE pronamespace='artecna_rapportini'::regnamespace")).rows
+      assert.equal(owners.length,6); assert(owners.every(x=>x.owner==='postgres'))
     })
     await db.exec(sql)
     const after=await snapshot()
-    assert.deepEqual(after.rapportini.map(({versione_prestazioni,revisione_prestazioni,...r})=>r),before.rapportini)
-    assert.deepEqual(after.timbrature.map(({prestazione_rapportino_id,...r})=>r),before.timbrature)
+    assert.deepEqual(after.rapportini,before.rapportini.map(r=>({...r,versione_prestazioni:0,revisione_prestazioni:0})))
+    assert.deepEqual(after.timbrature,before.timbrature.map(r=>({...r,prestazione_rapportino_id:null})))
     assert.deepEqual(after.economia_righe,before.economia_righe)
     assert.deepEqual(after.economia_raccolte,before.economia_raccolte)
     const call=async p=>{

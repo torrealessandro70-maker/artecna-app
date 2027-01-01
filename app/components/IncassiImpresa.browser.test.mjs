@@ -1,3 +1,4 @@
+import { cartellaProva, opzioniBrowser } from '../../tests/support/browserLocale.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
@@ -5,7 +6,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 import { openFixture,uuid } from '../../supabase/validators/bluenext-integrato/fixture.mjs'
 const require=createRequire(import.meta.url),{chromium}=require(process.env.ARTECNA_PLAYWRIGHT_MODULE||'playwright')
-const dir=fs.mkdtempSync(path.join(process.cwd(),'.run','incassi-impresa-browser-'))
+const dir=cartellaProva('incassi-impresa-browser-')
 fs.writeFileSync(path.join(dir,'harness.tsx'),`import React from'react';import{createRoot}from'react-dom/client';import Incassi from'../../app/components/IncassiImpresaOperativa';const client={rpc:async(name:string,args:unknown)=>{const r=await fetch('/rpc',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,args})});return r.json()}};createRoot(document.getElementById('root')!).render(<main id="area-lavoro-principale" style={{height:'95vh',overflow:'auto',padding:12}}><Incassi client={client} periodo={{da:'2026-01-01',a:'2026-12-31'}}/></main>);`)
 fs.writeFileSync(path.join(dir,'stub.ts'),"export const supabase={rpc:()=>{throw Error('Only the injected local client is authorized')}}")
 fs.writeFileSync(path.join(dir,'loader.cjs'),"const ts=require('typescript');module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText")
@@ -33,7 +34,7 @@ try {
   }catch(e){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({data:null,error:{code:e.code??'LOCAL_FIXTURE_ERROR'}}))}
  })
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port
- browser=await chromium.launch({channel:'msedge',headless:true,args:['--disable-background-networking']})
+ browser=await chromium.launch({...opzioniBrowser(),headless:true,args:['--disable-background-networking']})
  for(const width of [1440,390]) {
   await db.admin.query('TRUNCATE artecna_contabilita.quote_lorde_clienti,artecna_contabilita.richieste_incassi_impresa,artecna_contabilita.bozze_contabili')
   await db.resetIntegrated();await db.admin.query('UPDATE public.fatture_emesse SET cantiere_id=NULL,contabilita_cliente=NULL,contabilita_dichiarazione=NULL')

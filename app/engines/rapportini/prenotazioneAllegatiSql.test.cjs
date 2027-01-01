@@ -1,4 +1,6 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test eseguito da Node.js come modulo CommonJS. */
 // Solo DB locali isolati. Non usa ENV di progetto, Storage o rete remota.
+const { binPostgres, programma } = require('../../../tests/support/binPostgres.cjs')
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs')
@@ -242,9 +244,7 @@ test('Prenotazione allegati: protocollo SQL e sicurezza',async t=>{
 
 // Concorrenza reale: cluster effimero, bind solo loopback, porte dinamiche.
 test('Prenotazione allegati: concorrenza PostgreSQL su connessioni indipendenti',async t=>{
-  const cached=path.join(os.tmpdir(),'artecna-postgres-test-runtime/pgsql/bin')
-  const bin=process.platform==='win32'?(fs.existsSync(path.join(cached,'initdb.exe'))?cached:'C:/Program Files/PostgreSQL/18/bin'):null
-  if(!bin || !fs.existsSync(path.join(bin,'initdb.exe'))) throw new Error('PostgreSQL 18 locale richiesto per certificare la concorrenza')
+  const bin=binPostgres(18)
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'artecna-allegati-concorrenza-'))
   // Su Windows il daemon non deve ereditare pipe che tengano spawnSync in attesa.
   const ctl=(exe,args)=>{const r=spawnSync(path.join(bin,exe),args,{stdio:'ignore',windowsHide:true,timeout:30000});if(r.status!==0)throw new Error(`Runtime PostgreSQL locale: ${exe} fallito`)}
@@ -253,8 +253,8 @@ test('Prenotazione allegati: concorrenza PostgreSQL su connessioni indipendenti'
   const connections=[];let started=false
   const connect=async(user='postgres')=>{const c=new Client({...config,user});await c.connect();connections.push(c);return c}
   try {
-    ctl('initdb.exe',['-D',dir,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C'])
-    ctl('pg_ctl.exe',['-D',dir,'-l',path.join(dir,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -F`,'-w','start']);started=true
+    ctl(programma('initdb'),['-D',dir,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C'])
+    ctl(programma('pg_ctl'),['-D',dir,'-l',path.join(dir,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -c unix_socket_directories= -F`,'-w','start']);started=true
     const admin=await connect();const db={exec:s=>admin.query(s),query:(s,p)=>admin.query(s,p)}
     await setup(db);await db.exec(sql)
     const before=await domain(db),funcs=await historical(db)
@@ -291,7 +291,7 @@ test('Prenotazione allegati: concorrenza PostgreSQL su connessioni indipendenti'
     await t.test('RPC/read/writer e revisioni invariati dopo concorrenza',async()=>{assert.deepEqual(await domain(db),before);assert.deepEqual(await historical(db),funcs)})
   } finally {
     await Promise.allSettled(connections.map(c=>c.end()))
-    if(started)ctl('pg_ctl.exe',['-D',dir,'-m','immediate','-w','stop'])
+    if(started)ctl(programma('pg_ctl'),['-D',dir,'-m','immediate','-w','stop'])
     const resolved=path.resolve(dir),root=path.resolve(os.tmpdir())+path.sep
     if(!resolved.startsWith(root) || !path.basename(resolved).startsWith('artecna-allegati-concorrenza-'))throw new Error('Percorso cleanup locale inatteso')
     fs.rmSync(resolved,{recursive:true,force:true})

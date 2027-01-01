@@ -1,7 +1,9 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test eseguito da Node.js come modulo CommonJS. */
 // Cluster PostgreSQL 17.6 temporaneo localhost; nessuna credenziale/Storage remoti.
+const { binPostgres } = require('../../../tests/support/binPostgres.cjs')
 const {test}=require('node:test'),assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),net=require('node:net')
-const {execFileSync}=require('node:child_process'),{randomUUID,createHash}=require('node:crypto'),{Client}=require('pg')
+const {execFileSync}=require('node:child_process'),{randomUUID}=require('node:crypto'),{Client}=require('pg')
 const {fixture,A,RAP,OP,TOKEN}=require('./fixtureStep3.cjs')
 const production=require('./f3c3Production.fixture.json')
 const dir=path.resolve(__dirname,'../../../supabase/migrations')
@@ -27,10 +29,7 @@ GRANT SELECT,DELETE ON public.foto_cantiere TO artecna_cantieri_delete_rpc;
 GRANT UPDATE(cantiere_id) ON public.foto_cantiere TO artecna_cantieri_delete_rpc;`
 async function port(){const s=net.createServer();await new Promise((r,j)=>{s.once('error',j);s.listen(0,'127.0.0.1',r)});const p=s.address().port;await new Promise(r=>s.close(r));return p}
 test('F3C3.7: core sostitutivo su PostgreSQL 17.6',async t=>{
- const candidates=[process.env.F3C3_PG_BIN,
-  path.join(os.tmpdir(),'artecna-postgres17-minimal-runtime/pgsql/bin'),
-  ...(process.platform==='win32'?[path.join(os.homedir(),'AppData','Local','Temp','artecna-postgres17-minimal-runtime','pgsql','bin')]:[])
- ].filter(Boolean)
+ const candidates=[binPostgres('17.6', process.env.F3C3_PG_BIN)]
  const failures=[]
  const bin=[...new Set(candidates)].find(candidate=>{
   try{
@@ -104,7 +103,7 @@ test('F3C3.7: core sostitutivo su PostgreSQL 17.6',async t=>{
  }
  try{
   ctl('initdb',['-D',data,'-U','supabase_admin','-A','trust','--no-locale','-E','UTF8'])
-  ctl('pg_ctl',['-D',data,'-l',path.join(root,'postgres.log'),'-o',`-h 127.0.0.1 -p ${p}`,'-w','start']);started=true
+  ctl('pg_ctl',['-D',data,'-l',path.join(root,'postgres.log'),'-o',`-h 127.0.0.1 -p ${p} -c unix_socket_directories=`,'-w','start']);started=true
   supervisor=await connect('supabase_admin')
   const run=async(name,fn)=>{let failure;await t.test(name,async()=>{try{await fn()}catch(e){failure=e;throw e}});if(failure)throw failure}
   await run('zero proiezioni: installer non-superuser, ACL/fingerprint, solo cambi previsti',()=>lab(async h=>{

@@ -41,7 +41,8 @@ const jsx={jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props}),Fr
 const nodes=x=>x==null?[]:Array.isArray(x)?x.flatMap(nodes):typeof x==='object'?[x,...nodes(x.props?.children)]:[]
 const text=x=>x==null?'':Array.isArray(x)?x.map(text).join(''):typeof x==='object'?text(x.props?.children):String(x)
 function hooks(){let slots=[],cursor=0,effects=[],seen=[];return{api:{useState:init=>{const i=cursor++;if(!(i in slots))slots[i]=typeof init==='function'?init():init;return[slots[i],v=>slots[i]=typeof v==='function'?v(slots[i]):v]},useRef:init=>{const i=cursor++;return slots[i]??(slots[i]={current:init})},useEffect:(f,deps)=>{const i=cursor++;if(!seen[i]||!deps||deps.some((v,j)=>v!==seen[i][j])){effects.push(f);seen[i]=deps}},useMemo:(f)=>f()},begin(){cursor=0},end(){for(const f of effects.splice(0))f()}}}
-function load(name,h,extra={}){const folder=path.resolve(__dirname,'../../components'),file=path.join(folder,name),code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,ex={};vm.runInNewContext(code,{exports:ex,require:n=>n==='react/jsx-runtime'?jsx:n==='react'?h.api:n.endsWith('/supabaseClient')?{supabase:{}}:n.startsWith('./')?{__esModule:true,default:n,chiaveAnalisiVoce:()=>''}:require(path.resolve(folder,n)),Error,crypto:crypto.webcrypto,console,window:{addEventListener(){},removeEventListener(){},confirm:()=>true},alert:()=>{},...extra});return ex.default}
+const contesti = require('../../components/contestiPannelliFixture.cjs')
+function load(name,h,extra={}){const folder=path.resolve(__dirname,'../../components'),file=path.join(folder,name),code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,ex={};vm.runInNewContext(code,{exports:ex,require:n=>contesti[n]??(n==='react/jsx-runtime'?jsx:n==='react'?h.api:n.endsWith('/supabaseClient')?{supabase:{}}:n.startsWith('./')?{__esModule:true,default:n,chiaveAnalisiVoce:()=>''}:require(path.resolve(folder,n))),Error,crypto:crypto.webcrypto,console,window:{addEventListener(){},removeEventListener(){},confirm:()=>true},alert:()=>{},...extra});return ex.default}
 const tick=()=>new Promise(r=>setImmediate(r))
 const btn=(t,name)=>{const b=nodes(t).find(n=>n.type==='button'&&(n.props['aria-label']||text(n).trim())===name);a(b,'button '+name);return b}
 test('voce libera: descrizione etichettata e origine informativa non editabile',()=>{
@@ -54,7 +55,9 @@ function registroManuale(iniziale=null){
  let documento=structuredClone(iniziale)
  const scritture=[]
  const db={
+  auth:{getSession:async()=>({data:{session:{user:{id:'prova'}}}})},
   rpc:async nome=>{
+   if(nome==='versione_prezzi_artecna')return {data:null,error:null}
    a.equal(nome,'leggi_memoria_prezzi_preventivo')
    return {data:[],error:null}
   },
@@ -180,7 +183,7 @@ test('pannello contrattuale reale: metadati, salvataggio, rilettura, Excel, ness
 test('integrativo manuale usa contesto e writer Step5 senza route AI',async()=>{
  const {id,packet,digest}=require('../variante-fonti/fixture.cjs'),p=packet([]),h=hooks(),calls=[];let saved=0
  const snap={lettura:{fonti:p,analisi:null},contratto:{id:id(14),voci:[{id:'1',descrizione:'Contratto',quantita:10,prezzo_unitario:20,unita_misura:'m²',quantita_riducibile:8}]},firma:digest('s'),genealogia:{cantiere_id:p.cantiere_id,variante_id:p.variante.id,preventivo_contrattuale_id:id(14),sopralluogo_origine_id:null}}
- const db={rpc:async(name,args)=>{if(name==='leggi_memoria_prezzi_preventivo')return{data:[],error:null};calls.push(name);return{data:name==='leggi_contesto_preventivo_integrativo'?snap:{preventivo_id:args.p_richiesta_id,variante_id:args.p_variante_id},error:null}},from:()=>{const q={};for(const op of ['select','eq','order','range','in','gt'])q[op]=()=>q;q.then=f=>Promise.resolve({data:[],error:null}).then(f);return q}}
+ const db={auth:{getSession:async()=>({data:{session:{user:{id:id(1)}}}})},rpc:async(name,args)=>{if(name==='versione_prezzi_artecna')return {data:null,error:null};if(name==='leggi_memoria_prezzi_preventivo')return{data:[],error:null};calls.push(name);return{data:name==='leggi_contesto_preventivo_integrativo'?snap:{preventivo_id:args.p_richiesta_id,variante_id:args.p_variante_id},error:null}},from:()=>{const q={};for(const op of ['select','eq','order','range','in','gt'])q[op]=()=>q;q.then=f=>Promise.resolve({data:[],error:null}).then(f);return q}}
  const C=load('VariantePreventivoIntegrativoPanel.tsx',h,{fetch:()=>{throw Error('AI vietata')}}),render=()=>{h.begin();const t=C({supabase:db,metadatiManuali:{cliente:'Sintetico',titolo:'Integrativo test',data:'2026-10-26'},varianteId:p.variante.id,onSalvato:()=>saved++});h.end();return t};let t=render();btn(t,'Compila manualmente').props.onClick();await tick();t=render();let ed=nodes(t).find(n=>n.type==='./RevisionePreventivoAiPanel');a(ed);a.equal(ed.props.manuale,true);a.equal(ed.props.vociPreventivoAi.length,0);a.equal(ed.props.integrativo.id,id(14))
  ed.props.setVociPreventivoAi([{...voceLibera(),descrizione:'Voce umana',prezzo_unitario:15,revisione_confermata:true,da_verificare:false}]);t=render();ed=nodes(t).find(n=>n.type==='./RevisionePreventivoAiPanel');await ed.props.salvaRevisionePreventivoAi();a.equal(saved,1);a.deepEqual(calls,['leggi_contesto_preventivo_integrativo','salva_preventivo_integrativo_manuale'])
 })

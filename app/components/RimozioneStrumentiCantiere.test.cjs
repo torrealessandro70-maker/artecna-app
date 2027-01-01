@@ -26,12 +26,21 @@ function singlePanel(source, tag) {
 test('la Scheda conserva dati, UUID, pannelli e callback senza passaggi duplicati', () => {
   const props = singlePanel(read('app/page.tsx'), 'CantieriSchedaPanel')
   // fd812d09 → 5a1dee60 ha rimosso CantieriContainer senza cambiare le sue
-  // proprietà. Le 97 rimaste invariate si confrontano con la chiamata originale.
+  // proprietà. Tre delle 97 oggi hanno anche i vincoli sui costi aziendali.
   const revised = ['economiaPanelProps', 'documentiPanelProps', 'generaPdfRapportinoFotografico',
     'rapportinoFormProps', 'classificazioneCantiere', 'controlloRapportini', 'quadernoInCaricamento',
     'statoCantiere', 'onCambioStatoVariante', 'comandoSpostaFoto', 'statoFoto']
   for (const name of revised) assert(props[name], name)
-  const original = Object.entries(props).filter(([key]) => !revised.includes(key))
+  // Verifica le nuove guardie prima di ricostruire la firma originale.
+  const confronto = { ...props }
+  for (const nome of ['righeMaterialiFatture', 'righeAttrezzatureFatture']) {
+    assert.equal(props[nome], "{quote.indice ? soloAziendali(" + nome + ", quote.indice, 'id') : []}")
+    confronto[nome] = '{' + nome + '}'
+  }
+  const verifica = '    costiVerificabili: !!proiezione,\n'
+  assert(props.materialiPanelProps.startsWith('{{\n' + verifica))
+  confronto.materialiPanelProps = props.materialiPanelProps.replace(verifica, '')
+  const original = Object.entries(confronto).filter(([key]) => !revised.includes(key))
   assert.equal(original.length, 97)
   assert.equal(crypto.createHash('sha256').update(JSON.stringify(original)).digest('hex'),
     '0ce130f392506e7323e268d58e57fbea0c3b4245dde7dcdf378b4a46102a5367')

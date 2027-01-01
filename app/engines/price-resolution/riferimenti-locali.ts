@@ -31,7 +31,10 @@ const generici = new Set(('di del della delle degli dei da dal dalla dalle con p
 const terminiTecnici = (testo: string) => {
   // Le opere accessorie e le esclusioni non identificano la lavorazione principale.
   const oggetto = testo.split(/\b(?:compres[oaie]|inclus[oaie]|esclus[oaie]|comprendente)\b/)[0]
-  return new Set(tokenizePriceDescription(oggetto).filter(t => !generici.has(t) && /[a-z]/.test(t)))
+  // Come nella ricerca delle proposte, «elementi metallici» può riferirsi
+  // a un «ponteggio metallico». Manteniamo intatta la descrizione mostrata.
+  const confronto = /\bponteggi[oi]\b/.test(oggetto) ? oggetto.replace(/\bmetallici\b/g, 'metallico') : oggetto
+  return new Set(tokenizePriceDescription(confronto).filter(t => !generici.has(t) && /[a-z]/.test(t)))
 }
 
 export type OrigineLocale = 'storico' | 'azienda' | 'regionale' | 'memoria' | 'altra'

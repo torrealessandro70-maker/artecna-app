@@ -1,8 +1,10 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test eseguito da Node.js come modulo CommonJS. */
 // U2.0B: PostgreSQL 17.6 isolato, baseline dell'audit Production; nessun accesso remoto.
+const { binPostgres, programma } = require('../../../tests/support/binPostgres.cjs')
 const {test}=require('node:test'),assert=require('node:assert/strict');
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),net=require('node:net');
 const {spawnSync}=require('node:child_process'),{randomUUID,createHash}=require('node:crypto'),{Client}=require('pg');
-const {fixture,A,B,OP,OP2,RAP,V,USER,TOKEN}=require('./fixtureStep3.cjs');
+const {fixture,A,B,OP,RAP,USER,TOKEN}=require('./fixtureStep3.cjs');
 const production=require('./desktopLetturaProduction.fixture.json');
 const read=n=>fs.readFileSync(path.resolve(__dirname,'../../../supabase/migrations',n),'utf8');
 const migration=read('20261007_rapportino_desktop_lettura.sql');
@@ -23,8 +25,7 @@ test('U2.0B: fixture completa certificata, normalizzazione soltanto CRLF e build
 });
 
 test('U2.0B: pre/post-check, parità Mobile/Desktop e READ ONLY su PostgreSQL reale',async t=>{
- const bin=path.join(os.tmpdir(),'artecna-postgres17-minimal-runtime/pgsql/bin');
- assert(fs.existsSync(path.join(bin,'initdb.exe')),'PostgreSQL reale obbligatorio');
+ const bin=binPostgres('17.6');
  const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'artecna-u20b-'));
  const ctl=(name,args)=>{const r=spawnSync(path.join(bin,name),args,{stdio:'ignore',windowsHide:true,timeout:30000});assert.equal(r.status,0,`Runtime locale ${name}`);};
  const port=await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',reject);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});
@@ -55,8 +56,8 @@ test('U2.0B: pre/post-check, parità Mobile/Desktop e READ ONLY su PostgreSQL re
  const outcome=async f=>{try{return {json:await f()};}catch(e){return {code:e.code,message:e.message};}};
  const transaction=async f=>{await c.query('BEGIN');try{return await f();}finally{await c.query('ROLLBACK');}};
  try{
-   ctl('initdb.exe',['-D',scratch,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C']);
-   ctl('pg_ctl.exe',['-D',scratch,'-l',path.join(scratch,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -F`,'-w','start']);started=true;await c.connect();
+   ctl(programma('initdb'),['-D',scratch,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C']);
+   ctl(programma('pg_ctl'),['-D',scratch,'-l',path.join(scratch,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -c unix_socket_directories= -F`,'-w','start']);started=true;await c.connect();
    assert.equal(await value("SELECT current_setting('server_version') v"),'17.6');
    await c.query(fixture);await c.query('ALTER TABLE public.rapportini ADD COLUMN costo_materiali text');
    for(const n of ['20261003_rapportino_prestazioni_step2.sql','20261003_rapportino_servizio_step3.sql','20261003_rapportino_backend_pooler.sql','20261004_rapportino_lettura_portale.sql','20261006_rapportino_materiali_schema.sql','20261006_rapportino_materiali_writer.sql','20261006_rapportino_materiali_lettura.sql'])await c.query(read(n));
@@ -160,7 +161,7 @@ test('U2.0B: pre/post-check, parità Mobile/Desktop e READ ONLY su PostgreSQL re
    // precedente certifica che tutte le letture, incluse le sessioni, sono senza side effect.
    const afterData=await dataSnapshot();assert.equal(JSON.stringify(JSON.parse(afterData).slice(0,-1)),JSON.stringify(JSON.parse(dataBefore).slice(0,-1)));
  }finally{
-   await c.end().catch(()=>{});if(started)ctl('pg_ctl.exe',['-D',scratch,'-m','immediate','-w','stop']);
+   await c.end().catch(()=>{});if(started)ctl(programma('pg_ctl'),['-D',scratch,'-m','immediate','-w','stop']);
    assert(path.resolve(scratch).startsWith(path.resolve(os.tmpdir())+path.sep));fs.rmSync(scratch,{recursive:true,force:true});
  }
 });

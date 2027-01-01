@@ -1,3 +1,4 @@
+import { cartellaProva, opzioniBrowser, apriDettagli, richiediRiconciliazione } from '../../tests/support/browserLocale.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
@@ -7,7 +8,7 @@ import { openFixture, syntheticXml, syntheticReceipt } from '../../supabase/vali
 const load = createRequire(import.meta.url), XLSX = load('xlsx')
 const { ids } = load('../../supabase/validators/riconciliazione-unificata/fixture.cjs')
 const { chromium } = load(process.env.ARTECNA_PLAYWRIGHT_MODULE || 'playwright')
-const root = process.cwd(), dir = fs.mkdtempSync(path.join(root, '.run', 'bluenext-browser-'))
+const root = process.cwd(), dir = cartellaProva('bluenext-browser-')
 const headers = ['Num. documento','Data doc.','Tipo','Cliente','Partita IVA','Importo','Esito invio','Data Importazione','Non Registrata','Id SDI']
 const report = (id='18746061890',status='Impossibilità di recapito') => [headers,['17','27/11/2026','Fattura','CLIENTE FIXTURE','RSSMRA80A01H501U',5000,status,'28/11/2026',true,id],[],['Totale','','','','',5000]]
 function workbook(rows, kind='xlsx') { const b=XLSX.utils.book_new();XLSX.utils.book_append_sheet(b,XLSX.utils.aoa_to_sheet(rows),'Foglio');return XLSX.write(b,{type:'buffer',bookType:kind}) }
@@ -49,7 +50,7 @@ try {
     } catch(error) {res.setHeader('Content-Type','application/json');res.end(JSON.stringify({data:null,error:{code:error.code||'LOCAL_FAILURE'}}))}
   })
   await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port
-  browser=await chromium.launch({channel:'msedge',headless:true,args:['--disable-background-networking','--disable-component-update']})
+  browser=await chromium.launch({...opzioniBrowser(),headless:true,args:['--disable-background-networking','--disable-component-update']})
   for(const width of [1440,390]) {
     await db.resetIntegrated();calls.length=0
     const context=await browser.newContext({viewport:{width,height:width===390?844:1000},locale:'it-IT',serviceWorkers:'block'})
@@ -70,7 +71,8 @@ try {
     await page.getByRole('button',{name:'Rimuovi Fatture Emesse.xlsx',exact:true}).click()
     assert.equal(await page.getByRole('button',{name:'Rimuovi Fatture Emesse.xlsx',exact:true}).count(),0)
     await page.getByRole('button',{name:'Analizza XML + Excel',exact:true}).click()
-    await page.getByText('Dettagli avanzati: identità e fonti originali',{exact:true}).click()
+    await apriDettagli(page, 'Dettagli avanzati dei documenti, fonti e ripartizioni')
+    await apriDettagli(page, 'Dettagli avanzati: identità e fonti originali')
     await page.getByText('Report Excel non abbinato: l’importazione XML rimane possibile.',{exact:true}).waitFor()
     await input.setInputFiles({name:'Fatture Emesse.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:excel})
     await page.getByRole('button',{name:'Rimuovi Fatture Emesse.xlsx',exact:true}).waitFor()
@@ -83,10 +85,13 @@ try {
     checks.push(`${width}: private draft restores original XML and Excel after full reload, analysis and attestations require renewal`)
     await page.getByRole('button',{name:'Analizza XML + Excel',exact:true}).click()
     await page.getByRole('heading',{name:'Conferma complessiva'}).waitFor()
-    if(await page.locator('details').filter({has:page.getByText('Dettagli avanzati: identità e fonti originali',{exact:true})}).getAttribute('open')===null) await page.getByText('Dettagli avanzati: identità e fonti originali',{exact:true}).click()
+    await apriDettagli(page, 'Dettagli avanzati dei documenti, fonti e ripartizioni')
+    await apriDettagli(page, 'Dettagli avanzati: identità e fonti originali')
     await page.getByText(/Id SDI 18746061890/).waitFor()
+    await apriDettagli(page, 'Abbinamenti, stato fiscale e operazioni avanzate')
     await page.getByText(/riuso incasso.*5[.]?000,00/).waitFor()
     assert.equal(conferme().length,0)
+    await richiediRiconciliazione(page)
     assert(await page.getByRole('button',{name:'Conferma operazioni certe'}).isDisabled())
     await page.getByText('Riferimenti e numerazione',{exact:true}).click();await page.getByText('3° acconto lavori contrattuali',{exact:true}).waitFor()
     if(width===390){
@@ -118,7 +123,7 @@ try {
     assert.equal(Number((await db.admin.query('SELECT sum(importo) AS n FROM public.acconti_cantiere')).rows[0].n),24210.47)
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1),false)
     await page.screenshot({path:path.join(dir,`smoke-${width}.png`),fullPage:true})
-    await page.getByRole('button',{name:'← Torna alle fatture emesse',exact:true}).click()
+    await page.getByRole('button',{name:'Torna alle fatture emesse',exact:true}).click()
     await page.getByRole('button',{name:'Analizza archivio Bluenext',exact:true}).waitFor()
     assert.deepEqual(errors,[])
     checks.push(`${width}: actual drag/drop + multiple selection, later addition, duplicates, unsupported file, exact CF/IdSDI match, single atomic SQL confirmation, private originals, one payment, no manufactured SdI, economy preserved, return and responsive layout`)
@@ -157,9 +162,17 @@ try {
       for(const [name,green]of Object.entries(cases)){assert.equal(green,true,name);checks.push(`parser: ${name}`)}
     }
     await db.resetIntegrated();await db.admin.query('DELETE FROM artecna_contabilita.incassi_lordi_clienti');calls.length=0
+    // Nuovo scenario con disponibilità diverse: rileggi i dati e i documenti da zero.
+    await page.reload()
     await page.getByRole('button',{name:'Analizza archivio Bluenext',exact:true}).click()
+    await input.setInputFiles([
+      {name:'fattura.xml',mimeType:'text/xml',buffer:xml},
+      {name:'Fatture Emesse.xlsx',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',buffer:excel},
+    ])
+    await page.getByRole('button',{name:'Rimuovi Fatture Emesse.xlsx',exact:true}).waitFor()
     await page.getByRole('button',{name:'Analizza XML + Excel',exact:true}).click()
-    const storico=page.locator('details').filter({has:page.getByText('Recupera pagamento storico documentato — fattura 17',{exact:true})})
+    await apriDettagli(page, 'Abbinamenti, stato fiscale e operazioni avanzate')
+    const storico=page.getByText('Recupera pagamento storico documentato — fattura 17',{exact:true}).locator('..')
     await storico.locator('summary').click()
     await storico.getByLabel('Importo lordo verificato',{exact:true}).fill('5000,00')
     await storico.getByLabel('Data effettiva del pagamento',{exact:true}).fill('2026-11-20')
@@ -173,6 +186,7 @@ try {
     assert.equal((await db.admin.query('SELECT count(*)::int n FROM artecna_contabilita.incassi_lordi_clienti')).rows[0].n,0)
     await page.getByRole('button',{name:'Analizza XML + Excel',exact:true}).click()
     await page.getByRole('heading',{name:'Conferma complessiva',exact:true}).waitFor()
+    await richiediRiconciliazione(page)
     await page.getByLabel(/Ho confrontato gli originali/).check()
     await page.getByRole('button',{name:'Conferma operazioni certe',exact:true}).click()
     await page.getByRole('status').filter({hasText:'Importazione confermata dal server'}).waitFor()

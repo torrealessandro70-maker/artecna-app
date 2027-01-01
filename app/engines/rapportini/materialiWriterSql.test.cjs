@@ -1,4 +1,6 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test eseguito da Node.js come modulo CommonJS. */
 // M2.3: solo PostgreSQL isolato; nessun accesso/credenziale Production.
+const { binPostgres, programma } = require('../../../tests/support/binPostgres.cjs')
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),net=require('node:net'),{spawnSync}=require('node:child_process'),{randomUUID,createHash}=require('node:crypto');
 const {PGlite}=require('@electric-sql/pglite'),{fixture,A,B,OP,OP2,RAP,V,USER,TOKEN}=require('./fixtureStep3.cjs');
 const dir=path.resolve(__dirname,'../../../supabase/migrations'),read=n=>fs.readFileSync(path.join(dir,n),'utf8');
@@ -65,16 +67,15 @@ test('M2.3: contratti, materiali, atomicità, sicurezza e baseline',async t=>{
 });
 
 test('M2.3: PostgreSQL reale concorrenza aggregata e idempotenza',async t=>{
- const {Client}=require('pg'),bin=path.join(os.tmpdir(),'artecna-postgres-test-runtime/pgsql/bin');
- if(!fs.existsSync(path.join(bin,'initdb.exe')))throw new Error('Runtime PostgreSQL locale richiesto');
+ const {Client}=require('pg'),bin=binPostgres();
  const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'artecna-materiali-concorrenza-'));
  const ctl=(exe,args)=>{const r=spawnSync(path.join(bin,exe),args,{stdio:'ignore',windowsHide:true,timeout:30000});if(r.status!==0)throw new Error('Runtime PostgreSQL locale non disponibile');};
  const port=await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',reject);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});
  const clients=[];let started=false;
  const connect=async(user='postgres')=>{const c=new Client({host:'127.0.0.1',port,database:'postgres',user,connectionTimeoutMillis:5000});await c.connect();clients.push(c);return c;};
  try{
- ctl('initdb.exe',['-D',scratch,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C']);
- ctl('pg_ctl.exe',['-D',scratch,'-l',path.join(scratch,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -F`,'-w','start']);started=true;
+ ctl(programma('initdb'),['-D',scratch,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C']);
+ ctl(programma('pg_ctl'),['-D',scratch,'-l',path.join(scratch,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -c unix_socket_directories= -F`,'-w','start']);started=true;
  const admin=await connect(),db={exec:s=>admin.query(s),query:(s,p)=>admin.query(s,p)};await setup(db);await db.exec(sql);
  const a=await connect('artecna_rapportini_backend'),b=await connect('artecna_rapportini_backend');
  let current=await write(a,payload());
@@ -98,7 +99,7 @@ test('M2.3: PostgreSQL reale concorrenza aggregata e idempotenza',async t=>{
  assert.equal(results.filter(r=>r.status==='fulfilled').length,1);assert.equal(results.find(r=>r.status==='rejected').reason.code,'PR409');assert.equal((await admin.query('SELECT count(*)::integer n FROM rapportini WHERE cantiere_id=$1 AND data=$2',[A,pa.data])).rows[0].n,1);
  });
  }finally{
- await Promise.allSettled(clients.map(c=>c.end()));if(started)ctl('pg_ctl.exe',['-D',scratch,'-m','immediate','-w','stop']);
+ await Promise.allSettled(clients.map(c=>c.end()));if(started)ctl(programma('pg_ctl'),['-D',scratch,'-m','immediate','-w','stop']);
  const resolved=path.resolve(scratch),root=path.resolve(os.tmpdir())+path.sep;if(!resolved.startsWith(root)||!path.basename(resolved).startsWith('artecna-materiali-concorrenza-'))throw new Error('Percorso cleanup locale inatteso');fs.rmSync(resolved,{recursive:true,force:true});
  }
 });

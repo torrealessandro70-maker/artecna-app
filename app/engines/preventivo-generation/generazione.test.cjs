@@ -70,7 +70,7 @@ function paginaPreventivi(contesto) {
   }).join('\n') + '\n;({ totalePreventiviCaricati, generaExcelDaPreventivoAi })'
   const { outputText } = ts.transpileModule(codice, { compilerOptions: { target: ts.ScriptTarget.ES2022 } })
   return vm.runInNewContext(outputText, {
-    ExcelJS, Blob, verificaImporto, leggiConfermato, numeroRevisione, compilaVociExcelPreventivo,
+    modelloDocumenti: { originale:true }, ExcelJS, Blob, verificaImporto, leggiConfermato, numeroRevisione, compilaVociExcelPreventivo,
     eseguiOperazionePreventivo: azione => azione(), alert: messaggio => a.fail(messaggio),
     ...contesto,
   })

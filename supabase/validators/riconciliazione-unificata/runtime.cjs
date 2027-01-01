@@ -1,11 +1,11 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Isolated native PostgreSQL test utility */
 const fs=require('node:fs'),path=require('node:path'),os=require('node:os'),net=require('node:net'),cp=require('node:child_process'),assert=require('node:assert/strict'),{Client}=require('pg');
 const ids={user:'00000000-0000-4000-8000-000000000001',other:'00000000-0000-4000-8000-000000000002',c:'00000000-0000-4000-8000-000000000003',c2:'00000000-0000-4000-8000-000000000004',f:'00000000-0000-4000-8000-000000000005',f2:'00000000-0000-4000-8000-000000000006',a:'00000000-0000-4000-8000-000000000007',a2:'00000000-0000-4000-8000-000000000008',a3:'00000000-0000-4000-8000-000000000009'};
-function binPath(){return path.resolve(__dirname,'../../../../acconti-rilascio-indipendente/.run/cantiere-prereq-runtime/minimal/pgsql/bin');}
-async function start(){const bin=binPath();if(!bin)throw Error('Native PostgreSQL runtime unavailable; set ARTECNA_PG_BIN for this test process only');const dir=fs.mkdtempSync(path.join(os.tmpdir(),'artecna-clienti-'));
-const run=(name,args)=>{const r=cp.spawnSync(path.join(bin,name+'.exe'),args,{encoding:'utf8',windowsHide:true,timeout:180000,stdio:'ignore'});assert.equal(r.status,0,r.stderr||r.error?.message);};
+const { binPostgres, programma } = require('../../../tests/support/binPostgres.cjs')
+async function start(){const bin=binPostgres();const dir=fs.mkdtempSync(path.join(os.tmpdir(),'artecna-clienti-'));
+const run=(name,args)=>{const r=cp.spawnSync(path.join(bin,programma(name)),args,{encoding:'utf8',windowsHide:true,timeout:180000,stdio:'ignore'});assert.equal(r.status,0,r.stderr||r.error?.message);};
 const port=await new Promise(r=>{const s=net.createServer();s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>r(p))})});
-run('initdb',['-D',dir,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C']);run('pg_ctl',['-D',dir,'-l',path.join(dir,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -F`,'-w','start']);
+run('initdb',['-D',dir,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C']);run('pg_ctl',['-D',dir,'-l',path.join(dir,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -c unix_socket_directories= -F`,'-w','start']);
 const connections=[];async function connect(role='postgres',uid=ids.user){const c=new Client({host:'127.0.0.1',port,user:'postgres',database:'postgres'});await c.connect();connections.push(c);if(role!=='postgres'){await c.query("SELECT set_config('request.jwt.claim.sub',$1,false)",[uid]);await c.query('SET ROLE '+(role==='anon'?'anon':'authenticated'));}return c;}
 const admin=await connect();
 try{await admin.query(`CREATE ROLE anon;CREATE ROLE authenticated;CREATE ROLE service_role;
@@ -29,4 +29,4 @@ await admin.query(fs.readFileSync(path.resolve(__dirname,'../../../supabase/migr
 }catch(e){await Promise.allSettled(connections.map(c=>c.end()));run('pg_ctl',['-D',dir,'-m','immediate','-w','stop']);throw e;}
 return {admin,connect,dir,port,async reset(){await admin.query('TRUNCATE artecna_contabilita.attribuzioni_clienti');await admin.query(`UPDATE public.fatture_emesse SET totale=3000,importo_incassato=0,stato='emessa',cliente='CLIENTE SINTETICO',cantiere_id='${ids.c}';UPDATE public.acconti_cantiere SET importo=CASE WHEN id='${ids.a}' THEN 1000 ELSE 2500 END,data_incasso='2026-02-01',cantiere_id='${ids.c}'`);},async close(){await Promise.allSettled(connections.map(c=>c.end()));run('pg_ctl',['-D',dir,'-m','immediate','-w','stop']);}};
 }
-module.exports={start,ids,binPath};
+module.exports={start,ids,binPath:binPostgres};

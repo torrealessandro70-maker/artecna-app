@@ -8,30 +8,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { spawnSync } from 'node:child_process'
-import { fileURLToPath } from 'node:url'
+import { binPostgres, programma as eseguibile } from './binPostgres.cjs'
 import { Client } from 'pg'
-
-const windows = process.platform === 'win32'
-const eseguibile = nome => windows ? nome + '.exe' : nome
-
-function binPostgres() {
-  const personalizzato = process.env.ARTECNA_PG_BIN
-  const cartelle = personalizzato ? [personalizzato] : [
-    fileURLToPath(new URL('../../.run/cantiere-prereq-runtime/minimal/pgsql/bin/', import.meta.url)),
-    fileURLToPath(new URL(`../../.run/pg-economia/node_modules/@embedded-postgres/${process.platform}-${process.arch}/native/bin/`, import.meta.url)),
-    ...(windows ? [path.join(os.tmpdir(), 'artecna-postgres-test-runtime/pgsql/bin')] : []),
-    ...(process.env.PATH || '').split(path.delimiter).filter(Boolean),
-  ]
-  const completo = dir => ['initdb', 'pg_ctl', 'postgres'].every(n =>
-    fs.statSync(path.join(dir, eseguibile(n)), { throwIfNoEntry: false })?.isFile())
-  let bin = cartelle.find(completo)
-  if (!bin && !personalizzato) {
-    const config = spawnSync('pg_config', ['--bindir'], { encoding: 'utf8', windowsHide: true, timeout: 5000 })
-    if (config.status === 0 && config.stdout.trim() && completo(config.stdout.trim())) bin = config.stdout.trim()
-  }
-  if (!bin) throw Error('PostgreSQL locale richiesto. Indica in ARTECNA_PG_BIN la cartella con initdb, pg_ctl e postgres.')
-  return path.resolve(bin)
-}
 
 async function portaLocale() {
   const server = net.createServer()

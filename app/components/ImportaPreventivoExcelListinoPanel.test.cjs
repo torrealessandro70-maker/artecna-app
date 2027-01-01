@@ -27,6 +27,7 @@ function mount(options = {}) {
     classeCampiVoce: r => Number(r.form.prezzo_unitario)>0?'voce_listino':'incompleta_reale',
     confrontaPreventivoListino: compare, haConflittoPreventivo: p => p.matches.length > 0,
     codiceNuovaVocePreventivo: r => r.form.codice,
+    ...options.lettura,
     importaPreventivoListino: async (...args) => { writes.push(args); return options.import ? options.import(...args) : { salvate: args[2].map(s => s.id) } },
   }
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText,
@@ -149,9 +150,39 @@ test('mobile cards use wrapping grids and touch controls, parent keeps old Listi
   assert(parent.includes('setRows(await leggiListinoManuale(supabase))')); assert(parent.includes('voci importate nel Listino ARTECNA'))
 })
 
-test('shared parser, writer and legacy import remain identical to Production', () => {
+test('il pannello usa il parser reale per quantità, prezzi e righe escluse anche con una testata prima delle colonne', async () => {
+  require('../engines/preventivo-generation/supporto-tsx.cjs')
+  const XLSX = require('xlsx')
+  const {leggiPreventivoListino, confrontaPreventivoListino, rigaCandidataPreventivo, haConflittoPreventivo} = require('../engines/price-import/preventivo-listino')
+  const wb = XLSX.utils.book_new()
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+    ['Preventivo di prova'], [],
+    ['N°', 'Tariffa', 'Descrizione lavori', 'U.M.', 'Quantità', 'Prezzo unitario €', 'Totale €'],
+    [1, 'PREV.01', 'Rasatura delle pareti', 'm²', 12, 19.123456789, 229.48],
+    ['', '', 'Totale generale', '', '', '', 229.48],
+  ]), 'Opere')
+  const file = new File([XLSX.write(wb, {type: 'buffer', bookType: 'xlsx'})], 'opere.xlsx')
+  const m = mount({lettura: {leggiPreventivoListino, confrontaPreventivoListino, rigaCandidataPreventivo, haConflittoPreventivo}})
+  await field(open(m), 'Preventivo Excel per Listino').props.onChange({target:{files:[file]}})
+  const tree = m.render()
+  assert.equal(nodes(tree).filter(n => n.type === 'article').length, 1)
+  assert.equal(field(tree, 'Prezzo unitario € Opere riga 4').props.value, '19.123456789')
+  button(tree, 'Seleziona tutto').props.onClick()
+  assert.equal(text(importButton(m.render())), 'Importa 1 voci selezionate')
+  assert.equal(m.writes.length, 0)
+  await confirmImport(m)
+  assert.equal(m.writes.length, 1)
+  const voce = m.writes[0][1].find(p => p.riga.riga === 4).riga
+  assert.equal(voce.quantita, 12)
+  assert.equal(voce.prezzoDocumentale, 19.123456789)
+  assert.equal(voce.form.codice, 'PREV.01')
+  assert.deepEqual(Array.from(m.writes[0][2], r => r.id), [voce.id])
+})
+
+test('writer e importazione storica sono preservati, con il listino aggiornato al tema corrente', () => {
+  require('./verificaPannelliFixture.cjs').verificaPannello('ListinoArtecnaPanel.tsx')
   const {execFileSync}=require('node:child_process'),root=path.resolve(__dirname,'../..')
-  for(const p of ['app/engines/price-import/listino-manuale.ts','app/engines/document-parser/excel.ts','app/engines/document-parser/header-detector.ts','app/components/ImportaFileArtecnaPanel.tsx','app/components/ListinoArtecnaPanel.tsx'])
+  for(const p of ['app/engines/price-import/listino-manuale.ts','app/components/ImportaFileArtecnaPanel.tsx'])
     assert.equal(fs.readFileSync(path.join(root,p),'utf8').replace(/\r\n/g,'\n'),execFileSync('git',['show','8f6933be9eb99f3a7e7912516256f0a68765d146:'+p],{cwd:root,encoding:'utf8'}).replace(/\r\n/g,'\n'),p)
 })
 
@@ -182,8 +213,15 @@ test('genuine incomplete row becomes voce_listino after manual completion withou
 test('Reset, sticky toolbar and final confirmation keep the certified Production implementation',()=>{
  const {execFileSync}=require('node:child_process'),p='app/components/ImportaPreventivoExcelListinoPanel.tsx',root=path.resolve(__dirname,'../..')
  const previous=execFileSync('git',['show','a987ef091aead0687e4abed8513c977dfc9a4298:'+p],{cwd:root,encoding:'utf8'}).replace(/\r\n/g,'\n'),current=fs.readFileSync(path.join(root,p),'utf8').replace(/\r\n/g,'\n')
- const part=(s,start,end)=>s.slice(s.indexOf(start),end?s.indexOf(end,s.indexOf(start)):undefined)
+ const part=(s,start,end)=>{
+   const i=s.indexOf(start), j=end?s.indexOf(end,i):s.length
+   assert(i>=0 && j>i,start)
+   return s.slice(i,j)
+ }
+ const toolbar=part(previous,'        <div role="region" aria-label="Azioni importazione Excel"','        {avvisi.length')
+   .replace("border: '1px solid #cbd5e1', borderRadius: 12, background: '#fff'", "border: '1px solid var(--ao-border)', borderRadius: 'var(--ao-radius)', background: 'var(--ao-surface)'")
+   .replace("background: '#1d4ed8', color: '#fff'", "background: 'var(--ao-action)', color: 'var(--ao-on-action)'")
  assert.equal(part(current,'  const resetFile =','  const edita ='),part(previous,'  const resetFile =','  const edita ='))
- assert.equal(part(current,'        <div role="region" aria-label="Azioni importazione Excel"','        {avvisi.length'),part(previous,'        <div role="region" aria-label="Azioni importazione Excel"','        {avvisi.length'))
+ assert.equal(part(current,'        <div role="region" aria-label="Azioni importazione Excel"','        {avvisi.length'),toolbar)
  assert.equal(part(current,'        {confermaAperta && <dialog'),part(previous,'        {confermaAperta && <dialog'))
 })

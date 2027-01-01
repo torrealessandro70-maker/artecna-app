@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline component tests; database writes are forbidden. */
+const contesti = require('./contestiPannelliFixture.cjs')
 const { test } = require('node:test'), assert = require('node:assert/strict')
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript')
 const C = 'bd5492c4-2cf2-4f4f-9a38-679d5d154740', P = '4d756d94-649e-4011-8da4-4bf51d48ee52', H = '6efb7b4f-c38e-4c26-bc7d-111e8f0aa187'
@@ -11,7 +12,7 @@ function mount(preventivi, preventivoId = P, extra = {}) {
   let cursor = 0; const slots = [], exports = {}, jsx = (type, props) => ({ type, props })
   const forbidden = () => assert.fail('Unexpected database operation or data mutation')
   const react = { useState(init) { const i = cursor++; if (!(i in slots)) slots[i] = typeof init === 'function' ? init() : init; return [slots[i], v => { slots[i] = typeof v === 'function' ? v(slots[i]) : v }] }, useRef(init) { const i = cursor++; return slots[i] ?? (slots[i] = { current: init }) } }
-  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, 'PreventiviEconomiaPanel.tsx'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports, require(id) { if (id === 'react') return react; if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx }; return { eliminaPreventivoConFile: forbidden } }, confirm: forbidden, alert: forbidden })
+  vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, 'PreventiviEconomiaPanel.tsx'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, jsx: ts.JsxEmit.ReactJSX } }).outputText, { exports, require(id) { if (id === 'react') return react; if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx }; return contesti[id] ?? { eliminaPreventivoConFile: forbidden } }, confirm: forbidden, alert: forbidden })
   const props = { contratto: { cantiereId: C, preventivoId, seleziona: forbidden }, preventivoCantiere: 999999, mostraPreventiviCantiere: true, setMostraPreventiviCantiere() {}, preventivi, setPreventivi: forbidden, cantiereScheda: 'PIDATELLA SIMONE', formatMoney: money, parseImporto: parse, supabase: { from: forbidden, rpc: forbidden }, caricaEconomia: forbidden, buttonSecondary: {}, ...extra }
   const render = () => { cursor = 0; return exports.default(props) }
   return { render }

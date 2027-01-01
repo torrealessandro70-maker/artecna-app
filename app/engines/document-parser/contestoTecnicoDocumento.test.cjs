@@ -34,29 +34,22 @@ const { parseExcelDocument } = load(path.join(__dirname, 'excel.ts'))
 const { creaVoceAnalizzataExcel } = load(path.join(__dirname, 'voci-analizzate.ts'))
 
 const api=load(path.join(app,'engines/price-resolution/stima-documento-ai.ts'))
-const engine=load(path.join(app,'engines/preventivo/index.ts'))
-const resolvePrice=load(path.join(app,'engines/price-resolution/resolver.ts')).resolvePrice
+const convert = require('../preventivo/converti-documento.fixture.cjs')(load)
+const { confermaMisura } = load(path.join(__dirname, 'controllo-computo.ts'))
 const headers=['N°','Tariffa','Descrizione lavori','Ubicazione / Dimensioni','U.M.','Quantità','Annotazioni','Pagina PDF']
 function file(rows){const b=XLSX.utils.book_new();XLSX.utils.book_append_sheet(b,XLSX.utils.aoa_to_sheet(rows),'Computo estratto');const bytes=XLSX.write(b,{type:'buffer',bookType:'xlsx'});return{name:'computo.xlsx',arrayBuffer:async()=>bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength)}}
 async function pipeline(input){
  const parsed=await parseExcelDocument(input),analyzed=parsed.rows.filter(r=>r.rowType==='voce').map(r=>creaVoceAnalizzataExcel(r))
- const page=fs.readFileSync(path.join(app,'page.tsx'),'utf8'),start=page.indexOf('const generaPreventivoDaDocumentoAnalizzato ='),end=page.indexOf('  const { data: preventivoDocumentoCreato',start)
- const prefix=page.slice(start,end);assert(!prefix.includes('supabase'))
- const context={console:quiet,resolvePrice,createPreventivoRevision:engine.createPreventivoRevision,vociAnalizzate:analyzed,prezziarioSicilia:[],nomeFileAnalisiDocumento:input.name}
- vm.createContext(context);vm.runInContext(ts.transpileModule(prefix+'return {preventivoRevision,vociDocumento}; };\nglobalThis.run=generaPreventivoDaDocumentoAnalizzato;',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText,context)
- const {preventivoRevision,vociDocumento}=await context.run({id:'offline'})
- // Execute the actual post-persistence enrichment expression, never its DB/network neighbours.
- const line=page.split('\n').find(s=>s.includes('preparaBozzaDocumento(vociDocumento.map'))
- assert(line);const expression=line.trim().slice(0,line.trim().lastIndexOf(', knowledgeBasePrezzi,'))
- const enriched=vm.runInNewContext(expression,{vociDocumento,preventivoRevision,knowledgeBasePrezzi:[],memoriaPrezziValidi:[],preparaBozzaDocumento:load(path.join(app,'engines/price-resolution/proposte-documento.ts')).preparaBozzaDocumento})
- const inputAi=api.validaInputStimeDocumento(api.preparaInputStimeDocumento(enriched,[])),chunks=api.creaChunkStimeDocumento(inputAi)
+ const controllate = analyzed.map(v => v.quantita === 0 ? confermaMisura(v, 0, v.unita) : v)
+ const {preventivoRevision,vociDocumento} = await convert(controllate, [], input)
+ const inputAi=api.validaInputStimeDocumento(api.preparaInputStimeDocumento(vociDocumento,[])),chunks=api.creaChunkStimeDocumento(inputAi)
  return{parsed,analyzed,preventivoRevision,vociDocumento,inputAi,chunks}
 }
 test('fotovoltaico: quantità due e potenza per ubicazione sono dati distinti',async()=>{
  const r=await pipeline(file([headers,[1,'FV','Impianto fotovoltaico completo','PIANO TERRA 3 kW: 1; PIANO PRIMO 3 kW: 1','a corpo',2,'Due ubicazioni','9']]))
  const a=r.inputAi.righe[0];assert.equal(a.quantita,2);assert.equal(a.unita,'a corpo');assert.equal(a.contesto_tecnico.ubicazioneDimensioni,'PIANO TERRA 3 kW: 1; PIANO PRIMO 3 kW: 1');assert.equal(a.contesto_tecnico.annotazioni,'Due ubicazioni')
  assert.equal(r.preventivoRevision.voci[0].contestoTecnicoDocumento.paginaPdf,'9');assert.equal(a.contesto_riga,r.parsed.rows[0].rawText)
- assert(!('contestoTecnicoDocumento' in r.vociDocumento[0]));assert(!('testoOrigine' in r.vociDocumento[0]))
+ assert.equal(r.vociDocumento[0].contestoTecnicoDocumento.paginaPdf, '9');assert.equal(r.vociDocumento[0].testoOrigine, a.contesto_riga)
 })
 test('quantità zero, punti tecnici e totale zero non vengono reinterpretati',async()=>{
  const r=await pipeline(file([headers,[1,'EL','Impianto elettrico circa 50 punti','Piano terra','a corpo',0,'Totale computo zero',5]])),a=r.inputAi.righe[0]
@@ -75,7 +68,7 @@ test('sola posa: superficie, collante e stuccatura arrivano al chunk senza prezz
  assert.equal(a.ambito,'sola posa, materiale principale escluso');assert.equal(a.quantita,90);assert.equal(a.contesto_tecnico.annotazioni,'Formato 60×60');assert(a.descrizione.includes('collante'));assert.equal(r.vociDocumento[0].prezzo_unitario,0)
 })
 test('contesto facoltativo: nessun dato mancante viene inventato; input legacy resta valido',async()=>{
- const r=await pipeline(file([['Tariffa','Descrizione lavori','U.M.','Quantità'],['X','Posa pavimento','mq',2]]));assert.equal(r.inputAi.righe[0].contesto_tecnico,undefined)
+ const r=await pipeline(file([['Tariffa','Descrizione lavori','U.M.','Quantità'],['X','Posa pavimento','mq',2]]));assert.deepEqual(Object.keys(r.inputAi.righe[0].contesto_tecnico ?? {}), [])
  const bad=JSON.parse(JSON.stringify(r.inputAi));bad.righe[0].contesto_tecnico={quantita:99};assert.throws(()=>api.validaInputStimeDocumento(bad));bad.righe[0].contesto_tecnico={annotazioni:42};assert.throws(()=>api.validaInputStimeDocumento(bad))
 })
 test('prompt distingue dati tecnici, quantità zero, unità originali e componenti separate',()=>{
@@ -91,39 +84,36 @@ test('computo reale: 39/39, tutte le colonne documentali e i sei casi fino al pr
  assert.equal(targets[38].quantita,2);assert(targets[38].contesto_tecnico.ubicazioneDimensioni.includes('3 kW'));assert.equal(targets[24].quantita,0);assert(targets[24].descrizione.includes('50 punti'));assert.equal(targets[23].quantita,4);assert(targets[23].descrizione.includes('4 punti'));assert.equal(targets[36].quantita,18.36);assert.equal(targets[36].unita,'corpo')
 })
 
-test('classificazione della bozza, matching, route e algoritmi chunk restano identici al parent approvato',()=>{
- const cp=require('node:child_process'),root=path.dirname(app),base='caae926e80a550fa3a4427caf4f96f9bad6c270c',old=f=>cp.execFileSync('git',['show',base+':'+f],{cwd:root,encoding:'utf8'}).replace(/\r\n/g,'\n'),now=f=>fs.readFileSync(path.join(root,f),'utf8').replace(/\r\n/g,'\n')
- for(const f of ['app/engines/price-resolution/proposte-documento.ts','app/engines/price-resolution/resolver.ts','app/engines/price-resolution/normalizer.ts','app/engines/price-resolution/similarity.ts','app/engines/document-parser/header-detector.ts','app/engines/document-intelligence/pdf-ocr.ts'])assert.equal(now(f),old(f),f)
- const before='preparaBozzaDocumento(vociDocumento.map((v, i) => ({ ...v, testoOrigine: vociAnalizzate[i]?.testoOrigine })), knowledgeBasePrezzi, memoriaPrezziValidi)',after='preparaBozzaDocumento(vociDocumento.map((v, i) => ({ ...v, testoOrigine: preventivoRevision.voci[i]?.testoOrigine, contestoTecnicoDocumento: preventivoRevision.voci[i]?.contestoTecnicoDocumento })), knowledgeBasePrezzi, memoriaPrezziValidi)'
- const generatore=src=>src.slice(src.indexOf('const generaPreventivoDaDocumentoAnalizzato ='),src.indexOf('const miglioraVocePreventivoAi ='))
- const attuale=generatore(now('app/page.tsx'));assert(attuale.includes(after))
- assert.equal(attuale.replace(', onProgress?: (p: ProgressoGenerazioneDocumento) => void','').replace('   onProgress,\n','').replace(/ if \(vociBozzaDocumento\.some\(v => v\.erroreStimaDocumento\)\) onProgress\?\.\(\{\n   fase: 'errore', messaggio: 'Analisi prezzi non completata\. La bozza è disponibile per la revisione\.',\n \}\)\n/,'').replace(after,before).replace(', [headerModelloAi]: modelloAiPredefinito',''),generatore(old('app/page.tsx')),'generatore, persistenza e corpo dei chunk invariati salvo contesto tecnico e header del modello')
- const declaration=(src,name)=>{const ast=ts.createSourceFile('source.ts',src,ts.ScriptTarget.Latest,true);let found;function visit(node){if((ts.isVariableDeclaration(node)||ts.isFunctionDeclaration(node))&&node.name?.getText(ast)===name)found=node.getText(ast);ts.forEachChild(node,visit)}visit(ast);assert(found,name);return found}
- const pricing='app/engines/price-resolution/validazione-tecnica-stime.ts'
- for(const name of ['classificaRiferimento','scorporoVerificato','sovrapposizioniEconomiche']){
-   const atteso=declaration(old(pricing),name)
-   // La ricerca della voce autonoma è identica; ora può attivarla anche il dettaglio della stima.
-   assert.equal(declaration(now(pricing),name),name==='sovrapposizioniEconomiche'
-     ?atteso.replace('if (/ponteggi/.test(testo))','if (/ponteggi/.test(testo) || rinviiPonteggio(s).size || addebitaPonteggio(s))'):atteso,name)
- }
- const schemaFile='app/engines/price-resolution/stima-documento-ai.ts'
- const sourceSchema=declaration(old(schemaFile),'schemaStimeDocumento')
- const oldSchema=vm.runInNewContext(ts.transpileModule('const '+sourceSchema+'; schemaStimeDocumento',{compilerOptions:{target:ts.ScriptTarget.ES2022}}).outputText)
- const shape=schema=>JSON.parse(JSON.stringify(schema,(key,value)=>key==='description'?undefined:value))
- const expected=shape(oldSchema);delete expected.properties.stime.items.properties.esclusioni_componenti.items.properties.componente.enum
- assert.deepEqual(shape(api.schemaStimeDocumento),expected,'solo documentazione e nomi generici di componenti esclusi dal confronto')
- for(const name of ['creaChunkStimeDocumento','orchestraChunkStimeDocumento','completaBozzaConStime','validaOutputStimeDocumento','modelloStimeDocumento']){
-   let atteso=declaration(old(schemaFile),name)
-   // Sono cambiati soltanto il gate sul testo decodificato e il trasporto
-   // degli scarti. Il resto di orchestrazione e validazione resta protetto.
-   if(name==='validaOutputStimeDocumento') atteso=atteso
-     .replace('input: InputStimeDocumento)', 'input: InputStimeDocumento, scarti?: RigaInvalida[])')
-     .replace('return raw.stime.map(entry => {', 'return raw.stime.map(entry => {\n    const esclusa = isolaTestoCorrotto(entry, input, scarti)\n    if (esclusa) return esclusa')
-   if(name==='orchestraChunkStimeDocumento') atteso=atteso
-     .replace('const stime = validaOutputStimeDocumento({ stime: risposta.stime }, chunk.input)', 'const scarti = Array.isArray(risposta.righe_invalide) ? [...risposta.righe_invalide] : []\n        const stime = validaOutputStimeDocumento({ stime: risposta.stime }, chunk.input, scarti)')
-     .replace('esito = { ...risposta, stime }','esito = { ...risposta, stime, ...(scarti.length ? { righe_invalide: scarti } : {}) }')
-   assert.equal(declaration(now(schemaFile),name),atteso,name)
- }
- for(const name of ['normalizzaValoreCella','convertiNumeroExcel','creaRawText','rilevaTipoRiga','estraiCodiceEDescrizioneVoce'])assert.equal(declaration(now('app/engines/document-parser/excel.ts'),name),declaration(old('app/engines/document-parser/excel.ts'),name),name)
- assert.equal(declaration(now('app/engines/document-intelligence/preventivo-items.ts'),'parsePreventivoItems'),declaration(old('app/engines/document-intelligence/preventivo-items.ts'),'parsePreventivoItems'))
+test('classificazione della bozza, matching, persistenza e algoritmi chunk identici alla versione pubblicata', () => {
+  const { pubblicata, attuale, verificaProduzione } = require('./perimetro-produzione.cjs')
+  for (const file of [
+    'app/engines/price-resolution/proposte-documento.ts',
+    'app/engines/price-resolution/resolver.ts',
+    'app/engines/price-resolution/normalizer.ts',
+    'app/engines/price-resolution/similarity.ts',
+    'app/engines/price-resolution/validazione-tecnica-stime.ts',
+    'app/engines/price-resolution/stima-documento-ai.ts',
+    'app/engines/document-parser/header-detector.ts',
+    'app/engines/document-parser/excel.ts',
+    'app/engines/document-intelligence/pdf-ocr.ts',
+    'app/engines/document-intelligence/preventivo-items.ts',
+  ]) verificaProduzione(file)
+  const stime = pubblicata('app/engines/price-resolution/stima-documento-ai.ts')
+  const ast = ts.createSourceFile('stime.ts', stime, ts.ScriptTarget.Latest, true)
+  const schema = ast.statements.filter(ts.isVariableStatement)
+    .flatMap(statement => [...statement.declarationList.declarations])
+    .find(decl => decl.name.getText(ast) === 'schemaStimeDocumento')
+  assert(schema?.initializer)
+  const atteso = vm.runInNewContext('(' + schema.initializer.getText(ast) + ')')
+  assert.deepEqual(JSON.parse(JSON.stringify(api.schemaStimeDocumento)), JSON.parse(JSON.stringify(atteso)))
+  const generatore = src => {
+    const inizio = src.indexOf('const generaPreventivoDaDocumentoAnalizzato =')
+    const fine = src.indexOf('const miglioraVocePreventivoAi =', inizio)
+    assert(inizio > 0 && fine > inizio)
+    return src.slice(inizio, fine)
+  }
+  const sorgente = generatore(attuale('app/page.tsx'))
+  assert(sorgente.includes('testoOrigine: voce.testoOrigine'))
+  assert(sorgente.includes('contestoTecnicoDocumento: voce.contestoTecnicoDocumento'))
+  assert.equal(sorgente, generatore(pubblicata('app/page.tsx')))
 })

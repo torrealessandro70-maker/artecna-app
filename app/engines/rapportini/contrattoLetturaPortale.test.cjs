@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Collaudo locale con node:test in CommonJS. */
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const path = require('node:path')
@@ -81,7 +82,7 @@ const economyState: Row = {...row, stato_economia:'economia_gia_inserita'}
 const timestamp: DettaglioRapportinoPortaleV1 = {...detail, created_at:'today'}
 `
   const options = {strict:true, noEmit:true, skipLibCheck:true, types:[],
-    target:ts.ScriptTarget.ES2020, module:ts.ModuleKind.CommonJS,
+    target:ts.ScriptTarget.ES2022, module:ts.ModuleKind.CommonJS,
     moduleResolution:ts.ModuleResolutionKind.Node10}
   const host = ts.createCompilerHost(options)
   const original = host.getSourceFile.bind(host)

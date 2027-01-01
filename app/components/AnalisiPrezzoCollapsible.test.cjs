@@ -2,7 +2,7 @@
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm')
-const { execFileSync } = require('node:child_process')
+const { verificaTesto, verificaPannello } = require('./verificaPannelliFixture.cjs')
 const ts = require('typescript'), React = require('react')
 const { renderToStaticMarkup } = require('react-dom/server')
 const componentFile = path.join(__dirname, 'RevisionePreventivoAiPanel.tsx')
@@ -94,18 +94,18 @@ test('markup completo: analisi AI, Ambito e Web restano nello stesso pannello', 
     for (const label of ['Analizza riferimenti prezzo', 'Cerca riferimento Web', 'Seleziona ambito', 'Descrizione completa e criteri tecnici']) assert(fragment[0].includes(label), label)
   }
 })
-test('tutti gli handler esistenti e i componenti AI/Web sono invariati rispetto al candidato', () => {
-  const root = path.resolve(__dirname, '../..'), base = '0aedde250e21a856880433012848544ea2406447'
+test('azioni di revisione, analisi AI e ricerca Web della versione pubblicata', () => {
   const handlers = source => {
     const ast = ts.createSourceFile('ui.tsx', source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX), found = []
     function visit(n) { if (ts.isJsxAttribute(n) && /^on[A-Z]/.test(n.name.text)) found.push(n.getText(ast).replace(/\s+/g, ' ')); ts.forEachChild(n, visit) }
     visit(ast); return found.sort()
   }
-  const old = execFileSync('git', ['show', base + ':app/components/RevisionePreventivoAiPanel.tsx'], { cwd: root, encoding: 'utf8' })
-  assert.deepEqual(handlers(fs.readFileSync(componentFile, 'utf8')), handlers(old))
-  for (const file of ['AnalisiPrezzoVoce.tsx', 'PrezzoWebVoce.tsx']) {
-    assert.equal(fs.readFileSync(path.join(__dirname, file), 'utf8').replace(/\r\n/g, '\n'), execFileSync('git', ['show', base + ':app/components/' + file], { cwd: root, encoding: 'utf8' }).replace(/\r\n/g, '\n'))
-  }
+  // Mantieni anche gli handler aggiunti con l'editor guidato (ae8bcfe861cc).
+  const attuali = handlers(fs.readFileSync(componentFile, 'utf8'))
+  assert.equal(attuali.length, 36)
+  verificaTesto(JSON.stringify(attuali), 'f83bdc2ca4ac984658cd27b371ac19cd00685bc8208392c2dbdac3a42fdea4b9', 'Azioni revisione')
+  verificaPannello('AnalisiPrezzoVoce.tsx')
+  verificaPannello('PrezzoWebVoce.tsx')
 })
 test('Analizza riferimenti prezzo usa ancora il proprio handler e la route, solo HTTP mock', async () => {
   const h = hooks(), calls = [], input = { riferimento: 'fixture' }
@@ -124,6 +124,28 @@ test('Analizza riferimenti prezzo usa ancora il proprio handler e la route, solo
   await button.props.onClick()
   assert.equal(calls.length, 1); assert.equal(calls[0].url, '/api/prezzi/analisi-ai')
   assert.match(text(render()), /Mock completato/)
+})
+test('una proposta AI si applica una sola volta e soltanto dopo Usa prezzo proposto', async () => {
+  const h = hooks(), usati = [], input = { riferimento: 'offerta' }
+  const esito = { esito: 'proposta', prezzo_proposto: 16.3, unita_misura: 'm²', avvertenze: [], fonti_considerate: [] }
+  const C = load(path.join(__dirname, 'AnalisiPrezzoVoce.tsx'), h, {
+    '../engines/price-resolution/storico-prezzi': { leggiStoricoPrezzi: async () => [] },
+    '../engines/price-resolution/ai-price-analyst': {
+      preparaAnalisiPrezzo: () => ({ input }), eseguiAnalisiPrezzo: async () => esito,
+      validaOutputAnalisi: r => r, riferimentiAnalisi: () => [],
+    },
+  }).default
+  const azione = id => {
+    h.begin()
+    const tree = C({ descrizione: rows[0].descrizione, um: 'm²', quantita: 10, prezzo: 12, prezzi: [], memoria: [], onUsa: (...args) => usati.push(args) })
+    return nodes(tree).find(n => n.props['data-guida'] === id)
+  }
+  assert.equal(azione('pr-usa-proposta'), undefined)
+  await azione('pr-analisi-ai').props.onClick()
+  assert.equal(usati.length, 0)
+  azione('pr-usa-proposta').props.onClick()
+  assert.deepEqual(usati, [[input, esito]])
+  assert.equal(azione('pr-usa-proposta'), undefined)
 })
 test('Ambito e Cerca riferimento Web mantengono stato e handler, senza rete reale', async () => {
   const h = hooks(), calls = []

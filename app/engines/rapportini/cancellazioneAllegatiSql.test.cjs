@@ -1,4 +1,6 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test eseguito da Node.js come modulo CommonJS. */
 // Solo PostgreSQL isolati locali; nessuna credenziale di progetto o Storage.
+const { binPostgres, programma } = require('../../../tests/support/binPostgres.cjs')
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),path=require('node:path')
@@ -152,16 +154,15 @@ test('Cancellazione allegati 3D: transizioni, provenienza, integrità e ACL',asy
 })
 
 test('Cancellazione concorrente reale: una transizione e stesso removed_at',async t=>{
-  const bin=path.join(os.tmpdir(),'artecna-postgres-test-runtime/pgsql/bin')
-  if(!fs.existsSync(path.join(bin,'initdb.exe')))throw new Error('Runtime PostgreSQL locale richiesto')
+  const bin=binPostgres()
   const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'artecna-cancella-concorrenza-'))
   const ctl=(exe,args)=>{const r=spawnSync(path.join(bin,exe),args,{stdio:'ignore',windowsHide:true,timeout:30000});if(r.status!==0)throw new Error('Runtime PostgreSQL locale non disponibile')}
   const port=await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',reject);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p))})})
   const clients=[];let started=false
   const connect=async(user='postgres')=>{const c=new Client({host:'127.0.0.1',port,database:'postgres',user,connectionTimeoutMillis:5000});await c.connect();clients.push(c);return c}
   try{
-    ctl('initdb.exe',['-D',scratch,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C'])
-    ctl('pg_ctl.exe',['-D',scratch,'-l',path.join(scratch,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -F`,'-w','start']);started=true
+    ctl(programma('initdb'),['-D',scratch,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C'])
+    ctl(programma('pg_ctl'),['-D',scratch,'-l',path.join(scratch,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -c unix_socket_directories= -F`,'-w','start']);started=true
     const admin=await connect(),db={exec:s=>admin.query(s),query:(s,p)=>admin.query(s,p)}
     await setup(db);const funcs=await historical(db);await db.exec(sql)
     const c1=await connect('artecna_rapportini_backend'),c2=await connect('artecna_rapportini_backend')
@@ -184,7 +185,7 @@ test('Cancellazione concorrente reale: una transizione e stesso removed_at',asyn
     })
     await t.test('dominio/revisioni e RPC precedenti invariati',async()=>{const after=await domain(db);delete after['artecna_rapportini.allegati'];delete before['artecna_rapportini.allegati'];assert.deepEqual(after,before);assert.deepEqual(await historical(db),funcs)})
   }finally{
-    await Promise.allSettled(clients.map(c=>c.end()));if(started)ctl('pg_ctl.exe',['-D',scratch,'-m','immediate','-w','stop'])
+    await Promise.allSettled(clients.map(c=>c.end()));if(started)ctl(programma('pg_ctl'),['-D',scratch,'-m','immediate','-w','stop'])
     const resolved=path.resolve(scratch),root=path.resolve(os.tmpdir())+path.sep
     if(!resolved.startsWith(root)||!path.basename(resolved).startsWith('artecna-cancella-concorrenza-'))throw new Error('Percorso cleanup inatteso')
     fs.rmSync(resolved,{recursive:true,force:true})

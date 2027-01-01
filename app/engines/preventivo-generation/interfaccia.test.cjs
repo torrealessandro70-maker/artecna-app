@@ -7,16 +7,18 @@ const nodes=x=>x==null?[]:Array.isArray(x)?x.flatMap(nodes):typeof x==='object'?
 const text=x=>x==null?'':Array.isArray(x)?x.map(text).join(''):typeof x==='object'?text(x.props?.children):String(x)
 const jsx={jsx:(type,props)=>({type,props}),jsxs:(type,props)=>({type,props}),Fragment:'fragment'}
 function hooks(){let slots=[],cursor=0,effects=[];return{api:{useMemo:compute=>compute(),useState:init=>{let i=cursor++;if(!(i in slots))slots[i]=typeof init==='function'?init():init;return[slots[i],v=>slots[i]=typeof v==='function'?v(slots[i]):v]},useRef:init=>{let i=cursor++;return slots[i]??(slots[i]={current:init})},useEffect:f=>effects.push(f)},begin(){cursor=0},end(){for(const f of effects.splice(0))f()}}}
-function load(name,h,extra={}){const file=path.join(folder,name),code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,ex={};vm.runInNewContext(code,{exports:ex,require:n=>n==='react/jsx-runtime'?jsx:n==='react'?h.api:n.startsWith('./')?{__esModule:true,default:n,chiaveAnalisiVoce:(v,i)=>JSON.stringify([v.descrizione,v.unita_misura,i])}:require(path.resolve(folder,n)),Error,crypto:crypto.webcrypto,console:{log(){}},window:{addEventListener(){},removeEventListener(){},confirm:()=>true},...extra});return ex.default}
+const contesti = require('../../components/contestiPannelliFixture.cjs')
+function load(name,h,extra={}){const file=path.join(folder,name),code=ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX,esModuleInterop:true}}).outputText,ex={};vm.runInNewContext(code,{exports:ex,require:n=>contesti[n]??(n==='react/jsx-runtime'?jsx:n==='react'?h.api:n.startsWith('./')?{__esModule:true,default:n,chiaveAnalisiVoce:(v,i)=>JSON.stringify([v.descrizione,v.unita_misura,i])}:require(path.resolve(folder,n))),Error,crypto:crypto.webcrypto,console:{log(){}},window:{addEventListener(){},removeEventListener(){},confirm:()=>true},...extra});return ex.default}
 const btn=(tree,name)=>{const r=nodes(tree).find(n=>n.type==='button'&&text(n)===name);a(r,'Pulsante '+name);return r}
 const tick=()=>new Promise(r=>setImmediate(r))
 function snap(){const p=packet([]);return{lettura:{fonti:p,analisi:null},contratto:{id:id(14),voci:[{id:'1',descrizione:'Contratto separato',quantita:10,prezzo_unitario:20,unita_misura:'m²',quantita_riducibile:8}]},firma:digest('s'),genealogia:{cantiere_id:p.cantiere_id,variante_id:p.variante.id,preventivo_contrattuale_id:id(14),sopralluogo_origine_id:id(10)}}}
 test('pannello reale con hooks/HTTP mock: anteprima, generazione, nessun autosave, conferma umana e singolo RPC',async()=>{
  const h=hooks(),s=snap(),calls=[];let saved=0
- const price={descrizione:'Posa piastrelle ceramiche',unita_misura:'m²',prezzo_unitario:31,tipo_prezzo:'artecna',fonte:'ARTECNA'}
+ const price={id:id(23),descrizione:'Posa piastrelle ceramiche',unita_misura:'m²',prezzo_unitario:31,tipo_prezzo:'artecna',fonte:'ARTECNA'}
  const db={
-   auth:{getSession:async()=>({data:{session:{access_token:'synthetic-token'}}})},
+   auth:{getSession:async()=>({data:{session:{user:{id:id(1)},access_token:'synthetic-token'}}})},
    rpc:async(name,args)=>{
+     if(name==='versione_prezzi_artecna')return {data:null,error:null}
      calls.push({name,args})
      if(name==='leggi_contesto_preventivo_integrativo')return{data:s,error:null}
      if(name==='leggi_memoria_prezzi_preventivo')return{data:[],error:null}
@@ -181,9 +183,10 @@ function bozzaDaRielaborare({ conflitto = false, rispostaObsoleta = false } = {}
  const iniziale = structuredClone({righeSalvate,documento})
  const prova = { conferma:false, richieste:[], scritture:[], conferme:[], aggiornamenti:0 }
  const db = {
-   auth:{ getSession:async()=>({data:{session:{access_token:'synthetic-token'}}}) },
+   auth:{ getSession:async()=>({data:{session:{user:{id:id(1)},access_token:'synthetic-token'}}}) },
    rpc:async(name,args)=>{
      if(name==='leggi_contesto_preventivo_integrativo') return {data:s,error:null}
+     if(name==='versione_prezzi_artecna')return {data:null,error:null}
      if(name==='leggi_memoria_prezzi_preventivo') return {data:[],error:null}
      prova.scritture.push({name,args:structuredClone(args)})
      if(name!=='revisiona_bozza_variante') throw Error('Scrittura inattesa')

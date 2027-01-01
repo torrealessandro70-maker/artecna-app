@@ -1,4 +1,6 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test eseguito da Node.js come modulo CommonJS. */
 // PostgreSQL nativo isolato, dati sintetici, nessuna connessione Production.
+const { binPostgres, programma } = require('../../../tests/support/binPostgres.cjs')
 const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),net=require('node:net'),vm=require('node:vm'),ts=require('typescript');
 const {spawnSync}=require('node:child_process'),{randomUUID:uuid}=require('node:crypto'),{Client}=require('pg');
 const {fixture,A,B,OP,OP2,RAP,V,USER}=require('./fixtureStep3.cjs');
@@ -16,7 +18,7 @@ test('migrazione additiva: builder V1 riusato, solo due CREATE, nessun writer/po
 });
 
 test('PostgreSQL nativo: installazione additiva, due prestazioni V1, READ ONLY e isolamento identita',async t=>{
- const bin=process.env.ARTECNA_TEST_PG_BIN || 'C:/Users/torre/AppData/Local/Temp/artecna-postgres17-minimal-runtime/pgsql/bin';a(fs.existsSync(path.join(bin,'initdb.exe')),'PostgreSQL nativo obbligatorio');
+ const bin=binPostgres(17,process.env.ARTECNA_TEST_PG_BIN)
  const root=path.resolve(__dirname,'../../../..'),scratch=fs.mkdtempSync(path.join(root,'native-'));
  const ctl=(name,args)=>{const r=spawnSync(path.join(bin,name),args,{encoding:'utf8',windowsHide:true,timeout:30000});if(r.status!==0)throw Error(`${name}: ${r.stderr||r.stdout}`);return r.stdout;};
  const port=await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',reject);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});
@@ -34,7 +36,7 @@ test('PostgreSQL nativo: installazione additiva, due prestazioni V1, READ ONLY e
  };
  const create=async(date,rows)=>{const rid=uuid();await c.query('INSERT INTO public.rapportini(id,cantiere_id,data,versione_prestazioni) VALUES($1,$2,$3,1)',[rid,A,date]);for(const r of rows)await c.query('INSERT INTO public.rapportino_prestazioni(rapportino_id,operaio_id,chiave_client,ora_inizio,ora_fine,pausa_minuti,lavoro_in_economia,variante_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)',[rid,r.op||OP,uuid(),r.start,r.end,r.pause||0,!!r.econ,r.econ?V:null]);return rid;};
  try{
-  ctl('initdb.exe',['-D',scratch,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C']);ctl('pg_ctl.exe',['-D',scratch,'-l',path.join(scratch,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -F`,'-w','start']);started=true;await c.connect();
+  ctl(programma('initdb'),['-D',scratch,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C']);ctl(programma('pg_ctl'),['-D',scratch,'-l',path.join(scratch,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -c unix_socket_directories= -F`,'-w','start']);started=true;await c.connect();
   console.log('PostgreSQL',await value("SELECT current_setting('server_version') v"),'cluster',scratch);
   await c.query(fixture);
   for(const n of ['20261003_rapportino_prestazioni_step2.sql','20261003_rapportino_servizio_step3.sql','20261003_rapportino_backend_pooler.sql','20261004_rapportino_lettura_portale.sql'])await c.query(read(n));
@@ -52,5 +54,5 @@ test('PostgreSQL nativo: installazione additiva, due prestazioni V1, READ ONLY e
   await t.test('altro utente, anonimo e identita assente rifiutati',async()=>{await a.rejects(desktop(mixed,'2026-10-23',A,uuid()),e=>e.code==='42501');await a.rejects(desktop(mixed,'2026-10-23',A,null),e=>e.code==='PR401');await a.rejects(desktop(mixed,'2026-10-23',A,null,'anon'),e=>e.code==='42501');});
   await t.test('UUID fuori contesto e versione non supportata rifiutati',async()=>{await a.rejects(desktop(RAP,'2026-10-23'),e=>e.code==='PR409');await a.rejects(desktop(mixed,'2026-10-23',A,USER,'authenticated',2),e=>e.code==='22023');await a.rejects(desktop(mixed,'2026-10-23',B),e=>e.code==='42501');});
   await t.test('builder privato e nessun grant implicito da default privileges',async()=>{for(const role of ['anon','service_role'])a.equal(await value("SELECT has_function_privilege($1,'public.leggi_rapportino_desktop(uuid,date,uuid,smallint)','EXECUTE') v",[role]),false);a.equal(await value("SELECT has_function_privilege('authenticated','artecna_rapportini.costruisci_lettura_rapportino_v1(uuid,date,uuid)','EXECUTE') v"),false);});
- }finally{await c.end().catch(()=>{});if(started)ctl('pg_ctl.exe',['-D',scratch,'-m','immediate','-w','stop']);console.log('Cluster locale arrestato; log conservati:',scratch);}
+ }finally{await c.end().catch(()=>{});if(started)ctl(programma('pg_ctl'),['-D',scratch,'-m','immediate','-w','stop']);console.log('Cluster locale arrestato; log conservati:',scratch);}
 });

@@ -72,14 +72,48 @@ test('Un preventivo integrativo conserva quantità e importi con segno', async (
   assert.equal(rows.at(-1).totale, -74.08)
 })
 
-test('Un totale intermedio in un foglio di terzi non tronca le voci successive', async () => {
+for (const titolo of ['Preventivo esterno', 'OFFERTA TECNICO ECONOMICA']) {
+  test('Il totale intermedio di un foglio di terzi non tronca le voci successive · ' + titolo, async () => {
+    const wb = new ExcelJS.Workbook()
+    const ws = wb.addWorksheet('Preventivo')
+    ws.getCell('A1').value = titolo
+    ws.getRow(21).values = ['N', 'Voce di capitolato', 'UM', 'Quantità', 'Prezzo unitario', 'Importo']
+    ws.getRow(22).values = [1, 'Parete', 'mq', 2, 10, 20]
+    ws.getRow(23).values = ['TOTALE OFFERTA IVA ESCLUSA', '', '', '', '', 20]
+    ws.getRow(24).values = [2, 'Soffitto', 'mq', 3, 10, 30]
+    const { rows } = await leggi(wb)
+    assert.deepEqual(rows.filter(r => r.rowType === 'voce').map(r => r.descrizione), ['Parete', 'Soffitto'])
+  })
+}
+
+for (const originale of [true, false]) {
+  test('Il modello ' + (originale ? 'originale' : 'neutro') + ' conserva SIC24 e si ferma prima dei pagamenti', async () => {
+    const wb = new ExcelJS.Workbook()
+    await wb.xlsx.readFile(originale ? modello : path.join(path.dirname(modello), 'preventivo-neutro.xlsx'))
+    const voce = { descrizione: 'SIC24_97.12 | Demolizioni', unita_misura: 'mq', quantita: 2, prezzo_unitario: 25 }
+    compilaVociExcelPreventivo(wb.getWorksheet(1), [voce], false, false, { originale })
+    const { rows } = await leggi(wb)
+    assert.equal(rows[0].descrizione, voce.descrizione)
+    assert.equal(rows.at(-1).codice, 'TOTALE OFFERTA IVA ESCLUSA')
+    assert.equal(rows.at(-1).totale, 50)
+    assert.equal(rows.length, 2)
+  })
+}
+
+test('La testata personalizzata con più pagine conserva il totale senza le tre rate', async () => {
   const wb = new ExcelJS.Workbook()
-  const ws = wb.addWorksheet('Preventivo')
-  ws.getCell('A1').value = 'Preventivo esterno'
-  ws.getRow(21).values = ['N', 'Voce di capitolato', 'UM', 'Quantità', 'Prezzo unitario', 'Importo']
-  ws.getRow(22).values = [1, 'Parete', 'mq', 2, 10, 20]
-  ws.getRow(23).values = ['TOTALE OFFERTA IVA ESCLUSA', '', '', '', '', 20]
-  ws.getRow(24).values = [2, 'Soffitto', 'mq', 3, 10, 30]
+  await wb.xlsx.readFile(path.join(path.dirname(modello), 'preventivo-neutro.xlsx'))
+  const foglio = wb.getWorksheet(1)
+  const voci = Array.from({ length: 39 }, (_, i) => ({
+    descrizione: 'Lavoro ' + (i + 1), unita_misura: 'mq', quantita: 2, prezzo_unitario: 25,
+  }))
+  const { vuoto, modelloValido } = modulo('../../modello/tipi')
+  const profilo = { ...vuoto, usaLogo: false, nome: 'Impresa prova' }
+  assert(modelloValido(profilo))
+  compilaVociExcelPreventivo(foglio, voci, false, false, { originale: false, modello: profilo })
+  assert.equal(foglio.getCell('A4').value, 'Impresa prova')
   const { rows } = await leggi(wb)
-  assert.deepEqual(rows.filter(r => r.rowType === 'voce').map(r => r.descrizione), ['Parete', 'Soffitto'])
+  assert.deepEqual(rows.filter(r => r.rowType === 'voce').map(r => r.descrizione), voci.map(v => v.descrizione))
+  assert.equal(rows.at(-1).totale, 1950)
+  assert.equal(rows.length, 40)
 })

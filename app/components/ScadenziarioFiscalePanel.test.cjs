@@ -4,15 +4,15 @@ const jsx = (type, props) => ({ type, props })
 const nodes = x => x == null ? [] : Array.isArray(x) ? x.flatMap(nodes) : typeof x === 'object' ? [x, ...nodes(x.props?.children)] : []
 const text = x => x == null ? '' : Array.isArray(x) ? x.map(text).join('') : typeof x === 'object' ? text(x.props?.children) : String(x)
 const expand = x => Array.isArray(x) ? x.map(expand) : x && typeof x === 'object' ? typeof x.type === 'function' ? expand(x.type(x.props)) : { ...x, props: { ...x.props, children: expand(x.props?.children) } } : x
-const button = (tree, label) => nodes(tree).find(n => n.type === 'button' && text(n) === label)
-const field = (tree, label) => { const l = nodes(tree).find(n => n.type === 'label' && text(n) === label); assert(l, label); return nodes(tree).find(n => n.props?.id === l.props.htmlFor) }
+const button = (tree, label) => nodes(tree).find(n => n.type === 'button' && text(n).trim() === label)
+const field = (tree, label) => { const l = nodes(tree).find(n => n.type === 'label' && text(n).trim() === label); assert(l, label); return nodes(tree).find(n => n.props?.id === l.props.htmlFor) }
 class FixedDate extends Date { constructor(...args) { super(...(args.length ? args : ['2026-11-10T12:00:00Z'])) } }
 function model(persistenza) {
   const slots = []; let cursor = 0
   const react = {
     useState(init) { const i = cursor++; if (!(i in slots)) slots[i] = typeof init === 'function' ? init() : init; return [slots[i], v => { slots[i] = typeof v === 'function' ? v(slots[i]) : v }] },
     useRef(value) { const i = cursor++; return slots[i] ?? (slots[i] = { current: value }) }, useMemo(fn) { cursor++; return fn() }, useId() { return `test-${cursor++}` },
-    useEffect() { cursor++ },
+    useEffect() { cursor++ }, useSyncExternalStore(_subscribe, _get, initial) { cursor++; return initial() },
   }
   const cache = new Map()
   function load(file) {
@@ -20,9 +20,11 @@ function model(persistenza) {
     const exports = {}; cache.set(full, exports)
     vm.runInNewContext(ts.transpileModule(fs.readFileSync(full, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 } }).outputText, { exports, Error, Date: FixedDate, crypto: { randomUUID: () => '00000000-0000-4000-8000-000000000001' }, require(id) {
       if (id === 'react') return react
+      if (id === '../design/IconaApp') return { IconaApp: 'IconaApp' }
+      if (id === './CentroNotifiche') return { BadgeNotifiche: 'BadgeNotifiche' }
       if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx }
       if (id === './VistaOperativa') return { default: 'VistaOperativa' }
-      if (id.endsWith('.module.css')) return { default: {} }
+      if (id.endsWith('.css')) return { default: {} }
       const candidate = path.resolve(path.dirname(full), id)
       return load(path.relative(__dirname, candidate + (fs.existsSync(candidate + '.tsx') ? '.tsx' : '.ts')))
     } }, { filename: full })
@@ -67,7 +69,7 @@ test('F24 initially excluded from totals, remains open, can explicitly opt in', 
   const m = model(); m.open(); m.new(); m.fill('Tipo', 'F24')
   const checkbox = nodes(m.render()).find(n => n.type === 'input' && n.props.type === 'checkbox'); assert.equal(checkbox.props.checked, false)
   m.complete({ importo: '300' }); assert(text(m.render()).includes('1 voci riepilogative escluse'))
-  m.click('Modifica bozza F24 · 2026-12-01')
+  m.click('Modifica bozza F24 · 01/12/2026')
   nodes(m.render()).find(n => n.type === 'input' && n.props.type === 'checkbox').props.onChange({ target: { checked: true } }); m.submit()
   assert.equal(rows(m.render()).length, 1); assert(!text(m.render()).includes('1 voci riepilogative escluse'))
 })
@@ -78,7 +80,7 @@ test('custom contribution and document reference retained as escaped text, no up
   assert(!nodes(m.render()).some(n => n.type === 'a' || (n.type === 'input' && n.props.type === 'file')))
 })
 test('edit to Pagato removes open total without recording payment or duplicating rows', () => {
-  const m = model(); m.open(); m.new(); m.complete(); m.click('Modifica bozza IVA · 2026-12-01'); m.fill('Stato', 'Pagato')
+  const m = model(); m.open(); m.new(); m.complete(); m.click('Modifica bozza IVA · 01/12/2026'); m.fill('Stato', 'Pagato')
   const confirm = nodes(m.render()).find(n => n.type === 'label' && text(n) === 'Confermo esplicitamente che l’obbligo è chiuso')
   nodes(confirm).find(n => n.type === 'input').props.onChange({ target: { checked: true } }); m.submit()
   assert.equal(rows(m.render()).length, 0)
@@ -154,6 +156,6 @@ test('F24 displays explicit duplicate warning and defaults excluded',()=>{
 test('archive requires separate confirmation with reason and retains revision at dialog opening',async()=>{
   let writes=0,observed;const r={id:'x',tipo:'IVA',periodo:'T4',dataScadenza:'2026-12-01',importoCentesimi:100,stato:'Pagato',nota:'',riferimento:'',includiNeiTotali:true,revisione:'3'}
   const p={righe:[r],pronta:true,occupata:false,errore:'',onRileggi(){},async onSalva(){throw Error('forbidden')},async onArchivia(...args){writes++;observed=args;p.righe=[];p.archiviate=[{...r,archiviataAt:'date'}]}}
-  const m=model(p);m.open();filtroUi(m,'Pagate');m.click('Archivia scadenza IVA · 2026-12-01');assert.equal(writes,0)
+  const m=model(p);m.open();filtroUi(m,'Pagate');m.click('Archivia scadenza IVA · 01/12/2026');assert.equal(writes,0)
   const input=nodes(m.render()).find(n=>n.type==='input'&&n.props.maxLength===2000);input.props.onChange({target:{value:'Conclusa'}});m.submit();await tick();assert.equal(writes,1);assert.deepEqual(observed,['x','Conclusa','3']);assert.equal(rows(m.render()).length,0);filtroUi(m,'Archiviate');assert.equal(rows(m.render()).length,1);assert(text(m.render()).includes('Archiviata — stato conservato'))
 })

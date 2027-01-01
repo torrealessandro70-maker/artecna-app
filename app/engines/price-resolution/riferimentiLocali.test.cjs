@@ -58,10 +58,12 @@ const casi = {
   serramenti: voce('Fornitura e posa serramenti esterni alluminio color legno a taglio termico spessore 64 mm con vetri camera 4/20/4 argon', 'corpo'),
 }
 const trova = v => riferimentiLocaliDaVerificare(v, indice)
-test('demolizione: riferimenti di rimozione pertinenti, non tramezzi nuovi o vetri', () => {
-  const r = trova(casi.demolizione)
-  assert(r.some(c => c.codice === 'SIC24_21.1.5.1'))
-  assert(r.every(c => c.codice !== 'VETRO'))
+test('demolizione: nessun trasferimento da m³ a m² o da una voce che esclude il trasporto', () => {
+  assert.equal(trova(casi.demolizione).length, 0)
+  assert.equal(trova({ ...casi.demolizione, unita_misura: 'm3' }).length, 0)
+  const r = trova(voce(kb[0].descrizione, 'm³'))
+  assert.deepEqual(Array.from(r, c => c.codice), ['SIC24_21.1.5.1'])
+  assert(r.every(c => c.compatibilitaUm === 'compatibile'))
 })
 test('oneri accessori/esclusi non trasformano rinforzi o solai in demolizioni tramezzi o ponteggi', () => {
   const prezzi = [
@@ -75,10 +77,10 @@ test('oneri accessori/esclusi non trasformano rinforzi o solai in demolizioni tr
     assert(!riferimentiLocaliDaVerificare(v, idx).some(c => ['SOLAIO', 'RINFORZO', 'FRCM'].includes(c.codice)))
   }
 })
-test('infissi: c.u. e m² restano incompatibili', () => {
-  const r = trova(casi.infissi).find(c => c.codice === 'SIC24_21.1.16')
-  assert.equal(r.compatibilitaUm, 'incompatibile')
-  assert(r.avvisi.includes('U.M. incompatibile'))
+test('infissi: c.u. e m² restano incompatibili anche con testo identico', () => {
+  assert.equal(trova(casi.infissi).length, 0)
+  assert.equal(trova(voce(kb[1].descrizione, 'c.u.')).length, 0)
+  assert.deepEqual(Array.from(trova(voce(kb[1].descrizione, 'mq')), c => c.codice), ['SIC24_21.1.16'])
 })
 test('impermeabilizzazione: S3.7.9 emerge con similarity bassa senza soglia automatica', () => {
   const r = trova(casi.impermeabilizzazione).find(c => c.codice === 'SIC24_3.7.9')
@@ -91,24 +93,30 @@ test('ponteggio: fonte ARTECNA e Sicilia entrambe presenti, 22,20 €/m² solo i
   assert(r.some(c => c.fonte === 'ARTECNA' && c.prezzo === 22.2))
   assert(r.some(c => c.codice === 'SIC24_26.1.1.1'))
 })
-test('sola posa: avviso esplicito sulla fornitura e nessun candidato vetro', () => {
-  const r = trova(casi.pavimento)
-  assert(r.some(c => c.avvisi.some(a => a.includes('non equivale alla sola posa'))))
-  assert(!r.some(c => c.codice === 'VETRO'))
+test('sola posa: tariffa completa e lastre di vetro escluse, tariffa di posa ammessa', () => {
+  assert.equal(trova(casi.pavimento).length, 0)
+  const posa = ref('ART_POSA', casi.pavimento.descrizione, 'm²', 17, 'ARTECNA')
+  const r = riferimentiLocaliDaVerificare(casi.pavimento, creaIndiceRiferimentiLocali([...kb, posa]))
+  assert.deepEqual(Array.from(r, c => c.codice), ['ART_POSA'])
 })
-test('facciata: componenti distinti da una prestazione completa', () => {
-  assert(trova(casi.facciata).some(c => c.avvisi.some(a => a.startsWith('Prestazione composita'))))
+test('facciata: una rasatura da sola non equivale alla prestazione completa', () => {
+  assert.equal(trova(casi.facciata).length, 0)
+  const completa = ref('ART_FACCIATA', casi.facciata.descrizione, 'm²', 80, 'ARTECNA')
+  const r = riferimentiLocaliDaVerificare(casi.facciata, creaIndiceRiferimentiLocali([...kb, completa]))
+  assert.deepEqual(Array.from(r, c => c.codice), ['ART_FACCIATA'])
+  assert(r[0].avvisi.some(a => a.startsWith('Prestazione composita')))
 })
-test('serramenti: riferimento Sicilia presente, corpo vs m² evidenziato', () => {
-  const r = trova(casi.serramenti).find(c => c.codice === 'SIC24_8.1.5.2')
-  assert(r)
-  assert.equal(r.compatibilitaUm, 'incompatibile')
+test('serramenti: corpo e m² non intercambiabili, riferimento presente a parità di prestazione', () => {
+  assert.equal(trova(casi.serramenti).length, 0)
+  assert.equal(trova(voce(kb[7].descrizione, 'corpo')).length, 0)
+  assert.deepEqual(Array.from(trova(voce(kb[7].descrizione)), c => c.codice), ['SIC24_8.1.5.2'])
 })
 test('nessuna mutazione, applicazione prezzo o cambiamento di esito/subtotale', () => {
   for (const v of Object.values(casi)) {
     const prima = JSON.stringify(v), esito = esitoDiagnosticaVoce(v)
     const r = trova(Object.freeze(v))
-    assert(r.length > 0 && r.length <= 5)
+    assert.equal(r.length, v === casi.ponteggio ? 2 : v === casi.impermeabilizzazione ? 1 : 0)
+    assert(r.every(c => c.compatibilitaUm === 'compatibile'))
     assert.equal(JSON.stringify(v), prima)
     assert.equal(esitoDiagnosticaVoce(v), esito)
     assert.equal(esito, 'unresolved')
@@ -146,14 +154,19 @@ test('fonte non forza il primo posto: Sicilia più pertinente precede ARTECNA', 
 })
 test('U.M. assente non viene rappresentata come compatibilità certa', () => {
   const r = riferimentiLocaliDaVerificare(casi.ponteggio, creaIndiceRiferimentiLocali([ref('X', 'Ponteggio a telaio', null, 1)]))
-  assert.equal(r[0].compatibilitaUm, 'non verificabile')
+  assert.equal(r.length, 0)
 })
 test('render: fonti, prezzi, somiglianza e avvisi, nessun controllo che applica o salva', () => {
   const html = renderToStaticMarkup(React.createElement(Riferimenti, { riferimenti: trova(casi.ponteggio) }))
   for (const testo of ['Riferimenti locali da verificare', 'ARTECNA', 'Regione Sicilia', '22,20', 'Somiglianza testuale', 'nessun prezzo applicato']) assert(html.includes(testo))
   assert(!/<button|<input|<form/.test(html))
   const mismatch = renderToStaticMarkup(React.createElement(Riferimenti, { riferimenti: trova(casi.infissi) }))
-  assert(mismatch.includes('U.M. incompatibile'))
+  assert.equal(mismatch, '')
+  const pregresso = { ...trova(voce(kb[1].descrizione, 'mq'))[0],
+    compatibilitaUm: 'incompatibile', avvisi: ['U.M. incompatibile'] }
+  const conAvviso = renderToStaticMarkup(React.createElement(Riferimenti, { riferimenti: [pregresso] }))
+  assert(conAvviso.includes('U.M. incompatibile'))
+  assert(!/<button|<input|<form/.test(conAvviso))
   assert.equal(renderToStaticMarkup(React.createElement(Riferimenti, { riferimenti: [] })), '')
 })
 test('regressione resolver: riferimenti non alterano le cinque strategie o gli esiti', () => {
@@ -182,15 +195,16 @@ test('revisione reale: lista collegata alla stessa KB, contatori e subtotale inv
   const render = prezzi => renderToStaticMarkup(React.createElement(Panel, { ...props, prezziRiferimento: prezzi }))
   const before = render([]), after = render(kb)
   for (const html of [before, after]) {
-    assert.match(html, /Risolte automaticamente<\/dt><dd[^>]*>1<\/dd>/)
+    assert.match(html, /Prezzi con riferimento<\/dt><dd[^>]*>1<\/dd>/)
     assert.match(html, /Da verificare<\/dt><dd[^>]*>0<\/dd>/)
     assert.match(html, /Non risolte<\/dt><dd[^>]*>2<\/dd>/)
     assert.match(html, /Sub totale preventivo<\/span><span>60.60<\/span>/)
   }
   assert(!before.includes('Riferimenti locali da verificare'))
-  assert.equal((after.match(/Riferimenti locali da verificare/g) || []).length, 2)
-  assert(after.includes('Riferimenti disponibili da verificare: 2 lavorazioni'))
-  assert(after.includes('U.M. incompatibile'))
+  assert.equal((after.match(/Riferimenti locali da verificare/g) || []).length, 1)
+  assert(after.includes('Voci con riferimenti da confrontare in «Analisi prezzo» · 1'))
+  assert(after.includes('SIC24_26.1.1.1') && after.includes('22,20'))
+  assert(!after.includes('SIC24_21.1.16'))
   assert.equal(JSON.stringify(voci), prima)
 })
 
@@ -217,14 +231,19 @@ test('snapshot storico reale: 39 input, 3 risolte/36 no_match invariati e sette 
   })
   assert.equal(risultati.filter(r => r.voce.priceResolution.matched).length, 3)
   assert.equal(risultati.filter(r => esitoDiagnosticaVoce(r.voce) === 'unresolved').length, 36)
-  assert.equal(risultati[0].refs.some(c => /demolizion/i.test(c.descrizione)), true)
-  assert(risultati[1].refs.some(c => /infissi/i.test(c.descrizione) && c.compatibilitaUm === 'incompatibile'))
+  assert(!risultati[0].refs.some(c => c.codice === 'SIC24_21.1.5.1'))
+  assert(risultati.every(({refs}) => refs.every(c => c.compatibilitaUm === 'compatibile')))
+  assert(!risultati[1].refs.some(c => c.codice === 'SIC24_21.1.16'))
   assert(risultati[17].refs.some(c => c.codice === 'SIC24_3.7.9'))
   assert(risultati[32].refs.some(c => c.fonte === 'ARTECNA' && c.prezzo === 22.2))
   assert(risultati[32].refs.some(c => c.codice.startsWith('SIC24_26.1.1.')))
   assert(risultati[19].refs.every(c => !/lastre di vetro/i.test(c.descrizione)))
-  assert(risultati[31].refs.some(c => c.avvisi.some(a => a.startsWith('Prestazione composita'))))
-  assert(risultati[36].refs.some(c => /serramenti/i.test(c.descrizione) && c.compatibilitaUm === 'incompatibile'))
+  const facciata = risultati[31]
+  assert.equal(esitoDiagnosticaVoce(facciata.voce), 'unresolved')
+  assert.equal(facciata.voce.prezzo_unitario, 0)
+  assert.match(facciata.voce.descrizione, /facciat/i)
+  assert(facciata.refs.every(c => c.avvisi.some(a => a.startsWith('Prestazione composita'))))
+  assert(!risultati[36].refs.some(c => c.codice === 'SIC24_8.1.5.2'))
   console.log('Snapshot storico: 39 input, 3 risolte, 36 no_match. Prezzi e totale invariati.')
   for (const n of [1,18,33]) console.log(JSON.stringify({ voce: n, riferimenti: risultati[n - 1].refs.map(c => ({ codice: c.codice, fonte: c.fonte, prezzo: c.prezzo, um: c.unitaMisura, somiglianza: c.somiglianza })) }))
 })

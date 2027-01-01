@@ -1,3 +1,4 @@
+import { cartellaProva, opzioniBrowser, apriDettagli, richiediRiconciliazione } from '../../tests/support/browserLocale.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
@@ -8,7 +9,7 @@ import { openFixture, syntheticXml } from '../../supabase/validators/bluenext-in
 const load = createRequire(import.meta.url), JSZip = load('jszip'), XLSX = load('xlsx')
 const { chromium } = load(process.env.ARTECNA_PLAYWRIGHT_MODULE || 'playwright')
 const { ids } = load('../../supabase/validators/riconciliazione-unificata/fixture.cjs')
-const root = process.cwd(), dir = fs.mkdtempSync(path.join(root, '.run', 'bluenext-zip-regression-'))
+const root = process.cwd(), dir = cartellaProva('bluenext-zip-regression-')
 const hash = b => crypto.createHash('sha256').update(b).digest('hex')
 const baseline = process.env.ARTECNA_ZIP_BASELINE
 fs.writeFileSync(path.join(dir, 'loader.cjs'), `const ts=require('typescript'),cp=require('node:child_process');module.exports=function(s){if(${JSON.stringify(baseline || '')}&&this.resourcePath.endsWith('BluenextIntegrato.tsx'))s=cp.execFileSync('git',['show',${JSON.stringify(baseline || '')}+':app/components/BluenextIntegrato.tsx'],{encoding:'utf8'});return ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText}`)
@@ -48,7 +49,7 @@ try {
     } catch {res.setHeader('Content-Type','application/json');res.end(JSON.stringify({data:null,error:{code:'LOCAL_TEST_ERROR'}}))}
   })
   await new Promise(r=>server.listen(0,'127.0.0.1',r));const port=server.address().port
-  browser=await chromium.launch({channel:'msedge',headless:true,args:['--disable-background-networking']})
+  browser=await chromium.launch({...opzioniBrowser(),headless:true,args:['--disable-background-networking']})
   const archive=new JSZip();for(let i=1;i<=17;i++)archive.file(`invoice-${i}.xml`,syntheticXml(String(i)))
   const zip=await archive.generateAsync({type:'nodebuffer'})
   let original=null, originalDigest=null
@@ -78,7 +79,9 @@ try {
       if(baseline){await page.waitForFunction(()=>!document.querySelector('h2'),null,{timeout:30000});assert(errors.some(x=>x.includes("null (reading 'length')")));break}
       await page.getByRole('heading',{name:'Conferma complessiva',exact:true}).waitFor()
       assert.equal(errors.length,0)
+      await apriDettagli(page, 'Abbinamenti, stato fiscale e operazioni avanzate')
       assert.equal(await page.getByRole('button',{name:/^Prepara riconciliazione/}).count(),0)
+      await richiediRiconciliazione(page)
       assert(await page.getByRole('button',{name:'Conferma operazioni certe',exact:true}).isDisabled())
       await page.getByRole('button',{name:'Salva bozza privata',exact:true}).click();await page.getByText('Bozza privata salvata.',{exact:false}).waitFor()
       await page.reload();await page.getByRole('button',{name:'Analizza archivio Bluenext',exact:true}).click()
@@ -86,6 +89,7 @@ try {
       await page.getByRole('button',{name:`Rimuovi ${name}`,exact:true}).waitFor()
       assert.equal(await page.getByRole('heading',{name:'Conferma complessiva',exact:true}).count(),0)
       await page.getByRole('button',{name:'Analizza XML + Excel',exact:true}).click();await page.getByRole('heading',{name:'Conferma complessiva',exact:true}).waitFor()
+      await richiediRiconciliazione(page)
       assert(await page.getByRole('button',{name:'Conferma operazioni certe',exact:true}).isDisabled())
       checks.push(`${width}: ${name}, nullable summary, preserved draft bytes, reanalysis, no attestation restored`)
     }

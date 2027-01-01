@@ -1,7 +1,9 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test eseguito da Node.js come modulo CommonJS. */
 // M2.3 installer: PostgreSQL 17.6 reale e isolato, nessun accesso remoto.
+const { binPostgres, programma } = require('../../../tests/support/binPostgres.cjs')
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),net=require('node:net');
 const {spawnSync}=require('node:child_process'),{randomUUID,createHash}=require('node:crypto'),{Client}=require('pg');
-const {fixture,A,OP,TOKEN}=require('./fixtureStep3.cjs');
+const {fixture,A,TOKEN}=require('./fixtureStep3.cjs');
 const read=n=>fs.readFileSync(path.resolve(__dirname,'../../../supabase/migrations',n),'utf8');
 const sql=read('20261006_rapportino_materiali_writer.sql');
 const transition=/DO \$installer_prepare\$[\s\S]*?\$installer_restore\$;/;
@@ -24,8 +26,7 @@ test('M2.3 installer: nessun cambiamento dei corpi runtime',()=>{
 });
 
 test('M2.3: installer non-superuser replica Production su PostgreSQL 17.6',async t=>{
- const bin=path.join(os.tmpdir(),'artecna-postgres17-minimal-runtime/pgsql/bin');
- assert(fs.existsSync(path.join(bin,'initdb.exe')),'Runtime PostgreSQL 17.6 richiesto, nessun fallback superuser/18');
+ const bin=binPostgres('17.6');
  const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'artecna-m23-installer-'));
  const ctl=(exe,args)=>{const r=spawnSync(path.join(bin,exe),args,{stdio:'ignore',windowsHide:true,timeout:30000});assert.equal(r.status,0,'Runtime PostgreSQL 17.6 locale');};
  const port=await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',reject);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});
@@ -66,13 +67,13 @@ test('M2.3: installer non-superuser replica Production su PostgreSQL 17.6',async
    assert.equal((await q(c,"SELECT has_table_privilege('artecna_rapportini_rpc','public.rapportino_materiali','SELECT,INSERT,UPDATE,DELETE') p"))[0].p,false);
  };
  try{
-   ctl('initdb.exe',['-D',scratch,'-U','supabase_admin','--auth=trust','--encoding=UTF8','--locale=C']);
-   ctl('pg_ctl.exe',['-D',scratch,'-l',path.join(scratch,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -F`,'-w','start']);started=true;
+   ctl(programma('initdb'),['-D',scratch,'-U','supabase_admin','--auth=trust','--encoding=UTF8','--locale=C']);
+   ctl(programma('pg_ctl'),['-D',scratch,'-l',path.join(scratch,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -c unix_socket_directories= -F`,'-w','start']);started=true;
    supervisor=await connect('supabase_admin');
    assert.equal((await q(supervisor,"SELECT current_setting('server_version') v"))[0].v,'17.6');
    await supervisor.query('CREATE ROLE postgres LOGIN SUPERUSER INHERIT CREATEROLE CREATEDB BYPASSRLS REPLICATION');
    await t.test('senza fix: stesso 42501 SET ROLE Production, rollback completo',()=>laboratory(async({installer})=>{const before=await snapshot(installer);await assert.rejects(()=>installer.query(sql.replace(transition,oldTransition)),e=>e.code==='42501'&&e.message==='must be able to SET ROLE "artecna_rapportini_rpc"');await installer.query('ROLLBACK');await assertRollback(installer,before);}));
-   await t.test('fix installabile: grant provider intatto, nessun SET/INHERIT/CREATE residuo e runtime RPC',()=>laboratory(async({installer,db})=>{
+   await t.test('fix installabile: grant provider intatto, nessun SET/INHERIT/CREATE residuo e runtime RPC',()=>laboratory(async({installer})=>{
      const before=await snapshot(installer);await installer.query(sql);
      assert.deepEqual(await q(installer,memberQuery),before.members);assert.deepEqual(await q(installer,schemaQuery),before.schema);
      const member=(await q(installer,"SELECT grantor::regrole::text grantor,admin_option,inherit_option,set_option FROM pg_auth_members WHERE roleid='artecna_rapportini_rpc'::regrole AND member='postgres'::regrole"))[0];assert.deepEqual(member,{grantor:'supabase_admin',admin_option:true,inherit_option:false,set_option:false});
@@ -102,7 +103,7 @@ test('M2.3: installer non-superuser replica Production su PostgreSQL 17.6',async
    ];
    for(const [name,candidate,message] of cases)await t.test(name+': rollback membership/schema/DDL/ACL',()=>laboratory(async({installer})=>{const before=await snapshot(installer);await assert.rejects(()=>installer.query(candidate),e=>e.code==='P0001'&&e.message===message);await installer.query('ROLLBACK');await assertRollback(installer,before);}));
  }finally{
-   await Promise.allSettled(clients.map(c=>c.end()));if(started)ctl('pg_ctl.exe',['-D',scratch,'-m','immediate','-w','stop']);
+   await Promise.allSettled(clients.map(c=>c.end()));if(started)ctl(programma('pg_ctl'),['-D',scratch,'-m','immediate','-w','stop']);
    const resolved=path.resolve(scratch),root=path.resolve(os.tmpdir())+path.sep;if(!resolved.startsWith(root)||!path.basename(resolved).startsWith('artecna-m23-installer-'))throw Error('Cleanup laboratorio fuori scope');fs.rmSync(resolved,{recursive:true,force:true});
  }
 });

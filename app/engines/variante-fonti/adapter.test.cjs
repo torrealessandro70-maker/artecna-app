@@ -1,3 +1,4 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test eseguito da Node.js come modulo CommonJS. */
 const {test}=require('node:test'),a=require('node:assert/strict'),fs=require('fs'),path=require('path'),ts=require('typescript'),vm=require('vm')
 const {id,digest,image,photo,packet,result}=require('./fixture.cjs')
 require.extensions['.ts']=(m,f)=>m._compile(ts.transpileModule(fs.readFileSync(f,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,esModuleInterop:true}}).outputText,f)
@@ -72,7 +73,21 @@ test('grafo import client: nessun modulo server/provider AI nella UI Fonti visiv
  const root=path.resolve(__dirname,'../../..'),seen=new Set(),options={moduleResolution:ts.ModuleResolutionKind.Bundler,baseUrl:root,paths:{'@/*':['./*']},jsx:ts.JsxEmit.ReactJSX}
  function visit(file){if(seen.has(file))return;seen.add(file);a(!file.includes('.server.'),'Server nel client: '+file)
   const ast=ts.createSourceFile(file,fs.readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true,file.endsWith('tsx')?ts.ScriptKind.TSX:ts.ScriptKind.TS)
-  for(const node of ast.statements){if(ts.isImportDeclaration(node)&&!node.importClause?.isTypeOnly){const spec=node.moduleSpecifier.text;a.notEqual(spec,'openai');a.notEqual(spec,'server-only');if(spec.startsWith('.')||spec.startsWith('@/')){const resolved=ts.resolveModuleName(spec,file,options,ts.sys).resolvedModule;a(resolved,'Import mancante '+spec);if(!resolved.resolvedFileName.endsWith('.d.ts'))visit(resolved.resolvedFileName)}}}
+  for (const node of ast.statements) {
+    if (!ts.isImportDeclaration(node) || node.importClause?.isTypeOnly) continue
+    const spec = node.moduleSpecifier.text
+    a.notEqual(spec, 'openai')
+    a.notEqual(spec, 'server-only')
+    if (!spec.startsWith('.') && !spec.startsWith('@/')) continue
+    if (spec.endsWith('.css')) {
+      const css = spec.startsWith('@/') ? path.resolve(root, spec.slice(2)) : path.resolve(path.dirname(file), spec)
+      a(fs.statSync(css, {throwIfNoEntry:false})?.isFile(), 'Foglio di stile mancante ' + spec)
+      continue
+    }
+    const resolved = ts.resolveModuleName(spec, file, options, ts.sys).resolvedModule
+    a(resolved, 'Import mancante ' + spec)
+    if (!resolved.resolvedFileName.endsWith('.d.ts')) visit(resolved.resolvedFileName)
+  }
  }
  visit(path.join(root,'app/components/VarianteFontiVisivePanel.tsx'));a(seen.size>5)
 })

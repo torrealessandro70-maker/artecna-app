@@ -1,4 +1,6 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test eseguito da Node.js come modulo CommonJS. */
 // PostgreSQL 17 nativo, cluster temporaneo localhost. Nessuna ENV/connessione remota.
+const { binPostgres } = require('../../../tests/support/binPostgres.cjs')
 const { test } = require('node:test')
 const assert = require('node:assert/strict')
 const fs = require('node:fs')
@@ -35,7 +37,7 @@ async function freePort() {
   return port
 }
 test('F3C1: PostgreSQL 17 isolato, cataloghi, rollback e RLS', async t => {
-  const bin = process.env.F3C1_PG_BIN || path.join(os.tmpdir(), 'artecna-postgres17-minimal-runtime', 'pgsql', 'bin')
+  const bin = binPostgres(17, process.env.F3C1_PG_BIN)
   const exe = name => path.join(bin, name + (process.platform === 'win32' ? '.exe' : ''))
   const version = execFileSync(exe('postgres'), ['--version'], { encoding: 'utf8', windowsHide: true })
   assert.match(version, /PostgreSQL\) 17\./, 'Richiesto PostgreSQL 17 reale')
@@ -50,7 +52,7 @@ test('F3C1: PostgreSQL 17 isolato, cataloghi, rollback e RLS', async t => {
   let db
   try {
     run('initdb', ['-D', data, '-U', 'postgres', '-A', 'trust', '--no-locale', '-E', 'UTF8'])
-    run('pg_ctl', ['-D', data, '-l', path.join(root, 'postgres.log'), '-o', `-h 127.0.0.1 -p ${port}`, '-w', 'start'])
+    run('pg_ctl', ['-D', data, '-l', path.join(root, 'postgres.log'), '-o', `-h 127.0.0.1 -p ${port} -c unix_socket_directories=`, '-w', 'start'])
     started = true
     db = new Client({ host: '127.0.0.1', port, user: 'postgres', database: 'postgres' })
     await db.connect()

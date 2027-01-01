@@ -1,3 +1,4 @@
+import { cartellaProva, opzioniBrowser } from '../../tests/support/browserLocale.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
@@ -6,7 +7,7 @@ import crypto from 'node:crypto'
 import { createRequire } from 'node:module'
 import { openFixture, uuid, syntheticXml } from '../../supabase/validators/bluenext-integrato/fixture-autorizzazioni-reali.mjs'
 const load=createRequire(import.meta.url),JSZip=load('jszip'),{chromium}=load(process.env.ARTECNA_PLAYWRIGHT_MODULE||'playwright')
-const dir=fs.mkdtempSync(path.join(process.cwd(),'.run','incassi-semplici-browser-')),checks=[]
+const dir=cartellaProva('incassi-semplici-browser-'),checks=[]
 fs.writeFileSync(path.join(dir,'loader.cjs'),"const ts=require('typescript');module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText")
 fs.writeFileSync(path.join(dir,'stub.ts'),"export const supabase={rpc:()=>{throw Error('No external client')}}")
 fs.writeFileSync(path.join(dir,'harness.tsx'),`import React from'react';import{createRoot}from'react-dom/client';import Bluenext from'../../app/components/BluenextIntegrato';import{analizzaFonti,preparaFile}from'../../app/engines/fatture/bluenextIntegrato';const client={rpc:async(name:string,args:unknown)=>{const r=await fetch('/rpc',{method:'POST',body:JSON.stringify({name,args})});return r.json()}};Object.assign(window,{parser:{analizzaFonti,preparaFile}});createRoot(document.getElementById('root')!).render(<div id="area-lavoro-principale" style={{height:'95vh',overflow:'auto',padding:12}}><Bluenext client={client} cantieri={{'${uuid(3)}':'Cantiere fixture'}} onAggiorna={()=>{}}/></div>);`)
@@ -35,7 +36,7 @@ try{
   const asset=path.join(dir,'public',path.basename(req.url.split('?')[0]));const js=req.url.endsWith('.js')&&fs.existsSync(asset);res.setHeader('Content-Type',js?'application/javascript':'text/html;charset=utf-8');res.end(js?fs.readFileSync(asset):'<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><div id="root"></div><script src="/bundle.js"></script>')
  }catch(e){res.setHeader('Content-Type','application/json');res.end(JSON.stringify({data:null,error:{code:e.code??'LOCAL_TEST_ERROR'}}))}})
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const url='http://127.0.0.1:'+server.address().port
- browser=await chromium.launch({channel:'msedge',headless:true,args:['--disable-background-networking']})
+ browser=await chromium.launch({...opzioniBrowser(),headless:true,args:['--disable-background-networking']})
  for(const width of [1440,390]){
   const context=await browser.newContext({viewport:{width,height:width===390?844:1000},locale:'it-IT',serviceWorkers:'block'});await context.route('**/*',r=>new URL(r.request().url()).origin===url?r.continue():r.abort())
   const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));await page.goto(url)
@@ -50,12 +51,18 @@ try{
   await db.admin.query('DELETE FROM public.fatture_emesse WHERE id=$1',[uuid(6)])
   await db.admin.query('INSERT INTO artecna_contabilita.quote_lorde_clienti(id,incasso_id,fattura_id,importo,autore) VALUES($1,$2,$3,5000,$4)',[uuid(90),uuid(81),uuid(5),uuid(1)])
   const before=(await db.admin.query('SELECT to_jsonb(a) x FROM public.acconti_cantiere a ORDER BY id')).rows
+  const inizio=calls.length
   await page.getByRole('button',{name:'Analizza archivio Bluenext',exact:true}).click()
   await page.locator('input[type=file]').setInputFiles({name:'fatture24.zip',mimeType:'application/zip',buffer:archive});await page.getByRole('button',{name:'Rimuovi fatture24.zip',exact:true}).waitFor()
   await page.getByRole('button',{name:'Analizza XML + Excel',exact:true}).click()
   const table=page.getByRole('region',{name:'Situazione incassi delle fatture'});await table.waitFor();assert.equal(await table.locator('tbody tr').count(),24)
   assert.equal(await page.locator('details[open]').count(),0)
-  const pid=table.locator('tr').filter({has:page.locator('th[scope=row]',{hasText:'15 · 2026'})});assert.match(await pid.innerText(),/8[.]?467,51/)
+  const data15=docs.find(d=>d.documento.numero==='15'&&d.documento.data.startsWith('2026')).documento.data
+  const pid=table.getByRole('row').filter({has:page.getByRole('checkbox',{name:'Includi 15 del '+data15,exact:true})})
+  const intestazione=pid.getByRole('rowheader')
+  assert.equal(await intestazione.locator('time').getAttribute('datetime'),data15)
+  assert.equal(await intestazione.locator('time').innerText(),data15.split('-').reverse().join('/'))
+  assert.match(await intestazione.innerText(),/Storico dichiarato:\s*8[.]?467,51/)
   await table.getByRole('button',{name:'Seleziona come interamente incassate'}).click()
   assert.equal(await table.locator('input[type=checkbox]:checked').count(),23)
   assert.match(await table.innerText(),/Già riconciliata · residuo zero/)
@@ -65,6 +72,9 @@ try{
   await table.getByLabel('Importo parziale 1 del '+date,{exact:true}).fill('100.00')
   for(const [numero,stato]of [['2','non_incassata'],['3','da_verificare']]){const d=docs.find(d=>d.documento.numero===numero&&d.documento.data.startsWith('2026'));await table.getByLabel('Situazione '+numero+' del '+d.documento.data,{exact:true}).selectOption(stato)}
   await page.getByRole('button',{name:'Conferma fatture e incassi dichiarati',exact:true}).click();await page.getByRole('region',{name:'Situazione finanziaria aggiornata'}).waitFor({timeout:20000})
+  const conferme=calls.slice(inizio).filter(c=>c.name==='conferma_bluenext_impresa')
+  assert.equal(conferme.length,1)
+  assert.equal(conferme[0].documenti.length,23)
   const state=(await db.user.query("SELECT public.leggi_incassi_impresa($1,'1900-01-01','2999-12-31') x",[imp])).rows[0].x
   assert.equal(state.pagamenti.length,1);assert.equal(state.fatture.flatMap(f=>f.quote).filter(q=>!q.revocata).length,1)
   assert.equal(state.fatture.filter(f=>f.dichiarazione?.documentata===false).length,23)

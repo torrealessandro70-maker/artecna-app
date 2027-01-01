@@ -1,4 +1,6 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test eseguito da Node.js come modulo CommonJS. */
 // M2.3A: esclusivamente fixture e database isolati, mai Production.
+const { binPostgres, programma } = require('../../../tests/support/binPostgres.cjs')
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),os=require('node:os'),net=require('node:net');
 const {spawnSync}=require('node:child_process'),{createHash,randomUUID}=require('node:crypto');
 const {PGlite}=require('@electric-sql/pglite');
@@ -99,15 +101,14 @@ test('M2.3A: LF/CRLF, fail-closed e rollback completo',async t=>{
 });
 
 test('M2.3A: PostgreSQL reale, stato Variante serializzato e retry concorrenti',async t=>{
- const {Client}=require('pg'),bin=path.join(os.tmpdir(),'artecna-postgres-test-runtime/pgsql/bin');
- assert(fs.existsSync(path.join(bin,'initdb.exe')),'Runtime PostgreSQL locale obbligatorio');
+ const {Client}=require('pg'),bin=binPostgres();
  const scratch=fs.mkdtempSync(path.join(os.tmpdir(),'artecna-m23a-concorrenza-'));
  const ctl=(exe,args)=>{const r=spawnSync(path.join(bin,exe),args,{stdio:'ignore',windowsHide:true,timeout:30000});assert.equal(r.status,0,'Runtime PostgreSQL locale');};
  const port=await new Promise((resolve,reject)=>{const s=net.createServer();s.once('error',reject);s.listen(0,'127.0.0.1',()=>{const p=s.address().port;s.close(()=>resolve(p));});});
  const clients=[];let started=false;
  const connect=async user=>{const c=new Client({host:'127.0.0.1',port,database:'postgres',user,connectionTimeoutMillis:5000});await c.connect();await c.query("SET statement_timeout='10s'");clients.push(c);return c;};
  try{
- ctl('initdb.exe',['-D',scratch,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C']);ctl('pg_ctl.exe',['-D',scratch,'-l',path.join(scratch,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -F`,'-w','start']);started=true;
+ ctl(programma('initdb'),['-D',scratch,'-U','postgres','--auth=trust','--encoding=UTF8','--locale=C']);ctl(programma('pg_ctl'),['-D',scratch,'-l',path.join(scratch,'server.log'),'-o',`-h 127.0.0.1 -p ${port} -c unix_socket_directories= -F`,'-w','start']);started=true;
  const admin=await connect('postgres'),db={exec:s=>admin.query(s),query:(s,p)=>admin.query(s,p)};await setup(db);await db.exec(sql);
  const a=await connect('artecna_rapportini_backend'),b=await connect('artecna_rapportini_backend'),modifier=await connect('postgres');
  const waits=async ids=>{for(let i=0;i<100;i++){const n=(await admin.query("SELECT count(*)::integer n FROM pg_stat_activity WHERE pid=ANY($1::integer[]) AND wait_event_type='Lock'",[ids])).rows[0].n;if(n===ids.length)return;await new Promise(r=>setTimeout(r,20));}assert.fail('Lock conteso non osservato');};
@@ -125,5 +126,5 @@ test('M2.3A: PostgreSQL reale, stato Variante serializzato e retry concorrenti',
  try{await admin.query("SELECT pg_advisory_xact_lock(hashtextextended('portale'||$1||$2,0))",[OP,p.richiesta_id]);pending=Promise.allSettled([write(a,p),write(b,p)]);await waits(ids);}finally{await admin.query('COMMIT');}
  const results=await pending;assert(results.every(r=>r.status==='fulfilled'));assert.deepEqual(results[0].value,results[1].value);assert.equal((await admin.query('SELECT count(*)::integer n FROM artecna_rapportini.richieste WHERE richiesta_id=$1',[p.richiesta_id])).rows[0].n,1);assert.equal((await admin.query('SELECT count(*)::integer n FROM rapportino_prestazioni WHERE rapportino_id=$1',[results[0].value.rapportino_id])).rows[0].n,1);
  });
- }finally{await Promise.allSettled(clients.map(c=>c.end()));if(started)ctl('pg_ctl.exe',['-D',scratch,'-m','immediate','-w','stop']);const resolved=path.resolve(scratch),root=path.resolve(os.tmpdir())+path.sep;if(!resolved.startsWith(root)||!path.basename(resolved).startsWith('artecna-m23a-concorrenza-'))throw Error('Cleanup laboratorio fuori scope');fs.rmSync(resolved,{recursive:true,force:true});}
+ }finally{await Promise.allSettled(clients.map(c=>c.end()));if(started)ctl(programma('pg_ctl'),['-D',scratch,'-m','immediate','-w','stop']);const resolved=path.resolve(scratch),root=path.resolve(os.tmpdir())+path.sep;if(!resolved.startsWith(root)||!path.basename(resolved).startsWith('artecna-m23a-concorrenza-'))throw Error('Cleanup laboratorio fuori scope');fs.rmSync(resolved,{recursive:true,force:true});}
 });

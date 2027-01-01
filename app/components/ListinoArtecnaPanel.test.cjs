@@ -83,8 +83,9 @@ test('ricerca e navigazione mantengono evidenziazione e associazione della card 
  const search=value=>nodes(tree).find(n=>n.props['aria-label']==='Ricerca listino ARTECNA').props.onChange({target:{value}})
  search('ART_3');tree=await m.settle();assert.equal(cards(tree).length,1);assert(text(cards(tree)[0]).includes('ART_3'));assert(nodes(cards(tree)[0]).some(n=>n.type==='mark'))
  search('lavorazione');tree=await m.settle();assert.equal(cards(tree).length,5)
- button(tree,'Risultato successivo').props.onClick();tree=await m.settle();assert.equal(cards(tree)[1].props.style.background,'#eff6ff')
- button(tree,'Risultato precedente').props.onClick();tree=await m.settle();assert.equal(cards(tree)[0].props.style.background,'#eff6ff')
+ button(tree,'Risultato successivo').props.onClick();tree=await m.settle();assert.equal(cards(tree)[1].props.style.background,'var(--ao-soft)')
+ button(tree,'Risultato precedente').props.onClick();tree=await m.settle();assert.equal(cards(tree)[0].props.style.background,'var(--ao-soft)')
+ assert.equal(cards(tree).filter(c=>c.props.style.background==='var(--ao-soft)').length,1)
  search('inesistente');tree=await m.settle();assert.equal(cards(tree).length,0);assert(text(tree).includes('Nessuna voce trovata.'))
 })
 test('azioni Elimina restano associate al proprio ID e richiedono conferma prima di qualunque scrittura',async()=>{
@@ -92,16 +93,31 @@ test('azioni Elimina restano associate al proprio ID e richiedono conferma prima
  for(const c of cards(tree))await assert.rejects(button(c,'Elimina').props.onClick(),/No destructive actions/)
  assert.equal(m.saved(),0)
 })
-test('reader, ricerca, handler, form e importazione sono identici al parent; nessuna modifica prezzi',()=>{
+test('importazione Excel aggiorna il listino una sola volta e comunica il numero salvato', async () => {
+ const m = mount(), tree = await m.settle()
+ const panel = nodes(tree).find(n => typeof n.type === 'function' && n.type.name === 'ImportaPreventivoExcelListinoPanel')
+ assert(panel)
+ assert.equal(panel.props.disabled, false)
+ const letture = () => m.operations.filter(op => op.op === 'range').length
+ const prima = letture()
+ await panel.props.onSaved(3)
+ assert.equal(letture(), prima + 1)
+ assert.equal(m.saved(), 1)
+ assert.match(text(await m.settle()), /3 voci importate nel Listino ARTECNA/)
+})
+test('ricerca, handler e form storici sono conservati con icone, tema e importazione Excel',()=>{
  const base='c831e0c4b75c3f4dbae1372603cee3f50bd87366'
  const previous=execFileSync('git',['show',base+':app/components/ListinoArtecnaPanel.tsx'],{cwd:root,encoding:'utf8'}).replace(/\r\n/g,'\n')
  // Exclude only the new, independent entry; all legacy handlers and form stay byte-for-byte checked.
  const current=fs.readFileSync(file,'utf8').replace(/\r\n/g,'\n')
+   .replace("import { IconaApp } from '../design/IconaApp'\n", '')
+   .replace("background: 'var(--ao-soft)', color: 'var(--ao-muted)'", "background: '#f1f5f9', color: '#475569'")
    .replace(/^import ImportaPreventivoExcelListinoPanel[^\n]*\n/m,'')
    .replace(/    <ImportaPreventivoExcelListinoPanel[\s\S]*?    }\} \/>\n/,'')
  assert.equal(current.slice(0,current.indexOf('  return <section')),previous.slice(0,previous.indexOf('  return <section')).replace('HTMLTableRowElement','HTMLElement'))
  assert.equal(current.slice(current.indexOf('    {proposte &&')),previous.slice(previous.indexOf('    {proposte &&')))
  const handlers=source=>{const ast=ts.createSourceFile('ui.tsx',source,ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX),result=[];function visit(n){if(ts.isJsxAttribute(n)&&/^on[A-Z]/.test(n.name.text))result.push(n.getText(ast).replace(/\s+/g,' '));ts.forEachChild(n,visit)}visit(ast);return result.sort()}
  assert.deepEqual(handlers(current),handlers(previous))
- for(const f of ['app/utils/ricercaPrezzari.ts','app/engines/price-import/listino-manuale.ts','app/components/PrezzarioSic24Panel.tsx'])assert.equal(fs.readFileSync(path.join(root,f),'utf8').replace(/\r\n/g,'\n'),execFileSync('git',['show',base+':'+f],{cwd:root,encoding:'utf8'}).replace(/\r\n/g,'\n'))
+ require('./verificaPannelliFixture.cjs').verificaPannello('PrezzarioSic24Panel.tsx')
+ for(const f of ['app/utils/ricercaPrezzari.ts','app/engines/price-import/listino-manuale.ts'])assert.equal(fs.readFileSync(path.join(root,f),'utf8').replace(/\r\n/g,'\n'),execFileSync('git',['show',base+':'+f],{cwd:root,encoding:'utf8'}).replace(/\r\n/g,'\n'))
 })

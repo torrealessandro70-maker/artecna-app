@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline navigation harness, no real services. */
+require('../engines/preventivo-generation/supporto-tsx.cjs')
 const { test } = require('node:test'), assert = require('node:assert/strict')
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript'), cp = require('node:child_process')
 const read = name => fs.readFileSync(path.join(__dirname, name), 'utf8')
@@ -6,7 +7,7 @@ const compile = s => ts.transpileModule(s, { compilerOptions: { module: ts.Modul
 const jsx = (type, props) => ({ type, props })
 const nodes = x => x == null ? [] : Array.isArray(x) ? x.flatMap(nodes) : typeof x === 'object' ? [x, ...nodes(x.props?.children)] : []
 const text = x => x == null ? '' : Array.isArray(x) ? x.map(text).join('') : typeof x === 'object' ? text(x.props?.children) : String(x)
-const button = (t, name) => nodes(t).find(n => n.type === 'button' && text(n) === name)
+const button = (t, name) => nodes(t).find(n => n.type === 'button' && text(n).trim() === name)
 const child = (t, name) => nodes(t).find(n => n.type === './' + name)
 function mount(name, props = {}, extra = {}) {
   const slots = []; let cursor = 0
@@ -17,6 +18,7 @@ function mount(name, props = {}, extra = {}) {
   }
   const exports = {}
   vm.runInNewContext(compile(read(name)), { exports, ...extra, localStorage: { getItem: () => null, setItem() {} }, require(id) {
+    if (id === '../engines/document-parser/controllo-computo') return require(id)
     if (id === 'react') return react
     if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx }
     if (id === 'react-dom') return { flushSync: fn => fn(), createPortal: (content, target) => ({ target, content }) }
@@ -62,15 +64,15 @@ test('Sopralluogo: ingresso isola il focus, ritorno stesso record/tab e contesto
   focus.props.onChiudi(); t = m.render(); focus = child(t, 'AnalisiDocumentoFocus')
   assert.equal(focus.props.aperta, false); assert.equal(t.props.style.display, 'flex')
   assert.equal(button(t, 'Documenti').props['aria-current'], 'page'); assert.equal(m.props.sopralluogoAperto.id, 'prova-id')
-  assert.strictEqual(button(t, '← Torna al cantiere').props.onClick, m.ritorno)
+  assert.strictEqual(button(t, 'Torna al cantiere').props.onClick, m.ritorno)
 })
 
 test('Sopralluogo: upload, destinazione, azioni e callback Genera identici prima/dopo ingresso', () => {
-  const m = sopralluogo(), before = m.render(), original = button(before, '💰 Genera preventivo da documento').props.onClick
+  const m = sopralluogo(), before = m.render(), original = button(before, 'Genera preventivo da documento').props.onClick
   button(before, 'Analizza documento').props.onClick(); const t = m.render(), intelligence = child(t, 'DocumentIntelligencePanel')
   assert.strictEqual(intelligence.props.caricaFileAnalisiDocumento, m.doc.caricaFileAnalisiDocumento)
   assert.strictEqual(intelligence.props.onDocumentAction, m.doc.onDocumentAction)
-  assert.equal(button(t, '💰 Genera preventivo da documento').props.onClick.toString(), original.toString())
+  assert.equal(button(t, 'Genera preventivo da documento').props.onClick.toString(), original.toString())
 })
 
 test('Sopralluogo: ritorno occupato durante analisi, stesso progresso ricevuto', () => {

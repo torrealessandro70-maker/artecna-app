@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Shared offline React controller harness, injected archive only. */
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
+require('../engines/preventivo-generation/supporto-tsx.cjs')
 function engine(file) {
   const exports = {}
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText, { exports, require: name => engine(path.resolve(path.dirname(file), name + '.ts')) })
@@ -16,6 +17,8 @@ function controller(archivio) {
   const exports = {}
   vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(__dirname, 'ScadenziarioPersistentePanel.tsx'), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2020 } }).outputText, { exports, Error, require(name) {
     if (name === 'react') return react
+    if (name === '../design-system/AggiornamentoEconomia') return { useAggiornamento: () => null }
+    if (name === '../design-system/lettureEconomia') return require(name)
     if (name === 'react/jsx-runtime') return { jsx: (type, props) => ({ type, props }) }
     if (name === './ScadenziarioFiscalePanel') return { default: 'Panel' }
     if (name.endsWith('/scadenziarioPersistenza')) return { creaArchivioScadenziario() { throw Error('Real client forbidden') } }

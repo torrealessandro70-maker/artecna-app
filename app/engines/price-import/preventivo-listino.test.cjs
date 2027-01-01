@@ -1,8 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline binary Excel fixtures and mocked database. */
 const { test } = require('node:test'), assert = require('node:assert/strict')
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript'), XLSX = require('xlsx')
-const { execFileSync } = require('node:child_process')
-const root = path.resolve(__dirname, '../../..')
+const { verificaProduzione } = require('../document-parser/perimetro-produzione.cjs')
 function load(file, cache = new Map()) {
   if (cache.has(file)) return cache.get(file)
   const exports = {}; cache.set(file, exports)
@@ -148,7 +147,7 @@ test('legacy ARTECNA binary fixture stays accepted, normal quotation remains rej
   const valid = old.leggiFileArtecna('artecna.xlsx', await file(wb).arrayBuffer()); assert.equal(valid[0].errori.length, 0)
   const rejected = old.leggiFileArtecna('preventivo.xlsx', await file(workbook({ Opere: [headers, values] })).arrayBuffer()); assert(rejected.some(r => r.errori.length))
 })
-test('existing parsers, Listino writer/reader, ARTECNA import and SIC24 have no changes against Production', () => {
+test('Listino, importazione ARTECNA, SIC24 e parser invariati salvo il riconoscimento del modello neutro', () => {
   for (const p of ['app/engines/document-parser/excel.ts', 'app/engines/document-parser/header-detector.ts', 'app/engines/price-import/listino-manuale.ts', 'app/engines/price-import/file-listino.ts', 'app/components/ImportaFileArtecnaPanel.tsx', 'app/components/PrezzarioSic24Panel.tsx'])
-    assert.equal(fs.readFileSync(path.join(root, p), 'utf8').replace(/\r\n/g, '\n'), execFileSync('git', ['show', 'a4571c6b1331f4c993a43ab15d08f4d7919acbba:' + p], { cwd: root, encoding: 'utf8' }).replace(/\r\n/g, '\n'), p)
+    verificaProduzione(p)
 })

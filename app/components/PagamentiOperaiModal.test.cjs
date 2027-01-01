@@ -28,6 +28,9 @@ function mount(save = async () => true) {
   vm.runInNewContext(compile(source), { exports, alert() {}, require(id) {
     if (id === 'react') return react
     if (id === 'react/jsx-runtime') return { jsx, jsxs: jsx }
+    if (id === '../design/IconaApp') return { IconaApp: 'svg' }
+    if (id === '../design/final/DateLabel') return { default: 'time' }
+    if (id === './DettaglioResiduiOperaio') return { default: 'DettaglioResiduiOperaio' }
     throw Error('Unexpected dependency: ' + id)
   } })
   const props = {
@@ -192,17 +195,25 @@ test('each worker has its own closed Dettagli with costs and history, without a 
   assert(!visibleText(tree).includes('Costi maturati per cantiere:'))
   assert(!visibleText(tree).includes('Storico pagamenti:'))
 })
-test('published modal, form, preparation, saving and every monetary calculation are unchanged', () => {
-  const cp = require('node:child_process')
-  const baseline = cp.execFileSync('git', ['show', '3eec733f09966b84ab3ddc580434c845b9c8e161:app/components/PagamentiOperaiPanel.tsx'], { encoding: 'utf8' }).replace(/\r/g, '')
+test('published payment logic and calculations are unchanged, with the primary action marker on submit', () => {
+  // Impronte della versione pubblicata 3eec733f09966b84ab3ddc580434c845b9c8e161.
+  // Il controllo resta eseguibile anche in una copia senza la cronologia Git.
+  const hash = value => require('node:crypto').createHash('sha256').update(value).digest('hex')
   const current = source.replace(/\r/g, '')
   const dialog = s => s.slice(s.indexOf('<dialog '), s.indexOf('</dialog>') + '</dialog>'.length)
-  assert.equal(dialog(current), dialog(baseline))
+  assert.equal(hash(dialog(current)), '03988a159aa106893452862f0e13bb543535399a5b5c27d7e1622acc40b56d0f')
   function expressions(s) {
     const out = {}, ast = ts.createSourceFile('panel.tsx', s, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
     const names = new Set(['apriPagamento', 'salvaDalForm', 'formPagamento', 'timbratureOperaioPeriodo', 'costoMaturato', 'totaleOrePeriodo', 'pagamentiOperaioPeriodo', 'pagato', 'residuo', 'timbratureOperaioCantiere', 'costoCantiere', 'oreCantiere'])
     function visit(n) { if (ts.isVariableDeclaration(n) && names.has(n.name.getText(ast))) out[n.name.getText(ast)] = n.initializer.getText(ast); ts.forEachChild(n, visit) }
     visit(ast); return out
   }
-  assert.deepEqual(expressions(current), expressions(baseline))
+  const logic = expressions(current)
+  assert.equal(Object.keys(logic).length, 12)
+  // L'unica differenza ammessa è il marcatore grafico sul pulsante di invio.
+  const primary = '<button data-visual-action="primary" type="submit" style={buttonPrimary}>'
+  assert(logic.formPagamento.includes(primary))
+  logic.formPagamento = logic.formPagamento.replace(primary, '<button type="submit" style={buttonPrimary}>')
+  const ordered = Object.keys(logic).sort().map(key => [key, logic[key]])
+  assert.equal(hash(JSON.stringify(ordered)), '3e0e92abcc5ee6cca6fe833ecfea3e1afcc73fba9b0235b6ecaf3df6f2e8099b')
 })

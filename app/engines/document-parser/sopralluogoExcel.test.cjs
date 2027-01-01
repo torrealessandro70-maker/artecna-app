@@ -110,8 +110,8 @@ test('H: header parziale e zero voci sono diagnosticati, righe non perse dal par
   const doc = await parseExcelDocument(fileFor([['U.M.', 'Quantità', 'Titolo ignoto'], ['mq', 2, 'Lavorazione']]))
   assert.equal(doc.rows.length, 1)
   assert.equal(doc.rows[0].rowType, 'altro')
-  assert(doc.warnings.some((w) => w.includes('parzialmente') && w.includes('Descrizione')))
-  assert(doc.warnings.some((w) => w.includes('nessuna lavorazione')))
+  assert(doc.warnings.some((w) => w.includes('Colonne mancanti o non riconosciute') && w.includes('Descrizione')))
+  assert(doc.warnings.some((w) => /nessuna lavorazione/i.test(w)))
 })
 test('header assente: warning visibile e compatibilità marcatori legacy', async () => {
   const doc = await parseExcelDocument(fileFor([['Testo non strutturato', 'VOCE'], ['Misura', 'MISURA']]))
@@ -175,7 +175,9 @@ test('integrazione handler reale con Storage simulato: 39 voci, mapping e import
   const sandbox = {
     console: quiet, Date, Number, Math, analisiPreventivoRef: {}, cantiereSelezionatoDaId: { id: 'fixture' }, cantiereScheda: 'Fixture',
     supabase: { storage: { from: () => ({ upload: async () => { uploads++; return {} }, getPublicUrl: () => ({ data: { publicUrl: 'fixture' } }) }) } },
-    parseExcelDocument, creaVoceAnalizzataExcel, totaleVoceAnalizzata, prezziarioSicilia: [], matchDocumentRowPrice: () => ({}),
+    scegliFogli: load(path.join(__dirname, 'excel.ts')).elencoFogliExcel,
+    fogliRipetuti: load(path.join(__dirname, 'controllo-computo.ts')).fogliRipetuti,
+    parseExcelDocument, creaVoceAnalizzataExcel, totaleVoceAnalizzata,
     buildDocumentProfileFromText: () => ({}), buildDocumentInsights: () => ({}),
     alert: (message) => alerts.push(message),
   }
@@ -183,7 +185,7 @@ test('integrazione handler reale con Storage simulato: 39 voci, mapping e import
   vm.createContext(sandbox)
   vm.runInContext(ts.transpileModule(body + '\nglobalThis.run = analizzaDocumentoCantiere', { compilerOptions: { target: ts.ScriptTarget.ES2022 } }).outputText, sandbox)
   const file = fileFor([[...headers, 'Prezzo unitario €', 'Totale €'], ...Array.from({ length: 39 }, (_, i) => [i + 1, '2.2.1.1', `Lavorazione ${i + 1}`, '', 'mq', 2, '', 1, 10, 25])])
-  await sandbox.run({ target: { files: [file] } })
+  await sandbox.run(file, '')
   assert.equal(uploads, 1)
   assert.equal(alerts.length, 0)
   assert.equal(result.VociAnalizzate.length, 39)
@@ -214,7 +216,12 @@ function propsSuperficie(surface, state) {
   visit(ast)
   assert(literal, `Props ${surface} presenti`)
   const sandbox = { progressoAnalisiDocumento: null, analisiInCorso: false, ...state, caricaFileAnalisiDocumento() {}, gestisciAzioneDocumento() {}, inputStyle: {} }
-  vm.runInNewContext(`globalThis.result = (${literal.getText(ast)})`, sandbox)
+  Object.assign(sandbox, {analisiDiQuestoSopralluogo: true, onConfermaVoce() {},
+    controlloRichiesto: load(path.join(__dirname, 'controllo-computo.ts')).controlloRichiesto})
+  const js = ts.transpileModule(`globalThis.result = (${literal.getText(ast)})`, {
+    compilerOptions: { target: ts.ScriptTarget.ES2022 },
+  }).outputText
+  vm.runInNewContext(js, sandbox)
   return sandbox.result
 }
 const resultJsx = { 'react/jsx-runtime': { jsx, jsxs: jsx, Fragment: 'fragment' } }
@@ -257,7 +264,7 @@ for (const surface of ['cantiere', 'sopralluogo']) {
     const tree = risultato({ ...props, mostraUpload: surface !== 'cantiere' })
     assert(text(tree).includes('Voci analizzate: 39'))
     assert(text(tree).includes((785).toLocaleString('it-IT', { style: 'currency', currency: 'EUR' })))
-    assert(nodes(tree).some((n) => n.props.role === 'status' && text(n).includes('nessuna lavorazione')))
+    assert(nodes(tree).some((n) => n.props.role === 'status' && /nessuna lavorazione/i.test(text(n))))
     assert(text(tree).includes('ARTECNA ha capito questo documento'))
     assert(text(tree).includes('Destinazione suggerita:'))
     assert(text(tree).includes('Preventivo AI'))
@@ -274,16 +281,14 @@ for (const surface of ['cantiere', 'sopralluogo']) {
   })
 }
 test('parser/mapping 39/39, PDF/OCR, handler e azioni archiviazione invariati rispetto al commit approvato', () => {
-  const { execFileSync } = require('node:child_process')
-  const root = path.resolve(app, '..')
-  const baseline = (file) => execFileSync('git', ['show', `1de1287cb1d85b91d78de7f2261cb89b74533f36:${file}`], { cwd: root, encoding: 'utf8' }).replace(/\r\n/g, '\n')
+  const { pubblicata, verificaProduzione } = require('./perimetro-produzione.cjs')
   for (const file of [ 'app/engines/document-parser/header-detector.ts',
      'app/engines/document-intelligence/pdf-ocr.ts',
     'app/engines/document-intelligence/pdf-reader.ts', 'app/components/DocumentiCantierePanel.tsx']) {
-    assert.equal(fs.readFileSync(path.join(root, file), 'utf8').replace(/\r\n/g, '\n'), baseline(file), file)
+    verificaProduzione(file)
   }
   const current = ts.createSourceFile('page.tsx', fs.readFileSync(path.join(app, 'page.tsx'), 'utf8'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
-  const previous = ts.createSourceFile('page.tsx', baseline('app/page.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
+  const previous = ts.createSourceFile('page.tsx', pubblicata('app/page.tsx'), ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX)
   const declaration = (ast, name) => {
     let found
     const visit = (node) => { if (ts.isVariableDeclaration(node) && node.name.getText(ast) === name) found = node.getText(ast).replace(/\r\n/g, '\n'); ts.forEachChild(node, visit) }
@@ -293,12 +298,6 @@ test('parser/mapping 39/39, PDF/OCR, handler e azioni archiviazione invariati ri
   }
   for (const name of ['leggiPdfTesto', 'leggiTestoDaImmagine', 'analizzaDocumentoCantiere',
     'archiviaPreventivoAnalizzato', 'strutturaPreventivoEsistente']) {
-    // Only retain the original XLSX row as AI context; extraction/parsing and all
-    // PDF/OCR/archive instructions must remain byte-identical to the approved flow.
-    const senzaContestoRiga = text => text.replace(
-      'return { ...creaVoceAnalizzataExcel(row, match.prezzoUnitario), testoOrigine: row.rawText }',
-      'return creaVoceAnalizzataExcel(row, match.prezzoUnitario)',
-    )
-    assert.equal(senzaContestoRiga(declaration(current, name)), declaration(previous, name), name)
+    assert.equal(declaration(current, name), declaration(previous, name), name)
   }
 })

@@ -1,6 +1,15 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Portale locale con rete simulata in CommonJS. */
 const {test}=require('node:test')
 const assert=require('node:assert/strict')
 const fs=require('node:fs'),vm=require('node:vm'),ts=require('typescript')
+const path=require('node:path')
+const compilati=new Map()
+function compile(file){
+  if(!compilati.has(file))compilati.set(file,ts.transpileModule(fs.readFileSync(file,'utf8'),{
+    compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX,target:ts.ScriptTarget.ES2022},
+  }).outputText)
+  return compilati.get(file)
+}
 const SITEV1='aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',OTHERV1='eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee',WORKERV1='bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',REPORTV1='dddddddd-dddd-4ddd-8ddd-dddddddddddd'
 const flush=()=>new Promise(resolve=>setImmediate(resolve))
 const reply=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}})
@@ -9,42 +18,46 @@ const present=data=>({data,presente:true,versione_prestazioni:0,rapportino:{id:'
 const structured=data=>({data,presente:true,versione_prestazioni:1,rapportino:{id:REPORTV1,data},timbrature:[],
   strutturato:{versione_contratto:1,rapportino_id:REPORTV1,revisione:7,cantiere_id:SITEV1,data,documento:{note:'Lavori',materiali:'',quantita_materiali:''},prestazioni:[]}})
 function harness(transport,timers={setTimeout,clearTimeout}) {
-  const hooks=[],calls=[];let index=0,uuidCount=0
+  const hooks=[],calls=[],modules=new Map(),effects=[];let index=0,uuidCount=0
   const uuidCalls=()=>uuidCount
-  const react={useState(initial){const i=index++;if(!(i in hooks))hooks[i]=initial;return[hooks[i],value=>{hooks[i]=typeof value==='function'?value(hooks[i]):value}]},
-    useRef(initial){const i=index++;if(!(i in hooks))hooks[i]={current:initial};return hooks[i]}}
+  const react={useState(initial){const i=index++;if(!(i in hooks))hooks[i]=typeof initial==='function'?initial():initial;return[hooks[i],value=>{hooks[i]=typeof value==='function'?value(hooks[i]):value}]},
+    useRef(initial){const i=index++;if(!(i in hooks))hooks[i]={current:initial};return hooks[i]},
+    useEffect(fn,deps){
+      const i=index++
+      if(!hooks[i]||deps.some((v,j)=>!Object.is(v,hooks[i][j])))effects.push(fn)
+      hooks[i]=deps
+    }}
   const jsx=(type,props)=>({type,props})
-  const exports={}
-  const source=fs.readFileSync(__dirname+'/page.tsx','utf8')
   const legacyCache=new Map();
   const toV2=d=>({...d,versione_contratto:2,documento:{note:d.documento.note},versione_materiali:1,materiali:[],riepilogo_materiali:{totale_materiali_valorizzati:'0.00',numero_materiali_da_valorizzare:0,valorizzazione_completa:true}});
-  const sandbox = {exports,console,AbortController,setTimeout:timers.setTimeout,clearTimeout:timers.clearTimeout,crypto:{randomUUID:()=> '99999999-9999-4999-8999-'+String(++uuidCount).padStart(12,'0')},fetch:async(url,options)=>{const body=JSON.parse(options.body);calls.push({url,body,corpo:options.body});if(url.endsWith('/salva'))legacyCache.clear();let response = body.rapportinoId && legacyCache.has(body.rapportinoId) && body.versione_lettura === undefined ? reply({...legacyCache.get(body.rapportinoId),rapportino:{...legacyCache.get(body.rapportinoId).rapportino,id:REPORTV1}}) : await transport(url,body,options); if (!response.ok) return response;const data=await response.json();if(body.versione_lettura===2 && data.versione_lettura===undefined){const base={versione_lettura:2,cantiere_id:body.cantiereId,data:data.data,presente:data.presente,versione_prestazioni:data.versione_prestazioni,rapportino_id:data.rapportino?.id||null,dettaglio:null};if(data.versione_prestazioni===0){legacyCache.set(REPORTV1,data);base.rapportino_id=REPORTV1;}if(data.versione_prestazioni===1){base.dettaglio={...toV2(data.strutturato),versione_materiali:0,documento_legacy_materiali:{materiali:data.strutturato.documento.materiali||'',quantita_materiali:data.strutturato.documento.quantita_materiali||''}};}return reply(base);}if(body.versione_contratto===2 && data.versione_contratto===1)return reply(toV2(data));return reply(data);},require:name=>{
-      if(name.startsWith('../engines/rapportini/'))return loadModule(require('node:path').resolve(__dirname,name)+'.ts');
-      if(name.includes('useCoordinatoreRapportinoV1'))return loadModule(__dirname+'/../engines/rapportini/useCoordinatoreRapportinoV1.ts')
-      if(name.includes('trasportoMobileRapportinoV1'))return loadModule(__dirname+'/trasportoMobileRapportinoV1.ts')
+  const sandbox = {console,AbortController,setTimeout:timers.setTimeout,clearTimeout:timers.clearTimeout,crypto:{randomUUID:()=> '99999999-9999-4999-8999-'+String(++uuidCount).padStart(12,'0')},fetch:async(url,options)=>{const body=JSON.parse(options.body);calls.push({url,body,corpo:options.body});if(url.endsWith('/salva'))legacyCache.clear();let response = body.rapportinoId && legacyCache.has(body.rapportinoId) && body.versione_lettura === undefined ? reply({...legacyCache.get(body.rapportinoId),rapportino:{...legacyCache.get(body.rapportinoId).rapportino,id:REPORTV1}}) : await transport(url,body,options); if (!response.ok) return response;const data=await response.json();if(body.versione_lettura===2 && data.versione_lettura===undefined){const base={versione_lettura:2,cantiere_id:body.cantiereId,data:data.data,presente:data.presente,versione_prestazioni:data.versione_prestazioni,rapportino_id:data.rapportino?.id||null,dettaglio:null};if(data.versione_prestazioni===0){legacyCache.set(REPORTV1,data);base.rapportino_id=REPORTV1;}if(data.versione_prestazioni===1){base.dettaglio={...toV2(data.strutturato),versione_materiali:0,documento_legacy_materiali:{materiali:data.strutturato.documento.materiali||'',quantita_materiali:data.strutturato.documento.quantita_materiali||''}};}return reply(base);}if(body.versione_contratto===2 && data.versione_contratto===1)return reply(toV2(data));return reply(data);},require:(name,dir)=>{
       if(name==='react')return react
       if(name==='react/jsx-runtime')return{jsx,jsxs:jsx}
-      if(name.includes('RapportinoPrestazioniEditorV1'))return{default:'RapportinoPrestazioniEditorV1'}
-      if(name.includes('salvataggioBozzaV1')) { const e={};const load=(file,r)=>{const out={};new Function('exports','require',ts.transpileModule(fs.readFileSync(__dirname+'/../engines/rapportini/'+file+'.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(out,r);return out};return load('salvataggioBozzaV1',n=>n.includes('validaLetturaPortale')?load('validaLetturaPortale',()=>({})):load('bozzaRapportinoV1',()=>({calcolaOreNetteTimbratura:()=>5}))) }
-      if(name.includes('variantiBozzaV1')) { const e={};new Function('exports','require',ts.transpileModule(fs.readFileSync(__dirname+'/../engines/rapportini/variantiBozzaV1.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(e,()=>({}));return e }
-      if(name.includes('bozzaRapportinoV1')) { const e={};new Function('exports','require',ts.transpileModule(fs.readFileSync(__dirname+'/../engines/rapportini/bozzaRapportinoV1.ts','utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(e,()=>({calcolaOreNetteTimbratura:()=>5}));return e }
-      if(name.includes('RapportinoForm'))return{default:'RapportinoForm'}
-      if(name.includes('RapportinoOperaiEditor'))return{default:'RapportinoOperaiEditor'}
-      if(name.includes('rapportinoOperai'))return{preparaOperaiRapportino:x=>x.map(row=>({...row,ore:5}))}
-      return{}
+      if(name.endsWith('/RapportinoPrestazioniEditorV1'))return{default:'RapportinoPrestazioniEditorV1'}
+      if(name.endsWith('/RapportinoForm'))return{default:'RapportinoForm'}
+      if(name.endsWith('/RapportinoOperaiEditor'))return{default:'RapportinoOperaiEditor'}
+      if(name.endsWith('/FotoRapportinoMobileV1'))return{default:'FotoRapportinoMobileV1'}
+      if(name.endsWith('/BrandLogo'))return{default:'BrandLogo'}
+      if(name.endsWith('/IconaApp'))return{IconaApp:'svg'}
+      if(name.endsWith('/rapportinoOperai'))return{preparaOperaiRapportino:x=>x.map(row=>({...row,ore:5}))}
+      if(!name.startsWith('.'))throw Error('Import inatteso '+name)
+      const base=path.resolve(dir,name)
+      return loadModule(base+(fs.existsSync(base+'.ts')?'.ts':'.tsx'))
     }}
   function loadModule(file) {
-    const context={...sandbox,exports:{},require:name=>name.startsWith('.')?loadModule(require('node:path').resolve(require('node:path').dirname(file),name)+'.ts'):sandbox.require(name)}
-    vm.runInNewContext(ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,context)
+    if(modules.has(file))return modules.get(file)
+    const context={...sandbox,exports:{},require:name=>sandbox.require(name,path.dirname(file))}
+    modules.set(file,context.exports)
+    vm.runInNewContext(compile(file),context,{filename:file})
     return context.exports
   }
-  vm.runInNewContext(ts.transpileModule(source,{compilerOptions:{module:ts.ModuleKind.CommonJS,jsx:ts.JsxEmit.ReactJSX}}).outputText,sandbox)
+  const Page=loadModule(path.join(__dirname,'page.tsx')).default
   function nodes(node,result=[]) {
     if(Array.isArray(node))node.forEach(x=>nodes(x,result))
-    else if(node&&typeof node==='object'&&node.props){result.push(node);nodes(node.props.children,result)}
+    else if(node&&typeof node==='object'&&node.props){result.push(node);nodes(typeof node.type==='function'?node.type(node.props):node.props.children,result)}
     return result
   }
-  const all=()=>{index=0;return nodes(exports.default())}
+  const all=()=>{index=0;const result=nodes(Page());while(effects.length)effects.shift()();return result}
   const find=predicate=>{const n=all().find(predicate);assert(n,'Elemento UI mancante');return n}
   const text=()=>all().flatMap(x=>typeof x.props.children==='string'?[x.props.children]:[]).join('\n')
   const click=label=>find(x=>x.type==='button'&&x.props.children===label).props.onClick()
@@ -67,7 +80,7 @@ test('M2.6 Mobile reale: lettura V2, baseline materiali/tombstone, cambio data c
 test('M2.6 Mobile: modifica materiale invalida intento, doppio submit/retry invariati, writer2 e rilettura autorevole',async()=>{
  const cache=new Map(),load=file=>{file=require('node:path').resolve(__dirname,file);if(cache.has(file))return cache.get(file);const e={};cache.set(file,e);new Function('exports','require',ts.transpileModule(fs.readFileSync(file,'utf8'),{compilerOptions:{module:ts.ModuleKind.CommonJS}}).outputText)(e,n=>load(require('node:path').resolve(require('node:path').dirname(file),n)+'.ts'));return e},m=load('../engines/rapportini/materialiBozzaV1.ts')
  let state=statoMaterialiV2('2026-09-30'),attempt=0
- const h=harness((url,body)=>{if(url.endsWith('/accesso'))return loginV1();if(url.endsWith('/varianti'))return reply({varianti:variantRows});if(!url.endsWith('/strutturato'))return reply(state);if(++attempt<3)return reply({},503);state={...state,dettaglio:{...state.dettaglio,revisione:8,materiali:state.dettaglio.materiali.map(r=>r.rimossa_at?r:{...r,...body.materiali.aggiornate[0],revisione:2})}};const {documento_legacy_materiali,...result}=state.dettaglio;return reply(result)})
+ const h=harness((url,body)=>{if(url.endsWith('/accesso'))return loginV1();if(url.endsWith('/varianti'))return reply({varianti:variantRows});if(!url.endsWith('/strutturato'))return reply(state);if(++attempt<3)return reply({},503);state={...state,dettaglio:{...state.dettaglio,revisione:8,materiali:state.dettaglio.materiali.map(r=>r.rimossa_at?r:{...r,...body.materiali.aggiornate[0],revisione:2})}};const result={...state.dettaglio};delete result.documento_legacy_materiali;return reply(result)})
  await openExistingV1(h);editorV1(h).onChange(m.modificaMaterialeBozza(editorV1(h).bozza,'88888888-8888-4888-8888-888888888888',{quantita:'3,5'}));editorV1(h).onSalva();editorV1(h).onSalva();await flush();assert.equal(writesV1(h).length,1);editorV1(h).onRetry();await flush();assert.equal(writesV1(h)[0].corpo,writesV1(h)[1].corpo)
  editorV1(h).onChange(m.modificaMaterialeBozza(editorV1(h).bozza,'88888888-8888-4888-8888-888888888888',{quantita:'4'}));editorV1(h).onSalva();await flush();assert.notEqual(writesV1(h)[1].body.richiesta_id,writesV1(h)[2].body.richiesta_id);const p=writesV1(h)[2].body;assert.equal(p.versione_contratto,2);assert.deepEqual(p.documento,{note:'Lavori'});assert.equal(p.materiali.aggiornate[0].quantita,'4.000000');assert.equal(p.materiali.aggiornate[0].costo_unitario,null)
  h.click('Apri / Modifica');await flush();assert.equal(editorV1(h).bozza.revisione_attesa,8);assert.equal(editorV1(h).bozza.materialiStrutturati.righe[0].quantita,'4.000000');assert.deepEqual(JSON.parse(JSON.stringify(m.deltaMaterialiBozza(editorV1(h).bozza))),{nuove:[],aggiornate:[],rimosse:[]})
@@ -291,10 +304,25 @@ test('V1 crea con payload esatto, stesso operaio/modi diversi, risultato autorev
   assert.equal(h.stato().rapportinoId,REPORTV1);assert.equal(h.stato().revisione,7)
   oldEditor.onSalva();oldEditor.onChange(oldEditor.bozza);assert.equal(writesV1(h).length,1)
 })
-test('V1 validazione: zero righe, Economia null/non selezionabile e operaio fuori elenco non inviano POST',async()=>{
+test('V1 Economia con variante opzionale conserva il valore nullo nel salvataggio e nella rilettura',async()=>{
+  let saved
+  const h=harness((url,body)=>url.endsWith('/accesso')?loginV1():url.endsWith('/varianti')?reply({varianti:variantRows}):url.endsWith('/strutturato')?reply(saved=resultV1(body)):reply(saved?stateV1(saved):absent(body.data)))
+  const row={...rowV1('one',true),variante_id:null}
+  await draftV1(h,[row])
+  assert.equal(editorV1(h).salvabile,true)
+  assert.equal(writesV1(h).length,0)
+  editorV1(h).onSalva();await flush()
+  assert.equal(h.uuidCalls(),1)
+  assert.deepEqual(writesV1(h).map(w=>w.body.prestazioni.nuove),[[row]])
+  assert.equal(h.stato().revisione,7)
+  h.click('Apri / Modifica');await flush()
+  assert.equal(editorV1(h).bozza.baseline.prestazioni[0].variante_id,null)
+  assert.equal(editorV1(h).bozza.baseline.prestazioni[0].lavoro_in_economia,true)
+})
+test('V1 validazione: zero righe, variante non selezionabile e operaio fuori elenco non inviano POST',async()=>{
   const h=harness((url,body)=>url.endsWith('/accesso')?loginV1():url.endsWith('/varianti')?reply({varianti:variantRows}):reply(absent(body.data)))
   await draftV1(h,[]);assert.equal(editorV1(h).salvabile,false);editorV1(h).onSalva()
-  for(const row of [{...rowV1('one',true),variante_id:null},{...rowV1('one',true),variante_id:'22222222-2222-4222-8222-222222222222'},{...rowV1('one'),operaio_id:REPORTV1}]){
+  for(const row of [{...rowV1('one',true),variante_id:''},{...rowV1('one'),variante_id:variantRows[0].id},{...rowV1('one',true),variante_id:'22222222-2222-4222-8222-222222222222'},{...rowV1('one'),operaio_id:REPORTV1}]){
     const e=editorV1(h);e.onChange({...e.bozza,prestazioni:{nuove:[row],aggiornate:[],rimosse:[]}});await flush();assert.equal(editorV1(h).salvabile,false);editorV1(h).onSalva()
   }
   assert.equal(writesV1(h).length,0);assert.equal(h.uuidCalls(),0)
@@ -389,7 +417,7 @@ const editingModel=bozzaModule()
 async function openExistingV1(h){await h.login();h.site(SITEV1);h.date('2026-09-30');await flush();h.click('Apri / Modifica');await flush()}
 test('V1 rilettura e riapertura: baseline completa, documento, righe duplicate per operaio, storia rimossa e cache Varianti',async()=>{
   const initial=baselinePortaleV1()
-  const h=harness((url,body)=>url.endsWith('/accesso')?loginV1():url.endsWith('/varianti')?reply({varianti:variantRows.map(v=>({...v,selezionabile:false}))}):reply(stateV1(initial)))
+  const h=harness(url=>url.endsWith('/accesso')?loginV1():url.endsWith('/varianti')?reply({varianti:variantRows.map(v=>({...v,selezionabile:false}))}):reply(stateV1(initial)))
   await openExistingV1(h);const e=editorV1(h)
   assert.equal(e.bozza.rapportino_id,REPORTV1);assert.equal(e.bozza.revisione_attesa,7);assert.equal(e.bozza.baseline.prestazioni.length,3)
   assert.equal(e.bozza.documento.note,'Lavori persistenti');assert.equal(e.bozza.documento.materiali,'Mattoni');assert.equal(e.bozza.documento.quantita_materiali,'10')
@@ -429,7 +457,7 @@ test('V1 modifica retry: stesso intento congelato e UUID; nuovo intento dopo nuo
 })
 test('V1 conflitto: nessuna sovrascrittura, rilettura aggiorna baseline prima del nuovo intento',async()=>{
   let current=baselinePortaleV1()
-  const h=harness((url,body)=>url.endsWith('/accesso')?loginV1():url.endsWith('/varianti')?reply({varianti:variantRows}):url.endsWith('/strutturato')?(current={...current,revisione:9,documento:{...current.documento,note:'Aggiornato da altro client'}},reply({},409)):reply(stateV1(current)))
+  const h=harness(url=>url.endsWith('/accesso')?loginV1():url.endsWith('/varianti')?reply({varianti:variantRows}):url.endsWith('/strutturato')?(current={...current,revisione:9,documento:{...current.documento,note:'Aggiornato da altro client'}},reply({},409)):reply(stateV1(current)))
   await openExistingV1(h);let e=editorV1(h);e.onChange({...e.bozza,documento:{...e.bozza.documento,note:'Mio contenuto'}});editorV1(h).onSalva();await flush()
   assert.equal(editorV1(h).salvabile,false);editorV1(h).onSalva();assert.equal(writesV1(h).length,1)
   h.click('Aggiorna stato e varianti');await flush();h.click('Apri / Modifica');await flush()

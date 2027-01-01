@@ -1,8 +1,10 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Test CommonJS del pannello SAL con dati locali. */
+const contesti = require('./contestiPannelliFixture.cjs')
 const {test}=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),ts=require('typescript');
 const root=process.env.SAL_TEST_SOURCE_ROOT||path.resolve(__dirname,'../..');
 let aperto=false,hook=0; const react={useRef:()=>({current:false}),useState:(initial)=>hook++===0?[aperto,v=>{aperto=typeof v==='function'?v(aperto):v} ]:[initial,()=>{}]};
 const moduleTest={exports:{}};const jsx=(type,props)=>({type,props});
-vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,'app/components/SalDettagliatoPanel.tsx'),'utf8'),{fileName:'panel.tsx',compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{module:moduleTest,exports:moduleTest.exports,require:n=>n==='react'?react:n==='react/jsx-runtime'?{jsx,jsxs:jsx,Fragment:'fragment'}:{},Date,Number,Math});
+vm.runInNewContext(ts.transpileModule(fs.readFileSync(path.join(root,'app/components/SalDettagliatoPanel.tsx'),'utf8'),{fileName:'panel.tsx',compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022,jsx:ts.JsxEmit.ReactJSX}}).outputText,{module:moduleTest,exports:moduleTest.exports,require:n=>contesti[n]??(n==='react'?react:n==='react/jsx-runtime'?{jsx,jsxs:jsx,Fragment:'fragment'}:{}),Date,Number,Math});
 const {AggiornamentiContrattualiSal}=moduleTest.exports;
 const variante={id:'v',titolo:'Modifiche concordate PIDATELLA',data_variante:'2026-10-13',approvata_at:'2026-10-13T10:00:00Z'};
 const lavori=[210.78,486,735,1980,-2000].map((delta,i)=>({id:i+1,variante,descrizione:'Descrizione distinta '+(i+1),operazione:i===4?'eliminazione_residua':i===1?'aumento':'nuova',delta_contratto:delta,riferimento_preventivo_lavorazione_id:i===4?370:null,riferimento_variante_lavorazione_id:null}));

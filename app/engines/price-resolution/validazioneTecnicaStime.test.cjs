@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Offline deterministic validation; provider/DB imports forbidden. */
 const { test } = require('node:test'), assert = require('node:assert/strict')
 const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), ts = require('typescript')
-const { versione, verificaOggi } = require('./perimetro-contatori.cjs')
+const { versione, verificaOggi, primaDelRegistro } = require('./perimetro-contatori.cjs')
 const cache = new Map()
 const quiet = { log() {}, table() {}, group() {}, groupEnd() {}, warn() {} }
 function load(file) {
@@ -210,7 +210,7 @@ for(const [q,other,code] of [
   assert(giudica(r,s,ctx).codici.includes('sovrapposizione_'+code))
 })
 
-test('perimetro protetto: parser, resolver, writer e route invariati salvo il selettore batch',()=>{
+test('perimetro protetto: parser, resolver, writer e route invariati salvo il selettore batch e la ricerca del ponteggio metallico',()=>{
   const validazione = 'a22f39f0e5016d5baf242e108365ec54e399b3b9'
   const selettore = '0aedde250e21a856880433012848544ea2406447'
   const base='ca7c71cca5d4abadd9e9953f9d66e6110548f756'
@@ -226,7 +226,16 @@ test('perimetro protetto: parser, resolver, writer e route invariati salvo il se
         .replace('model: modelloStimeDocumento,','model: normalizzaModelloAi(req.headers.get(headerModelloAi)),')
       assert.equal(versione(selettore, file), atteso, file)
     }
-    verificaOggi(file)
+    if (file === 'app/engines/price-resolution/riferimenti-locali.ts') {
+      const atteso = versione(primaDelRegistro, file).replace(
+        '  return new Set(tokenizePriceDescription(oggetto)',
+        String.raw`  // Come nella ricerca delle proposte, «elementi metallici» può riferirsi
+  // a un «ponteggio metallico». Manteniamo intatta la descrizione mostrata.
+  const confronto = /\bponteggi[oi]\b/.test(oggetto) ? oggetto.replace(/\bmetallici\b/g, 'metallico') : oggetto
+  return new Set(tokenizePriceDescription(confronto)`,
+      )
+      assert.equal(fs.readFileSync(path.join(__dirname, 'riferimenti-locali.ts'), 'utf8').replace(/\r\n/g, '\n'), atteso, file)
+    } else verificaOggi(file)
   }
   assert.equal(api.modelloStimeDocumento,'gpt-4.1-mini')
 })

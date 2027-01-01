@@ -1,3 +1,4 @@
+import { cartellaProva, opzioniBrowser } from '../../tests/support/browserLocale.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import http from 'node:http'
@@ -5,7 +6,7 @@ import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
 const load = createRequire(import.meta.url)
 const root = process.cwd()
-const dir = fs.mkdtempSync(path.join(root, '.run', 'cantiere-browser-'))
+const dir = cartellaProva('cantiere-browser-')
 const fixture = String.raw`import React, { useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import FattureEmessePanel from '../../app/components/FattureEmessePanel';
@@ -50,7 +51,7 @@ createRoot(document.getElementById('root')!).render(<Harness />);
 // Offline browser regression: real components, asynchronous authorized readers,
 // no database, and every non-local network request rejected.
 fs.writeFileSync(path.join(dir, 'harness.tsx'), fixture)
-fs.writeFileSync(path.join(dir, 'supabase-stub.ts'), 'export const supabase={rpc:(...args:unknown[]) => (window as any).fixtureClient.rpc(...args),from:(...args:unknown[]) => (window as any).fixtureClient.from(...args)}')
+fs.writeFileSync(path.join(dir, 'supabase-stub.ts'), 'export const supabase={auth:{onAuthStateChange:()=>({data:{subscription:{unsubscribe(){}}}})},rpc:(...args:unknown[]) => (window as any).fixtureClient.rpc(...args),from:(...args:unknown[]) => (window as any).fixtureClient.from(...args)}')
 fs.writeFileSync(path.join(dir, 'tsx-loader.cjs'), "const ts=require('typescript');module.exports=s=>ts.transpileModule(s,{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2020,esModuleInterop:true}}).outputText")
 fs.writeFileSync(path.join(dir, 'css-loader.cjs'), "module.exports=()=> 'module.exports=new Proxy({}, {get:(_,key)=>String(key)})'")
 const webpack = load('next/dist/compiled/webpack/webpack')
@@ -63,6 +64,7 @@ try {
     mode: 'development', target: 'web', devtool: false, entry: path.join(dir, 'harness.tsx'),
     output: { path: path.join(dir, 'public'), filename: 'bundle.js' },
     resolve: { alias: { [path.join(root, 'lib/supabaseClient.ts')]: path.join(dir, 'supabase-stub.ts') }, extensions: ['.tsx', '.ts', '.js'] },
+    plugins: [new webpack.webpack.DefinePlugin({ 'process.env.NEXT_PUBLIC_ARTECNA_LAB_MODE': JSON.stringify('false') })],
     module: { rules: [
       { test: /\.css$/, use: path.join(dir, 'css-loader.cjs') },
       { test: /\.tsx?$/, exclude: /node_modules/, use: path.join(dir, 'tsx-loader.cjs') },
@@ -74,7 +76,7 @@ try {
   })
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve))
   const port = server.address().port
-  browser = await chromium.launch({ channel: 'msedge', headless: true, args: ['--disable-background-networking', '--disable-component-update'] })
+  browser = await chromium.launch({ ...opzioniBrowser(), headless: true, args: ['--disable-background-networking', '--disable-component-update'] })
   for (const viewport of [{ width: 1440, height: 1000 }, { width: 390, height: 844 }]) {
     const context = await browser.newContext({ viewport, locale: 'it-IT', serviceWorkers: 'block' })
     await context.route('**/*', route => {
@@ -87,7 +89,7 @@ try {
     await page.goto(`http://127.0.0.1:${port}`)
     await page.getByLabel('Filtro origine').fill('TESTA')
     const heading = page.getByRole('heading', { name: 'Riconcilia acconto e fattura' })
-    const back = page.getByRole('button', { name: '← Torna al riepilogo', exact: true })
+    const back = page.getByRole('button', { name: 'Torna al riepilogo', exact: true })
     const assertWizard = async () => {
       await heading.waitFor({ state: 'visible' })
       await page.getByText('Fonte: Fixture documentata', { exact: true }).waitFor()
@@ -119,12 +121,12 @@ try {
       await assertWizard()
       await back.click()
       assert.equal(await centro.getByRole('button', { name: 'Da leggere', exact: true }).getAttribute('aria-pressed'), 'true')
-      await centro.getByRole('button', { name: '← Chiudi', exact: true }).click()
+      await centro.getByRole('button', { name: 'Chiudi', exact: true }).click()
       checks.push(`${viewport.width}: ${entry}, loading and retained filter`)
     }
     // Reproduce the real nesting: site workspace -> table -> editor -> wizard.
     await page.getByRole('button', { name: 'Economia cantiere fixture', exact: true }).click()
-    await page.getByRole('button', { name: '✏️', exact: true }).click()
+    await page.getByRole('button', { name: 'Modifica acconto', exact: true }).click()
     const editor = page.getByRole('region', { name: 'Modifica acconto', exact: true })
     await editor.getByLabel('Descrizione', { exact: true }).fill('Descrizione locale non salvata')
     await editor.getByRole('button', { name: 'Associa fattura', exact: true }).click()
@@ -140,8 +142,8 @@ try {
     await editor.getByRole('button', { name: 'Associa fattura', exact: true }).click()
     await assertWizard()
     await back.click()
-    await editor.getByRole('button', { name: '← Torna agli acconti', exact: true }).click()
-    await page.getByRole('region', { name: 'Acconti del cantiere', exact: true }).getByRole('button', { name: '← Torna al cantiere', exact: true }).click()
+    await editor.getByRole('button', { name: 'Torna agli acconti', exact: true }).click()
+    await page.getByRole('region', { name: 'Acconti del cantiere', exact: true }).getByRole('button', { name: 'Torna al cantiere', exact: true }).click()
     assert.equal(await page.getByLabel('Filtro origine').inputValue(), 'TESTA')
     checks.push(`${viewport.width}: nested cantiere/acconto, async reads, reopen, draft and focus preserved`)
     await page.getByRole('button', { name: 'Vecchio selettore', exact: true }).click()
@@ -162,7 +164,7 @@ try {
 } catch (error) {
   if (diagnosticPage && !diagnosticPage.isClosed()) {
     const views = await diagnosticPage.locator('#area-lavoro-principale > [data-attivita-operativa]').evaluateAll(nodes => nodes.map(node => ({ title: node.getAttribute('aria-label'), display: getComputedStyle(node).display, text: node.textContent })))
-    fs.writeFileSync(path.join(dir, 'failure.json'), JSON.stringify({ message: error.message, views }, null, 2))
+    fs.writeFileSync(path.join(dir, 'failure.json'), JSON.stringify({ message: error.message, views, body: (await diagnosticPage.locator("body").innerText()).slice(0,3200) }, null, 2))
   }
   throw error
 } finally {
