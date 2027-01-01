@@ -22,24 +22,35 @@ const { dittaNonDisponibile, extraNonDisponibile, letturaEntro, leggiDitta, stat
 const { fontiInCaricamento } = load('../engines/contabilita-ditta/riepilogo')
 const { extraM1Vuoto } = load('../engines/contabilita-ditta/contabilitaGenerale')
 
-function archivio(fallimenti) {
-  const letture = {}
+const vista = 'artecna_fornitori_sintesi_v1'
+function archivio(fallimenti, interrotta = vista) {
+  const letture = {}, richieste = []
   const client = {
     from(nome) {
       letture[nome] = (letture[nome] ?? 0) + 1
-      return { select: () => ({ order: () => ({ range: async () => {
-        if (nome === 'fatture_fornitori' && letture[nome] <= fallimenti) return { error: { code: 'TEST' } }
-        return { data: [{ id: nome }], count: 1, error: null }
-      } }) }) }
+      return {
+        select(colonne) { richieste.push({nome, colonne}); return this },
+        order() { return this },
+        async range() {
+          if (nome === interrotta && letture[nome] <= fallimenti) return { error: { code: 'TEST' } }
+          return { data: [{ id: nome }], count: 1, error: null }
+        },
+      }
     },
   }
-  return { client, letture }
+  return { client, letture, richieste }
 }
 
 test('Riprende il solo registro ricevute interrotto, senza doppioni', async () => {
-  const { client, letture } = archivio(1)
+  const { client, letture, richieste } = archivio(1)
   const fonti = await leggiDitta(client, () => true)
-  assert.equal(letture.fatture_fornitori, 2)
+  assert.equal(letture[vista], 2)
+  assert.equal(letture.fatture_fornitori, undefined)
+  for (const { colonne } of richieste.filter(r => r.nome === vista)) {
+    assert.match(colonne, /estratto_iva/)
+    assert.match(colonne, /stato/)
+    assert.doesNotMatch(colonne, /\*|xml_testo|pdf_testo|tipo_xml/)
+  }
   assert.equal(letture.fatture_emesse, 1)
   assert.equal(letture.pagamenti_operai, 1)
   assert.equal(fonti.fatture_fornitori.stato, 'pronta')
@@ -49,7 +60,8 @@ test('Riprende il solo registro ricevute interrotto, senza doppioni', async () =
 test('Un errore persistente termina in stato esplicito, non simula un archivio vuoto', async () => {
   const { client, letture } = archivio(3)
   const fonti = await leggiDitta(client, () => true)
-  assert.equal(letture.fatture_fornitori, 2)
+  assert.equal(letture[vista], 2)
+  assert.equal(letture.fatture_fornitori, undefined)
   assert.equal(fonti.fatture_fornitori.stato, 'errore')
   assert.ok(statoLetture(fonti, extraM1Vuoto(), false, false).problemi.includes('fatture ricevute'))
 })
@@ -57,7 +69,37 @@ test('Un errore persistente termina in stato esplicito, non simula un archivio v
 test('Nessuna ripetizione per una lettura superata da una nuova richiesta', async () => {
   const { client, letture } = archivio(2)
   await leggiDitta(client, () => false)
-  assert.equal(letture.fatture_fornitori, 1)
+  assert.equal(letture[vista], 1)
+})
+
+test('Riprende le emesse e le fonti fiscali senza scaricare di nuovo gli altri registri', async () => {
+  const { client, letture } = archivio(1, 'fatture_emesse')
+  const rpc = []
+  client.rpc = async nome => {
+    rpc.push(nome)
+    return { data: { completa: true, righe: [{ id: 'fatture_emesse', valida: true }] } }
+  }
+  const fonti = await leggiDitta(client, () => true)
+  assert.equal(letture.fatture_emesse, 2)
+  assert.equal(letture[vista], 1)
+  assert.equal(letture.pagamenti_fornitori, 1)
+  assert.deepEqual(rpc, ['leggi_fonti_fiscali_impresa'])
+  assert.equal(fonti.fatture_emesse.righe[0].fonte_fiscale_impresa.valida, true)
+})
+
+test('Una sintesi incompleta resta parziale senza recupero massivo degli originali', async () => {
+  const { client, letture } = archivio(0)
+  const from = client.from
+  client.from = nome => {
+    const query = from(nome)
+    if (nome === vista) query.range = async () => ({ data: [{ id: 'unica' }], count: 2 })
+    return query
+  }
+  const fonti = await leggiDitta(client, () => true)
+  assert.equal(letture[vista], 1)
+  assert.equal(letture.fatture_fornitori, undefined)
+  assert.equal(fonti.fatture_fornitori.stato, 'parziale')
+  assert.ok(statoLetture(fonti, extraM1Vuoto(), false, false).problemi.includes('fatture ricevute'))
 })
 
 test('Una risposta tardiva non può cambiare il risultato della richiesta scaduta', async () => {

@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import type { RigaApertura } from '../engines/fatture/aperturaFornitore'
 import type { RigaDocumentoFattura } from '../engines/fatture/classificazioneDocumento'
 import FatturaOperativa from './FatturaOperativa'
 import NotaCreditoFornitorePanel from './NotaCreditoFornitorePanel'
@@ -12,7 +13,7 @@ import { assegnaMaterialiImpresa, assegnaMaterialiCantiere, etichettaStatoFattur
 export type DocumentoOperativo = {
   personali?: Map<string, import('../engines/fatture/spesePersonali').SpesaPersonale>
   mezzi?: string[]
-  righe: RigaDocumentoFattura[]
+  righe: RigaApertura[]
   onCategoria: (id: string, value: string) => void
   onRiferimento: (id: string, value: string) => void
   onSalva: (righeIds?: string[]) => void | Promise<void>
@@ -355,8 +356,9 @@ export default function InviaMaterialiFatturaEconomia(props: Parameters<typeof I
    let attivo = true
    void (async () => {
      try {
-       const { data, error } = await supabase.from('fatture_fornitori').select('id,tipo_documento,xml_testo').eq('id', props.fatturaId).single()
-       if (error || !data) throw Error(error?.message || 'Documento non disponibile')
+       const { data, error } = await supabase.from('artecna_fornitori_sintesi_v1')
+         .select('id,tipo_documento,tipo_xml').eq('id', props.fatturaId).single()
+       if (error || !data || data.id !== props.fatturaId) throw Error(error?.message || 'Documento non disponibile')
        const valore = tipoFiscaleDocumento(data)
        if (attivo) setTipo({ id: props.fatturaId, valore, errore: '' })
      } catch (e) { if (attivo) setTipo({ id: props.fatturaId, valore: null, errore: e instanceof Error ? e.message : 'Tipo fiscale non disponibile' }) }

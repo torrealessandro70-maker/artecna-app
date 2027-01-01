@@ -1,6 +1,8 @@
-import { FONTI, fontiInCaricamento, type Fonti } from '../engines/contabilita-ditta/riepilogo'
+import { FONTI, fontiInCaricamento, testo, type Fonti } from '../engines/contabilita-ditta/riepilogo'
 import { extraM1Vuoto, FONTI_M1, type ExtraM1 } from '../engines/contabilita-ditta/contabilitaGenerale'
-import { leggiFontiDitta, leggiFonte, type ClientLettura } from '../engines/contabilita-ditta/lettura'
+import { completaFattureEmesse, leggiFontiDitta, leggiFonte, type ClientLettura } from '../engines/contabilita-ditta/lettura'
+import { preparaArchivioIva, type DocumentoIva } from '../engines/contabilita-ditta/prospettoIva'
+import { xmlFattura } from '../engines/fatture/documento-fiscale'
 
 const limite = 'Tempo di attesa superato. Premi Aggiorna dati per riprovare.'
 
@@ -30,18 +32,55 @@ export function extraNonDisponibile() {
 }
 
 export async function leggiDitta(client: ClientLettura, corrente: () => boolean) {
-  const fonti = await leggiFontiDitta(client)
+  const fonti = await leggiFontiDitta(client, 'economia')
   // Una richiesta fallita durante l'apertura del registro non deve lasciare il
   // margine bloccato. Rileggiamo una sola volta la fonte interrotta, con lo
   // stesso client e gli stessi permessi. Nessuna fusione tra letture parziali.
   const interrotte = FONTI.filter(f => fonti[f].stato === 'errore')
   if (!interrotte.length || !corrente()) return fonti
-  if (interrotte.includes('fatture_emesse')) return leggiFontiDitta(client)
   for (const f of interrotte) {
     if (!corrente()) break
-    fonti[f] = await leggiFonte(client, f)
+    fonti[f] = await leggiFonte(client, f, 'economia')
+    if (f === 'fatture_emesse' && corrente()) await completaFattureEmesse(client, fonti)
   }
   return fonti
+}
+
+// Il registro storico può riportare solo il nome del professionista.
+export function datiProfessionista(originale: string) {
+  const xml = xmlFattura(originale)
+  const cedente = xml.getElementsByTagNameNS('*', 'CedentePrestatore')[0]
+  const anagrafica = cedente?.getElementsByTagNameNS('*', 'Anagrafica')[0]
+  const campo = (el: Element | undefined, k: string) => el?.getElementsByTagNameNS('*', k)[0]?.textContent?.trim() || ''
+  const nome = campo(anagrafica, 'Denominazione') || [campo(anagrafica, 'Cognome'), campo(anagrafica, 'Nome')].filter(Boolean).join(' ')
+  const codici = Array.from(xml.getElementsByTagNameNS('*', 'DatiRiepilogo'), r => campo(r, 'Natura'))
+  return { nome, natura: [...new Set(codici.filter(Boolean))].join(', ') }
+}
+
+// Solo all'apertura del dettaglio. Gli XML restano locali a ciascun blocco e
+// non possono cambiare gli importi della fotografia usata dalla dashboard.
+export async function leggiProfessionisti(client: ClientLettura, documenti: DocumentoIva[], signal: AbortSignal) {
+  const dati = new Map<string, ReturnType<typeof datiProfessionista>>()
+  const richiesti = new Map(documenti.filter(d => d.fonte === 'fatture_fornitori' && d.iva === 0).map(d => [d.id, d]))
+  const ids = [...richiesti.keys()]
+  for (let i = 0; i < ids.length && !signal.aborted; i += 40) {
+    try {
+      const blocco = ids.slice(i, i + 40)
+      const { data, error } = await client.from('fatture_fornitori').select('id,xml_testo').in('id', blocco).abortSignal(signal)
+      if (signal.aborted || error || !Array.isArray(data)) break
+      const righe = data.filter(r => blocco.includes(r.id)).map(r => ({
+        id: r.id, xml_testo: r.xml_testo, numero_fattura: richiesti.get(r.id)?.numero, data_fattura: richiesti.get(r.id)?.data,
+      }))
+      const verifica = preparaArchivioIva({
+        fatture_emesse: { stato: 'pronta', righe: [] }, fatture_fornitori: { stato: 'pronta', righe },
+      })
+      verifica.documenti.forEach((d, indice) => {
+        if (d.iva === 0 && d.identita === richiesti.get(d.id)?.identita)
+          dati.set(d.id, datiProfessionista(testo(righe[indice].xml_testo)))
+      })
+    } catch { break }
+  }
+  return dati
 }
 
 const nomi = {

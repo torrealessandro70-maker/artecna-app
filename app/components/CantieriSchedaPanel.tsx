@@ -47,6 +47,7 @@ export default function CantieriSchedaPanel(props: any) {
   const [paginaAttiva, setPaginaAttiva] = useState<SchedaCantierePagina>('panoramica')
   const [lavoriSezione, setLavoriSezione] = useState<LavoriSezione>('rapportini')
   const apriLavori = (sezione: LavoriSezione) => {
+    void p.richiediStoricoFatture?.(sezione)
     setLavoriSezione(sezione)
     setPaginaAttiva('lavori')
   }
@@ -283,7 +284,7 @@ export default function CantieriSchedaPanel(props: any) {
             {azioniRapide.map((azione) => (
               <button data-guida={azione.guida} key={azione.id} type="button"
                 aria-pressed={lavoriSezione === azione.id}
-                onClick={() => setLavoriSezione(azione.id)}
+                onClick={() => apriLavori(azione.id)}
                 style={{
                   minHeight: 44, flexShrink: 0, padding: '10px 16px', borderRadius: 8,
                   border: lavoriSezione === azione.id ? '1px solid var(--ao-action)' : '1px solid var(--ao-divider)',

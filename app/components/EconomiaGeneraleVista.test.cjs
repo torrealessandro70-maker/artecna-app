@@ -354,11 +354,18 @@ test('existing page writers/readers and period/source hooks are byte-equivalent 
     'salvaBozzaCorrente', 'salvaFotoCantiere', 'salvaFotoRapportinoInStorage',
     'salvaModificaRegistroPreventivo', 'salvaModificheFatturaAperta', 'salvaRapportino', 'salvaRevisionePreventivoAi',
   ])
-  const entries = Object.entries(current).sort()
+  // Confrontati con d2f478f0. Isoliamo le tre letture ottimizzate mantenendo
+  // le impronte dei 95 gestori rimasti identici alla versione pubblicata.
+  const trasferimenti = new Set(['caricaFattureFornitori', 'caricaRapportini', 'salvaFatturaFornitore'])
+  const tutti = Object.entries(current).sort()
+  const entries = tutti.filter(([name]) => !trasferimenti.has(name))
+  assert.equal(entries.length, 95)
   assert.equal(digest(entries.filter(([name]) => !updated.has(name))),
-    '497470bf2ad144f64ba844a388b628122ae7ac5884cb4e91893b0d648dc024e9', 'Gestori storici di app/page.tsx')
+    'a66d18acc0433784da83f2bfcd195aa3184bb186924eb562cf85cc7eae036bb1', 'Gestori storici di app/page.tsx')
   assert.equal(digest(entries.filter(([name]) => updated.has(name))),
-    'e260ab287b802987ad627189927f5a30693d14ad79e184b7f4e2b64cd59d8a2f', 'Gestori aggiornati di app/page.tsx')
+    'e57eff3a69946b0853d19cb3a32d66c2e0f14aeb03131e371ae0e30171925ea9', 'Gestori aggiornati di app/page.tsx')
+  assert.equal(digest(tutti.filter(([name]) => trasferimenti.has(name))),
+    'e04948e1fe13d648759f29413ce63b7d742ad57596158c1122fbfb069ed5efdb', 'Letture mirate di fatture e rapportini')
   // Due funzioni di 2a80aeb5 ora sono fornite da hook.
   assert.match(page, /const calcolaMediaPrezziSimili = useMemo\(\(\) => creaConfrontoMemoria\(memoriaPrezziValidi\), \[memoriaPrezziValidi\]\)/)
   assert.match(page, /const \{[^}]*\bcaricaFotoCantiere\b[^}]*\} = useFotoCantiere\(\s*sezioneAttiva === 'rapportini',\s*sitoFoto\?\.id,\s*nomeUnivocoFoto\s*\)/)

@@ -32,7 +32,9 @@ test('la Scheda conserva dati, UUID, pannelli e callback senza passaggi duplicat
     'statoCantiere', 'onCambioStatoVariante', 'comandoSpostaFoto', 'statoFoto']
   for (const name of revised) assert(props[name], name)
   // Verifica le nuove guardie prima di ricostruire la firma originale.
+  assert.equal(props.richiediStoricoFatture, '{richiediStoricoFatture}')
   const confronto = { ...props }
+  delete confronto.richiediStoricoFatture
   for (const nome of ['righeMaterialiFatture', 'righeAttrezzatureFatture']) {
     assert.equal(props[nome], "{quote.indice ? soloAziendali(" + nome + ", quote.indice, 'id') : []}")
     confronto[nome] = '{' + nome + '}'

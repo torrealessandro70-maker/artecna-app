@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { osservaRientro } from '../hooks/rientro'
 import { neutra, type Intestazione } from './tipi'
 import { intestazione, leggiRegistro, propria, type Impresa, type Registro, type Scrittura } from './registro'
 
@@ -54,19 +55,13 @@ export default function ModelloAziendale({db,account,chiave,titolare,children}: 
   },[db,impresa])
 
   useEffect(() => {
-    let attivo = true
+    const rientro = osservaRientro(aggiorna, { intervallo: 120_000, focus: false })
     const invalida = () => { numero.current++ }
-    const controlla = () => { if (attivo && !document.hidden) void aggiorna() }
-    queueMicrotask(() => { if (attivo) void aggiorna() })
-    document.addEventListener('visibilitychange', controlla)
-    window.addEventListener('online', controlla)
-    const timer = window.setInterval(controlla,120000)
+    // L'intestazione è necessaria per entrare nell'app, avvia subito la prima lettura.
+    queueMicrotask(() => { void rientro.forza() })
     return () => {
-      attivo = false
       invalida()
-      window.clearInterval(timer)
-      document.removeEventListener('visibilitychange', controlla)
-      window.removeEventListener('online', controlla)
+      rientro.chiudi()
     }
   },[aggiorna])
 

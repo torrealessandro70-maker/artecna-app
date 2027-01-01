@@ -141,6 +141,54 @@ test('12.768 voci, doppia richiesta concorrente, riapertura app e ordine alterna
   assert.equal(db.pagine.length, 26)
 })
 
+test('Quaderno 3D · le ricerche SIC24 riusano il prezzario verificato del solo utente corrente', async () => {
+  const app = dispositivo()
+  const db = server(1001)
+  db.auth.getUser = async () => ({ data: { user: { id: db.utente } } })
+  Object.assign(db.righe[0], { descrizione: 'Pittura pareti', unita_misura: 'm²' })
+  const ponte = {}
+  const codice = ts.transpileModule(sorgente('../../components/quaderno/collegamento3d.ts'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.CommonJS },
+  }).outputText
+  runInNewContext(codice, {
+    exports: ponte,
+    require: nome => nome === '../../engines/price-resolution/catalogo' ? app : {},
+  })
+  const cerca = (utente, testo = 'pittura') => ponte.eseguiRichiesta(
+    { utente, db }, { azione: 'prezzi', fonte: 'SIC24', testo }, () => true,
+  )
+
+  const prima = await cerca('alice', 'PARETI pitt')
+  assert.deepEqual(Array.from(prima, voce => ({ ...voce })), [{
+    codice: 'SIC24_000000', descrizione: 'Pittura pareti', unita_misura: 'm²', prezzo_unitario: 100,
+  }])
+  assert.equal(db.pagine.length, 2)
+  assert.equal((await cerca('alice', 'SIC24_001000'))[0].codice, 'SIC24_001000')
+  assert.equal(db.verifiche, 3)
+  assert.equal(db.pagine.length, 2)
+
+  db.utente = 'bob'
+  db.righe[0].prezzo_unitario = 79
+  await assert.rejects(cerca('alice'), /Riapri/)
+  assert.equal(db.verifiche, 3)
+  assert.equal((await cerca('bob'))[0].prezzo_unitario, 79)
+  assert.equal(db.pagine.length, 4)
+
+  // La sessione locale è ancora disponibile, ma il server non conferma l'utente.
+  db.auth.getUser = async () => ({ data: { user: null }, error: Error('rete') })
+  await assert.rejects(cerca('bob'), /Riapri/)
+  assert.equal(db.verifiche, 5)
+  assert.equal(db.pagine.length, 4)
+
+  // L'account cambia dopo getUser. Non consegnare al vecchio editor le voci del nuovo.
+  db.auth.getUser = async () => {
+    db.utente = 'alice'
+    return { data: { user: { id: 'bob' } } }
+  }
+  await assert.rejects(cerca('bob'), /Riapri/)
+  assert.equal(db.pagine.length, 4)
+})
+
 test('modifiche, invalidazione dopo salvataggio, isolamento tra utenti e filtri SIC24', async () => {
   const app = dispositivo()
   const db = server()
@@ -208,20 +256,30 @@ test('un salvataggio durante uno scaricamento condiviso invalida tutti i lettori
 
 test('la Home affiancata riceve una sola notifica per scrittura del registro fornitori e nessuna all’avvio', async () => {
   const pagina = sorgente('../../page.tsx')
-  const funzione = pagina.slice(pagina.indexOf('const caricaFattureFornitori ='), pagina.indexOf('const caricaFattureEmesse ='))
+  const funzione = pagina.slice(pagina.indexOf('const richiediStoricoFatture ='), pagina.indexOf('const caricaFattureEmesse ='))
   const eventi = []
   const contesto = {
     Event, EVENTO_FATTURE_AGGIORNATE: 'fatture-aggiornate',
     window: { dispatchEvent: evento => eventi.push(evento.type) },
     aggiornaRegistroFornitori: async () => true,
-    caricaRigheMaterialiFatture: async () => {},
-    caricaRigheAttrezzatureFatture: async () => {},
+    storicoConsultato: { current: { materiali: false, attrezzature: false } },
+    caricaRigheMaterialiFatture: async () => letture.push('materiali'),
+    caricaRigheAttrezzatureFatture: async () => letture.push('attrezzature'),
   }
-  const carica = runInNewContext(ts.transpileModule(funzione + '\ncaricaFattureFornitori', {
+  const letture = []
+  const { caricaFattureFornitori: carica, richiediStoricoFatture: apri } = runInNewContext(ts.transpileModule(funzione + '\n;({caricaFattureFornitori, richiediStoricoFatture})', {
     compilerOptions: { target: ts.ScriptTarget.ES2022 },
   }).outputText, contesto)
   await carica('avvio')
   assert.deepEqual(eventi, [])
   await carica()
   assert.deepEqual(eventi, ['fatture-aggiornate'])
+  await apri('rapportini')
+  assert.deepEqual(letture, [])
+  await apri('materiali')
+  await carica('classificazione')
+  assert.deepEqual(letture, ['materiali', 'materiali'])
+  await apri('attrezzature')
+  await carica()
+  assert.deepEqual(letture.slice(2), ['attrezzature', 'materiali', 'attrezzature'])
 })

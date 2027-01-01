@@ -1,9 +1,10 @@
 'use client'
-import { useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { ArrowUpRight, Calculator, ChevronDown, Landmark, TrendingUp, Wallet } from 'lucide-react'
 import type { ExtraM1 } from '../engines/contabilita-ditta/contabilitaGenerale'
 import DateLabel from '../design/final/DateLabel'
-import { xmlFattura } from '../engines/fatture/documento-fiscale'
+import type { ClientLettura } from '../engines/contabilita-ditta/lettura'
+import { datiProfessionista, leggiProfessionisti } from './lettureEconomia'
 import { testo } from '../engines/contabilita-ditta/riepilogo'
 import type { ArchivioIva } from '../engines/contabilita-ditta/prospettoIva'
 import type { Periodo } from '../engines/contabilita-ditta/riepilogo'
@@ -21,38 +22,42 @@ function confronto(stima: number | null, definitivo: number | null) {
   return (definitivo > stima ? '+' : '') + euro(definitivo - stima)
 }
 
-// Il registro storico può mostrare solo il nome del professionista. Usiamo
-// l’anagrafica dello stesso XML già verificato per l’IVA, senza cambiare la scheda.
-function datiProfessionista(originale: string) {
-  try {
-    const xml = xmlFattura(originale)
-    const cedente = xml.getElementsByTagNameNS('*', 'CedentePrestatore')[0]
-    const anagrafica = cedente?.getElementsByTagNameNS('*', 'Anagrafica')[0]
-    const campo = (el: Element | undefined, k: string) => el?.getElementsByTagNameNS('*', k)[0]?.textContent?.trim() || ''
-    const nome = campo(anagrafica, 'Denominazione') || [campo(anagrafica, 'Cognome'), campo(anagrafica, 'Nome')].filter(Boolean).join(' ')
-    const codici = Array.from(xml.getElementsByTagNameNS('*', 'DatiRiepilogo'), r => campo(r, 'Natura'))
-    return { nome, natura: [...new Set(codici.filter(Boolean))].join(', ') }
-  } catch { return { nome: '', natura: '' } }
-}
-
-function CostiSenzaIva({ modello, iva }: { modello: Modello; iva: ArchivioIva }) {
+function CostiSenzaIva({ modello, iva, client }: { modello: Modello; iva: ArchivioIva; client?: ClientLettura }) {
+  const [attivo, setAttivo] = useState(false)
+  const [esito, setEsito] = useState<{ client: ClientLettura; iva: ArchivioIva; dati: Awaited<ReturnType<typeof leggiProfessionisti>> } | null>(null)
   const righe = useMemo(() => {
-    const ids = new Set(iva.documenti.filter(d => d.fonte === 'fatture_fornitori' && d.iva === 0).map(d => d.id))
+    const documenti = new Map(iva.documenti.filter(d => d.fonte === 'fatture_fornitori' && d.iva === 0).map(d => [d.id, d]))
     return modello.fornitori.righe.flatMap(r => {
-      const id = testo(r.fattura.id)
-      if (!ids.has(id) || r.totale === null || r.totale <= 0) return []
-      const dati = datiProfessionista(testo(r.fattura.xml_testo))
-      return [{ id, nome: dati.nome || testo(r.fattura.fornitore), natura: dati.natura,
+      const id = testo(r.fattura.id), documento = documenti.get(id)
+      if (!documento || r.totale === null || r.totale <= 0) return []
+      const originale = testo(r.fattura.xml_testo)
+      const dati = originale.trim() ? datiProfessionista(originale) : null
+      const estratto = r.fattura.estratto_iva as { gruppi?: { Natura?: string[] }[] } | null
+      const codici = estratto?.gruppi?.flatMap(g => g.Natura?.map(c => c.trim()) ?? []) ?? []
+      return [{ id, documento, dati, nome: testo(r.fattura.fornitore), natura: dati?.natura ?? [...new Set(codici)].join(', '),
         numero: testo(r.fattura.numero_fattura), data: testo(r.fattura.data_fattura), totale: r.totale, pagato: r.pagato }]
     })
   }, [modello.fornitori, iva])
+  const anagrafiche = esito && esito.iva === iva && esito.client === client ? esito.dati : null
+  const richieste = useMemo(() => righe.filter(r => !r.dati).map(r => r.documento), [righe])
+  useEffect(() => {
+    if (!attivo || !client || !richieste.length || anagrafiche) return
+    const controller = new AbortController()
+    void leggiProfessionisti(client, richieste, controller.signal).then(dati => {
+      if (!controller.signal.aborted) setEsito({ client, iva, dati })
+    })
+    return () => controller.abort()
+  }, [attivo, client, iva, richieste, anagrafiche])
   if (!righe.length) return null
   const incluso = righe.reduce((n, r) => n + (r.pagato ?? 0), 0)
-  return <details className="ds-costi-senza-iva">
+  return <details className="ds-costi-senza-iva" onToggle={e => { if (e.currentTarget.open) setAttivo(true) }}>
     <summary>Fatture senza IVA esposta · {righe.length}</summary>
     <p>Di cui già inclusi nei fornitori pagati <strong>{euro(incluso)}</strong>. La destinazione al cantiere o alle spese generali non aggiunge un secondo costo.</p>
+    {attivo && richieste.length > 0 && (!anagrafiche && client
+      ? <p role="status">Lettura delle anagrafiche in corso…</p>
+      : anagrafiche?.size !== richieste.length && <p role="status">Alcune anagrafiche XML non sono disponibili. Per queste fatture è mostrato il nome del registro.</p>)}
     <ul>{righe.map(r => <li key={r.id}>
-      <strong>{r.nome}</strong>
+      <strong>{r.dati?.nome || anagrafiche?.get(r.id)?.nome || r.nome}</strong>
       <span>N. {r.numero} · <DateLabel value={r.data}/> · IVA 0,00 €{r.natura && ' · Natura ' + r.natura}</span>
       <span>Totale {euro(r.totale)} · {r.pagato === null ? 'Pagamento da verificare' : 'Già incluso ' + euro(r.pagato)}</span>
     </li>)}</ul>
@@ -61,12 +66,13 @@ function CostiSenzaIva({ modello, iva }: { modello: Modello; iva: ArchivioIva })
 }
 
 type Props = {
+  client?: ClientLettura
   modello: Modello; periodo: Periodo; extra: ExtraM1; cassa: ReturnType<typeof saldoCassa>
   iva: ArchivioIva | null; messaggio: string; autore?: string; apri: (quota: QuotaGestione) => void
   apriFornitori: () => void
 }
 
-export default function RisultatoImpresaPanel({ modello, periodo, extra, cassa, iva, autore, messaggio, apri, apriFornitori }: Props) {
+export default function RisultatoImpresaPanel({ client, modello, periodo, extra, cassa, iva, autore, messaggio, apri, apriFornitori }: Props) {
   const g = modello.gestione
   const base = useMemo(() => baseRisultato(modello, extra, cassa, iva), [modello, extra, cassa, iva])
   const annuale = periodo.da === '2026-01-01' && periodo.a === '2026-12-31'
@@ -176,7 +182,7 @@ export default function RisultatoImpresaPanel({ modello, periodo, extra, cassa, 
               {!!v.altre && <div><dt>Altre rettifiche</dt><dd>{valore(altre)}</dd></div>}
               <div><dt>Utile lordo fatturato</dt><dd>{valore(lordo)}</dd></div>
             </dl>
-            {iva && <CostiSenzaIva modello={modello} iva={iva}/>}
+            {iva && <CostiSenzaIva client={client} modello={modello} iva={iva}/>}
             <p>Altri incassi esclusi dalla simulazione · {euro(g.contante)} in contanti e {euro(g.bonifici)} con bonifico. I versamenti IVA e IRPEF identificati ({euro(base.imposte)}) restano fuori dai costi.</p>
             {!!base.incerto && campo('misti', 'Spese da classificare · quota da sottrarre, massimo ' + euro(base.incerto), 'Indica anche lo zero')}
             {campo('iva', 'IVA sugli incassi meno IVA sui costi (€)', base.ivaDocumento === null ? 'Indica anche lo zero' : decimale(base.ivaDocumento))}

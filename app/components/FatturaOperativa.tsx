@@ -8,10 +8,10 @@ import { opzioniCantieriFattura } from './OpzioniCantieriFattura'
 import { IconaApp } from '../design/IconaApp'
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
 import { LIMITE_MEZZO, VOCI_SPESE, leggiSpesa, riferimentoSpesa, voceSpesa, type VoceSpesa } from '../engines/fatture/speseMezzi'
-import { unitaOriginaliXml } from '../engines/fatture/unitaOriginaliXml'
+import { completaUnita } from '../engines/fatture/aperturaFornitore'
 import { supabase } from '../../lib/supabaseClient'
 import type { DocumentoOperativo } from './InviaMaterialiFatturaEconomia'
-import { assegnaMaterialiImpresa, assegnaMaterialiCantiere, inviaMaterialiFattura, leggiContestoMateriali, leggiRaccolteMateriali, leggiStatoFattura, verificaRigheMateriali, motivoNonSelezionabile, motivoNonTrasferibile, motivoQuantita, unitaEconomiaValida, uuidFattura, statoRigaMateriale, etichettaStatoFattura, valoriEconomiaFattura, messaggioAssegnazione, type ContestoMateriali, type DestinazioneMateriale, type RaccoltaMateriali, type RigaMaterialeFattura, type DisponibilitaMateriale, type StatoFattura } from '../engines/economia/fattureMateriali'
+import { assegnaMaterialiImpresa, assegnaMaterialiCantiere, inviaMaterialiFattura, leggiContestoMateriali, leggiRaccolteMateriali, verificaRigheMateriali, motivoNonSelezionabile, motivoNonTrasferibile, motivoQuantita, unitaEconomiaValida, uuidFattura, statoRigaMateriale, etichettaStatoFattura, valoriEconomiaFattura, messaggioAssegnazione, type ContestoMateriali, type DestinazioneMateriale, type RaccoltaMateriali, type RigaMaterialeFattura, type DisponibilitaMateriale, type StatoFattura } from '../engines/economia/fattureMateriali'
 
 type Config = { destinazione: DestinazioneMateriale; cantiere: string; raccolta: string; categoria: Exclude<CategoriaFattura, 'materiale_cantiere'> | VoceSpesa['id']; mezzo: string; integra: boolean }
 const initial: Config = { destinazione: 'economia', cantiere: '', raccolta: '', categoria: 'attrezzo_ditta', mezzo: '', integra: false }
@@ -62,6 +62,7 @@ type Props = { fatturaId: string; cantieri: { id?: string; nome?: string }[]; do
 export default function FatturaOperativa({ fatturaId, cantieri, documento, onAggiornamentoFattura, onDisponibilita }: Props) {
   const opzioniPerId = useMemo(() => opzioniCantieriFattura(cantieri.filter(c => uuidFattura(c.id)), 'id'), [cantieri])
   const opzioniPerNome = useMemo(() => opzioniCantieriFattura(cantieri, 'nome'), [cantieri])
+  const [righeIniziali] = useState(() => documento.righe)
   const [righe, setRighe] = useState<RigaMaterialeFattura[]>([]), [configs, setConfigs] = useState<Record<string, Config>>({})
   const [defaultConfig, setDefaultConfig] = useState<Config>(initial), [unitaDefault, setUnitaDefault] = useState('')
   const [unita, setUnita] = useState<Record<string,string>>({}), [quantita, setQuantita] = useState<Record<string,string>>({}), [selected, setSelected] = useState<string[]>([])
@@ -200,9 +201,10 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
   useEffect(() => {
     active.current=true; const version=++epoch.current; manualUnits.current.clear(); requests.current={}; setTimeline([]); setServerBlocks({}); setConfigs({}); setContexts({}); setRaccolte({}); setSelected([]); setUnita({}); setQuantita({}); setGlobalContext(null); setConfirmed(null); setSaved(null); setError(''); setMessage(''); setLoading(true)
     void (async()=>{try {
-      const [{data,error:readError},s,{data:header,error:headerError}]=await Promise.all([supabase.from('fatture_fornitori_righe').select('id,fattura_id,descrizione,quantita,numero_riga,unita_misura,prezzo_unitario,totale_riga,categoria_economica,cantiere').eq('fattura_id',fatturaId).order('numero_riga'),leggiStatoFattura(supabase,fatturaId),supabase.from('fatture_fornitori').select('id,xml_testo').eq('id',fatturaId).single()])
-      if(readError || headerError || !header || header.id!==fatturaId || !Array.isArray(data))throw Error('Impossibile leggere le righe fattura')
-      const originalUnits=unitaOriginaliXml(typeof header.xml_testo==='string'?header.xml_testo:'');for(const r of data)if(!r.unita_misura?.trim()&&Number.isSafeInteger(r.numero_riga))r.unita_misura=originalUnits[r.numero_riga]||''
+      // Righe già lette dal Registro. Disponibilità, storico e stato
+      // restano verificati dal server tramite leggiContestoMateriali.
+      const data = await completaUnita(supabase, fatturaId, righeIniziali)
+      if (!active.current || epoch.current !== version) return
       let v: ContestoMateriali | null=null, lastError:unknown
       // A reader context only authorizes the read; it never assigns a destination to a row.
       for(const c of [{...initial,destinazione:'impresa' as const},...cantieri.filter(c=>uuidFattura(c.id)).map(c=>({...initial,destinazione:'cantiere' as const,cantiere:c.id!}))]) {
@@ -223,10 +225,10 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
         }
       }
       setConfigs(ripristinate)
-      setRighe(data);setStato(s);setSaved(JSON.stringify(data.map(r=>[r.id,r.categoria_economica||null,r.cantiere||null]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))));acceptContext(v,data)
+      setRighe(data);setSaved(JSON.stringify(data.map(r=>[r.id,r.categoria_economica||null,r.cantiere||null]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))));acceptContext(v,data)
     }catch(e){if(active.current&&epoch.current===version)setError(messaggioAssegnazione(e))}finally{if(active.current&&epoch.current===version)setLoading(false)}})()
     return()=>{active.current=false;epoch.current++}
-  },[fatturaId])
+  },[fatturaId,righeIniziali])
   async function prepareReference(c: Config) {
     if (soloDocumento(categoryFor(c))) return
     const version=epoch.current

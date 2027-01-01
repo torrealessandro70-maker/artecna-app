@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react'
 import {supabase} from '../../lib/supabase'
+import {osservaRientro} from '../../hooks/rientro'
 import {AGENDA_STORAGE_KEY,type AttivitaAgenda as Item} from './utils'
 import {duplicateItem,duplicateNotice} from './absence'
 import {Conflict,DuplicateAbsence,fetchItems,send,type Change} from './sync'
@@ -10,6 +11,26 @@ const queue=(user:string)=>signal+':pending:'+user+':'
 // A confirmed collision remains parked even if the other device later deletes
 // the winning entry. Keep the original queued payload intact for archiving.
 const held=(user:string,id:string)=>signal+':held:'+user+':'+id
+// Agenda e Attività possono essere aperte insieme. Condividi solo un invio
+// identico ancora in corso, o la lettura provocata dallo stesso evento DOM.
+const invii=new Map<string,Promise<Item>>()
+const letture=new WeakMap<Event,{user:string;richiesta:Promise<Item[]>}>()
+function inviaInCoda(user:string,p:{key:string;raw:string;change:Change}){
+ const chiave=JSON.stringify([p.key,p.raw])
+ const corrente=invii.get(chiave)
+ if(corrente)return corrente
+ const invio=send(supabase,user,p.change).finally(()=>invii.delete(chiave))
+ invii.set(chiave,invio)
+ return invio
+}
+function leggiElenco(user:string,evento?:Event){
+ if(!evento)return fetchItems(supabase,user)
+ const corrente=letture.get(evento)
+ if(corrente?.user===user)return corrente.richiesta
+ const richiesta=fetchItems(supabase,user).finally(()=>letture.delete(evento))
+ letture.set(evento,{user,richiesta})
+ return richiesta
+}
 function pending(user:string){
  const list:{key:string;raw:string;change:Change}[]=[]
  for(const key of Object.keys(localStorage).filter(k=>k.startsWith(queue(user)))){
@@ -46,10 +67,18 @@ export function useAgendaSync(user:string){
  const [legacy]=useState(()=>hasLegacy(user))
  const [conflicts,setConflicts]=useState<Change[]>([])
  const lock=useRef(false),serial=useRef(0),active=useRef(false)
- const refresh=useCallback(async()=>{
-  if(lock.current||!user||!active.current)return
+ const rientro=useRef<ReturnType<typeof osservaRientro>|null>(null)
+ const dopoSalvataggio=useRef(false)
+ const refresh=useCallback((evento?:Event)=>{
+  // Un salvataggio nell'altro pannello rende superata la risposta in viaggio.
+  serial.current++
+  return rientro.current?.forza(evento)??Promise.resolve()
+ },[])
+ const leggi=useCallback(async(evento?:Event)=>{
+  if(!user||!active.current)return
+  if(lock.current){dopoSalvataggio.current=true;return}
   const token=++serial.current
-  const valid=()=>active.current&&serial.current===token
+  const valid=()=>active.current&&serial.current===token&&!document.hidden
   try{
    const session=await supabase.auth.getSession()
    if(!valid())return
@@ -67,7 +96,7 @@ export function useAgendaSync(user:string){
      continue
     }
     try{
-     await send(supabase,user,p.change)
+     await inviaInCoda(user,p)
      if(localStorage.getItem(p.key)===p.raw)localStorage.removeItem(p.key)
     }catch(e){
      if(e instanceof Conflict){
@@ -79,7 +108,8 @@ export function useAgendaSync(user:string){
      else throw e
     }
    }
-   const remote=await fetchItems(supabase,user)
+   if(!valid())return
+   const remote=await leggiElenco(user,evento)
    if(!valid())return
    setConflicts(clashes.filter(c=>localStorage.getItem(queue(user)+c.item.id)))
    setItems(remote);setBlocked(false)
@@ -94,22 +124,17 @@ export function useAgendaSync(user:string){
   }finally{if(valid())setReady(true)}
  },[user])
  useEffect(()=>{
+  serial.current++
   active.current=true
-  const reload=()=>{if(!document.hidden)void refresh()}
-  const timer=setInterval(reload,30000)
-  const storage=(e:StorageEvent)=>{if(e.key?.startsWith(queue(user)))reload()}
-  const initial=window.setTimeout(()=>void refresh(),0)
-  window.addEventListener('focus',reload);window.addEventListener('online',reload)
-  window.addEventListener(signal,reload);window.addEventListener('storage',storage)
-  document.addEventListener('visibilitychange',reload)
+  const ciclo=osservaRientro(leggi,{iniziale:true,intervallo:30000})
+  rientro.current=ciclo
+  const storage=(e:StorageEvent)=>{if(e.key?.startsWith(queue(user)))ciclo.programma(e)}
+  window.addEventListener(signal,refresh);window.addEventListener('storage',storage)
   return ()=>{
-   // valid() checks the active flag. The next refresh takes a fresh serial.
-   active.current=false;clearInterval(timer);window.clearTimeout(initial)
-   window.removeEventListener('focus',reload);window.removeEventListener('online',reload)
-   window.removeEventListener(signal,reload);window.removeEventListener('storage',storage)
-   document.removeEventListener('visibilitychange',reload)
+   active.current=false;ciclo.chiudi();rientro.current=null
+   window.removeEventListener(signal,refresh);window.removeEventListener('storage',storage)
   }
- },[refresh,user])
+ },[leggi,refresh,user])
  async function commit(item:Item,remove=false){
   if(lock.current||!ready||blocked||!user||conflicts.length)return false
   lock.current=true;serial.current++;setBusy(true);setIssue('')
@@ -146,6 +171,8 @@ export function useAgendaSync(user:string){
   }finally{
    lock.current=false;setBusy(false)
    if(reload)window.dispatchEvent(new Event(signal))
+   else if(dopoSalvataggio.current)void refresh()
+   dopoSalvataggio.current=false
   }
  }
  function resolve(c:Change){

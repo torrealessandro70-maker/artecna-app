@@ -4,21 +4,39 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { FONTI, type Fonti, type Fonte, type Lettura, type Riga } from './riepilogo'
 
 export type ClientLettura = Pick<SupabaseClient, 'from'> & Partial<Pick<SupabaseClient, 'rpc'>>
-type Profilo = 'completo' | 'home'
-const colonneHome: Partial<Record<Fonte, string>> = {
-  fatture_fornitori: 'id,fornitore,numero_fattura,data_fattura,tipo_documento,importo_totale,estratto_iva',
-  pagamenti_fornitori: 'id,fattura_id,fornitore_nome,descrizione,importo_totale,importo_pagato,data_documento,data_scadenza,annullato_at,dichiarazione_titolare,revisione_debito',
+type Profilo = 'completo' | 'home' | 'economia' | 'pagamenti'
+const testata = 'id,fornitore,numero_fattura,data_fattura,tipo_documento,importo_totale'
+const debito = 'id,fattura_id,fornitore_nome,importo_totale,importo_pagato,annullato_at,dichiarazione_titolare,revisione_debito'
+const scadenze = debito + ',descrizione,data_documento,data_scadenza'
+const campi: Record<Profilo, Partial<Record<Fonte, string>>> = {
+  completo: {},
+  home: { fatture_fornitori: testata + ',estratto_iva', pagamenti_fornitori: scadenze },
+  economia: { fatture_fornitori: testata + ',estratto_iva,stato', pagamenti_fornitori: scadenze + ',cantiere,cantiere_id' },
+  pagamenti: { fatture_fornitori: testata + ',tipo_xml', pagamenti_fornitori: debito },
 }
+const uuid = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i
 // Stesse tabelle dei loader desktop, stessa sessione autorizzata; nessun bypass,
 // fallback anonimo, RPC di scrittura o accesso ai materiali derivati.
-export async function leggiFonte(client: ClientLettura, fonte: Fonte, profilo: Profilo = 'completo'): Promise<Lettura> {
-  const origine = profilo === 'home' && fonte === 'fatture_fornitori' ? 'artecna_fornitori_sintesi_v1' : fonte
-  const colonne = profilo === 'home' ? colonneHome[fonte] ?? '*' : '*'
+export async function leggiFonte(client: ClientLettura, fonte: Fonte, profilo: Profilo = 'completo',
+  { fatturaId, signal }: { fatturaId?: string; signal?: AbortSignal } = {}): Promise<Lettura> {
+  const origine = profilo !== 'completo' && fonte === 'fatture_fornitori' ? 'artecna_fornitori_sintesi_v1' : fonte
+  const colonne = campi[profilo][fonte] ?? '*'
   const righe: Riga[] = [], ids = new Set<string>()
   let attese: number | null = null
+  if (profilo === 'pagamenti' && fatturaId !== undefined && !uuid.test(fatturaId)) {
+    return { stato: 'errore', righe, limite: 'Identificativo della fattura non valido.' }
+  }
   try {
     for (let offset = 0; ; offset += 500) {
-      const { data, count, error } = await client.from(origine).select(colonne, { count: 'exact' }).order('id', { ascending: true }).range(offset, offset + 499)
+      if (signal?.aborted) throw Error('Lettura annullata.')
+      let query = client.from(origine).select(colonne, { count: 'exact' })
+      if (profilo === 'pagamenti' && fatturaId) {
+        if (fonte === 'fatture_fornitori') query = query.eq('id', fatturaId)
+        // Il pannello mostra anche i debiti senza collegamento, separati dal saldo.
+        if (fonte === 'pagamenti_fornitori') query = query.or(`fattura_id.eq.${fatturaId},fattura_id.is.null`)
+      }
+      if (signal) query = query.abortSignal(signal)
+      const { data, count, error } = await query.order('id', { ascending: true }).range(offset, offset + 499)
       if (error || !Array.isArray(data)) return { stato: righe.length ? 'parziale' : 'errore', righe, limite: 'Lettura non disponibile o non autorizzata. Nessun aggiramento dei permessi.' }
       if (!Number.isSafeInteger(count) || count === null || count < 0 || (attese !== null && attese !== count)) return { stato: 'parziale', righe, limite: 'Completezza della lettura non certificata o archivio cambiato: aggiorna le letture.' }
       attese = count
@@ -34,6 +52,11 @@ export async function leggiFonte(client: ClientLettura, fonte: Fonte, profilo: P
 export async function leggiFontiDitta(client: ClientLettura, profilo: Profilo = 'completo'): Promise<Fonti> {
   const pairs = await Promise.all(FONTI.map(async fonte => [fonte, await leggiFonte(client, fonte, profilo)] as const))
   const result = Object.fromEntries(pairs) as Fonti
+  await completaFattureEmesse(client, result)
+  return result
+}
+
+export async function completaFattureEmesse(client: ClientLettura, result: Fonti) {
   if (client.rpc && result.fatture_emesse.stato === 'pronta') {
     try {
       const r = await client.rpc('leggi_fonti_fiscali_impresa', {})
@@ -71,5 +94,4 @@ export async function leggiFontiDitta(client: ClientLettura, profilo: Profilo = 
       } catch { /* Missing coverage remains unknown; no synthetic zero or anonymous fallback. */ }
     }
   }
-  return result
 }

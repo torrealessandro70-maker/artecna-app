@@ -298,7 +298,12 @@ test('menu Modello predefinito: salva, ripristina e normalizza con il reader e i
   const supabase = { from(tabella) {
     assert.equal(tabella, 'impostazioni_app')
     return {
-      select: async () => ({data:[...archivio].map(([chiave,valore]) => ({chiave,valore})),error:null}),
+      select: colonne => ({ in: async (campo, chiavi) => {
+        assert.equal(colonne, 'chiave,valore')
+        assert.equal(campo, 'chiave')
+        assert.deepEqual(Array.from(chiavi), ['fontFamily', 'fontSize', 'nomeApp', 'temaApp', 'modelloAiPredefinito'])
+        return { data: [...archivio].filter(([k]) => chiavi.includes(k)).map(([chiave,valore]) => ({chiave,valore})), error: null }
+      } }),
       upsert: async ({chiave,valore}, {onConflict}) => {
         assert.equal(onConflict, 'chiave'); assert.equal(chiave, 'modelloAiPredefinito')
         scritture.push(valore)

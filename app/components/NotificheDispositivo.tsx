@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BellRing, Camera, CalendarDays, ClipboardCheck, KeyRound, ReceiptText, Wallet, CalendarClock, FileText, ClipboardClock, Phone, Wrench } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
+import { osservaRientro } from '../hooks/rientro'
 import css from './NotificheDispositivo.module.css'
 
 const canali = [
@@ -139,8 +140,10 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
       if(vista==='preferenze')void leggiRiscontro()
       try{
         const {reg,sub}=await dispositivo()
+        if(interrotto || giro!==richiesta.current || document.hidden)return
         if(!sub && vista!=='preferenze'){
-          if(!interrotto && giro===richiesta.current){onExtra(0);if(reg)await icona(0,reg,true)}
+          onExtra(0)
+          if(reg)await icona(0,reg,true)
           return
         }
         const dati=await richiedi(utente,'stato',sub)
@@ -149,7 +152,12 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
         await aggiorna(dati,reg)
       }catch(e){if(!interrotto && giro===richiesta.current)avvisa(segnalazione(e))}
     }
-    void leggi()
+    const rientro=osservaRientro(leggi,{iniziale:true,intervallo:90_000,online:false})
+    // Le modifiche dei registri e i push richiedono lo stato successivo all'evento.
+    const rileggi=()=>{
+      rientro.annullaAttesa()
+      void leggi()
+    }
     const messaggiWorker=(e:MessageEvent)=>{
       if(e.data?.tipo==='apri-avvisi'){
         e.ports[0]?.postMessage(true)
@@ -157,14 +165,11 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
       }else if(e.data?.tipo==='aggiorna-avvisi'){
         window.dispatchEvent(new Event('artecna:notifiche-rileggi'))
         if(vista==='preferenze' && bloccato.current)void leggiRiscontro()
-        void leggi()
+        rileggi()
       }
     }
     navigator.serviceWorker?.addEventListener('message',messaggiWorker)
-    window.addEventListener('focus',leggi)
-    window.addEventListener('artecna:scadenze-registri',leggi)
-    document.addEventListener('visibilitychange',leggi)
-    const timer=setInterval(leggi,90_000)
+    window.addEventListener('artecna:scadenze-registri',rileggi)
     const {data:{subscription}}=supabase.auth.onAuthStateChange(event=>{
       if(event==='SIGNED_OUT' && 'serviceWorker' in navigator){
         ++richiesta.current
@@ -176,12 +181,10 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
     })
     return ()=>{
       interrotto=true
-      clearInterval(timer)
+      rientro.chiudi()
       subscription.unsubscribe()
       navigator.serviceWorker?.removeEventListener('message',messaggiWorker)
-      window.removeEventListener('focus',leggi)
-      window.removeEventListener('artecna:scadenze-registri',leggi)
-      document.removeEventListener('visibilitychange',leggi)
+      window.removeEventListener('artecna:scadenze-registri',rileggi)
     }
   },[utente,vista,rilettura,onExtra,aggiorna,leggiRiscontro])
 

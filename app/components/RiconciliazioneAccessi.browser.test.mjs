@@ -88,6 +88,10 @@ try {
     page.on('pageerror', error => errors.push(error.message))
     await page.goto(`http://127.0.0.1:${port}`)
     await page.getByLabel('Filtro origine').fill('TESTA')
+    // La fattura sintetica è del 2026 anche quando cambia l'anno corrente.
+    const anno = page.getByRole('group', { name: 'Anno fattura' }).getByRole('button', { name: '2026', exact: true })
+    await anno.click()
+    assert.equal(await anno.getAttribute('aria-pressed'), 'true')
     const heading = page.getByRole('heading', { name: 'Riconcilia acconto e fattura' })
     const back = page.getByRole('button', { name: 'Torna al riepilogo', exact: true })
     const assertWizard = async () => {

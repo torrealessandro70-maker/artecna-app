@@ -14,7 +14,7 @@ import DateLabel from '../design/final/DateLabel'
 import PagamentiFornitoriPanel from './PagamentiFornitoriPanel'
 
 
-import { useEffect, useMemo, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
+import { useEffect, useMemo, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react'
 import type { StatoRegistroFornitori, useRegistroFornitori } from '../hooks/useRegistroFornitori'
 import { tipoFiscaleDocumento } from '../engines/fatture/documento-fiscale'
 import JSZip from 'jszip'
@@ -28,6 +28,15 @@ import type { AnteprimaFattura } from '../engines/fatture/import-documenti'
 import { dettaglioClassificazione, statoClassificazione } from '../engines/fatture/statoRigheFattura'
 import { useSpeseFattura } from '../hooks/useSpeseFattura'
 import { supabase } from '../../lib/supabaseClient'
+
+function DebitoFattura({ fatturaId }: { fatturaId: string }) {
+  // Mantieni la bozza se si richiude lo stesso dettaglio.
+  const [attivo, setAttivo] = useState(false)
+  return <details onToggle={e => { if (e.currentTarget.open) setAttivo(true) }}>
+    <summary data-guida="ff-debito">Debito fornitore</summary>
+    {attivo && <PagamentiFornitoriPanel cardStyle={{}} fatturaId={fatturaId} />}
+  </details>
+}
 
 type Props = {
   cardStyle: CSSProperties
@@ -731,7 +740,7 @@ const input = e.currentTarget
     <h3 style={{ margin: 0 }}><IconaApp nome="Eye" /> Righe fattura aperta</h3>
     <PulsanteGuida area="fattureFornitori" contesto="ff-righe" />
   </div>
-{testataAperta && !notaAperta && <details><summary data-guida="ff-debito">Debito fornitore</summary><PagamentiFornitoriPanel key={fatturaApertaId} cardStyle={{}} fatturaId={fatturaApertaId} /></details>}
+{testataAperta && !notaAperta && <DebitoFattura key={fatturaApertaId} fatturaId={fatturaApertaId} />}
 <InviaMaterialiFatturaEconomia key={fatturaApertaId} fatturaId={fatturaApertaId} cantieri={cantieri} onAggiornamentoFattura={async () => { await caricaFattureFornitori(); await aggiornaEconomia?.() }}
   documento={{ righe: righeFatturaAperta, mezzi: spese.mezzi, personali: spese.personali,
     onCategoria: (id, value) => setRigheFatturaAperta(old => old.map(r => r.id === id ? { ...r, categoria_economica: value } : r)),

@@ -97,6 +97,52 @@ test('ACL rifiutata, conteggio variato e duplicazione di pagina: STOP lettura, n
 })
 test('lettura senza RPC: nessun writer e scadenziario esplicitamente non disponibile', async () => {
   const c = client(() => ({ data: [], count: 0, error: null })); const e = await leggiExtraM1(c)
-  assert.equal(c.chiamate.length, 3); assert.match(e.scadenze.errore, /non disponibile/)
+  assert.equal(c.chiamate.length, 2, 'Senza spese non si scaricano righe di acquisto'); assert.match(e.scadenze.errore, /non disponibile/)
   assert.equal(e.rapportino_prestazioni.stato, 'errore')
+})
+
+function lettoreSpese(collegamenti, rispondi) {
+  const richieste = []
+  const c = { from(tabella) { return { select(colonne, opzioni) {
+    assert.equal(colonne, COLONNE_M1[tabella])
+    assert.equal(opzioni.count, 'exact')
+    if (tabella === 'fatture_fornitori_righe') return { in(campo, ids) {
+      assert.equal(campo, 'id')
+      richieste.push(ids)
+      return rispondi(ids, richieste.length)
+    } }
+    const data = tabella === 'spese_impresa' ? collegamenti.map((riga_fattura_id, i) =>
+      ({id:'s'+i, riga_fattura_id, fattura_id:'f', importo:1, data_documento:'2026-03-01'})) : []
+    return { order: () => ({range: () => ({data,count:data.length,error:null})}) }
+  } } } }
+  return { c, richieste }
+}
+const idRiga = i => '00000000-0000-4000-8000-'+String(i).padStart(12,'0')
+const risposta = ids => ({ data:ids.map(id => ({id,fattura_id:'f'})), count:ids.length, error:null })
+
+test('Home ed Economia richiedono solo le righe citate, una volta per ID e con gruppi limitati',async()=>{
+  const chiavi=Array.from({length:61},(_,i)=>idRiga(i))
+  const {c,richieste}=lettoreSpese([...chiavi,chiavi[0],null],risposta)
+  const e=await leggiExtraM1(c)
+  assert.equal(e.fatture_fornitori_righe.stato,'pronta')
+  assert.deepEqual(richieste.map(r=>r.length),[60,1])
+  assert.deepEqual(richieste.flat(),chiavi)
+  assert.equal(e.fatture_fornitori_righe.righe.length,61)
+  await leggiExtraM1(c)
+  assert.deepEqual(richieste.slice(2).flat(),chiavi,'nessun riuso di dati non riconfermati')
+})
+test('Il quadro conserva le anomalie, anche con una riga cancellata o non accessibile',async()=>{
+  const ids=[idRiga(1),idRiga(2)]
+  const {c}=lettoreSpese(ids,()=>risposta([ids[0]]))
+  const e=await leggiExtraM1(c)
+  const { f }=fixture()
+  assert(calcola(f,e,p).avvisi.some(x=>x.includes('spese_impresa/s1: collegamento da verificare')))
+  for(const leggi of [()=>risposta([ids[0],ids[0]]),()=>risposta([idRiga(3)]),()=>({...risposta(ids),count:3}),()=>({error:{code:'42501'}})]){
+    const dati=await leggiExtraM1(lettoreSpese(ids,leggi).c)
+    assert.notEqual(dati.fatture_fornitori_righe.stato,'pronta')
+  }
+  const parziale=await leggiExtraM1(lettoreSpese(Array.from({length:62},(_,i)=>idRiga(i)),
+    (gruppo,n)=>n===1?risposta(gruppo):{error:{code:'42501'}}).c)
+  assert.equal(parziale.fatture_fornitori_righe.stato,'parziale')
+  assert.equal(parziale.fatture_fornitori_righe.righe.length,60)
 })

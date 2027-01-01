@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { leggiListinoManuale } from '../../engines/price-import/listino-manuale'
-import { leggiPrezzarioSic24 } from '../../engines/price-import/prezzario-sic24'
+import { leggiRegionale } from '../../engines/price-resolution/catalogo'
 
 export type Collegamento3D = {
   utente: string
@@ -34,7 +34,9 @@ export async function eseguiRichiesta(c: Collegamento3D, r: Record<string, unkno
   }
   if (r.azione === 'prezzi' && typeof r.testo === 'string' && r.testo.length <= 180) {
     const termini = r.testo.toLowerCase().trim().split(/\s+/)
-    const voci = r.fonte === 'SIC24' ? await leggiPrezzarioSic24(c.db) : await leggiListinoManuale(c.db)
+    const voci = r.fonte === 'SIC24' ? await leggiRegionale(c.db) : await leggiListinoManuale(c.db)
+    if (!attivo() || (await c.db.auth.getSession()).data.session?.user.id !== c.utente)
+      throw Error('Riapri il sopralluogo per continuare.')
     return voci.filter(v => termini.every(t => ((v.codice || '')+' '+v.descrizione).toLowerCase().includes(t)))
       .slice(0,80).map(({codice,descrizione,unita_misura,prezzo_unitario}) => ({codice,descrizione,unita_misura,prezzo_unitario}))
   }

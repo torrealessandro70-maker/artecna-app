@@ -31,8 +31,8 @@ function prepara(){
   const code=ts.transpileModule(src,{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2022}}).outputText
   let conferma=false
   vm.runInNewContext(code,{exports,window:{confirm:()=>conferma},sessionStorage:{getItem:k=>bozze.get(k),setItem:(k,v)=>bozze.set(k,v)},
-    require:()=>({leggiListinoManuale:()=>[{codice:'A2',descrizione:'Pittura',prezzo_unitario:14.5,unita_misura:'m²',note:'privato'}],leggiPrezzarioSic24:()=>[{codice:'SIC24_003',descrizione:'Pareti'}]})})
-  const c={utente:'a',nota:'n1',nome:'Bagno',db:{auth:{getUser:async()=>({data:{user:{id:'a'}}})}},inserisci:t=>righe.push(t)}
+    require:()=>({leggiListinoManuale:()=>[{codice:'A2',descrizione:'Pittura',prezzo_unitario:14.5,unita_misura:'m²',note:'privato'}],leggiRegionale:()=>[{codice:'SIC24_003',descrizione:'Pareti'}]})})
+  const c={utente:'a',nota:'n1',nome:'Bagno',db:{auth:{getUser:async()=>({data:{user:{id:'a'}}}),getSession:async()=>({data:{session:{user:{id:'a'}}}})}},inserisci:t=>righe.push(t)}
   return {c,righe,bozze,...exports,conferma:()=>{conferma=true}}
 }
 test('Listini · restituisce le sole informazioni necessarie al preventivo',async()=>{

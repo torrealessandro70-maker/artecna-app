@@ -9,6 +9,7 @@ import NotificheDispositivo, { type RegistroAvviso } from './NotificheDispositiv
 import VistaOperativa from './VistaOperativa'
 import CollegaIncassoPanel from './CollegaIncassoPanel'
 import { supabase } from '../../lib/supabaseClient'
+import { osservaRientro } from '../hooks/rientro'
 import styles from './CentroNotifiche.module.css'
 
 type Client = { rpc: (name: string, args?: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { code?: string } | null }> }
@@ -40,7 +41,11 @@ const dataRoma = new Intl.DateTimeFormat('it-IT', { day: '2-digit', month: '2-di
 const nonDisponibile = 'Destinazione non disponibile.'
 
 async function rpc<T>(client: Client, nome: string, args?: Record<string, unknown>): Promise<T> {
-  const { data, error } = await client.rpc(nome, args)
+  const richiesta = client.rpc(nome, args)
+  // Una richiesta di sola lettura bloccata non deve sospendere gli aggiornamenti successivi.
+  if (nome === 'contatori_notifiche' && 'abortSignal' in richiesta && typeof richiesta.abortSignal === 'function'
+    && typeof AbortSignal.timeout === 'function') richiesta.abortSignal(AbortSignal.timeout(60_000))
+  const { data, error } = await richiesta
   if (error) throw new Error(error.code === '40001'
     ? 'Preferenze modificate in un’altra sessione. Rileggi prima di salvare.'
     : 'Operazione non confermata. Rileggi prima di riprovare.')
@@ -95,24 +100,28 @@ export default function CentroNotifiche({ client, stile, utente, onApriScadenza,
   const [giornoRinvio, setGiornoRinvio] = useState('')
   const [rilettura, setRilettura] = useState(0)
   const campanella = useRef<HTMLButtonElement>(null)
-  const aggiornaContatori = useCallback(async (attivo: () => boolean) => {
-    try {
-      const prossimi = await rpc<Contatori>(client, 'contatori_notifiche')
-      if (attivo()) { setContatori(prossimi); onContatori(prossimi) }
-    } catch {
-      if (attivo()) { setContatori(vuoti); onContatori(vuoti) }
-    }
-  }, [client, onContatori])
-
   useEffect(() => {
-    let attivo = true
-    const aggiorna = () => { if (!document.hidden) void aggiornaContatori(() => attivo) }
-    aggiorna()
-    window.addEventListener('focus', aggiorna)
-    window.addEventListener('artecna:notifiche-rileggi', aggiorna)
-    const timer = window.setInterval(aggiorna, 60_000)
-    return () => { attivo = false; window.removeEventListener('focus', aggiorna); window.removeEventListener('artecna:notifiche-rileggi', aggiorna); window.clearInterval(timer) }
-  }, [aggiornaContatori, rilettura])
+    let ultima = 0
+    async function leggi() {
+      const id = ++ultima
+      const prossimi = await rpc<Contatori>(client, 'contatori_notifiche').catch(() => vuoti)
+      if (id !== ultima) return
+      setContatori(prossimi)
+      onContatori(prossimi)
+    }
+    const rientro = osservaRientro(leggi, { iniziale: true, intervallo: 60_000, online: false })
+    // Un avviso appena ricevuto invalida anche una lettura ancora in volo.
+    const rileggi = () => {
+      rientro.annullaAttesa()
+      if (!document.hidden) void leggi()
+    }
+    window.addEventListener('artecna:notifiche-rileggi', rileggi)
+    return () => {
+      ultima++
+      rientro.chiudi()
+      window.removeEventListener('artecna:notifiche-rileggi', rileggi)
+    }
+  }, [client, utente, onContatori, rilettura])
 
   const apriDestinazione = useCallback(async (id: string) => {
     if (!uuid.test(id)) return null

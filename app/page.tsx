@@ -7,7 +7,9 @@ import AccessoTraffico, { PulsanteTraffico } from './components/avvio/AccessoTra
 import BackupOnline from './components/avvio/BackupOnline'
 import { Phone } from 'lucide-react'
 import { ContestoChiamate, useRegistroChiamate } from './hooks/useChiamate'
+import { leggiRigheApertura, type RigaApertura } from './engines/fatture/aperturaFornitore'
 import { sincronizzaAvvio } from './hooks/sincronizzaAvvio'
+import { osservaRientro } from './hooks/rientro'
 import { preparaAnteprimeSopralluogo } from './components/preparaAnteprimeSopralluogo'
 import { ChiamateHome, FinestraChiamate } from './components/RegistroChiamate'
 import { useAgendaIntervento } from './components/agenda/useAgendaIntervento'
@@ -338,22 +340,6 @@ type FatturaFornitore = {
   note?: string
   created_at?: string
 }
-
-type RigaFatturaFornitore = {
-  id?: string
-  fattura_id?: string
-  numero_riga?: number
-  descrizione: string
-  quantita?: number
-  prezzo_unitario?: number
-  aliquota_iva?: number
-  totale_riga?: number
-  cantiere?: string
-  stato?: string
-  created_at?: string
-  categoria_economica?: string
-}
-
 
 type RigaFatturaDaAssegnare = {
   numero_riga: number
@@ -907,7 +893,7 @@ const [fatturaTestoOriginale, setFatturaTestoOriginale] = useState('')
 const [filtroFattureFornitore, setFiltroFattureFornitore] = useState('')
 const [filtroFattureStato, setFiltroFattureStato] = useState('')
 const [fatturaApertaId, setFatturaApertaId] = useState<string | null>(null)
-const [righeFatturaAperta, setRigheFatturaAperta] = useState<RigaFatturaFornitore[]>([])
+const [righeFatturaAperta, setRigheFatturaAperta] = useState<RigaApertura[]>([])
 const [righeMaterialiFatture, setRigheMaterialiFatture] = useState<RigaMaterialeFatturaStorico[]>([])
 const [righeAttrezzatureFatture, setRigheAttrezzatureFatture] = useState<RigaAttrezzaturaFatturaStorico[]>([])
 const [filtroFattureCantiere, setFiltroFattureCantiere] = useState('')
@@ -2571,6 +2557,16 @@ const caricaRigheAttrezzatureFatture = async () => {
   setRigheAttrezzatureFatture(righe)
 }
 
+// Lo storico dei prezzi serve solo nei due pannelli del cantiere.
+// Dopo una scrittura mantieni aggiornati anche i pannelli affiancati.
+const storicoConsultato = useRef({ materiali: false, attrezzature: false })
+const richiediStoricoFatture = (sezione: string) => {
+  if (sezione === 'materiali' || sezione === 'attrezzature') {
+    storicoConsultato.current[sezione] = true
+    return sezione === 'materiali' ? caricaRigheMaterialiFatture() : caricaRigheAttrezzatureFatture()
+  }
+}
+
 const caricaFattureFornitori = async (motivo: 'avvio' | 'scrittura' | 'classificazione' = 'scrittura') => {
   // Anche la Home eventualmente affiancata deve rileggere i totali dopo una scrittura.
   if (motivo === 'scrittura') window.dispatchEvent(new Event(EVENTO_FATTURE_AGGIORNATE))
@@ -2579,7 +2575,10 @@ const caricaFattureFornitori = async (motivo: 'avvio' | 'scrittura' | 'classific
     if (motivo === 'classificazione') throw Error('Ricarica il registro fatture fornitori.')
     return
   }
-  await Promise.all([caricaRigheMaterialiFatture(), caricaRigheAttrezzatureFatture()])
+  if (motivo !== 'avvio') await Promise.all([
+    storicoConsultato.current.materiali && caricaRigheMaterialiFatture(),
+    storicoConsultato.current.attrezzature && caricaRigheAttrezzatureFatture(),
+  ])
 }
 
 const caricaFattureEmesse = async (propagaErrore = false) => {
@@ -3004,22 +3003,19 @@ const apriPreventivoAiGeneratoInModifica = () => {
 
 
 
+const richiestaFattura = useRef(0)
 const apriFatturaFornitore = async (fatturaId: string) => {
-  const { data, error } = await supabase
-    .from('fatture_fornitori_righe')
-    .select('*')
-    .eq('fattura_id', fatturaId)
-    .order('numero_riga', { ascending: true })
-
-  if (error) {
-    alert('Errore apertura righe fattura: ' + error.message)
-    return
+  const richiesta = ++richiestaFattura.current
+  try {
+    const righe = await leggiRigheApertura(supabase, fatturaId)
+    if (richiesta !== richiestaFattura.current) return
+    setFatturaApertaId(fatturaId)
+    setRigheFatturaAperta(righe)
+  } catch (e) {
+    if (richiesta === richiestaFattura.current)
+      alert(e instanceof Error ? e.message : 'Errore apertura righe fattura')
   }
-
-  setFatturaApertaId(fatturaId)
-  setRigheFatturaAperta(data || [])
 }
-
 
 const salvataggioDocumentoRef = useRef<ReturnType<typeof creaSalvataggioDocumento> | null>(null)
 const salvaModificheFatturaAperta = async (righeIds?: string[]) => {
@@ -4614,17 +4610,26 @@ useEffect(() => {
 }, [registroFornitoriNecessario])
 
 
+const sequenzaRapportini = useRef<symbol | null>(null)
+const rientroRapportini = useRef<ReturnType<typeof osservaRientro> | null>(null)
 useEffect(() => {
-  const aggiornaRapportiniAlFocus = () => {
-    void caricaRapportini()
-  }
-
-  window.addEventListener('focus', aggiornaRapportiniAlFocus)
-
+  const ciclo = osservaRientro(() => caricaRapportini(), { focus: false })
+  rientroRapportini.current = ciclo
   return () => {
-    window.removeEventListener('focus', aggiornaRapportiniAlFocus)
+    sequenzaRapportini.current = null
+    ciclo.chiudi()
+    rientroRapportini.current = null
   }
 }, [])
+
+// L'avvio include già i rapportini. Una vera riapertura della scheda e il
+// ritorno della rete restano attivi anche durante la prima sincronizzazione.
+useEffect(() => {
+  if (fontiLette.rapportini === undefined) return
+  const aggiornaRapportiniAlFocus = () => rientroRapportini.current?.programma()
+  window.addEventListener('focus', aggiornaRapportiniAlFocus)
+  return () => window.removeEventListener('focus', aggiornaRapportiniAlFocus)
+}, [fontiLette.rapportini])
 
 useEffect(() => {
   let attiva = true
@@ -4832,11 +4837,17 @@ const eliminaPagamentoOperaio = async (id?: string) => {
 }
 
   const caricaRapportini = async () => {
+    rientroRapportini.current?.annullaAttesa()
+    const richiesta = Symbol()
+    sequenzaRapportini.current = richiesta
     const { data, error } = await supabase
       .from('rapportini')
       .select('*')
       .order('created_at', { ascending: false })
 
+    // Le riletture esplicite dopo una scrittura partono subito e prevalgono
+    // su una risposta di rientro ancora in viaggio, anche se arriva per ultima.
+    if (richiesta !== sequenzaRapportini.current) return
     if (error) {
       setFontiCosti(fonti => ({ ...fonti, rapportini: false }))
       alert('Errore caricamento rapportini: ' + error.message)
@@ -10175,11 +10186,12 @@ const salvaFatturaFornitore = async () => {
 
   const { data: duplicati, error: erroreDuplicati } = await supabase
     .from('fatture_fornitori')
-    .select('*')
+    .select('id')
     .eq('partita_iva', fatturaPartitaIva || '')
     .eq('numero_fattura', fatturaNumero)
     .eq('data_fattura', fatturaData)
     .eq('importo_totale', totale)
+    .limit(1)
 
   if (erroreDuplicati) {
     alert('Errore controllo duplicati: ' + erroreDuplicati.message)
@@ -10238,7 +10250,7 @@ for (const riga of righeAssegnate) {
       pdf_testo: fatturaTipoFile === 'pdf' ? fatturaTestoOriginale : null,
       stato,
     })
-    .select()
+    .select('id')
     .single()
 
   if (erroreFattura) {
@@ -10372,7 +10384,7 @@ const importaFatturaSilenziosa = async (
         xml_testo: dati.tipoFile === 'xml' ? dati.testoOriginale || '' : '',
 pdf_testo: dati.tipoFile === 'pdf' ? dati.testoOriginale || '' : '',
       })
-      .select()
+      .select('id')
       .single()
 
     if (error || !fattura) {
@@ -11972,6 +11984,7 @@ strutturaPreventivoEsistente,
     },
   }}
   fattureFornitori={fattureFornitori}
+  richiediStoricoFatture={richiediStoricoFatture}
   righeMaterialiFatture={quote.indice ? soloAziendali(righeMaterialiFatture, quote.indice, 'id') : []}
   righeAttrezzatureFatture={quote.indice ? soloAziendali(righeAttrezzatureFatture, quote.indice, 'id') : []}
   attrezzaturePanelProps={{
