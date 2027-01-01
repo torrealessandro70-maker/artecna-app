@@ -19,7 +19,7 @@ function browser() {
   return { dati, localStorage: { getItem: k => dati.get(k) ?? null, setItem: (k, v) => dati.set(k, v) } }
 }
 
-const iniziale = { campo: 'fornitore', direzione: 'asc' }
+const iniziale = { campo: 'data_fattura', direzione: 'desc' }
 test('Data dalla più recente resta selezionata dopo la riapertura, senza scritture iniziali', () => {
   const finestra = browser()
   const app = apri(finestra)
@@ -72,6 +72,6 @@ test('Memoria bloccata o non disponibile non impedisce di ordinare la lista', ()
     const app = apri(finestra)
     const ordine = app.leggiOrdineFatture('A')
     assert.deepEqual(ordine, iniziale)
-    assert.deepEqual(app.cambiaOrdineFatture('A', ordine, 'fornitore'), { campo: 'fornitore', direzione: 'desc' })
+    assert.deepEqual(app.cambiaOrdineFatture('A', ordine, 'fornitore'), { campo: 'fornitore', direzione: 'asc' })
   }
 })

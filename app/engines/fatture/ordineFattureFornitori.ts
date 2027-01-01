@@ -10,7 +10,7 @@ export const colonneFatture = [
 export type CampoFatture = typeof colonneFatture[number][0]
 export type OrdineFatture = { campo: CampoFatture; direzione: 'asc' | 'desc' }
 
-const iniziale: OrdineFatture = { campo: 'fornitore', direzione: 'asc' }
+const iniziale: OrdineFatture = { campo: 'data_fattura', direzione: 'desc' }
 const chiave = (utenteId: string) => 'artecna:fatture-fornitori:ordine:v1:' + utenteId
 
 export function leggiOrdineFatture(utenteId: string): OrdineFatture {

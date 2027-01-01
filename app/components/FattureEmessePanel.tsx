@@ -1,4 +1,6 @@
 'use client'
+import SelettoreAnnoFatture, { usePeriodoFatture } from './SelettoreAnnoFatture'
+import { nelPeriodo } from '../engines/fatture/anniFatture'
 import { IconaApp } from '../design/IconaApp'
 import DateLabel from '../design/final/DateLabel'
 import IncassiLordiPanel from './IncassiLordiPanel'
@@ -66,6 +68,11 @@ export default function FattureEmessePanel({
     return () => { attivo = false }
   }, [])
   const [collegaId, setCollegaId] = useState<string | null>(null)
+  const { corrente, periodo, seleziona } = usePeriodoFatture()
+  const cerca = (filtroFattureEmesse || '').trim().toLowerCase()
+  const selezionate = fattureEmesseOrdinate.filter(f => nelPeriodo(f, periodo))
+  const visibili = selezionate.filter(f => !cerca || [f.numero_fattura, f.cliente]
+    .some(campo => String(campo ?? '').toLowerCase().includes(cerca)))
 
   return (
     <section className="e9-financial" style={cardStyle}>
@@ -114,12 +121,14 @@ export default function FattureEmessePanel({
       >
         <input
           type="text"
-          placeholder="Numero fattura..."
+          aria-label="Cerca fatture emesse"
+          placeholder="Numero fattura o cliente"
           value={filtroFattureEmesse || ''}
           onChange={(e) => setFiltroFattureEmesse(e.target.value)}
           style={inputStyle}
         />
 
+        {cerca && <button type="button" style={buttonSecondary} onClick={() => setFiltroFattureEmesse('')}>Cancella ricerca</button>}
         <button data-visual-action="primary"
           onClick={() => {
             setNuovaFatturaEmessa({
@@ -143,14 +152,18 @@ export default function FattureEmessePanel({
         </button>
       </div>
 
+      <SelettoreAnnoFatture archivio={fattureEmesseOrdinate} selezionate={selezionate} visibili={visibili}
+        corrente={corrente} periodo={periodo} campo="totale" seleziona={seleziona} stile={buttonSecondary} />
+      {!visibili.length && <p role="status">{!selezionate.length && typeof periodo === 'number'
+        ? 'Nessuna fattura emessa per il ' + periodo + '.' : 'Nessuna fattura corrisponde ai filtri.'}</p>}
       <div
         style={{
-          height: '70vh',
+          height: visibili.length ? '70vh' : 'auto',
           width: '100%',
           resize: 'both',
           overflow: 'auto',
           minWidth: 0,
-          minHeight: 300,
+          minHeight: visibili.length ? 300 : 0,
           maxWidth: '100%',
           maxHeight: '80vh',
           border: '1px solid var(--ao-border)',
@@ -251,20 +264,7 @@ export default function FattureEmessePanel({
           </thead>
 
           <tbody>
-            {fattureEmesseOrdinate
-              .filter((f) => {
-                const cerca = (filtroFattureEmesse || '').toLowerCase()
-
-                return (
-                  String(f.numero_fattura || '')
-                    .toLowerCase()
-                    .includes(cerca) ||
-                  String(f.cliente || '')
-                    .toLowerCase()
-                    .includes(cerca)
-                )
-              })
-              .map((f, i) => (
+            {visibili.map((f, i) => (
                 <tr
                   key={f.id || i}
                   onClick={() => setFatturaEmessaAperta(f)}

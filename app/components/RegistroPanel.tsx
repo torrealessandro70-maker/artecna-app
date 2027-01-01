@@ -327,6 +327,7 @@ salvaRevisionePreventivoAi={p.salvaRevisionePreventivoAi}
     statoRegistroFornitori={p.statoRegistroFornitori}
     aggiornaRegistroFornitori={p.aggiornaRegistroFornitori}
     azzeraFiltriFornitori={azzeraFiltriFornitori}
+    azzeraDateFornitori={() => { setFornitoriDa(''); setFornitoriA('') }}
     fornitoriDa={fornitoriDa}
     fornitoriA={fornitoriA}
     filtroFattureFornitore={p.filtroFattureFornitore}

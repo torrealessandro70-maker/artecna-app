@@ -83,7 +83,7 @@ export default function RegistroHeaderToolbar({
         </button>}
       </div>
 
-      <div
+      {registroTab !== 'fatture-emesse' && <div
         style={{
           display: 'flex',
           gap: 10,
@@ -184,7 +184,7 @@ export default function RegistroHeaderToolbar({
         >
           Reset filtri
         </button>
-      </div>
+      </div>}
     </>
   )
 }

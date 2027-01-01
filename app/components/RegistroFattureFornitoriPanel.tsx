@@ -1,4 +1,6 @@
 'use client'
+import SelettoreAnnoFatture, { usePeriodoFatture } from './SelettoreAnnoFatture'
+import { acquistiArretrati, nelPeriodo, type PeriodoFatture } from '../engines/fatture/anniFatture'
 import {useChiamate} from '../hooks/useChiamate'
 import {aperto} from '../engines/interventi/chiamate'
 import PulsanteGuida from '../guida/PulsanteGuida'
@@ -54,6 +56,7 @@ type Props = {
   statoRegistroFornitori: StatoRegistroFornitori
   aggiornaRegistroFornitori: ReturnType<typeof useRegistroFornitori>['aggiornaRegistroFornitori']
   azzeraFiltriFornitori: () => void
+  azzeraDateFornitori: () => void
   fornitoriDa: string
   fornitoriA: string
   filtroFattureFornitore: string
@@ -129,6 +132,7 @@ export default function RegistroFattureFornitoriPanel({
   statoRegistroFornitori,
   aggiornaRegistroFornitori,
   azzeraFiltriFornitori,
+  azzeraDateFornitori,
   fornitoriDa,
   fornitoriA,
   filtroFattureFornitore,
@@ -184,7 +188,16 @@ export default function RegistroFattureFornitoriPanel({
  const testataAperta = fattureFornitori.find(f => f.id === fatturaApertaId)
  const notaAperta = noteCredito.has(fatturaApertaId)
  const cerca = filtroFattureFornitore.trim().toLowerCase()
- const filtrato = !!(cerca || filtroFattureStato || fornitoriDa || fornitoriA)
+ const { corrente, periodo, seleziona } = usePeriodoFatture(!!(fornitoriDa || fornitoriA))
+ const arretrati = useMemo(() => spese.caricamento || spese.errore || statoRegistroFornitori !== 'pronto'
+   ? null : acquistiArretrati(fattureFornitori, corrente, spese.perFattura),
+   [spese.caricamento, spese.errore, statoRegistroFornitori, fattureFornitori, corrente, spese.perFattura])
+ const filtrato = !!(cerca || filtroFattureStato || periodo !== 'tutti')
+ const scegliPeriodo = (scelta: PeriodoFatture) => {
+   if (scelta === 'arretrati' || scelta === 'verifica') azzeraFiltriFornitori()
+   else azzeraDateFornitori()
+   seleziona(scelta)
+ }
  function statoVisibile(f: { id: string; stato?: string }) {
    if (noteCredito.has(f.id)) return { titolo: 'Nota di credito — vedi riconciliazione' }
    if (spese.caricamento) return { titolo: 'Verifica in corso…' }
@@ -193,11 +206,9 @@ export default function RegistroFattureFornitoriPanel({
    if (!dettaglio) return { titolo: f.stato === 'assegnata' ? 'Completata' : etichettaStatoFattura(f.stato) }
    return { ...statoClassificazione(dettaglio), voci: dettaglioClassificazione(dettaglio), verifica: dettaglio.assegnate === 'verifica' }
  }
- const visibili = fattureOrdinate.filter(f => {
+ const selezionate = fattureOrdinate.filter(f => nelPeriodo(f, periodo, fornitoriDa, fornitoriA, arretrati))
+ const visibili = selezionate.filter(f => {
    if (filtroFattureStato && f.stato !== filtroFattureStato) return false
-   const data = String(f.data_fattura || '').slice(0, 10)
-   if (fornitoriDa && (!data || data < fornitoriDa)) return false
-   if (fornitoriA && (!data || data > fornitoriA)) return false
    if (!cerca) return true
    const voci = spese.perFattura.get(f.id)?.voci ?? []
    return [f.fornitore, f.numero_fattura, f.nome_file, ...voci]
@@ -210,6 +221,11 @@ export default function RegistroFattureFornitoriPanel({
  }
  const inCaricamento = statoRegistroFornitori === 'caricamento'
  const erroreElenco = statoRegistroFornitori === 'errore'
+ const vistaPrecedenti = periodo === 'arretrati' || periodo === 'verifica'
+ const messaggioPeriodo = erroreElenco && !fattureFornitori.length ? 'Elenco non disponibile.'
+   : inCaricamento && !fattureFornitori.length ? 'Caricamento fatture…'
+   : vistaPrecedenti && (spese.errore || erroreElenco) ? 'Assegnazioni non disponibili.'
+   : vistaPrecedenti && (!arretrati || arretrati.inVerifica) ? 'Verifica delle assegnazioni…' : undefined
  return (
   <>
 
@@ -458,6 +474,23 @@ const input = e.currentTarget
 
 
 
+<SelettoreAnnoFatture archivio={fattureFornitori} selezionate={selezionate} visibili={visibili}
+  corrente={corrente} periodo={periodo} campo="importo_totale" seleziona={scegliPeriodo} stile={buttonSecondary}
+  messaggio={messaggioPeriodo} />
+{arretrati && !arretrati.inVerifica && (arretrati.aperti.size > 0 || arretrati.daVerificare.size > 0) &&
+  <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8, padding: 10,
+    marginBottom: 12, borderRadius: 'var(--ao-radius)', background: 'var(--ao-warning-bg)', color: 'var(--ao-warning)' }}>
+    <strong>Anni precedenti</strong>
+    {arretrati.aperti.size > 0 && <>
+      <span>{arretrati.aperti.size === 1 ? '1 fattura da assegnare' : arretrati.aperti.size + ' fatture da assegnare'}</span>
+      {periodo !== 'arretrati' && <button type="button" style={buttonSecondary}
+        onClick={() => scegliPeriodo('arretrati')}>Mostra da assegnare</button>}
+    </>}
+    {arretrati.daVerificare.size > 0 && <button type="button" style={buttonSecondary}
+      aria-pressed={periodo === 'verifica'} onClick={() => scegliPeriodo('verifica')}>
+      Da verificare ({arretrati.daVerificare.size})
+    </button>}
+  </div>}
 <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 12 }}>
   <h3 style={{ margin: 0 }}><IconaApp nome="Library" /> Fatture salvate</h3>
   <span role="status">
@@ -469,7 +502,7 @@ const input = e.currentTarget
     <IconaApp nome="RefreshCw" /> Ricarica elenco
   </button>
   {filtrato && <button type="button" data-visual-action="secondary" style={buttonSecondary}
-    onClick={azzeraFiltriFornitori}>Mostra tutte</button>}
+    onClick={() => { azzeraFiltriFornitori(); seleziona('tutti') }}>Mostra tutte</button>}
 </div>
 {suggerito && aperto(suggerito) && <div style={{background:'var(--ao-soft)',padding:10,borderRadius:8}}>
   Intervento proposto · <strong>{suggerito.numero} · {suggerito.cliente}</strong>
@@ -484,8 +517,11 @@ const input = e.currentTarget
 </p>}
 {!inCaricamento && !erroreElenco && !fattureFornitori.length &&
   <p role="status">Nessuna fattura disponibile per questo account.</p>}
-{fattureFornitori.length > 0 && !visibili.length &&
-  <p role="status">{cerca && spese.caricamento ? 'Ricerca nelle voci di spesa…' : 'Nessuna fattura corrisponde ai filtri.'}</p>}
+{fattureFornitori.length > 0 && !visibili.length && !inCaricamento && !erroreElenco && !messaggioPeriodo &&
+  <p role="status">{cerca && spese.caricamento ? 'Ricerca nelle voci di spesa…'
+    : vistaPrecedenti && !selezionate.length ? 'Nessuna fattura in sospeso per questa selezione.'
+    : !selezionate.length && typeof periodo === 'number' ? 'Nessuna fattura di acquisto per il ' + periodo + '.'
+    : 'Nessuna fattura corrisponde ai filtri.'}</p>}
 {spese.errore && <p role="status">Classificazioni non disponibili. Premi «Ricarica elenco» o apri la fattura per verificare le singole righe.</p>}
 
 {visibili.length > 0 && !filtrato && !inCaricamento && !erroreElenco &&
