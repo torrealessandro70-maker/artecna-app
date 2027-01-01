@@ -75,6 +75,7 @@ export function useRegistroChiamate(abilitato:boolean,area:string,utente:string,
   async function salva(i:Intervento) {
     await scrivi(async()=>{
       const v=await salvaIntervento(supabase,i)
+      window.dispatchEvent(new Event('artecna:scadenze-registri'))
       setRegistro(prima=>prima&&({...prima,interventi:[v,...prima.interventi.filter(x=>x.id!==v.id)]
         .sort((a,b)=>b.giorno.localeCompare(a.giorno)||b.numero.localeCompare(a.numero))}))
     })

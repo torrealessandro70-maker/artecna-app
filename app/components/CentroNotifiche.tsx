@@ -5,7 +5,7 @@ import RiconciliazioneUnificata, { RiconciliazioneAzione } from './Riconciliazio
 
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react'
-import NotificheDispositivo from './NotificheDispositivo'
+import NotificheDispositivo, { type RegistroAvviso } from './NotificheDispositivo'
 import VistaOperativa from './VistaOperativa'
 import CollegaIncassoPanel from './CollegaIncassoPanel'
 import { supabase } from '../../lib/supabaseClient'
@@ -51,7 +51,7 @@ export function BadgeNotifiche({ count }: { count: number }) {
   return count > 0 ? <span className={styles.badge} aria-label={count + ' elementi con avvisi da leggere'}>{count}</span> : null
 }
 
-export default function CentroNotifiche({ client, stile, utente, onApriScadenza, onApriAgenda, onApriSopralluogo, onApriRapportino, onApriDebito, onContatori, destinazioneAssente }: {
+export default function CentroNotifiche({ client, stile, utente, onApriScadenza, onApriAgenda, onApriSopralluogo, onApriRapportino, onApriDebito, onRegistro, onContatori, destinazioneAssente }: {
   client: Client
   stile: CSSProperties
   utente: string
@@ -61,6 +61,7 @@ export default function CentroNotifiche({ client, stile, utente, onApriScadenza,
   onApriSopralluogo?: (id: string) => void
   onApriRapportino?: (dati: DestinazioneRapportino) => void
   onApriDebito?: (id: string) => void
+  onRegistro?: (id: RegistroAvviso) => void
   onContatori: (value: Contatori) => void
 }) {
   const [unificataId, setUnificataId] = useState<string | null>(null)
@@ -292,7 +293,12 @@ export default function CentroNotifiche({ client, stile, utente, onApriScadenza,
     } finally { setOccupata(false) }
   }
 
-  const dispositivo = <NotificheDispositivo utente={utente} vista={acconto ? null : vista}
+  const dispositivo = <NotificheDispositivo utente={utente} vista={acconto || (vista === 'centro' && (soloFatture || filtro === 'urgenti')) ? null : vista}
+    onRegistro={onRegistro && !occupata ? id => {
+      ritornoCentro.current = null
+      cambiaVista(null)
+      onRegistro(id)
+    } : undefined}
     rilettura={rilettura} onApri={() => mostraAvvisi('centro')} onExtra={setExtra} />
   return <>
     {(!vista || acconto) && dispositivo}

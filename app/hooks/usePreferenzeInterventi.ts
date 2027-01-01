@@ -55,6 +55,7 @@ export function useArchivioManutenzioni(utente:string):ArchivioManutenzioni {
   const {valore,errore,modifica,invio,ricarica}=useLettura(utente,leggiPiani)
   const salva=(p:PianoManutenzione)=>modifica(async piani=>{
     const v=await salvaPiano(supabase,utente,p)
+    window.dispatchEvent(new Event('artecna:scadenze-registri'))
     return [v,...piani.filter(r=>r.id!==v.id)]
   })
   return {piani:valore??[],caricamento:invio || (!valore && !errore),errore,ricarica,salva}

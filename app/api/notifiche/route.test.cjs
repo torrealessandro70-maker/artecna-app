@@ -108,3 +108,31 @@ test('Il processo automatico richiede la chiave di produzione e usa solo i dispo
   const config=JSON.parse(readFileSync(join(__dirname,'../../../vercel.json'),'utf8'))
   assert.deepEqual(config.schedules['artecna-push'],{path:'/api/notifiche',requestMethod:'GET',schedule:'*/15 * * * *'})
 })
+test('Registri · selezione separata sul dispositivo, disponibilità e conteggi solo dal servizio',async()=>{
+  const {rpc,invia,esiti}=ambiente()
+  for (const canali of [['interventi'],['manutenzioni'],['agenda','interventi','manutenzioni']]) {
+    const extra={interventi:canali.includes('interventi')?1:0,manutenzioni:canali.includes('manutenzioni')?2:0}
+    esiti.salva={ok:true,attivo:true,registri:true,titolare:false,categorie:canali,extra,numero:extra.interventi+extra.manutenzioni}
+    const [stato,dati]=await invia({azione:'salva',iscrizione,categorie:[...canali,canali[0]],registri:false,extra:{interventi:50}})
+    assert.equal(stato,200)
+    assert.deepEqual(dati,{...esiti.salva,chiave:'pubblica'})
+    assert.deepEqual(rpc.at(-1).categorie,canali)
+    assert.equal(rpc.at(-1).utente,account)
+    assert.equal(rpc.at(-1).registri,undefined)
+    assert.equal(rpc.at(-1).extra,undefined)
+  }
+  esiti.salva={ok:false,errore:'negato'}
+  assert.equal((await invia({azione:'salva',iscrizione,registri:true,categorie:['manutenzioni']}))[0],403)
+  esiti.stato={ok:true,attivo:true,registri:false,categorie:['agenda']}
+  assert.equal((await invia({azione:'stato',iscrizione,registri:true}))[1].registri,false)
+})
+
+test('Registri · alla consegna passano solo categoria, id tecnico e contatore',async()=>{
+  const {pianifica,esiti,env,consegne}=ambiente()
+  env.CRON_SECRET='z'.repeat(48)
+  for(const categoria of ['interventi','manutenzioni','riepilogo']){
+    esiti.ritira={ok:true,invii:[{id,iscrizione,categoria,numero:2,cliente:'Prova',telefono:'0000',lavoro:'Manutenzione'}]}
+    assert.equal(await pianifica(env.CRON_SECRET),200)
+    assert.deepEqual({...consegne.at(-1).dati},{id,categoria,numero:2})
+  }
+})

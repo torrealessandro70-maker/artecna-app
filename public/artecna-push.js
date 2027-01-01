@@ -1,7 +1,7 @@
 // Solo notifiche. Non intercetta la navigazione, le API o i file dell'azienda.
 const categorie = new Set([
   'licenze', 'foto', 'consegne', 'agenda', 'sopralluoghi', 'scadenziario',
-  'pagamenti_fornitori', 'fatture_da_emettere', 'rapportini', 'riepilogo', 'prova',
+  'pagamenti_fornitori', 'fatture_da_emettere', 'rapportini', 'interventi', 'manutenzioni', 'riepilogo', 'prova',
 ])
 const cacheDiagnosi = 'artecna-diagnosi-notifiche-v1'
 const percorsoRicezione = '/__artecna_diagnosi_notifiche__/ricezione/'

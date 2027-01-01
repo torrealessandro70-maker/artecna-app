@@ -9,10 +9,10 @@ export const maxDuration = 40
 
 const progetto = 'https://axuiaiglbahygsmeoypy.supabase.co'
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/
-const categorie = new Set(['licenze','foto','consegne','agenda','sopralluoghi','scadenziario','pagamenti_fornitori','fatture_da_emettere','rapportini'])
+const categorie = new Set(['licenze','foto','consegne','agenda','sopralluoghi','scadenziario','pagamenti_fornitori','fatture_da_emettere','rapportini','interventi','manutenzioni'])
 type Consegna = {id:string, iscrizione:Iscrizione, numero:number, categoria:string}
 type Risultato = { ok:boolean, errore?:string, invii?:Consegna[], numero?:number, attivo?:boolean,
-  titolare?:boolean, extra?:Record<string,number>, categorie?:string[], fino?:string }
+  titolare?:boolean, registri?:boolean, extra?:Record<string,number>, categorie?:string[], fino?:string }
 
 function risposta(dati:object, status=200) {
   return NextResponse.json(dati,{status,headers:{'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}})
@@ -110,7 +110,7 @@ export async function POST(req:NextRequest) {
       }
       if(esito!=='ok') return errore('invio')
     }
-    const {attivo,titolare,categorie:scelte,extra,numero,fino}=r
-    return risposta({ok:true,attivo,titolare,categorie:scelte,extra,numero,fino,chiave:chiavePubblica(),idProva})
+    const {attivo,titolare,registri,categorie:scelte,extra,numero,fino}=r
+    return risposta({ok:true,attivo,titolare,registri,categorie:scelte,extra,numero,fino,chiave:chiavePubblica(),idProva})
   } catch { return errore('rete') }
 }

@@ -10908,6 +10908,12 @@ textarea:not(.impostazioni-input) {
   
 { idUtenteImpostazioni && <NavigationNotifications><CentroNotifiche key={idUtenteImpostazioni} client={supabase}
   stile={menuButtonStyle(false)} utente={idUtenteImpostazioni}
+  onRegistro={chiamate.abilitato ? tab => {
+    if (!richiedi('registro') || !richiedi('fatture-fornitori')) return
+    setSezioneAttiva('registro')
+    setRegistroTab(tab)
+    setMenuAperto(null)
+  } : undefined}
   onApriScadenza={apriScadenzaDaNotifica} onApriAgenda={apriAgendaDaNotifica} onApriSopralluogo={apriSopralluogoDaNotifica} onApriRapportino={apriRapportinoDaNotifica} onApriDebito={apriDebitoDaNotifica} onContatori={aggiornaBadgeNotifiche} destinazioneAssente={notificaNonDisponibile?.utente === idUtenteImpostazioni ? notificaNonDisponibile?.numero : undefined} /></NavigationNotifications> }
 {menuAperto === 'impostazioni' && (
   <div className="ao-nav-preferences">

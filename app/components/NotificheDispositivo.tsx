@@ -1,11 +1,13 @@
 'use client'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { BellRing, Camera, CalendarDays, ClipboardCheck, KeyRound, ReceiptText, Wallet, CalendarClock, FileText, ClipboardClock } from 'lucide-react'
+import { BellRing, Camera, CalendarDays, ClipboardCheck, KeyRound, ReceiptText, Wallet, CalendarClock, FileText, ClipboardClock, Phone, Wrench } from 'lucide-react'
 import { supabase } from '../../lib/supabaseClient'
 import css from './NotificheDispositivo.module.css'
 
 const canali = [
   ['agenda','Appuntamenti e attività',CalendarDays],
+  ['interventi','Interventi da eseguire',Phone],
+  ['manutenzioni','Manutenzioni in scadenza',Wrench],
   ['sopralluoghi','Sopralluoghi',CalendarClock],
   ['consegne','Nuovi rapportini degli operai',ClipboardCheck],
   ['foto','Nuove foto di cantiere',Camera],
@@ -27,8 +29,16 @@ const messaggi:Record<string,string>={
   permesso:'Autorizzazione non concessa. Per ricevere avvisi consenti le notifiche nelle impostazioni del dispositivo o del sito.',
   locale:'Il browser non è riuscito a mostrare la prova locale. Controlla i permessi delle notifiche del dispositivo.',
 }
-type Stato={attivo:boolean,titolare:boolean,categorie:string[],extra:Record<string,number>,numero:number,fino:string,chiave:string,idProva?:string}
-type Props={utente:string,vista:'centro'|'preferenze'|null,rilettura:number,onApri:()=>void,onExtra:(n:number)=>void}
+type Stato={attivo:boolean,titolare:boolean,registri?:boolean,categorie:string[],extra:Record<string,number>,numero:number,fino:string,chiave:string,idProva?:string}
+export type RegistroAvviso='interventi'|'manutenzioni'
+function registro(id:string):id is RegistroAvviso {
+  return id==='interventi'||id==='manutenzioni'
+}
+function disponibile(id:string,dati:Stato) {
+  if(registro(id))return dati.registri===true
+  return id!=='licenze'||dati.titolare
+}
+type Props={utente:string,onRegistro?:(id:RegistroAvviso)=>void,vista:'centro'|'preferenze'|null,rilettura:number,onApri:()=>void,onExtra:(n:number)=>void}
 type Operazione='stato'|'salva'|'disattiva'|'prova'|'lette'
 const cacheDiagnosi = 'artecna-diagnosi-notifiche-v1'
 const percorsoDiagnosi = '/__artecna_diagnosi_notifiche__/'
@@ -70,7 +80,7 @@ function segnalazione(e:unknown){
   return e instanceof Error && Object.hasOwn(messaggi,e.message)?messaggi[e.message]:messaggi.rete
 }
 
-export default function NotificheDispositivo({utente,vista,rilettura,onApri,onExtra}:Props){
+export default function NotificheDispositivo({utente,vista,rilettura,onApri,onExtra,onRegistro}:Props){
   const [stato,imposta]=useState<Stato>()
   const [scelte,scegli]=useState<string[]>([])
   const [limite,limita]=useState('')
@@ -86,7 +96,9 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
   const aggiorna=useCallback(async (dati:Stato,reg?:ServiceWorkerRegistration,chiudi=false)=>{
     imposta(dati)
     if(!modificato.current){
-      scegli(dati.attivo?dati.categorie:canali.map(([id])=>id).filter(id=>id!=='licenze'||dati.titolare))
+      // Un dispositivo già iscritto conserva solo le scelte salvate.
+      const selezione=dati.attivo?dati.categorie:canali.map(([id])=>id)
+      scegli(selezione.filter(id=>disponibile(id,dati)))
     }
     onExtra(Object.values(dati.extra).reduce((a,b)=>a+b,0))
     if(reg)await icona(dati.numero,reg,chiudi || (dati.attivo && !dati.numero))
@@ -150,6 +162,7 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
     }
     navigator.serviceWorker?.addEventListener('message',messaggiWorker)
     window.addEventListener('focus',leggi)
+    window.addEventListener('artecna:scadenze-registri',leggi)
     document.addEventListener('visibilitychange',leggi)
     const timer=setInterval(leggi,90_000)
     const {data:{subscription}}=supabase.auth.onAuthStateChange(event=>{
@@ -167,6 +180,7 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
       subscription.unsubscribe()
       navigator.serviceWorker?.removeEventListener('message',messaggiWorker)
       window.removeEventListener('focus',leggi)
+      window.removeEventListener('artecna:scadenze-registri',leggi)
       document.removeEventListener('visibilitychange',leggi)
     }
   },[utente,vista,rilettura,onExtra,aggiorna,leggiRiscontro])
@@ -220,7 +234,7 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
   }
 
   if(!vista)return null
-  const nuovi=canali.filter(([id])=> (stato?.extra[id]??0)>0)
+  const nuovi=canali.filter(([id])=> stato && disponibile(id,stato) && (stato.extra[id]??0)>0)
   if(vista==='centro' && !nuovi.length)return null
   return <section className={css.scheda} aria-label="Notifiche sul dispositivo">
     <div className={css.testa}>
@@ -229,13 +243,18 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
       {vista==='preferenze' && stato && <span data-attivo={stato.attivo}>{stato.attivo?'Attivi':'Disattivati'}</span>}
     </div>
     {vista==='centro'?<>
-      {nuovi.map(([id,nome,Icona])=><div key={id} className={css.riga}><Icona size={18}/>{nome}<b>{stato?.extra[id]}</b></div>)}
+      {nuovi.map(([id,nome,Icona])=><div key={id} className={css.riga}>
+        <Icona size={18} aria-hidden/><span>{nome}</span><b>{stato?.extra[id]}</b>
+        {registro(id)&&onRegistro&&<button type="button" className={css.apri} disabled={attesa}
+          aria-label={id==='interventi'?'Apri registro interventi':'Apri registro manutenzioni'}
+          onClick={()=>onRegistro(id)}>Apri</button>}
+      </div>)}
       <button type="button" disabled={attesa} onClick={()=>void esegui('lette')}>Segna questi aggiornamenti come letti</button>
     </>:<>
       <p>La scelta vale solo per questo dispositivo. L’icona può mostrare un numero o un pallino. Sullo schermo bloccato compare un avviso generico.</p>
       {limite?<p role="status">{limite}</p>:stato?<>
         <div className={css.griglia}>
-          {canali.filter(([id])=>id!=='licenze'||stato.titolare).map(([id,titolo,Icona])=>
+          {canali.filter(([id])=>disponibile(id,stato)).map(([id,titolo,Icona])=>
             <label key={id} className={css.riga}>
               <Icona size={18} aria-hidden/><span>{titolo}</span>
               <input type="checkbox" checked={scelte.includes(id)} disabled={attesa} onChange={e=>{
@@ -244,7 +263,8 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
               }}/>
             </label>)}
         </div>
-        <p>Riceverai solo gli avvisi nuovi. Mantieni attive le notifiche generali. I promemoria seguono anche i moduli e gli anticipi impostati sotto.</p>
+        {stato.registri && <p>Gli interventi da eseguire vengono segnalati il giorno previsto. Per le manutenzioni vale l’anticipo scelto in ogni scheda. Gli avvisi partono dalle 8 del mattino e includono gli arretrati. Nessun messaggio ai clienti.</p>}
+        <p>Mantieni attive le notifiche generali. Per le altre categorie riceverai solo i nuovi avvisi, secondo le impostazioni qui sotto.</p>
         {Notification.permission==='denied' && <p>{messaggi.permesso}</p>}
         <div className={css.azioni}>
           <button type="button" className={css.attiva} disabled={attesa||!scelte.length||Notification.permission==='denied'} onClick={()=>void esegui('salva')}>

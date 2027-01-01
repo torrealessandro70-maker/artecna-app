@@ -23,3 +23,8 @@
 .scheda button:disabled { opacity:.62; cursor:default }
 .scheda p[role=alert] { color:var(--ao-negative,#9f2222) }
 @media(max-width:520px){.azioni button { width:100% }}
+.scheda .riga .apri {
+  flex: none; padding: 8px 12px; min-height: 44px;
+  color: var(--ao-action,#075985); background: var(--ao-soft,#eaf4fb);
+  border: 1px solid currentColor; border-radius: 9px; font-weight: 650;
+}

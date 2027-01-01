@@ -58,7 +58,7 @@ test('Push ad app chiusa · badge e avviso generico con tag stabile per tutti i 
   assert.equal(w.eventi.fetch, undefined)
   let numero = 0
   for (const categoria of ['licenze', 'foto', 'consegne', 'agenda', 'sopralluoghi', 'scadenziario',
-    'pagamenti_fornitori', 'fatture_da_emettere', 'rapportini', 'riepilogo']) {
+    'pagamenti_fornitori', 'fatture_da_emettere', 'rapportini', 'interventi', 'manutenzioni', 'riepilogo']) {
     await w.push({ ...avviso, categoria, numero: ++numero, body: 'privato', url: 'https://esterno.example' })
     assert.equal(w.badge.at(-1), numero)
     assert.deepEqual(w.avvisi.at(-1), {
