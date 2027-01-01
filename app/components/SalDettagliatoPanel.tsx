@@ -12,7 +12,11 @@ import type { ScomposizioneVarianti } from '../engines/economia/riepilogoEconomi
 import { eliminaPreventivoConFile, messaggioEliminazione } from '../utils/eliminazionePreventivo'
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { calcolaStampaSal, documentoSalCliente, type DatiStampaSal } from '../utils/stampaSalCliente'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Cantiere, PreventivoCantiere } from '../types'
+import type { RigaAcconto } from '../engines/economia/accontiCantiere'
+import type { LavorazioneImportSal } from '../utils/importaPreventivoSal'
+import { calcolaStampaSal, documentoSalCliente, type DatiStampaSal, type RigaStampaSal } from '../utils/stampaSalCliente'
 
 import SalForm from './SalForm'
 import PreparazioneSalFocus from './PreparazioneSalFocus'
@@ -23,10 +27,36 @@ import PulisciPreventivoSalButton from './PulisciPreventivoSalButton'
 import SalSummaryCards from './SalSummaryCards'
 import SalTable, { rettificheRigheSal } from './SalTable'
 
-export async function leggiRettificheSal(client: any, cantiereId: string, contrattoId: string) {
+type ClientSal = Pick<SupabaseClient, 'rpc' | 'from' | 'storage'>
+type VocePreventivo = LavorazioneImportSal & { cantiere: string; prezzo_unitario: number | null }
+type RigaDocumento = {
+  descrizione: string; quantita: number; unita_misura: string; prezzo_unitario: number; totale: number; riga_originale: string
+}
+type RigaSal = {
+  id: number; cantiere: string; cantiere_id?: string | null; descrizione: string
+  source_lavorazione_id?: number | string | null; source_variante_lavorazione_id?: number | string | null
+  importo_previsto: number | string; importo_maturato: number | string; percentuale: number | string
+  completata: boolean; accordo_riga?: RigaStampaSal['accordo']
+}
+type TestataVariante = {
+  id: string; titolo: string; stato: string; data_variante: string | null; approvata_at: string | null
+  cantiere_id: string; preventivo_contrattuale_id: string; importo_delta_approvato: string | number | null
+}
+type ComponenteVariante = {
+  id: number | string; variante_id: string; operazione: string; descrizione: string
+  delta_contratto: number | string; quantita_delta: number | string
+  riferimento_preventivo_lavorazione_id?: string | number | null
+  riferimento_variante_lavorazione_id?: string | number | null
+}
+type LavoroApprovato = ComponenteVariante & {
+  variante: Pick<TestataVariante, 'id' | 'titolo' | 'stato' | 'data_variante' | 'approvata_at'>
+}
+type RettificheSal = Awaited<ReturnType<typeof leggiRettificheSal>>
+
+export async function leggiRettificheSal(client: Pick<ClientSal, 'rpc'>, cantiereId: string, contrattoId: string) {
   if (!cantiereId || !contrattoId) throw new Error('Contratto SAL non verificabile')
-  const pagina = async (rpc: string, parametri: object, ordine: string) => {
-    const righe: any[] = [], ids = new Set<string>()
+  const pagina = async <T extends { id: string | number }>(rpc: string, parametri: Record<string, string>, ordine: string) => {
+    const righe: T[] = [], ids = new Set<string>()
     for (let offset = 0; ; offset += 200) {
       const { data, error } = await client.rpc(rpc, parametri).order(ordine, { ascending: true }).order('id', { ascending: true }).range(offset, offset + 199)
       if (error || !Array.isArray(data)) throw new Error('Lettura rettifiche non verificabile')
@@ -37,8 +67,8 @@ export async function leggiRettificheSal(client: any, cantiereId: string, contra
       if (data.length < 200) return righe
     }
   }
-  const varianti = await pagina('leggi_varianti_cantiere', { p_cantiere_id: cantiereId }, 'numero')
-  const lavori: any[] = []; let deltaCentesimi = 0, incrementiCentesimi = 0, riduzioniCentesimi = 0
+  const varianti = await pagina<TestataVariante>('leggi_varianti_cantiere', { p_cantiere_id: cantiereId }, 'numero')
+  const lavori: LavoroApprovato[] = []; let deltaCentesimi = 0, incrementiCentesimi = 0, riduzioniCentesimi = 0
   const centesimi = (value: unknown) => {
     if ((typeof value !== 'number' && typeof value !== 'string') || String(value).trim() === '' || !Number.isFinite(Number(value))) throw new Error('Importo non verificabile')
     const cent = Math.round(Number(value) * 100)
@@ -49,7 +79,7 @@ export async function leggiRettificheSal(client: any, cantiereId: string, contra
     if (variante.cantiere_id !== cantiereId) throw new Error('Cantiere Variante incoerente')
     if (variante.stato !== 'approvata' || variante.preventivo_contrattuale_id !== contrattoId) continue
     if (variante.importo_delta_approvato == null || String(variante.importo_delta_approvato).trim() === '' || !Number.isFinite(Number(variante.importo_delta_approvato))) throw new Error('Delta Variante non verificabile')
-    const componenti = await pagina('leggi_lavorazioni_variante', { p_variante_id: variante.id }, 'numero_riga')
+    const componenti = await pagina<ComponenteVariante>('leggi_lavorazioni_variante', { p_variante_id: variante.id }, 'numero_riga')
     if (!componenti.length) throw new Error('Variante approvata senza lavorazioni: non verificabile')
     let somma = 0
     for (const lavoro of componenti) {
@@ -73,7 +103,7 @@ export async function leggiRettificheSal(client: any, cantiereId: string, contra
   return { lavori, delta: deltaCentesimi / 100, incrementi: incrementiCentesimi / 100, riduzioni: riduzioniCentesimi / 100 }
 }
 
-export function gruppiRigheSal(righe: any[], lavori: any[], completa: boolean) {
+export function gruppiRigheSal(righe: RigaSal[], lavori: LavoroApprovato[], completa: boolean) {
   const operative = new Set(lavori.filter(l => ['nuova', 'aumento'].includes(l.operazione)).map(l => String(l.id)))
   return { base: righe.filter(r => r.source_variante_lavorazione_id == null),
     operative: completa ? righe.filter(r => r.source_lavorazione_id == null && operative.has(String(r.source_variante_lavorazione_id))) : [],
@@ -89,7 +119,7 @@ export function totaliContrattualiSal(originario: number, incrementi: number, ri
 }
 
 export function AggiornamentiContrattualiSal({ lavori, righe, verificabile, formatMoney, excelTable = {}, excelTh = {}, excelTd = {}, totali, scomposizione, nomeCantiere = '', caricaOrigini }: {
-  lavori: any[]; righe: any[]; verificabile: boolean; formatMoney: (value: number) => string
+  lavori: LavoroApprovato[]; righe: RigaSal[]; verificabile: boolean; formatMoney: (value: number) => string
   excelTable?: CSSProperties; excelTh?: CSSProperties; excelTd?: CSSProperties
   totali?: { incrementi: number; riduzioni: number; delta: number }
   scomposizione?: ScomposizioneVarianti | null
@@ -164,7 +194,7 @@ export function AggiornamentiContrattualiSal({ lavori, righe, verificabile, form
           <td style={{ ...cella, whiteSpace: 'nowrap' }}>{data(l.variante.data_variante)}{l.variante.approvata_at && <small style={secondario}>Approvata: {data(l.variante.approvata_at)}</small>}</td>
           <td style={{ ...cella, minWidth: 170 }}><strong>{l.variante.titolo || 'Senza titolo'}</strong></td>
           <td style={{ ...cella, minWidth: 280, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{l.descrizione}
-            {(origine?.descrizione || componente?.descrizione) && <small style={secondario}>Origine: {origine?.descrizione || componente.descrizione}</small>}</td>
+            {(origine?.descrizione || componente?.descrizione) && <small style={secondario}>Origine: {origine?.descrizione || componente?.descrizione}</small>}</td>
           <td style={cella}><span style={{ display: 'inline-block', padding: '3px 8px', borderRadius: 6,
             background: Number(l.delta_contratto) < 0 ? 'var(--ao-negative-bg)' : 'var(--ao-positive-bg)', color: Number(l.delta_contratto) < 0 ? '#9f1239' : 'var(--ao-positive)' }}>{tipi[l.operazione]}</span></td>
           <td style={{ ...cella, textAlign: 'right', whiteSpace: 'nowrap', fontVariantNumeric: 'tabular-nums', fontWeight: 600 }}>{conSegno(Number(l.delta_contratto))}</td>
@@ -185,7 +215,7 @@ type ContestoSal =
 type Props = ContestoSal & {
   scomposizioneEconomiaApprovata?: ScomposizioneVarianti | null
   cardStyle: CSSProperties
-  cantieri: any[]
+  cantieri: Cantiere[]
   salCantiere: string
   setSalCantiere: (v: string) => void
 
@@ -203,7 +233,7 @@ type Props = ContestoSal & {
   buttonPrimary: CSSProperties
   buttonSecondary: CSSProperties
 
-  supabase: any
+  supabase: ClientSal
 
   caricaSalLavorazioni: () => Promise<void>
   caricaPreventivoLavorazioni: () => Promise<void>
@@ -223,14 +253,14 @@ type Props = ContestoSal & {
 
   salvaLavorazionePreventivo: (cantiereOverride?: string) => void | Promise<void>
 
-  preventivi: any[]
-  preventivoLavorazioni: any[]
+  preventivi: PreventivoCantiere[]
+  preventivoLavorazioni: VocePreventivo[]
 
   cantiereScheda: string
 
   formatMoney: (n: number) => string
-  parseImporto: (v: any) => number
-  analizzaRigheDocumento: (testo: string) => any[]
+  parseImporto: (v: string) => number
+  analizzaRigheDocumento: (testo: string) => RigaDocumento[]
 
   mostraConfrontoPdfSal: boolean
   setMostraConfrontoPdfSal: (v: boolean) => void
@@ -244,40 +274,55 @@ setLavorazioneEditId: (v: number | null) => void
   lavorazioneEditImporto: string
   setLavorazioneEditImporto: (v: string) => void
 
-  salLavorazioni: any[]
-  accontiCantiere: any[]
+  salLavorazioni: RigaSal[]
+  accontiCantiere: RigaAcconto[]
 
   excelTable: CSSProperties
   excelTh: CSSProperties
   excelTd: CSSProperties
 
-  eliminaSalLavorazione: (s: any, cantiereOverride?: string) => void | Promise<void>
+  eliminaSalLavorazione: (id: number, cantiereOverride?: string) => void | Promise<void>
 }
 
 // Osserva le query gia esistenti dei figli, senza aggiungere richieste o cambiare payload.
-function clientSalMonitorato(client: any, osserva: <T>(azione: () => T | PromiseLike<T>) => Promise<T>) {
-  const query = (target: any): any => new Proxy(target, {
+function clientSalMonitorato(client: ClientSal, osserva: <T>(azione: () => T | PromiseLike<T>) => Promise<T>) {
+  const query = <T extends object,>(target: T): T => new Proxy(target, {
     get(oggetto, key) {
-      const valore = Reflect.get(oggetto, key, oggetto)
+      const valore: unknown = Reflect.get(oggetto, key, oggetto)
       if (key === 'then' && typeof valore === 'function') {
-        return (successo: any, errore: any) => osserva(() => Promise.resolve(oggetto)).then(successo, errore)
+        return (successo: (esito: unknown) => unknown, errore: (motivo: unknown) => unknown) =>
+          osserva(() => Promise.resolve(oggetto)).then(successo, errore)
       }
       if (typeof valore !== 'function') return valore
-      return (...args: any[]) => {
-        const risultato = valore.apply(oggetto, args)
+      return (...args: unknown[]) => {
+        const risultato: unknown = valore.apply(oggetto, args)
         return risultato && typeof risultato === 'object' ? query(risultato) : risultato
       }
     },
   })
   return new Proxy(client, {
     get(oggetto, key) {
-      const valore = Reflect.get(oggetto, key, oggetto)
-      if (key === 'storage') return query(valore)
+      if (key === 'storage') return query(oggetto.storage)
+      const valore: unknown = Reflect.get(oggetto, key, oggetto)
+      if (typeof valore !== 'function') return valore
       return key === 'from' || key === 'rpc'
-        ? (...args: any[]) => query(valore.apply(oggetto, args))
-        : typeof valore === 'function' ? valore.bind(oggetto) : valore
+        ? (...args: unknown[]) => query(valore.apply(oggetto, args))
+        : valore.bind(oggetto)
     },
   })
+}
+
+// Il conteggio immediato protegge anche due clic prima del render successivo.
+function useOperazioniSal() {
+  const contatore = useRef(0)
+  const [operazioniInCorso, setOperazioniInCorso] = useState(0)
+  const occupato = useCallback(() => contatore.current > 0, [])
+  const osservaOperazioneSal = useCallback(async <T,>(azione: () => T | PromiseLike<T>): Promise<T> => {
+    setOperazioniInCorso(++contatore.current)
+    try { return await azione() }
+    finally { setOperazioniInCorso(--contatore.current) }
+  }, [])
+  return { osservaOperazioneSal, operazioniInCorso, occupato }
 }
 
 export default function SalDettagliatoPanel({
@@ -353,37 +398,45 @@ export default function SalDettagliatoPanel({
   ...contesto
 }: Props) {
   const intestazione = useIntestazione()
-  const operazioniSal = useRef(0)
-  const [operazioniInCorso, setOperazioniInCorso] = useState(0)
-  const [anteprimaSal, setAnteprimaSal] = useState<{ dati: DatiStampaSal; righe: any[]; acconti: any[]; rettifiche: typeof rettificheSal } | null>(null)
+  const { osservaOperazioneSal, operazioniInCorso, occupato } = useOperazioniSal()
+  const [anteprimaSal, setAnteprimaSal] = useState<{
+    dati: DatiStampaSal; righe: RigaSal[]; acconti: RigaAcconto[]; rettifiche: RettificheSal
+  } | null>(null)
   const [detrazioneAcconto, setDetrazioneAcconto] = useState('')
   const [ivaStampa, setIvaStampa] = useState('')
-  const osservaOperazioneSal = useCallback(async <T,>(azione: () => T | PromiseLike<T>): Promise<T> => {
-    setOperazioniInCorso(++operazioniSal.current)
-    try { return await azione() }
-    finally { setOperazioniInCorso(--operazioniSal.current) }
-  }, [])
   const supabase = useMemo(() => clientSalMonitorato(clientOriginale, osservaOperazioneSal), [clientOriginale, osservaOperazioneSal])
   const caricaSalLavorazioni = useCallback(() => osservaOperazioneSal(rileggiSalOriginale), [osservaOperazioneSal, rileggiSalOriginale])
   const caricaPreventivoLavorazioni = useCallback(() => osservaOperazioneSal(rileggiLavorazioniOriginale), [osservaOperazioneSal, rileggiLavorazioniOriginale])
   const caricaEconomia = useCallback(() => osservaOperazioneSal(rileggiEconomiaOriginale), [osservaOperazioneSal, rileggiEconomiaOriginale])
   const caricaCantieri = useCallback(() => osservaOperazioneSal(rileggiCantieriOriginale), [osservaOperazioneSal, rileggiCantieriOriginale])
+  // Il record contestuale arriva dalla selezione UUID della Scheda.
+  const salCantiere = contesto.contestuale
+    ? contesto.cantiereContestuale.nome
+    : salCantiereLegacy
   const cantiereSal = cantieri.filter(c => contesto.contestuale ? c.id === contesto.cantiereContestuale.id : c.nome === salCantiere)
   const cantiereSalId = cantiereSal.length === 1 ? cantiereSal[0].id : undefined
-  const contrattoSalId = cantiereSal.length === 1 ? cantiereSal[0].preventivo_contrattuale_id : undefined
-  const [rettificheSal, setRettificheSal] = useState<{ cantiereId: string; contrattoId: string; righe: any[]; lavori: any[]; delta: number; incrementi: number; riduzioni: number } | null>(null)
-  const [erroreRettifiche, setErroreRettifiche] = useState('')
+  const contrattoSalId = cantiereSal.length === 1 ? cantiereSal[0].preventivo_contrattuale_id ?? undefined : undefined
   const [riletturaRettifiche, setRiletturaRettifiche] = useState(0)
+  // Una nuova richiesta invalida subito dati ed errori precedenti, anche al cambio di cliente.
+  const richiesta = useMemo(() => cantiereSalId && contrattoSalId
+    ? { client: clientOriginale, cantiereSalId, contrattoSalId, salLavorazioni, riletturaRettifiche }
+    : null, [clientOriginale, cantiereSalId, contrattoSalId, salLavorazioni, riletturaRettifiche])
+  const [lettura, setLettura] = useState<{
+    richiesta: NonNullable<typeof richiesta>; esito: RettificheSal | null
+  }>()
   useEffect(() => {
+    if (!richiesta) return
     let attivo = true
-    setRettificheSal(null); setErroreRettifiche('')
-    if (!cantiereSalId || !contrattoSalId) { setErroreRettifiche('Contratto SAL non verificabile'); return }
-    void leggiRettificheSal(clientOriginale, cantiereSalId, contrattoSalId).then(esito => {
-      if (attivo) setRettificheSal({ ...esito, cantiereId: cantiereSalId, contrattoId: contrattoSalId, righe: salLavorazioni })
-    }, () => { if (attivo) setErroreRettifiche('Rettifiche non verificabili: rileggi prima di avanzare il SAL.') })
+    void leggiRettificheSal(richiesta.client, richiesta.cantiereSalId, richiesta.contrattoSalId).then(esito => {
+      if (attivo) setLettura({ richiesta, esito })
+    }, () => { if (attivo) setLettura({ richiesta, esito: null }) })
     return () => { attivo = false }
-  }, [clientOriginale, cantiereSalId, contrattoSalId, salLavorazioni, riletturaRettifiche])
-  const letturaRettificheValida = rettificheSal?.cantiereId === cantiereSalId && rettificheSal?.contrattoId === contrattoSalId && rettificheSal?.righe === salLavorazioni
+  }, [richiesta])
+  const corrente = lettura?.richiesta === richiesta ? lettura : undefined
+  const rettificheSal = corrente?.esito ?? null
+  const letturaRettificheValida = rettificheSal !== null
+  const erroreRettifiche = !richiesta ? 'Contratto SAL non verificabile' :
+    corrente?.esito === null ? 'Rettifiche non verificabili: rileggi prima di avanzare il SAL.' : ''
   const rettificheInVerifica = Boolean(cantiereSalId && contrattoSalId && !letturaRettificheValida && !erroreRettifiche)
   const valoreRettificheAssente = rettificheInVerifica ? 'Verifica in corso…' : 'Non verificabile'
   const mappaRettifiche = rettificheRigheSal(salLavorazioni, letturaRettificheValida ? rettificheSal!.lavori : [], letturaRettificheValida)
@@ -393,7 +446,7 @@ export default function SalDettagliatoPanel({
   }>())
 
   const aggiornaSalStrutturato = async (
-    riga: any,
+    riga: RigaSal,
     percentuale: number | null,
     completata: boolean | null,
     erroreEditor = false,
@@ -470,15 +523,11 @@ export default function SalDettagliatoPanel({
     return true
   }
 
-  // Il record contestuale arriva dalla selezione UUID della Scheda.
-  const salCantiere = contesto.contestuale
-    ? contesto.cantiereContestuale.nome
-    : salCantiereLegacy
   const cantiereOverride = contesto.contestuale ? salCantiere : undefined
   if (contesto.contestuale && (!contesto.cantiereContestuale.id || !salCantiere.trim())) {
     throw new Error('Il SAL contestuale richiede un cantiere con UUID e nome')
   }
-  const vincolaAlCantiere = (query: any) => contesto.contestuale
+  const vincolaAlCantiere = <T extends { eq(colonna: 'cantiere', valore: string): T }>(query: T) => contesto.contestuale
     ? query.eq('cantiere', salCantiere)
     : query
 
@@ -565,7 +614,7 @@ export default function SalDettagliatoPanel({
           return
         }
 
-        const lavorazioniDaInserire = righePreventivo.map((r: any) => ({
+        const lavorazioniDaInserire = righePreventivo.map((r: VocePreventivo) => ({
           cantiere: salCantiere,
           descrizione: r.descrizione,
           importo_previsto: Number(r.importo_previsto || 0),
@@ -875,8 +924,8 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
       if (avviso) alert(avviso)
       await caricaEconomia()
       if (!avviso) alert('Preventivo eliminato completamente')
-    } catch (error: any) {
-      alert(error.message || 'Errore eliminazione preventivo')
+    } catch (error) {
+      alert(error instanceof Error && error.message || 'Errore eliminazione preventivo')
     }
   }}
 />
@@ -964,9 +1013,9 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
         const righeOperative = lavorazioniCantiere.filter(r => gruppiSal.base.includes(r) || gruppiSal.operative.includes(r))
         const originiVariante = Object.fromEntries(gruppiSal.operative.map(r => {
           const lavoro = rettificheSal!.lavori.find(l => String(l.id) === String(r.source_variante_lavorazione_id))
-          return [String(r.id), { titolo: lavoro.variante.titolo || 'Titolo non disponibile', data: lavoro.variante.data_variante || null }]
+          return [String(r.id), { titolo: lavoro?.variante.titolo || 'Titolo non disponibile', data: lavoro?.variante.data_variante || null }]
         }))
-        const renderTabellaSal = (righe: any[]) => (
+        const renderTabellaSal = (righe: RigaSal[]) => (
  <SalTable
   cantiereId={contesto.contestuale ? contesto.cantiereContestuale.id : salCantiere}
   nomeCantiere={salCantiere}
@@ -1065,7 +1114,7 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
             <button data-guida="sa-stampa" type="button" style={buttonSecondary}
               disabled={operazioniInCorso > 0 || lavorazioniCantiere.length === 0 || !letturaRettificheValida || gruppiSal.nonVerificabili.length > 0}
               onClick={() => {
-                if (operazioniSal.current > 0 || !letturaRettificheValida || !rettificheSal || gruppiSal.nonVerificabili.length > 0) return
+                if (occupato() || !letturaRettificheValida || !rettificheSal || gruppiSal.nonVerificabili.length > 0) return
                 try {
                   const candidati = cantieri.filter(c => contesto.contestuale
                     ? c.id === contesto.cantiereContestuale.id : c.nome === salCantiere)
@@ -1134,7 +1183,7 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
                 {(erroreStampa || anteprimaObsoleta) && <p role="alert">{anteprimaObsoleta ? 'Dati SAL aggiornati: chiudi e riapri l’anteprima.' : erroreStampa}</p>}
                 <p>Eventuale saldo/trattenuta finale da liquidare al collaudo secondo gli accordi contrattuali.</p>
                 <button data-visual-action="primary" type="button" style={buttonPrimary} disabled={!riepilogoStampa || !!anteprimaObsoleta || operazioniInCorso > 0} onClick={() => {
-                  if (operazioniSal.current > 0 || !riepilogoStampa || anteprimaObsoleta) return
+                  if (occupato() || !riepilogoStampa || anteprimaObsoleta) return
                   try {
                     const documento = documentoSalCliente(anteprimaSal.dati, { detrazioneAccontoPercentuale: detrazioneAcconto, ivaPercentuale: ivaStampa }, new Date(), intestazione)
                     const finestra = window.open('', '_blank')

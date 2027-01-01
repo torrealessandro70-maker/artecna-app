@@ -6,7 +6,7 @@ import { attiva, leggiPersonali, nomeUso, salvaPersonale, type SceltaPersonale, 
 import { CATEGORIE_FATTURA, type CategoriaFattura } from './categorieFattura'
 import { opzioniCantieriFattura } from './OpzioniCantieriFattura'
 import { IconaApp } from '../design/IconaApp'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { LIMITE_MEZZO, VOCI_SPESE, leggiSpesa, riferimentoSpesa, voceSpesa, type VoceSpesa } from '../engines/fatture/speseMezzi'
 import { completaUnita } from '../engines/fatture/aperturaFornitore'
 import { supabase } from '../../lib/supabaseClient'
@@ -109,7 +109,10 @@ type Props = { fatturaId: string; cantieri: { id?: string; nome?: string }[]; do
 export default function FatturaOperativa({ fatturaId, cantieri, documento, onAggiornamentoFattura, onDisponibilita }: Props) {
   const opzioniPerId = useMemo(() => opzioniCantieriFattura(cantieri.filter(c => uuidFattura(c.id)), 'id'), [cantieri])
   const opzioniPerNome = useMemo(() => opzioniCantieriFattura(cantieri, 'nome'), [cantieri])
+  // La scheda è montata per fattura. Un aggiornamento delle opzioni non deve
+  // riaprire il documento né azzerare le scelte già fatte dall’utente.
   const [righeIniziali] = useState(() => documento.righe)
+  const [accessiIniziali] = useState(() => cantieri.flatMap(c => c.id && uuidFattura(c.id) ? [c.id] : []))
   const [righe, setRighe] = useState<RigaMaterialeFattura[]>([]), [configs, setConfigs] = useState<Record<string, Config>>({})
   const [defaultConfig, setDefaultConfig] = useState<Config>(initial), [unitaDefault, setUnitaDefault] = useState('')
   const [unita, setUnita] = useState<Record<string,string>>({}), [quantita, setQuantita] = useState<Record<string,string>>({}), [selected, setSelected] = useState<string[]>([])
@@ -241,12 +244,12 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
     : <strong>{dirty ? 'Classificazione da salvare' : conStorni ? 'Righe classificate' : 'Spese classificate'} · {righe.length - altreRighe.length}
       {residueChiamate>0&&<> · Con quantità da destinare negli interventi {residueChiamate}</>}
       {daClassificare ? <> su {righe.length} · Da classificare: {altreRighe.length}</> : altreRighe.length > 0 && <> · Altre righe assegnate per intero: {completate} su {altreRighe.length}</>}</strong>
-  function acceptContext(v: ContestoMateriali, rows: RigaMaterialeFattura[]) {
+  const acceptContext = useCallback((v: ContestoMateriali, rows: RigaMaterialeFattura[]) => {
     verificaRigheMateriali(rows,v); setGlobalContext(v); setStato(v.statoFattura)
     callbacks.current.onDisponibilita?.({fatturaId,righe:v.disponibilita})
     setQuantita(old => Object.fromEntries(rows.filter(r=>r.id).map(r=>[r.id!,old[r.id!] ?? v.disponibilita[r.id!].quantita_residua])))
     setUnita(old => { const next={...old}; for(const r of rows) { if(!r.id || manualUnits.current.has(r.id))continue; const h=v.storico[r.id]?.assegnazioni.slice().sort((a,b)=>b.data.localeCompare(a.data))[0]; if(h?.unita_misura)next[r.id]=h.unita_misura; else if(!(r.id in next))next[r.id]=r.unita_misura || '' } return next })
-  }
+  }, [fatturaId])
   useEffect(() => {
     active.current=true; const version=++epoch.current; manualUnits.current.clear(); requests.current={}; setTimeline([]); setServerBlocks({}); setConfigs({}); setContexts({}); setRaccolte({}); setSelected([]); setUnita({}); setQuantita({}); setGlobalContext(null); setConfirmed(null); setSaved(null); setError(''); setMessage(''); setLoading(true)
     void (async()=>{try {
@@ -256,7 +259,7 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
       if (!active.current || epoch.current !== version) return
       let v: ContestoMateriali | null=null, lastError:unknown
       // A reader context only authorizes the read; it never assigns a destination to a row.
-      for(const c of [{...initial,destinazione:'impresa' as const},...cantieri.filter(c=>uuidFattura(c.id)).map(c=>({...initial,destinazione:'cantiere' as const,cantiere:c.id!}))]) {
+      for(const c of [{...initial,destinazione:'impresa' as const},...accessiIniziali.map(cantiere=>({...initial,destinazione:'cantiere' as const,cantiere}))]) {
         try {v=await leggiContestoMateriali(supabase,fatturaId,c.cantiere,c.destinazione,c.raccolta);break}catch(e){lastError=e}
       }
       if(!v)throw lastError || Error('Disponibilità non verificabile')
@@ -276,8 +279,8 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
       setConfigs(ripristinate)
       setRighe(data);setSaved(JSON.stringify(data.map(r=>[r.id,r.categoria_economica||null,r.cantiere||null]).sort((a,b)=>String(a[0]).localeCompare(String(b[0])))));acceptContext(v,data)
     }catch(e){if(active.current&&epoch.current===version)setError(messaggioAssegnazione(e))}finally{if(active.current&&epoch.current===version)setLoading(false)}})()
-    return()=>{active.current=false;epoch.current++}
-  },[fatturaId,righeIniziali])
+    return () => { active.current = false }
+  }, [fatturaId, righeIniziali, accessiIniziali, acceptContext])
   async function prepareReference(c: Config) {
     if (soloDocumento(categoryFor(c))) return
     const version=epoch.current
