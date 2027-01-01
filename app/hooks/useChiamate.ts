@@ -1,6 +1,7 @@
 'use client'
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
+import {bozzaDaPiano, type PianoManutenzione} from '../engines/interventi/manutenzioni'
 import {supabase} from '../../lib/supabaseClient'
 import {
   leggiInterventi, perRiga, salvaIntervento, assegnaMateriale, annullaMateriale,
@@ -10,7 +11,9 @@ import {
 export type OpzioneRiga = { id:string; posizione?:number; fattura:string; revisione:number; descrizione:string; totale:number; origine:Materiale['origine'] }
 export type RichiestaRighe = {righe:OpzioneRiga[]; dopo?:(id:string)=>void}
 const vuoto:Registro={interventi:[],materiali:[]}
-export function useRegistroChiamate(abilitato:boolean,area:string) {
+type Addetto = {id:string;nome:string;costo_orario?:unknown;stato?:string|null}
+export function useRegistroChiamate(abilitato:boolean,area:string,utente:string,personale:readonly Addetto[]) {
+  const [iniziale,setIniziale]=useState<Intervento>()
   const [registro,setRegistro]=useState<Registro>()
   const [errore,setErrore]=useState('')
   const [finestra,setFinestra]=useState<string|RichiestaRighe>()
@@ -30,16 +33,16 @@ export function useRegistroChiamate(abilitato:boolean,area:string) {
     } catch(e) {
       if(n!==sequenza.current)return
       setErrore(e instanceof Error?e.message:'Interventi non disponibili. Riprova.')
-      if(e instanceof Error&&e.message.includes('titolare')){setRegistro(undefined);setFinestra(undefined)}
+      if(e instanceof Error&&e.message.includes('titolare')){setRegistro(undefined);setIniziale(undefined);setFinestra(undefined)}
     }
   },[abilitato])
   if(!abilitato && (registro || finestra!==undefined)){
-    setRegistro(undefined);setFinestra(undefined);setPreferito('');setErrore('')
+    setRegistro(undefined);setIniziale(undefined);setFinestra(undefined);setPreferito('');setErrore('')
   }
   useEffect(()=>{
     if(!abilitato)return
     const online=()=>void aggiorna()
-    if(area==='home'||area==='fatture-fornitori'||area==='agenda') online()
+    if(area==='home'||area==='fatture-fornitori'||area==='agenda'||area==='interventi'||area==='manutenzioni') online()
     window.addEventListener('online',online)
     const invalida=()=>{++sequenza.current}
     return ()=>{invalida();window.removeEventListener('online',online)}
@@ -47,14 +50,18 @@ export function useRegistroChiamate(abilitato:boolean,area:string) {
   const dati=abilitato && registro || vuoto
   const impieghi=useMemo(()=>perRiga(dati.materiali),[dati.materiali])
   const diIntervento=useMemo(()=>new Map(dati.interventi.map(i=>[i.id,i])),[dati.interventi])
-  const chiudi=()=>{if(!blocco.current){setFinestra(undefined)}}
+  const chiudi=()=>{if(!blocco.current){setIniziale(undefined);setFinestra(undefined)}}
   const apri=(id='')=>{
     if(!abilitato||blocco.current)return
-    setFinestra(id);void aggiorna()
+    setIniziale(undefined);setFinestra(id);void aggiorna()
+  }
+  const apriPiano=(p:PianoManutenzione)=>{
+    if(!abilitato||blocco.current||!p.attiva)return
+    setIniziale(bozzaDaPiano(p));setFinestra('nuovo');void aggiorna()
   }
   const trasferisci=(r:RichiestaRighe)=>{
     if(!abilitato||!r.righe.length||blocco.current)return
-    setFinestra(r);void aggiorna()
+    setIniziale(undefined);setFinestra(r);void aggiorna()
   }
   async function scrivi<T>(operazione:()=>Promise<T>) {
     if(blocco.current||!abilitato||!registro||errore)throw Error('Ricarica il registro prima di procedere.')
@@ -95,7 +102,7 @@ export function useRegistroChiamate(abilitato:boolean,area:string) {
       if(typeof finestra==='object')finestra.dopo?.(m.riga_id)
     })
   }
-  return { ...dati, impieghi, diIntervento, finestra, apri, chiudi, trasferisci, aggiorna, errore,
+  return { ...dati, utente, personale, iniziale, apriPiano, impieghi, diIntervento, finestra, apri, chiudi, trasferisci, aggiorna, errore,
     disponibile:!!registro&&abilitato, abilitato, preferito, setPreferito, salva, annulla, assegna }
 }
 export type Chiamate = ReturnType<typeof useRegistroChiamate>

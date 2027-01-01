@@ -7,7 +7,7 @@ import { useAvvisoModulo, useModulo } from '../components/avvio/ModuliAbbonament
 export function moduloPagina(id: string) {
   if (id.startsWith('pagamenti-')) return 'pagamenti'
   if (id.startsWith('operai-') || id === 'timbrature') return 'operai'
-  if (id === 'preventivi') return 'registro'
+  if (id === 'preventivi' || id === 'interventi' || id === 'manutenzioni') return 'registro'
   return id
 }
 

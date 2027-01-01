@@ -1,6 +1,8 @@
 'use client'
 
 import {useEffect, useRef, useState} from 'react'
+import ManutenzioniProgrammate from './ManutenzioniProgrammate'
+import {useArchivioManutenzioni, useObiettivi} from '../hooks/usePreferenzeInterventi'
 import {supabase} from '../../lib/supabaseClient'
 import {InterventiChiamata, ModuloIntervento, RiepilogoChiamate, type BaseCliente} from './InterventiChiamata'
 import {leggiBasiIntervento, salvaTariffaBase, salvaDirittoBase, type BasiIntervento} from '../engines/interventi/chiamate'
@@ -172,7 +174,27 @@ function Quota({registro:c,opzione:o,destinazione:i,fine,invio,setInvio}:{invio:
 }
 
 // Una sola lettura aprendo il registro o il modulo, nessuna richiesta aggiuntiva in Home.
-function useBasiIntervento():BaseCliente {
+function RegistroManutenzioni({c}:{c:Chiamate}) {
+  const archivio=useArchivioManutenzioni(c.utente)
+  return <ManutenzioniProgrammate archivio={archivio} interventi={c.interventi} onIntervento={c.apriPiano}/>
+}
+
+export function RegistriChiamate({manutenzioni}:{manutenzioni:boolean}) {
+  const c=useChiamate()
+  if(!c?.abilitato) return null
+  return <div className={css.area}>
+    {c.errore && <p role="alert">{c.errore}</p>}
+    {(!manutenzioni||c.errore) && <div className={css.azioni}>
+      <button type="button" onClick={()=>void c.aggiorna()}>Aggiorna elenco</button>
+    </div>}
+    {!c.disponibile&&!c.errore&&<p role="status">Apertura registro…</p>}
+    {c.disponibile && (manutenzioni ? <RegistroManutenzioni c={c}/> :
+      <InterventiChiamata interventi={c.interventi} materiali={c.materiali} onApriScheda={c.apri}/>)}
+  </div>
+}
+
+function useBasiIntervento(c:Chiamate):BaseCliente {
+  const obiettivi=useObiettivi(c.utente)
   const [valore,setValore]=useState<BasiIntervento>()
   const [errore,setErrore]=useState('')
   const [inCorso,setInCorso]=useState<'tariffa'|'diritto'>()
@@ -201,14 +223,14 @@ function useBasiIntervento():BaseCliente {
       throw e
     } finally {blocco.current=false;setInCorso(undefined)}
   }
-  return {valore,errore,invio:!!inCorso,inCorso,salva,ricarica:()=>{setErrore('');setValore(undefined);riprova(t=>t+1)}}
+  return {personale:c.personale,obiettivi,valore,errore,invio:!!inCorso||obiettivi.invio,inCorso,salva,ricarica:()=>{setErrore('');setValore(undefined);riprova(t=>t+1)}}
 }
 
 export function FinestraChiamate({registro:c,clienti,addetti=[],onFatture,onAgenda}:Base & {
   onFatture:()=>boolean; onAgenda:(i:Intervento)=>void
 }) {
   const dialogo=useRef<HTMLDialogElement>(null)
-  const base=useBasiIntervento()
+  const base=useBasiIntervento(c)
   const nomi=Array.from(new Set([...addetti,...c.interventi.map(i=>i.addetto)].filter(Boolean))).sort((a,b)=>a.localeCompare(b,'it'))
   useEffect(()=>{
     const d=dialogo.current
@@ -235,7 +257,7 @@ export function FinestraChiamate({registro:c,clienti,addetti=[],onFatture,onAgen
       {c.disponibile&&(typeof c.finestra==='object'
         ?<ScegliRiga registro={c} clienti={clienti} addetti={nomi} richiesta={c.finestra} base={base}/>
         :<InterventiChiamata interventi={c.interventi} materiali={c.materiali} clienti={clienti} addetti={nomi}
-          base={base} apri={c.finestra} onSalva={c.salva} onAnnulla={c.annulla} onAgenda={onAgenda}
+          base={base} apri={c.finestra} iniziale={c.iniziale} onSalva={c.salva} onAnnulla={c.annulla} onAgenda={onAgenda}
           onFatture={id=>{if(onFatture()){c.setPreferito(id);c.chiudi()}}}/>)}
     </div>
   </dialog>

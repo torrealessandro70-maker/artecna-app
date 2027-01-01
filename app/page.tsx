@@ -4259,7 +4259,8 @@ const leggiRitornoFascicolo = useCallback(() => {
   return posizione
 }, [])
 const chiamate = useRegistroChiamate(consentita('registro') && consentita('fatture-fornitori'),
-  sezioneAttiva === 'registro' ? registroTab : sezioneAttiva)
+  sezioneAttiva === 'registro' ? registroTab : sezioneAttiva, utente.id,
+  operaiAnagrafica.flatMap(({ id, nome, stato, costo_orario }) => id ? [{ id: String(id), nome, stato, costo_orario }] : []))
 const avvioIntervento = useAgendaIntervento(idUtenteImpostazioni, sezioneAttiva === 'agenda', () => {
   if (!idUtenteImpostazioni || !richiedi('agenda')) return false
   chiamate.chiudi()
@@ -10111,7 +10112,8 @@ const voceSinistra = {
 const caricaImpostazioniSupabase = async (attiva: () => boolean) => {
   const { data, error } = await supabase
     .from('impostazioni_app')
-    .select('*')
+    .select('chiave,valore')
+    .in('chiave', ['fontFamily', 'fontSize', 'nomeApp', 'temaApp', 'modelloAiPredefinito'])
 
   if (!attiva()) return
   setModelloAiPredefinito(normalizzaModelloAi(data?.find(item => item.chiave === 'modelloAiPredefinito')?.valore))

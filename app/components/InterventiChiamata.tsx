@@ -1,5 +1,7 @@
 'use client'
 
+import { numeroWhatsApp } from '../engines/interventi/recapiti'
+
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
 import { IconaApp } from '../design/IconaApp'
 import DettaturaNote from './DettaturaNote'
@@ -12,7 +14,16 @@ import css from './InterventiChiamata.module.css'
 
 type Dati = { interventi: readonly Intervento[]; materiali: readonly Materiale[] }
 type CampoBase = 'tariffa' | 'diritto'
+type Obiettivi = { costoTitolare: number | null; utile: number | null }
 export type BaseCliente = {
+  personale?: readonly { id: string; nome: string; costo_orario?: unknown; stato?: string | null }[]
+  obiettivi?: {
+    valore?: Obiettivi
+    invio: boolean
+    errore: string
+    salva: (v: Obiettivi) => Promise<void>
+    ricarica: () => void
+  }
   valore?: BasiIntervento
   errore: string
   invio: boolean
@@ -23,6 +34,8 @@ export type BaseCliente = {
 type Salvataggio = { clienti?: readonly string[]; addetti?: readonly string[]; onSalva: (i: Intervento) => Promise<void>; base?: BaseCliente }
 type Props = Dati & Salvataggio & {
   apri?: string
+  iniziale?: Intervento
+  onApriScheda?: never
   onAnnulla: (m: Materiale, i: Intervento) => Promise<void>
   onAgenda: (i: Intervento) => void
   onFatture: (id: string) => void
@@ -43,7 +56,10 @@ const numero = (n: number) => String(n).replace('.', ',')
 const data = (d: string) => d.length === 10 ? d.split('-').reverse().join('/')
   : new Date(d).toLocaleDateString('it-IT', { timeZone: 'Europe/Rome', day: '2-digit', month: '2-digit', year: 'numeric' })
 const messaggio = (e: unknown) => e instanceof Error ? e.message : 'Operazione non confermata. Riapri la scheda per verificare.'
-const crea = (): Schermata => ({ tipo: 'modifica', voce: nuovoIntervento(), materiali: [] })
+const crea = (voce = nuovoIntervento()): Schermata => ({ tipo: 'modifica', voce, materiali: [] })
+const titolare = (i: Intervento) => i.ruolo === 'tecnico' && i.addetto === 'Titolare'
+const nomeAddetto = (i: Intervento) => titolare(i) ? 'Titolare' : (i.ruolo === 'tecnico' ? 'Tecnico' : 'Operaio') + ' · ' + i.addetto
+const normalizza = (s: string) => s.trim().replace(/\s+/g, ' ').toLocaleLowerCase('it-IT')
 
 function useRiepilogo(interventi: Dati['interventi'], materiali: Dati['materiali']) {
   return useMemo(() => {
@@ -95,8 +111,14 @@ export function RiepilogoChiamate({ interventi, materiali, onApri }: Dati & { on
   </section>
 }
 
-function Conti({ voce, materiali }: Pick<FormProps, 'voce' | 'materiali'>) {
+function Conti({ voce, materiali, utile, applica }: Pick<FormProps, 'voce' | 'materiali'> & {
+  utile?: number | null; applica?: (prezzo: number) => void
+}) {
   const v = valoriIntervento(voce, materiali)
+  // Il prezzo proposto comprende già la tariffa, il diritto e il ricarico dei materiali.
+  const minimo = utile == null ? null : prezzoMateriale({ costo: v.costo, ricarico: utile })
+  const scarto = minimo == null ? 0 : (Math.round(minimo * 100) - Math.round(v.ricavo * 100)) / 100
+  const senzaCosto = voce.ore > 0 && !voce.costo_ora
   return <section className={css.pannello} aria-label="Riepilogo economico">
     <h3><IconaApp nome="ChartColumn" /> Riepilogo economico</h3>
     <dl className={css.importi}>
@@ -112,8 +134,20 @@ function Conti({ voce, materiali }: Pick<FormProps, 'voce' | 'materiali'>) {
       <div><dt>{voce.prezzo === null ? 'Prezzo al cliente' : 'Prezzo concordato'}</dt><dd>{euro(v.ricavo)}</dd></div>
       <div><dt>Margine stimato</dt><dd className={v.margine < 0 ? css.negativo : undefined}>{euro(v.margine)}</dd></div>
     </dl>
-    {voce.ore > 0 && !voce.costo_ora && <p className={css.avviso}>Costo orario a zero. Inseriscilo per includere la manodopera nei costi.</p>}
+    {senzaCosto && <p className={css.avviso}>Costo orario a zero. Inseriscilo per includere la manodopera nei costi.</p>}
+    {utile != null && minimo != null && <div>
+      <p>Obiettivo di utile · {numero(utile)}% sui costi complessivi</p>
+      {senzaCosto || !v.costo ? <p className={css.nota}>Completa i costi per calcolare il prezzo minimo.</p> : <>
+        <p>Prezzo minimo <strong>{euro(minimo)}</strong> · Utile previsto a quel prezzo {euro(minimo - v.costo)}</p>
+        {scarto > 0 ? <>
+          <p className={css.avviso}>Mancano {euro(scarto)} rispetto al prezzo minimo.</p>
+          {applica && minimo <= 999999999.99 && <button type="button" onClick={() => applica(minimo)}>
+            Imposta {euro(minimo)} come prezzo concordato</button>}
+        </> : <p className={css.conferma}>Il prezzo copre già l’obiettivo.</p>}
+      </>}
+    </div>}
     <p className={css.nota}>Il margine sottrae dal prezzo al cliente il costo dei materiali e delle ore. Si usano gli importi importati e inseriti, senza calcoli fiscali.</p>
+    <p className={css.nota}>«Incassato» è un promemoria. Cerca o registra una sola volta la fattura in Registro → Fatture emesse. In Economia → Quadratura clienti e riconciliazioni verifica il pagamento con la data effettiva.</p>
   </section>
 }
 
@@ -169,33 +203,74 @@ function ImportoBase({ base, campo }: { base: BaseCliente; campo: CampoBase }) {
   </div>
 }
 
+function ObiettiviImpresa({ dati }: { dati: NonNullable<BaseCliente['obiettivi']> }) {
+  const [costo, setCosto] = useState<string>()
+  const [utile, setUtile] = useState<string>()
+  const [esito, setEsito] = useState('')
+  if (dati.errore) return <div role="alert" className={css.azioni}>
+    {dati.errore} <button type="button" onClick={dati.ricarica}>Ricarica costo titolare e utile</button>
+  </div>
+  if (!dati.valore) return <p role="status">Lettura costo titolare e utile…</p>
+  const costoOra = costo ?? (dati.valore.costoTitolare == null ? '' : numero(dati.valore.costoTitolare))
+  const percentuale = utile ?? (dati.valore.utile == null ? '' : numero(dati.valore.utile))
+  const valori = {
+    costoTitolare: costoOra.trim() ? decimale(costoOra, 'costo_ora') : null,
+    utile: percentuale.trim() ? decimale(percentuale, 'prezzo') : null,
+  }
+  const costoErrato = Number.isNaN(valori.costoTitolare)
+  const utileErrato = Number.isNaN(valori.utile) || (valori.utile ?? 0) > 1000
+  const modificati = valori.costoTitolare !== dati.valore.costoTitolare || valori.utile !== dati.valore.utile
+  async function salva() {
+    setEsito('')
+    try {
+      await dati.salva(valori)
+      setCosto(undefined)
+      setUtile(undefined)
+      setEsito('Preferenze salvate. I prezzi e i costi delle schede già salvate restano invariati.')
+    } catch {
+      // Il registro fornisce il messaggio di errore e il comando per rileggere i dati.
+    }
+  }
+  return <div data-modifiche={modificati}>
+    <div className={css.contatto} onKeyDown={e => { if (e.key === 'Enter' && e.target instanceof HTMLInputElement) e.preventDefault() }}>
+      <label>Costo titolare (€/ora)
+        <input inputMode="decimal" maxLength={14} disabled={dati.invio} value={costoOra} aria-invalid={costoErrato}
+          onChange={e => { e.stopPropagation(); setCosto(e.target.value); setEsito('') }} />
+      </label>
+      <label>Utile desiderato sui costi (%)
+        <input inputMode="decimal" maxLength={7} disabled={dati.invio} value={percentuale} aria-invalid={utileErrato}
+          onChange={e => { e.stopPropagation(); setUtile(e.target.value); setEsito('') }} />
+      </label>
+      <button type="button" disabled={dati.invio || !modificati || costoErrato || utileErrato}
+        onClick={() => void salva()}>{dati.invio ? 'Salvataggio…' : 'Salva costo titolare e utile'}</button>
+    </div>
+    <p className={css.nota}>Scegli «Titolare» come ruolo per usare il tuo costo. L’utile indica il ricarico desiderato su manodopera e materiali. Il prezzo cambia solo su tua conferma. Per disattivare una preferenza svuota il campo e salva.</p>
+    {costoErrato && <p role="alert">Inserisci un costo da 0 a 999.999.999,99 € con al massimo due decimali.</p>}
+    {utileErrato && <p role="alert">Inserisci una percentuale da 0 a 1.000 con al massimo due decimali.</p>}
+    {esito && <p role="status" className={css.conferma}>{esito}</p>}
+  </div>
+}
+
 function TariffaBase({ base }: { base: BaseCliente }) {
   if (base.errore) return <div role="alert" className={css.azioni}>
     {base.errore} <button type="button" onClick={base.ricarica}>Ricarica importi base</button>
   </div>
   if (!base.valore) return <p role="status">Lettura tariffa base e diritto di chiamata…</p>
   const { tariffa, diritto } = base.valore
-  return <details className={css.tariffa} aria-busy={base.invio}>
+  return <details className={css.tariffa} aria-busy={base.invio || base.obiettivi?.invio}>
     <summary data-guida="ho-tariffa-intervento">
       Tariffa base · {tariffa == null ? 'Da impostare' : euro(tariffa) + '/ora'}
       {' · Diritto di chiamata · '}{diritto == null ? 'Da impostare' : euro(diritto)}
+      {base.obiettivi && ' · Costo titolare e utile'}
     </summary>
     <p className={css.nota}>Salva separatamente gli importi per le nuove schede su PC e telefono. Il diritto di chiamata si aggiunge una sola volta per intervento. Per un singolo lavoro modifica i campi della scheda.</p>
     <ImportoBase base={base} campo="tariffa" />
     <ImportoBase base={base} campo="diritto" />
+    {base.obiettivi && <ObiettiviImpresa dati={base.obiettivi} />}
   </details>
 }
 
 const limiteDescrizione = 1000
-
-function numeroWhatsApp(tel: string) {
-  // Il numero in wa.me deve includere il prefisso internazionale, senza + o 00.
-  const internazionale = tel.replace(/^(?:\+|00)/, '')
-  const italiano = /^(?:3\d{8,9}|0[1-9]\d{4,9})$/
-  if (internazionale === tel && italiano.test(tel)) return '39' + tel
-  if (internazionale.startsWith('39')) return italiano.test(internazionale.slice(2)) ? internazionale : ''
-  return internazionale !== tel && /^[1-9]\d{6,14}$/.test(internazionale) ? internazionale : ''
-}
 
 function Telefono({ numero, inModifica = false }: { numero: string; inModifica?: boolean }) {
   const destinazione = numero.replace(/[\s()./-]/g, '')
@@ -226,16 +301,42 @@ function Indicazioni({ indirizzo, inModifica = false }: { indirizzo: string; inM
   </a>
 }
 
+function costoAddetto(i: Intervento, personale: NonNullable<BaseCliente['personale']>, base?: BaseCliente) {
+  if (titolare(i)) {
+    const dati = base?.obiettivi
+    if (dati?.errore) return { avviso: 'Costo titolare non disponibile. Ricarica le preferenze o indica il costo a mano.' }
+    if (dati && !dati.valore) return { avviso: 'Lettura del costo titolare…' }
+    const costo = dati?.valore?.costoTitolare
+    return costo == null ? { avviso: 'Imposta il tuo costo in «Tariffa base» o scrivilo qui per questo intervento.' }
+      : { costo, fonte: 'titolare' }
+  }
+  const nome = normalizza(i.addetto)
+  if (!nome) return {}
+  const corrispondenze = personale.filter(p => normalizza(p.nome) === nome)
+  if (corrispondenze.length > 1) return { avviso: 'Più addetti attivi hanno questo nome. Verifica e indica il costo a mano.' }
+  if (!corrispondenze.length) return { avviso: 'Nome assente tra gli addetti attivi. Verifica il costo orario della scheda.' }
+  const valore = corrispondenze[0].costo_orario
+  const testo = typeof valore === 'number' || typeof valore === 'string' ? String(valore).trim() : ''
+  const costo = decimale(testo, 'costo_ora')
+  return testo && Number.isFinite(costo) ? { costo, fonte: 'da anagrafica' }
+    : { avviso: 'Costo orario assente o non valido in anagrafica. Indicalo a mano.' }
+}
+
 export function ModuloIntervento({ voce, materiali, clienti, addetti, altreSchede, onFatture, onSalva, onChiudi, base }: FormProps) {
   const id = useId()
   const [bozza, setBozza] = useState(voce)
+  const personale = (base?.personale ?? []).filter(p => !p.stato || normalizza(p.stato) === 'attivo')
+  const nomi = Array.from(new Set([...(addetti ?? []), ...personale.map(p => p.nome)]))
+  const suggerimento = costoAddetto(bozza, personale, base)
+  const proprio = titolare(bozza)
   const [inseriti, setTesti] = useState(() => Object.fromEntries(chiaviCampo
-    .filter(k => (k !== 'tariffa' && k !== 'diritto') || voce.revisione > 0 || voce[k] !== 0)
+    .filter(k => (k !== 'tariffa' && k !== 'diritto' && k !== 'costo_ora') || voce.revisione > 0 || voce[k] !== 0)
     .map(k => [k, voce[k] === null || (!voce.revisione && voce[k] === 0 && k !== 'prezzo') ? '' : numero(voce[k])])))
   // Anche una cancellazione manuale del campo ha precedenza su una lettura tardiva.
   const tariffa = base?.valore?.tariffa
   const diritto = base?.valore?.diritto
   const testi: Record<string,string> = {
+    costo_ora: suggerimento.costo == null ? '' : numero(suggerimento.costo),
     tariffa: tariffa == null ? '' : numero(tariffa),
     diritto: diritto == null ? '' : numero(diritto),
     ...inseriti,
@@ -264,7 +365,8 @@ export function ModuloIntervento({ voce, materiali, clienti, addetti, altreSched
   const chiude = !fatturato(voce.stato) && fatturato(bozza.stato)
   const attesaBase = nuova && base && (!base.valore || !!base.errore) &&
     (inseriti.tariffa === undefined || inseriti.diritto === undefined)
-  const bloccato = invio || base?.invio || attesaBase || dettatura || anteprima || troppoLunga || !!invalidi.length
+  const attesaCosto = proprio && inseriti.costo_ora === undefined && base?.obiettivi && (!base.obiettivi.valore || !!base.obiettivi.errore)
+  const bloccato = invio || base?.invio || base?.obiettivi?.invio || attesaBase || attesaCosto || dettatura || anteprima || troppoLunga || !!invalidi.length
   const campo = (k: Campo) => <label key={k}>{campi[k]}
     <input inputMode="decimal" value={testi[k]} maxLength={14} placeholder={k === 'prezzo' ? 'Automatico' : '0'}
       aria-invalid={invalidi.includes(k)} onChange={e => setTesti({ ...inseriti, [k]: e.target.value })} />
@@ -305,7 +407,7 @@ export function ModuloIntervento({ voce, materiali, clienti, addetti, altreSched
     data-modifiche={modificato || anteprima || dettatura} aria-busy={invio} onSubmit={salva} onChange={() => { setModificato(true); setErrore('') }}>
     <div className={css.testata}>
       <h2><IconaApp nome="Wrench" /> {nuova ? 'Nuovo intervento' : 'Modifica ' + voce.numero}</h2>
-      <button type="button" disabled={invio || base?.invio} onClick={onChiudi}>{modificato ? 'Scarta modifiche' : 'Annulla'}</button>
+      <button type="button" disabled={invio || base?.invio || base?.obiettivi?.invio} onClick={onChiudi}>{modificato ? 'Scarta modifiche' : 'Annulla'}</button>
     </div>
     <fieldset disabled={invio} className={css.pannello} aria-label="Dati dell’intervento">
       <div className={css.campi}>
@@ -327,14 +429,23 @@ export function ModuloIntervento({ voce, materiali, clienti, addetti, altreSched
           {troppoLunga && <p role="alert" id={id + '-limite'}>Il testo dettato è completo. Prima di salvare, riduci la descrizione da {bozza.descrizione.length} a {limiteDescrizione} caratteri.</p>}
         </div>
         <div className={css.largo + ' ' + css.campi}>
-          <label>Ruolo dell’addetto<select value={bozza.ruolo} required={!!bozza.addetto.trim()}
-            onChange={e => setBozza({ ...bozza, ruolo: e.target.value as Intervento['ruolo'] })}>
+          <label>Ruolo dell’addetto<select value={proprio ? 'titolare' : bozza.ruolo} required={!!bozza.addetto.trim()}
+            onChange={e => {
+              const ruolo = e.target.value
+              setBozza(ruolo === 'titolare' ? { ...bozza, ruolo: 'tecnico', addetto: 'Titolare' }
+                : { ...bozza, ruolo: ruolo as Intervento['ruolo'], addetto: proprio ? '' : bozza.addetto })
+            }}>
             <option value="">Da indicare</option><option value="tecnico">Tecnico</option><option value="operaio">Operaio</option>
+            <option value="titolare">Titolare</option>
           </select></label>
-          <label>Tecnico o operaio<input value={bozza.addetto} maxLength={160} placeholder="Scegli o scrivi il nome"
-            list={addetti?.length ? id + '-addetti' : undefined} required={!!bozza.ruolo}
-            onChange={e => setBozza({ ...bozza, addetto: e.target.value })} /></label>
-          {!!addetti?.length && <datalist id={id + '-addetti'}>{addetti.map(nome => <option key={nome} value={nome} />)}</datalist>}
+          {!proprio && <label>Tecnico o operaio<input value={bozza.addetto} maxLength={160} placeholder="Scegli o scrivi il nome"
+            list={nomi.length ? id + '-addetti' : undefined} required={!!bozza.ruolo}
+            onChange={e => {
+              const addetto = e.target.value
+              const presente = personale.some(p => normalizza(p.nome) === normalizza(addetto))
+              setBozza({ ...bozza, addetto, ruolo: bozza.ruolo || (presente ? 'operaio' : '') })
+            }} /></label>}
+          {!!nomi.length && <datalist id={id + '-addetti'}>{nomi.map(nome => <option key={nome} value={nome} />)}</datalist>}
         </div>
         <div className={css.largo + ' ' + css.campi}>
           <div className={css.contatto}>
@@ -368,10 +479,28 @@ export function ModuloIntervento({ voce, materiali, clienti, addetti, altreSched
       <h3><IconaApp nome="Clock3" /> Ore e prezzi</h3>
       {base && <TariffaBase base={base} />}
       <div className={css.importi}>{chiaviCampo.map(campo)}</div>
+      {suggerimento.avviso && <p className={css.avviso}>{suggerimento.avviso}</p>}
+      {suggerimento.costo != null && <div className={css.azioni}>
+        <p className={suggerimento.costo === 0 ? css.avviso : css.nota}>
+          Costo {suggerimento.fonte} · {euro(suggerimento.costo)}/ora.
+          {suggerimento.costo === 0 && ' Verifica il valore a zero.'}
+          {inseriti.costo_ora !== undefined ? ' Resta il costo della scheda.' : ' Modificabile per questo intervento.'}
+        </p>
+        {inseriti.costo_ora !== undefined && <button type="button" onClick={() => {
+          const campi = { ...inseriti }
+          delete campi.costo_ora
+          setTesti(campi)
+          setModificato(true)
+        }}>Usa costo {suggerimento.fonte}</button>}
+      </div>}
       <p className={css.nota}>Per un’ora e mezza scrivi 1,5. Lascia vuoto il prezzo concordato per sommare materiali con ricarico, manodopera a tariffa cliente e diritto di chiamata.</p>
       {invalidi.length > 0 && <p role="alert">Controlla {invalidi.map(k => campi[k]).join(', ')}. Usa importi positivi o zero, con al massimo due decimali. Il limite è 9.999,99 ore o 999.999.999,99 €.</p>}
     </fieldset>
-    {!invalidi.length && <Conti voce={aggiornato} materiali={materiali} />}
+    {!invalidi.length && <Conti voce={aggiornato} materiali={materiali} utile={base?.obiettivi?.errore ? null : base?.obiettivi?.valore?.utile}
+      applica={bloccato || fatturato(voce.stato) || fatturato(bozza.stato) ? undefined : prezzo => {
+        setTesti({ ...inseriti, prezzo: numero(prezzo) })
+        setModificato(true)
+      }} />}
     {anteprima && <p className={css.avviso}>Conferma o scarta l’anteprima del documento prima di salvare.</p>}
     {errore && <p role="alert">{errore}</p>}
     <div className={css.azioni}>
@@ -437,7 +566,7 @@ function Scheda({ i, materiali, onAgenda, onFatture, onAnnulla, indietro, modifi
         <Indicazioni indirizzo={i.indirizzo} />
       </div>}
       <p className={css.testo}>{i.descrizione}</p>
-      {i.addetto && <p><b>{i.ruolo === 'tecnico' ? 'Tecnico' : 'Operaio'}</b> · {i.addetto}</p>}
+      {i.addetto && <p><b>{nomeAddetto(i)}</b></p>}
       {i.note && <p className={css.testo}><b>Note</b> · {i.note}</p>}
       <dl className={css.importi}>
         <div><dt>Ore di lavoro</dt><dd>{numero(i.ore)}</dd></div>
@@ -493,8 +622,11 @@ function Scheda({ i, materiali, onAgenda, onFatture, onAnnulla, indietro, modifi
   </section>
 }
 
-export function InterventiChiamata({ interventi, materiali, clienti, addetti, apri, onSalva, onAnnulla, onAgenda, onFatture, base }: Props) {
-  const [vista, setVista] = useState<Schermata>(() => apri === 'nuovo' ? crea() : apri ? { tipo: 'scheda', id: apri } : { tipo: 'lista' })
+type SoloElenco = Dati & { onApriScheda: (id: string) => void; apri?: never; iniziale?: never; base?: never }
+
+export function InterventiChiamata(props: Props | SoloElenco) {
+  const { interventi, materiali, apri, iniziale, onApriScheda, base } = props
+  const [vista, setVista] = useState<Schermata>(() => apri === 'nuovo' ? crea(iniziale) : apri ? { tipo: 'scheda', id: apri } : { tipo: 'lista' })
   const [filtro, setFiltro] = useState<StatoIntervento>()
   const [cerca, setCerca] = useState('')
   const [addetto, setAddetto] = useState('')
@@ -514,7 +646,7 @@ export function InterventiChiamata({ interventi, materiali, clienti, addetti, ap
     const periodoErrato = !!dal && !!al && dal > al
     const filtrati = dati.filter(({ i }) => (!dal || i.giorno >= dal) && (!al || i.giorno <= al)
       && (!addetto || (addetto === '-' ? !i.addetto : i.addetto === addetto)) && (!testo ||
-      [i.numero, i.cliente, i.indirizzo, i.telefono, i.descrizione, i.note, i.fattura, i.addetto, i.ruolo, data(i.giorno),
+      [i.numero, i.cliente, i.indirizzo, i.telefono, i.descrizione, i.note, i.fattura, i.addetto, titolare(i) ? '' : i.ruolo, data(i.giorno),
         ...i.documenti.map(d => d.riferimento + ' ' + d.descrizione)].join(' ').toLowerCase().includes(testo)
     ))
     const righe = filtrati.filter(({ i }) => !filtro || i.stato === filtro)
@@ -523,7 +655,8 @@ export function InterventiChiamata({ interventi, materiali, clienti, addetti, ap
     return <>
       <div className={css.testata}>
         <h2><IconaApp nome="Phone" /> Registro interventi su chiamata</h2>
-        <button type="button" disabled={base?.invio} data-visual-action="primary" onClick={() => setVista(crea())}><IconaApp nome="Plus" /> Nuovo intervento</button>
+        <button type="button" disabled={base?.invio || base?.obiettivi?.invio} data-visual-action="primary"
+          onClick={() => onApriScheda ? onApriScheda('nuovo') : setVista(crea())}><IconaApp nome="Plus" /> Nuovo intervento</button>
       </div>
       {base && <TariffaBase base={base} />}
       <Indicatori dati={filtrati} filtro={filtro} filtra={filtra} />
@@ -552,10 +685,11 @@ export function InterventiChiamata({ interventi, materiali, clienti, addetti, ap
           <li className={css.riga} key={i.id}>
             <div><strong>{i.numero}</strong><div className={css.nota}>{data(i.giorno)} · {numero(i.ore)} h</div></div>
             <div><strong>{i.cliente}</strong><p className={css.sintesi}>{i.descrizione}</p>
-              {i.addetto && <p className={css.nota}>{i.ruolo === 'tecnico' ? 'Tecnico' : 'Operaio'} · {i.addetto}</p>}
+              {i.addetto && <p className={css.nota}>{nomeAddetto(i)}</p>}
               <span className={css.stato} data-stato={i.stato}>{stati[i.stato]}</span></div>
             <div><strong>{euro(v.ricavo)}</strong><div className={css.nota}>Margine {euro(v.margine)}</div></div>
-            <button type="button" aria-label={'Apri ' + i.numero + ' · ' + i.cliente} onClick={() => setVista({ tipo: 'scheda', id: i.id })}>
+            <button type="button" aria-label={'Apri ' + i.numero + ' · ' + i.cliente}
+              onClick={() => onApriScheda ? onApriScheda(i.id) : setVista({ tipo: 'scheda', id: i.id })}>
               Apri <IconaApp nome="ChevronRight" /></button>
           </li>
         )}</ul>
@@ -563,6 +697,8 @@ export function InterventiChiamata({ interventi, materiali, clienti, addetti, ap
       </section>}
     </>
   }
+  if (props.onApriScheda) return <div className={css.area}>{registro()}</div>
+  const { clienti, addetti, onSalva, onAnnulla, onAgenda, onFatture } = props
   return <div ref={inizio} className={css.area} tabIndex={-1}>
     {vista.tipo === 'lista' ? registro() : vista.tipo === 'modifica'
       ? <ModuloIntervento voce={vista.voce} materiali={vista.materiali} clienti={clienti} addetti={addetti}

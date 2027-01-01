@@ -9,6 +9,7 @@ import type { PriceKnowledgeItem } from '../engines/price-resolution/types'
 import { supabase } from '../../lib/supabaseClient'
 import PreventivoManualePanel, { type DocumentoManuale } from './PreventivoManualePanel'
 import PreventivoManualeFocus from './PreventivoManualeFocus'
+import { RegistriChiamate } from './RegistroChiamate'
 import RegistroHeaderToolbar from './RegistroHeaderToolbar'
 import RegistroPreventiviPanel from './RegistroPreventiviPanel'
 import RevisionePreventivoAiPanel from './RevisionePreventivoAiPanel'
@@ -100,6 +101,8 @@ export default function RegistroPanel(props: any) {
         buttonSecondary={p.buttonSecondary}
       />}
 
+   {(p.registroTab === 'interventi' || p.registroTab === 'manutenzioni') &&
+     <RegistriChiamate manutenzioni={p.registroTab === 'manutenzioni'} />}
    {p.registroTab === 'cantieri' && <button type="button" onClick={p.apriElencoCantieri} style={p.buttonSecondary}>Apri Registro cantieri</button>}
      {p.registroTab === 'preventivi' && <>
        {!ingresso && incluso('creaPreventivo') && <button type="button" data-guida="pr-nuovo" disabled={manuale !== undefined} onClick={() => setNuovo(v => !v)}><IconaApp nome="Plus" /> Nuovo preventivo</button>}

@@ -25,7 +25,7 @@ const libere = ['home', 'cantieri', 'cantieri-scheda', 'cantieri-economia', 'sop
 const secondarie = {
   operai: ['operai-anagrafica', 'operai-presenze', 'operai-timbrature', 'timbrature'],
   pagamenti: ['pagamenti-operai', 'pagamenti-fornitori'],
-  registro: ['preventivi']
+  registro: ['preventivi', 'interventi', 'manutenzioni']
 }
 function sessione(moduli, pagine) {
   const { useNavigazionePiano } = importa('useNavigazionePiano.ts', dipendenze, {
@@ -96,8 +96,10 @@ test('Moduli · un accesso negato non apre il registro, le sottoschede o una pag
   s.setSezioneAttiva('economia')
   s.setRegistroTab('pagamenti-operai')
   s.setRegistroTab('rapportini')
+  s.setRegistroTab('interventi')
+  s.setRegistroTab('manutenzioni')
   s.setSezioneAttiva('registro')
-  assert.deepEqual(s.avvisi, ['economia', 'pagamenti', 'rapportini', 'registro'])
+  assert.deepEqual(s.avvisi, ['economia', 'pagamenti', 'rapportini', 'registro', 'registro', 'registro'])
 })
 
 test('Quaderno · apertura 3D negata prima della lettura, ripresa ammessa per le modifiche in pausa', async () => {
