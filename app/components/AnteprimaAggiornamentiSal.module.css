@@ -1,0 +1,67 @@
+.anteprima {
+  min-width: 0;
+  margin-top: 16px;
+  padding: 14px 16px 10px;
+  border: 1px solid var(--ao-divider);
+  border-left: 4px solid var(--ao-warning);
+  border-radius: var(--ao-radius-small);
+  background: var(--ao-surface);
+  color: var(--ao-text);
+  overflow-wrap: anywhere;
+  container-type: inline-size;
+}
+.intestazione, .avviso, .intestazione button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.intestazione { flex-wrap: wrap; gap: 8px 12px; }
+.intestazione h4 { font-size: 1rem; margin: 0; }
+.avviso {
+  background: var(--ao-warning-bg);
+  color: var(--ao-warning);
+  border-radius: var(--ao-radius-small);
+  padding: 5px 9px;
+  font-size: .82rem;
+  font-weight: 700;
+}
+.intestazione button {
+  margin-left: auto;
+  padding: 7px 10px;
+  min-height: 36px;
+  cursor: pointer;
+  font: inherit;
+  font-size: .85rem;
+  border: 1px solid var(--ao-border);
+  border-radius: var(--ao-radius-small);
+  background: var(--ao-surface);
+  color: var(--ao-text);
+}
+.importi {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.importi > div { background: var(--ao-soft); padding: 12px; border-radius: var(--ao-radius-small); }
+.importi dt, .anteprima p, .anteprima small { color: var(--ao-muted); font-size: .86rem; }
+.importi dd { margin: 4px 0 0; font-size: 1.15rem; font-weight: 650; }
+.importi > div:last-child :is(dt,dd) { font-weight: 700; color: var(--ao-text); }
+.anteprima p { margin: 6px 0; }
+.anteprima :is([role=alert],[role=status]) { color: var(--ao-warning); }
+.anteprima small { display: block; font-weight: 400; }
+.dettaglio summary { cursor: pointer; padding: 9px 0; font-weight: 600; }
+.dettaglio ul { padding: 0; margin: 0; list-style: none; }
+.dettaglio li { display: grid; grid-template-columns: 1fr auto; gap: 12px; padding: 9px 0; border-top: 1px solid var(--ao-divider); }
+.dettaglio li > :last-child { text-align: right; font-weight: 600; }
+.importi dd, .dettaglio li { font-variant-numeric: tabular-nums; }
+@container (max-width: 660px) {
+  .importi { grid-template-columns: 1fr; gap: 6px; }
+  .importi > div { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; padding: 10px; }
+  .importi dd { margin: 0 0 0 auto; text-align: right; font-size: 1rem; }
+  .dettaglio li { grid-template-columns: 1fr; gap: 4px; }
+  .dettaglio li > :last-child { text-align: left; }
+}
+@media print {
+  .anteprima { display: none !important; }
+}

@@ -4,6 +4,7 @@ import { IconaApp } from '../design/IconaApp'
 import { leggiOriginiExport, riconciliaOriginiEconomia, type IdentitaEconomia } from '../utils/originiEconomiaExport'
 import { preparaAggiornamentiContrattuali, documentoAggiornamentiContrattuali, excelAggiornamentiContrattuali, nomeFileAggiornamenti } from '../utils/exportAggiornamentiContrattuali'
 import ImportaPreventivoSalPanel from './ImportaPreventivoSalPanel'
+import AnteprimaAggiornamentiSal from './AnteprimaAggiornamentiSal'
 import ScomposizioneContrattuale from './ScomposizioneContrattuale'
 import { importoContrattoPreventivo } from '../engines/economia/accordiContrattuali'
 import type { ScomposizioneVarianti } from '../engines/economia/riepilogoEconomico'
@@ -1176,7 +1177,7 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
    <button data-guida="sa-rileggi" type="button" style={buttonSecondary} onClick={() => setRiletturaRettifiche(v => v + 1)}>Rileggi rettifiche</button>
  </section>
  <section aria-label="SAL operativo"><h3 data-guida="sa-operativo">SAL operativo</h3>{renderTabellaSal(righeOperative)}</section>
- <details aria-label="Aggiornamenti contrattuali SAL">
+ <AnteprimaAggiornamentiSal client={clientOriginale} cantiereId={rettificheInVerifica ? undefined : cantiereSalId} contrattoId={contrattoSalId} formatMoney={formatMoney}>
    <summary data-guida="sa-aggiornamenti">Aggiornamenti contrattuali</summary>
    {rettificheInVerifica
      ? <p role="status">Verifica degli aggiornamenti in corso…</p>
@@ -1192,7 +1193,7 @@ boxShadow: '0 2px 10px rgba(0,0,0,0.08)',
    excelTable={excelTable} excelTh={excelTh} excelTd={excelTd}
    totali={letturaRettificheValida ? { incrementi: rettificheSal!.incrementi, riduzioni: rettificheSal!.riduzioni, delta: rettificheSal!.delta } : undefined} />
      )}
- </details>
+ </AnteprimaAggiornamentiSal>
  {!rettificheInVerifica && gruppiSal.nonVerificabili.length > 0 && <aside role="alert"><p>Dati contrattuali non verificabili: nessun avanzamento disponibile.</p><ul>{gruppiSal.nonVerificabili.map(r => <li key={r.id}>
    {r.descrizione} — maturato conservato: {r.importo_maturato != null && String(r.importo_maturato).trim() !== '' && Number.isFinite(Number(r.importo_maturato)) ? formatMoney(Number(r.importo_maturato)) : 'Non verificabile'}
    <label>Completata<input data-guida="sa-blocco" type="checkbox" checked={!!r.completata} disabled readOnly /></label>
