@@ -3,7 +3,12 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { attiva, coerente, nomeUso, ripartizione, type SpesaPersonale, type SceltaPersonale } from '../engines/fatture/spesePersonali'
 
+import type { AnteprimaPersonale } from '../engines/fatture/selezionePersonale'
+
 type Props = {
+  anteprima?: AnteprimaPersonale
+  nomi?: string[]
+  predefinito?: string
   descrizione: string
   totale: number
   assegnata: string
@@ -33,12 +38,16 @@ function Storico({ voce }: { voce: SpesaPersonale }) {
   </li>
 }
 
-export default function EditorSpesaPersonale({ descrizione, totale, assegnata, suggerimento, esistente, onAnnulla, onSalva }: Props) {
+export default function EditorSpesaPersonale({ descrizione, totale, assegnata, suggerimento, esistente, onAnnulla, onSalva, anteprima, nomi, predefinito }: Props) {
   const corrente = attiva(esistente)
   const dialogo = useRef<HTMLDialogElement>(null), blocco = useRef(false), id = useId()
-  const [tipo, setTipo] = useState<Tipo>(corrente?.tipo ?? 'personale')
-  const [nome, setNome] = useState(corrente?.riferimento ?? '')
-  const [motivo, setMotivo] = useState('')
+  const [tipo, setTipo] = useState<Tipo>(corrente?.tipo ?? (anteprima ? 'personale' : 'da_verificare'))
+  const [nome, setNome] = useState(corrente?.riferimento ?? predefinito ?? '')
+  const motivi = { personale: 'Acquisto per uso personale', promiscuo: 'Acquisto per uso privato e aziendale',
+    da_verificare: 'Destinazione da verificare', ripristina: '' }
+  const notaCasa = 'Materiali per casa · Verificare agevolazione personale'
+  const [motivo, setMotivo] = useState(corrente ? '' : motivi[tipo])
+  const multipla = !!anteprima && anteprima.voci.length > 1
   const [quota, setQuota] = useState(corrente?.tipo === 'promiscuo' ? testo(corrente.quota) : '')
   const [iva, setIva] = useState(corrente?.tipo === 'promiscuo' ? testo(corrente.iva) : '')
   const [costo, setCosto] = useState(corrente?.tipo === 'promiscuo' ? testo(corrente.costo) : '')
@@ -68,7 +77,11 @@ export default function EditorSpesaPersonale({ descrizione, totale, assegnata, s
     costo: misto ? c : tipo === 'personale' ? 0 : null,
   }
   const valido = coerente(scelta) && (!ripristino || !!corrente) && Number.isFinite(totale) && totale > 0
-  const quote = quotaValida ? ripartizione({ totale, tipo, quota: scelta.quota }) : null
+  // La quota della ditta va arrotondata per singola riga come nel registro.
+  const importi = anteprima ? anteprima.voci.map(v => v.attesa.totale) : [totale]
+  const impresa = quotaValida ? importi.reduce((somma, valore) =>
+    somma + ripartizione({ totale: valore, tipo, quota: scelta.quota }).impresa, 0) : 0
+  const quote = quotaValida ? { impresa, restante: Math.round(totale * 100) - impresa } : null
   const storico = esistente ? [esistente, ...(esistente.storico ?? []).filter(v => v.revisione !== esistente.revisione)] : []
   const annulla = () => { if (!blocco.current) onAnnulla() }
   async function salva() {
@@ -105,8 +118,16 @@ export default function EditorSpesaPersonale({ descrizione, totale, assegnata, s
     `}</style>
     <div className="sp-corpo" onChange={() => setErrore('')}>
       <div>
-        <h3 id={id} style={{ margin: '0 0 6px' }}>Spesa personale</h3>
-        <strong>{descrizione}</strong> · Totale riga {euro(totale)}
+        <h3 id={id} style={{ margin: '0 0 6px' }}>{anteprima ? 'Anteprima spese personali' : 'Spesa personale'}</h3>
+        <strong>{descrizione}</strong> · Totale {euro(totale)}
+        {anteprima && <>
+          <ul style={{maxHeight:'24vh', overflow:'auto', paddingLeft:20}}>
+            {anteprima.voci.map(v => <li key={v.attesa.id}>Riga {v.numero} · {v.descrizione} · {euro(v.attesa.totale)}</li>)}
+          </ul>
+          {!!anteprima.escluse.length && <div role="status"><strong>Righe escluse</strong>
+            {anteprima.escluse.map(m => <div key={m}>{m}</div>)}</div>}
+          <small>La scelta riguarda solo le righe elencate, per intero. Nessun costo verrà addebitato a un cantiere.</small>
+        </>}
       </div>
       {assegnata && <div><small>Assegnazioni precedenti · sola lettura</small><div style={{ whiteSpace: 'pre-line' }}>{assegnata}</div></div>}
       {esistente && <details>
@@ -115,19 +136,31 @@ export default function EditorSpesaPersonale({ descrizione, totale, assegnata, s
       </details>}
       <div className="sp-griglia">
         <label>Classificazione
-          <select aria-label="Classificazione" value={tipo} disabled={invio} onChange={e => setTipo(e.target.value as Tipo)}>
-            <option value="personale">Personale</option>
-            <option value="promiscuo">Uso promiscuo</option>
+          <select aria-label="Classificazione" value={tipo} disabled={invio} onChange={e => {
+            const prossimo = e.target.value as Tipo
+            if (motivo === motivi[tipo] || motivo === notaCasa) setMotivo(motivi[prossimo])
+            setTipo(prossimo)
+          }}>
             <option value="da_verificare">Da verificare</option>
+            <option value="personale">Solo personale · IVA e costo 0%</option>
+            <option value="promiscuo">Uso promiscuo · casa e ditta</option>
             {corrente && <option value="ripristina">Ripristina assegnazione originale</option>}
           </select>
         </label>
         <label>Nome di riferimento
-          <input required value={nome} disabled={invio} maxLength={100} onChange={e => setNome(e.target.value)} />
+          <input required list={id + '-nomi'} value={nome} disabled={invio} maxLength={100} onChange={e => setNome(e.target.value)} />
         </label>
       </div>
+      <datalist id={id + '-nomi'}>{nomi?.map(n => <option key={n} value={n} />)}</datalist>
       {!nome.trim() && suggerimento.trim() && suggerimento.trim().length <= 100 && <div>
         <button type="button" disabled={invio} onClick={() => setNome(suggerimento.trim())}>Usa «{suggerimento.trim()}»</button>
+      </div>}
+      {tipo === 'da_verificare' && <div>
+        <small>IVA e deducibilità restano da valutare. Per lavori in casa puoi segnalare la verifica di un’eventuale detrazione personale.</small>
+        <button type="button" disabled={invio || motivo.includes(notaCasa)}
+          onClick={() => setMotivo(motivo && motivo !== motivi.da_verificare ? motivo + ' · ' + notaCasa : notaCasa)}>
+          Segnala materiali per casa
+        </button>
       </div>}
       {misto && <>
         <div className="sp-griglia">
@@ -142,15 +175,17 @@ export default function EditorSpesaPersonale({ descrizione, totale, assegnata, s
           </label>
         </div>
         <small>Uso impresa maggiore di 0 e minore di 100. Indica le percentuali fiscali sul totale della riga, da 0 a 100, con al massimo due decimali.</small>
+        {quotaValida && (i > q || c > q) && <small role="status">Una percentuale supera la quota di uso aziendale. Verifica gli importi prima di confermare.</small>}
         {(ivaErrata || costoErrato) && <div role="alert">Controlla {ivaErrata ? 'la percentuale IVA' : 'la percentuale di costo deducibile'}.</div>}
       </>}
       <div aria-live="polite" style={{ background: 'var(--ao-soft)', padding: 12, borderRadius: 'var(--ao-radius-small)' }}>
         {ripristino ? 'La riga tornerà alla classificazione originaria. Il ripristino e il motivo resteranno nello storico.'
           : !quote ? 'Inserisci la percentuale di uso impresa per vedere la ripartizione.'
-          : <><small>Quota sul totale riga</small><strong>Impresa {euro(quote.impresa / 100)} · {tipo === 'da_verificare' ? 'Da verificare' : 'Personale'} {euro((quote.personale + quote.sospeso) / 100)}</strong></>}
-        {!ripristino && <small>{tipo === 'personale' ? 'IVA detraibile e costo deducibile registrati allo 0%. ' : ''}La classificazione lascia invariati i registri fiscali.</small>}
+          : <><small>Quota sul totale riga</small><strong>Impresa {euro(quote.impresa / 100)} · {tipo === 'da_verificare' ? 'Da verificare' : 'Personale'} {euro(quote.restante / 100)}</strong></>}
+        {!ripristino && <small>{tipo === 'personale' ? 'IVA detraibile 0% · Costo deducibile 0%. ' : ''}La classificazione lascia invariati i registri fiscali.</small>}
       </div>
-      {!ripristino && <div>
+      {multipla && <small>L’eventuale pagamento dal conto aziendale resta da verificare per ogni riga. Puoi indicarlo in «Modifica o ripristina».</small>}
+      {!ripristino && !multipla && <div>
         <label>Quota privata pagata dal conto aziendale (€)
           <input inputMode="decimal" value={uscita} disabled={invio} onChange={e => setUscita(e.target.value)}
             aria-invalid={!uscitaValida} aria-describedby={id + '-uscita'} />

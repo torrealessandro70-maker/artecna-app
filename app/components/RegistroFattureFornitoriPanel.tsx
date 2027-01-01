@@ -24,7 +24,9 @@ import AddebitoClienteFattura from './AddebitoClienteFattura'
 import { etichettaStatoFattura } from '../engines/economia/fattureMateriali'
 import { leggiFattureTabellari } from '../engines/fatture/tabellare'
 import { importaArchivioBluenext } from '../engines/fatture/import-zip'
-import type { AnteprimaFattura } from '../engines/fatture/import-documenti'
+import type { AnteprimaFattura, RigaAnteprimaFattura } from '../engines/fatture/import-documenti'
+import type { ClassificazioneCantiere } from '../engines/economia/classificazioneCantieri'
+import type { RigaApertura } from '../engines/fatture/aperturaFornitore'
 import { dettaglioClassificazione, statoClassificazione } from '../engines/fatture/statoRigheFattura'
 import { useSpeseFattura } from '../hooks/useSpeseFattura'
 import { supabase } from '../../lib/supabaseClient'
@@ -38,6 +40,21 @@ function DebitoFattura({ fatturaId }: { fatturaId: string }) {
   </details>
 }
 
+type TestataAcquisto = {
+  id: string
+  fornitore?: string
+  numero_fattura?: string
+  data_fattura?: string
+  tipo_documento?: string
+  tipo_xml?: string | null
+  importo_totale?: number
+  nome_file?: string
+  stato?: string
+  created_at?: string
+}
+type RigaImportazione = RigaAnteprimaFattura & { categoria_economica?: string }
+type DatiImportazione = Omit<AnteprimaFattura, 'totale'> & { totale: number }
+
 type Props = {
   cardStyle: CSSProperties
   buttonPrimary: CSSProperties
@@ -47,11 +64,11 @@ type Props = {
   excelTd: CSSProperties
   excelBox: CSSProperties
 
-  cantieri: any[]
-  fattureFornitori: any[]
-  fattureOrdinate: any[]
-  righeFatturaDaAssegnare: any[]
-  righeFatturaAperta: any[]
+  cantieri: (ClassificazioneCantiere & { id?: string; nome?: string })[]
+  fattureFornitori: TestataAcquisto[]
+  fattureOrdinate: TestataAcquisto[]
+  righeFatturaDaAssegnare: RigaImportazione[]
+  righeFatturaAperta: RigaApertura[]
 
   fatturaXmlOriginale?: string
   fatturaNomeFile: string
@@ -83,8 +100,8 @@ type Props = {
   setFatturaTipoFile: Dispatch<SetStateAction<string>>
   setFatturaTestoOriginale: Dispatch<SetStateAction<string>>
 
-  setRigheFatturaDaAssegnare: Dispatch<SetStateAction<any[]>>
-  setRigheFatturaAperta: Dispatch<SetStateAction<any[]>>
+  setRigheFatturaDaAssegnare: Dispatch<SetStateAction<RigaImportazione[]>>
+  setRigheFatturaAperta: Dispatch<SetStateAction<RigaApertura[]>>
   setCantiereMassivoFattura: Dispatch<SetStateAction<string>>
   setCategoriaMassivaFattura: Dispatch<SetStateAction<string>>
   setFatturaApertaId: Dispatch<SetStateAction<string | null>>
@@ -95,14 +112,14 @@ type Props = {
   caricaFatturaPdf: (file: File, soloAnteprima?: boolean) => Promise<AnteprimaFattura | undefined>
   aggiornaEconomia?: () => void | Promise<void>
   caricaFattureFornitori: () => Promise<void> | void
-  importaFatturaSilenziosa: (dati: any, righe: any[]) => Promise<any>
+  importaFatturaSilenziosa: (dati: DatiImportazione, righe: RigaImportazione[]) => Promise<{ stato: string }>
   numeroXml: (valore: string) => number
-  formatMoney: (valore: any) => string
+  formatMoney: (valore: number) => string
   salvaFatturaFornitore: () => Promise<void> | void
   ordineFatture: OrdineFatture
   ordinaFatture: (campo: CampoFatture) => void
   apriFatturaFornitore: (id: string) => Promise<void> | void
-  eliminaFatturaFornitore: (fattura: any) => Promise<void> | void
+  eliminaFatturaFornitore: (fattura: TestataAcquisto) => Promise<void> | void
   salvaModificheFatturaAperta: (righeIds?: string[]) => Promise<void> | void
 }
 
@@ -115,13 +132,11 @@ function notaCredito(documento: Parameters<typeof tipoFiscaleDocumento>[0]) {
 }
 
 export default function RegistroFattureFornitoriPanel({
-  cardStyle,
   buttonPrimary,
   buttonSecondary,
   excelTable,
   excelTh,
   excelTd,
-  excelBox,
 
   cantieri,
   fattureFornitori,
@@ -137,7 +152,6 @@ export default function RegistroFattureFornitoriPanel({
   fatturaData,
 
   cantiereMassivoFattura,
-  categoriaMassivaFattura,
   statoRegistroFornitori,
   aggiornaRegistroFornitori,
   azzeraFiltriFornitori,
@@ -147,8 +161,6 @@ export default function RegistroFattureFornitoriPanel({
   filtroFattureFornitore,
   filtroFattureStato,
   fatturaApertaId,
-  nascondiCantieriConclusiFatture,
-  larghezzaDescrizioneFattura,
 
   setFatturaFornitore,
   setFatturaPartitaIva,
@@ -161,10 +173,7 @@ export default function RegistroFattureFornitoriPanel({
   setRigheFatturaDaAssegnare,
   setRigheFatturaAperta,
   setCantiereMassivoFattura,
-  setCategoriaMassivaFattura,
   setFatturaApertaId,
-  setNascondiCantieriConclusiFatture,
-  setLarghezzaDescrizioneFattura,
 
   caricaFatturaXml,
   caricaFatturaPdf,
@@ -193,9 +202,10 @@ export default function RegistroFattureFornitoriPanel({
  const chiamate=useChiamate()
  const suggerito=chiamate?.diIntervento.get(chiamate.preferito)
  const spese = useSpeseFattura(fattureFornitori, true, noteCredito)
+ const [vistaPersonale, setVistaPersonale] = useState(false)
  const notaInAnteprima = notaCredito({ xml_testo: fatturaXmlOriginale })
  const testataAperta = fattureFornitori.find(f => f.id === fatturaApertaId)
- const notaAperta = noteCredito.has(fatturaApertaId)
+ const notaAperta = fatturaApertaId !== null && noteCredito.has(fatturaApertaId)
  const cerca = filtroFattureFornitore.trim().toLowerCase()
  const { corrente, periodo, seleziona } = usePeriodoFatture(!!(fornitoriDa || fornitoriA))
  const arretrati = useMemo(() => spese.caricamento || spese.errore || statoRegistroFornitori !== 'pronto'
@@ -230,6 +240,8 @@ export default function RegistroFattureFornitoriPanel({
  }
  const inCaricamento = statoRegistroFornitori === 'caricamento'
  const erroreElenco = statoRegistroFornitori === 'errore'
+ const statoPersonali = erroreElenco || spese.errore ? 'errore'
+   : inCaricamento || spese.caricamento ? 'caricamento' : 'pronto'
  const vistaPrecedenti = periodo === 'arretrati' || periodo === 'verifica'
  const messaggioPeriodo = erroreElenco && !fattureFornitori.length ? 'Elenco non disponibile.'
    : inCaricamento && !fattureFornitori.length ? 'Caricamento fatture…'
@@ -266,8 +278,7 @@ export default function RegistroFattureFornitoriPanel({
   <input
     type="file"
     multiple
-    // @ts-ignore
-    webkitdirectory="true"
+    ref={input => { if (input) input.webkitdirectory = true }}
     style={{ display: 'none' }}
     onChange={async (e) => {
 const input = e.currentTarget
@@ -519,7 +530,15 @@ const input = e.currentTarget
   <button type="button" onClick={()=>chiamate?.apri(suggerito.id)}>Apri intervento</button>{' '}
   <button type="button" onClick={()=>chiamate?.setPreferito('')}>Togli preselezione</button>
 </div>}
-<RiepilogoSpesePersonali dati={spese.personali} fatture={visibili} apri={apriFatturaFornitore} />
+<div role="group" aria-label="Vista registro acquisti" className="e9-registry-tools"
+  style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+  <button type="button" aria-pressed={!vistaPersonale} style={buttonSecondary}
+    onClick={() => setVistaPersonale(false)}>Fatture</button>
+  <button type="button" aria-pressed={vistaPersonale} style={buttonSecondary}
+    onClick={() => setVistaPersonale(true)}>Spese personali</button>
+</div>
+{vistaPersonale ? <RiepilogoSpesePersonali dati={spese.personali} fatture={visibili} apri={apriFatturaFornitore}
+  stato={vistaPrecedenti && arretrati?.inVerifica && statoPersonali === 'pronto' ? 'caricamento' : statoPersonali} /> : <>
 {erroreElenco && <p role="alert">
   Lettura delle fatture non riuscita. {fattureFornitori.length > 0 && 'È visibile l’ultimo elenco caricato. '}
   Controlla la connessione e premi «Ricarica elenco».
@@ -710,6 +729,7 @@ const input = e.currentTarget
     </tbody>
   </table>
 </div>}
+</>}
 
 {fatturaApertaId && (
   <div
@@ -742,16 +762,17 @@ const input = e.currentTarget
   </div>
 {testataAperta && !notaAperta && <DebitoFattura key={fatturaApertaId} fatturaId={fatturaApertaId} />}
 <InviaMaterialiFatturaEconomia key={fatturaApertaId} fatturaId={fatturaApertaId} cantieri={cantieri} onAggiornamentoFattura={async () => { await caricaFattureFornitori(); await aggiornaEconomia?.() }}
-  documento={{ righe: righeFatturaAperta, mezzi: spese.mezzi, personali: spese.personali,
+  documento={{ righe: righeFatturaAperta, mezzi: spese.mezzi, personali: statoPersonali === 'pronto' ? spese.personali : undefined,
     onCategoria: (id, value) => setRigheFatturaAperta(old => old.map(r => r.id === id ? { ...r, categoria_economica: value } : r)),
     onRiferimento: (id, value) => setRigheFatturaAperta(old => old.map(r => r.id === id ? { ...r, cantiere: value } : r)),
     onSalva: salvaModificheFatturaAperta,
   }} />
 {!notaAperta && <>
-<RiepilogoSpesePersonali dati={spese.personali} fatture={testataAperta ? [testataAperta] : []} apri={apriFatturaFornitore} singola />
+<RiepilogoSpesePersonali dati={spese.personali} fatture={testataAperta ? [testataAperta] : []}
+  apri={apriFatturaFornitore} stato={statoPersonali} singola />
 <AddebitoClienteFattura key={`addebito-${fatturaApertaId}`} fatturaId={fatturaApertaId} />
 <p role="note" style={{ fontSize: 12, color: 'var(--ao-muted)' }}>Mezzi e manutenzioni rientrano nelle spese generali. Ogni voce usa il totale della riga. Puoi salvare insieme spese e materiali con «Salva e assegna selezionate».</p>
-<div
+{statoPersonali === 'pronto' && <div
   style={{
     marginTop: 12,
     display: 'grid',
@@ -787,7 +808,7 @@ const input = e.currentTarget
       </div>
     )
   })}
-</div>
+</div>}
 </>}
 
 
