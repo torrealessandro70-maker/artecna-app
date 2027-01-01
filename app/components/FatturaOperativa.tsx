@@ -140,6 +140,7 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
   const callbacks = useRef({ onAggiornamentoFattura, onDisponibilita }); callbacks.current = { onAggiornamentoFattura, onDisponibilita }
   const elencoMezzi = useId()
   const righeDocumento = new Map(documento.righe.map(r => [r.id, r]))
+  const originali = useMemo(() => new Map(righe.map(r => [r.id, r])), [righe])
   const cat = (id: string) => righeDocumento.get(id)?.categoria_economica
   const registrate = new Map<string, [string, string | null, string | null]>(
     JSON.parse(saved || '[]').map((r: [string, string | null, string | null]) => [r[0], r])
@@ -151,7 +152,9 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
   const [modalita, setModalita] = useState<'libera'|'personale'|'assegnazione'>('libera')
   const modoPrivato = modalita === 'personale'
   const [nomePrivato, setNomePrivato] = useState<string>()
-  const [anteprima, setAnteprima] = useState<AnteprimaPersonale>()
+  const [anteprima, setAnteprima] = useState<AnteprimaPersonale & {
+    singola: boolean; bozze: string[]; firma: string
+  }>()
   const [verificaIncompleta, setVerificaIncompleta] = useState(false)
   const elencoPrivati = useId()
   const nomiPrivati = useMemo(() => suggerimentiPrivati(cantieri, archivio), [cantieri, archivio])
@@ -177,10 +180,18 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
     })
   },[documento.personali,fatturaId])
 
-  async function apriPersonale(r:RigaMaterialeFattura, dati:string, riferimento:string) {
+  // Solo una destinazione preparata da questa scheda può essere sostituita.
+  // Categoria e collegamenti già registrati restano nel percorso con storico.
+  function destinazioneInBozza(id: string) {
+    const salvata = registrate.get(id), r = righeDocumento.get(id), c = configs[id]
+    return !!salvata && !salvata[1] && !salvata[2] && !!r && !r.cantiere_id && !!c &&
+      r.categoria_economica !== 'storno_escluso' && r.categoria_economica === categoryFor(c)
+  }
+  async function apriPersonale(r:DocumentoOperativo['righe'][number], dati:string, riferimento:string) {
     if (lock.current || !r.id) return
     const id=r.id, d=globalContext?.disponibilita[id]
     if (!d) return
+    if (destinazioneInBozza(id) && Number(d.quantita_assegnata) === 0) return preparaPersonali(id)
     if (registrate.get(id)?.[1] !== (cat(id)||null) || registrate.get(id)?.[2] !== (righeDocumento.get(id)?.cantiere||null)) {
       setError('Salva o annulla le modifiche in corso su questa riga prima di riclassificarla.')
       return
@@ -194,8 +205,11 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
       const esistente=elenco.get(id)
       setIndicePersonale(elenco); setVerificaIncompleta(false)
       setSelected(old=>old.filter(k=>!attiva(elenco.get(k))))
+      // Il controllo di categoria usa null per una riga nata senza categoria
+      // anche dopo aver svuotato la select della bozza (valore UI '').
+      const categoria = cat(id) === '' && r.categoria_economica == null ? null : cat(id) ?? null
       setEditor({attesa:{id, fattura:fatturaId, revisione:esistente?.revisione??0, totale:Number(r.totale_riga),
-        assegnata:Number(d.quantita_assegnata), categoria:righeDocumento.get(id)?.categoria_economica ?? null},
+        assegnata:Number(d.quantita_assegnata), categoria},
         assegnata:dati, descrizione:r.descrizione||'Riga fattura', suggerimento:riferimento, esistente})
     } catch (e) {
       if(active.current && versione===epoch.current)setError(e instanceof Error ? e.message : 'Storico non disponibile.')
@@ -218,17 +232,28 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
     } finally {lock.current=false;if(active.current && versione===epoch.current)setBusy(false)}
   }
   function libere(ids: string[], dati: ReadonlyMap<string,SpesaPersonale>) {
+    // L’attesa per il server viene sempre dalla riga originale, anche quando
+    // la categoria XML è una stringa vuota (distinta da null).
     return anteprimaPersonale(fatturaId, righe, ids, globalContext?.disponibilita ?? {}, dati, id => {
       if (impieghi?.has(id)) return 'Materiale già collegato a un intervento'
       if (serverBlocks[id]?.storico) return 'Costo storico già presente'
-      const r = righeDocumento.get(id)
-      if (!r || r.categoria_economica || r.cantiere?.trim() || r.cantiere_id ||
-          registrate.get(id)?.[1] || registrate.get(id)?.[2]) return 'Controlla la classificazione della riga'
+      const r = righeDocumento.get(id), origine = originali.get(id)
+      const salvata = registrate.get(id)
+      if (!r || !origine || r.fattura_id !== fatturaId || r.totale_riga !== origine.totale_riga ||
+          r.quantita !== origine.quantita || r.prezzo_unitario !== origine.prezzo_unitario)
+        return 'Dati della riga cambiati. Riapri la fattura'
+      if (r.cantiere_id || !salvata || salvata[1] || salvata[2] ||
+          ((r.categoria_economica || r.cantiere?.trim()) && !destinazioneInBozza(id)))
+        return 'Controlla la classificazione della riga'
       if (Number(quantita[id]) !== Number(r.quantita)) return 'Verifica la quantità. Si possono classificare solo righe intere'
     })
   }
-  async function preparaPersonali() {
-    if (lock.current || !selected.length || !globalContext) return
+  function firmaPersonali(ids: string[]) {
+    return JSON.stringify(ids.map(id => [righeDocumento.get(id), configs[id], unita[id], quantita[id]]))
+  }
+  async function preparaPersonali(singola?: string) {
+    const ids = singola ? [singola] : selected
+    if (lock.current || !ids.length || !globalContext) return
     const versione = epoch.current
     lock.current = true
     setBusy(true); setError(''); setMessage(''); setConfirmed(null)
@@ -236,10 +261,12 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
       const dati = await leggiPersonali(supabase,fatturaId)
       if (!active.current || versione !== epoch.current) return
       setIndicePersonale(dati); setVerificaIncompleta(false)
-      const scelta = libere(selected, dati)
+      setSelected(old => old.filter(id => !attiva(dati.get(id))))
+      const scelta = libere(ids, dati)
       if (!scelta.voci.length) throw Error(['Nessuna riga libera. Usa la riclassificazione singola per le righe già assegnate.',
         ...scelta.escluse].join('\n'))
-      setAnteprima(scelta)
+      const incluse = scelta.voci.map(v => v.attesa.id)
+      setAnteprima({ ...scelta, singola: !!singola, bozze: incluse.filter(destinazioneInBozza), firma: firmaPersonali(incluse) })
     } catch (e) {
       if (active.current && versione === epoch.current) setError(e instanceof Error ? e.message : 'Archivio non disponibile.')
     } finally {
@@ -247,33 +274,59 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
       if (active.current && versione === epoch.current) setBusy(false)
     }
   }
+  function eliminaBozzeConfermate(ids: string[]) {
+    if (!ids.length) return
+    const confermate = new Set(ids)
+    clearBlocks(ids)
+    setConfigs(old => Object.fromEntries(Object.entries(old).filter(([id]) => !confermate.has(id))))
+    const ripristinate: Record<string, string> = {}
+    for (const r of righe) {
+      if (!confermate.has(r.id)) continue
+      manualUnits.current.delete(r.id)
+      ripristinate[r.id] = r.unita_misura?.trim() ? unitaOperativa(r.unita_misura) : pezzi
+      documento.onCategoria(r.id, '')
+      if (righeDocumento.get(r.id)?.cantiere) documento.onRiferimento(r.id, r.cantiere ?? '')
+    }
+    setUnita(old => ({ ...old, ...ripristinate }))
+  }
   async function confermaSelezione(s: SceltaPersonale) {
     if (!anteprima || lock.current || !archivio) throw Error('Riapri l’anteprima.')
     const versione = epoch.current
     const corrente = () => active.current && versione === epoch.current
     const ids = anteprima.voci.map(v => v.attesa.id)
     const controllo = libere(ids, archivio)
-    if (JSON.stringify(controllo.voci) !== JSON.stringify(anteprima.voci))
+    if (firmaPersonali(ids) !== anteprima.firma || JSON.stringify(controllo.voci) !== JSON.stringify(anteprima.voci))
       throw Error('Le righe sono cambiate. Annulla e ricontrolla la selezione.')
     lock.current = true; setBusy(true)
     try {
       const esito = await salvaSelezionePrivata(supabase, anteprima.voci, s, corrente)
       window.dispatchEvent(new Event('artecna:quote-personali'))
       if (!corrente()) return
-      const aggiornato = new Map(archivio)
+      let aggiornato = new Map(archivio)
       for (const voce of esito.salvate) aggiornato.set(voce.riga_id, voce)
       setIndicePersonale(aggiornato)
-      setAnteprima(undefined); setSelected([]); setConfirmed(null); setTimeline([])
-      setNomePrivato(s.riferimento); setModalita('libera'); setVerificaIncompleta(!!esito.errore)
+      setAnteprima(undefined); setConfirmed(null); setTimeline([])
+      if (!anteprima.singola) { setNomePrivato(s.riferimento); setModalita('libera') }
+      setVerificaIncompleta(!!esito.errore)
       setMessage('Righe confermate ' + esito.salvate.length + ' su ' + ids.length + ' · ' + nomeUso[s.tipo] + ' · ' + s.riferimento)
       setError(esito.errore)
       if (esito.errore) {
         try {
           const rilette = await leggiPersonali(supabase,fatturaId)
-          if (corrente()) { setIndicePersonale(rilette); setVerificaIncompleta(false) }
+          if (corrente()) {
+            // Una risposta incerta può nascondere una registrazione riuscita.
+            // La rilettura non deve perdere i salvataggi già confermati.
+            aggiornato = new Map(aggiornato)
+            for (const [id,voce] of rilette) {
+              if (voce.revisione > (aggiornato.get(id)?.revisione ?? 0)) aggiornato.set(id,voce)
+            }
+            setIndicePersonale(aggiornato); setVerificaIncompleta(false)
+          }
         } catch { if (corrente()) setError(prima => prima + ' Riapri la fattura per verificare lo storico.') }
       }
       if (corrente()) {
+        setSelected(old => old.filter(id => !attiva(aggiornato.get(id))))
+        eliminaBozzeConfermate(anteprima.bozze.filter(id => !!attiva(aggiornato.get(id))))
         try { await callbacks.current.onAggiornamentoFattura?.() }
         catch { if (corrente()) setError(prima => prima + ' Ricarica l’elenco per aggiornare i totali.') }
       }
@@ -509,10 +562,10 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
   const latestBlockers=useRef(blockers);latestBlockers.current=blockers
   const firstBlock=visibleBlocks[0]?.id
   useEffect(()=>{if(!firstBlock)return;const tag=typeof document==='undefined'?'':document.activeElement?.tagName;if(!['INPUT','SELECT','TEXTAREA'].includes(tag||''))showRow(firstBlock)},[firstBlock])
-  const validSelection=!loading&&!busy&&selected.length>0&&historicalBlocks.length===0&&selected.every(id=>{const r=righe.find(r=>r.id===id);return r&&!reason(r)})
+  const validSelection=!loading&&!busy&&!verificaIncompleta&&selected.length>0&&historicalBlocks.length===0&&selected.every(id=>{const r=righe.find(r=>r.id===id);return r&&!reason(r)})
   const canAssign=validSelection&&!dirty&&selected.some(id=>quantitative(cat(id)))
   const selectionSignature=JSON.stringify(selected.map(id=>[id,cfg(id),unita[id],quantita[id],cat(id)]))
-  async function save() {if(lock.current)return;lock.current=true;setBusy(true);setError('');setConfirmed(null);const sig=signature(documento),version=epoch.current;try{
+  async function save() {if(lock.current||verificaIncompleta)return;lock.current=true;setBusy(true);setError('');setConfirmed(null);const sig=signature(documento),version=epoch.current;try{
     const ids=righe.flatMap(r=>r.id && !personale(r.id) && !impieghi?.has(r.id) ? [r.id] : [])
     if(!ids.length) { setMessage('Le classificazioni personali sono già salvate.');return }
     await documento.onSalva(ids.length===righe.length ? undefined : ids);if(active.current&&epoch.current===version){setSaved(sig);setMessage('Classificazione salvata.')}}catch(e){if(active.current&&epoch.current===version){if(markHistorical(e))setMessage(historicalMessage+'\n'+historicalAction);setError(messaggioAssegnazione(e))}}finally{lock.current=false;if(active.current&&epoch.current===version)setBusy(false)}}
@@ -554,7 +607,10 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
     }if(saveFirst){step(2,'completato');step(3,'completato');step(4,'corso')}}catch(e){originalError=e;if(currentId)setServerBlocks(old=>({...old,[currentId]:{fingerprint:fingerprint(currentId),message:messaggioAssegnazione(e)}}));if(saveFirst)step(phase,'errore')}
     finally {
       if(active.current&&epoch.current===version){setSelected([]);setMessage(saveFirst ? (originalError ? `Classificazione salvata.\nAssegnazione non completata.\n${success} di ${ids.length} righe completate · nessun retry automatico` : 'Classificazione salvata. Aggiornamento stato in corso…') : `${success} di ${ids.length} righe completate${originalError?' · operazione interrotta, nessun retry automatico':''}`)
-        try{for(const c of [...new Map(ids.map(id=>[key(cfg(id)),cfg(id)])).values()]){const v=await leggiContestoMateriali(supabase,fatturaId,c.cantiere,c.destinazione,c.raccolta);if(!active.current||epoch.current!==version)return;setContexts(old=>({...old,[key(c)]:v}));acceptContext(v,righe);setQuantita(old=>({...old,...Object.fromEntries(ids.map(id=>[id,v.disponibilita[id].quantita_residua]))}))}await callbacks.current.onAggiornamentoFattura?.();if(saveFirst&&!originalError){step(4,'completato');setMessage(ids.length ? 'Classificazione e assegnazione completate.' : documentIds.some(id => cat(id) === 'storno_escluso') ? 'Classificazione salvata.' : 'Spese selezionate classificate e salvate.')}}catch(e){if(saveFirst){step(4,'errore');setMessage('Classificazione salvata.\nAssegnazione '+(originalError?'non completata.':'completata, ma aggiornamento stato non verificato.'))}setError(originalError?`${messaggioAssegnazione(originalError)}\nRilettura server: ${messaggioAssegnazione(e)}`:messaggioAssegnazione(e))}
+        try{for(const c of [...new Map(ids.map(id=>[key(cfg(id)),cfg(id)])).values()]){const v=await leggiContestoMateriali(supabase,fatturaId,c.cantiere,c.destinazione,c.raccolta);if(!active.current||epoch.current!==version)return;setContexts(old=>({...old,[key(c)]:v}));acceptContext(v,righe);setQuantita(old=>({...old,...Object.fromEntries(ids.map(id=>[id,v.disponibilita[id].quantita_residua]))}))}
+          if (success > 0) window.dispatchEvent(new Event('artecna:quote-personali'))
+          await callbacks.current.onAggiornamentoFattura?.()
+          if(saveFirst&&!originalError){step(4,'completato');setMessage(ids.length ? 'Classificazione e assegnazione completate.' : documentIds.some(id => cat(id) === 'storno_escluso') ? 'Classificazione salvata.' : 'Spese selezionate classificate e salvate.')}}catch(e){if(saveFirst){step(4,'errore');setMessage('Classificazione salvata.\nAssegnazione '+(originalError?'non completata.':'completata, ma aggiornamento stato non verificato.'))}setError(originalError?`${messaggioAssegnazione(originalError)}\nRilettura server: ${messaggioAssegnazione(e)}`:messaggioAssegnazione(e))}
         if(originalError)setError(old=>old||messaggioAssegnazione(originalError));if(active.current&&epoch.current===version)setBusy(false)
       }lock.current=false
     }
@@ -638,7 +694,10 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
   }
   return <section aria-label="Classificazione e assegnazione fattura" style={{border:'1px solid var(--ao-border)',borderRadius:8,overflow:'hidden'}}>
     {anteprima && <EditorSpesaPersonale anteprima={anteprima} predefinito={riferimentoPrivato} nomi={nomiPrivati.elenco}
-      descrizione={anteprima.voci.length === 1 ? '1 riga' : anteprima.voci.length + ' righe'} totale={anteprima.totale}
+      descrizione={anteprima.bozze.length
+        ? anteprima.singola ? 'La conferma sostituisce solo la destinazione in bozza di questa riga. Le altre scelte restano invariate.'
+          : 'La conferma sostituisce le destinazioni in bozza solo per le righe elencate.'
+        : anteprima.voci.length === 1 ? '1 riga' : anteprima.voci.length + ' righe'} totale={anteprima.totale}
       assegnata="" suggerimento="" onAnnulla={() => setAnteprima(undefined)} onSalva={confermaSelezione} />}
     {editor && <EditorSpesaPersonale predefinito={riferimentoPrivato} nomi={nomiPrivati.elenco} descrizione={editor.descrizione} totale={editor.attesa.totale}
       assegnata={editor.assegnata} suggerimento={editor.suggerimento} esistente={editor.esistente}
@@ -662,7 +721,7 @@ export default function FatturaOperativa({ fatturaId, cantieri, documento, onAgg
           Le righe già assegnate si riclassificano singolarmente.</small>
       </> : <>
       {modalita === 'assegnazione' && <>{references(defaultConfig,changeDefault,'predefinito')}<button data-guida="ff-applica" disabled={busy||!selected.length||!complete(defaultConfig)} onClick={applyAll}>Applica a tutte</button></>}
-      <button data-guida="ff-salva-assegna" disabled={!validSelection} style={{background:'var(--ao-action)',color:'var(--ao-on-action)',border:0,borderRadius:5,padding:'8px 12px',fontWeight:600}} onClick={()=>assign(true)}>{busy?'Operazione in corso…':'Salva e assegna selezionate'}</button><button data-guida="ff-salva" disabled={busy||loading} onClick={save}>Salva classificazione</button><button data-guida="ff-assegna" disabled={!canAssign} onClick={()=>{if(!lock.current)setConfirmed(selectionSignature)}}>Assegna selezionate</button>
+      <button data-guida="ff-salva-assegna" disabled={!validSelection} style={{background:'var(--ao-action)',color:'var(--ao-on-action)',border:0,borderRadius:5,padding:'8px 12px',fontWeight:600}} onClick={()=>assign(true)}>{busy?'Operazione in corso…':'Salva e assegna selezionate'}</button><button data-guida="ff-salva" disabled={busy||loading||verificaIncompleta} onClick={save}>Salva classificazione</button><button data-guida="ff-assegna" disabled={!canAssign} onClick={()=>{if(!lock.current)setConfirmed(selectionSignature)}}>Assegna selezionate</button>
       </>}
     </div>
     {!loading && <section aria-label="Ripartizione acquisti" style={{padding:'10px 12px', borderBottom:'1px solid var(--ao-border)'}}>

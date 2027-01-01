@@ -9,7 +9,7 @@ import { testo } from '../engines/contabilita-ditta/riepilogo'
 import type { ArchivioIva } from '../engines/contabilita-ditta/prospettoIva'
 import type { Periodo } from '../engines/contabilita-ditta/riepilogo'
 import type { saldoCassa } from './saldoCassa'
-import { baseRisultato, calcolaScenario, leggiEuro, utileRettificato } from './risultatoImpresa'
+import { baseRisultato, calcolaScenario, leggiEuro, utileRettificato, type Esclusioni } from './risultatoImpresa'
 import { euro, type Modello } from './contratti'
 import type { QuotaGestione } from './totaliGestionali'
 
@@ -22,7 +22,7 @@ function confronto(stima: number | null, definitivo: number | null) {
   return (definitivo > stima ? '+' : '') + euro(definitivo - stima)
 }
 
-function CostiSenzaIva({ modello, iva, client }: { modello: Modello; iva: ArchivioIva; client?: ClientLettura }) {
+function CostiSenzaIva({ modello, iva, client, esclusi }: { modello: Modello; iva: ArchivioIva; client?: ClientLettura; esclusi?: ReadonlyMap<string, number> }) {
   const [attivo, setAttivo] = useState(false)
   const [esito, setEsito] = useState<{ client: ClientLettura; iva: ArchivioIva; dati: Awaited<ReturnType<typeof leggiProfessionisti>> } | null>(null)
   const righe = useMemo(() => {
@@ -35,9 +35,10 @@ function CostiSenzaIva({ modello, iva, client }: { modello: Modello; iva: Archiv
       const estratto = r.fattura.estratto_iva as { gruppi?: { Natura?: string[] }[] } | null
       const codici = estratto?.gruppi?.flatMap(g => g.Natura?.map(c => c.trim()) ?? []) ?? []
       return [{ id, documento, dati, nome: testo(r.fattura.fornitore), natura: dati?.natura ?? [...new Set(codici)].join(', '),
-        numero: testo(r.fattura.numero_fattura), data: testo(r.fattura.data_fattura), totale: r.totale, pagato: r.pagato }]
+        numero: testo(r.fattura.numero_fattura), data: testo(r.fattura.data_fattura), totale: r.totale,
+        pagato: r.pagato === null ? null : r.pagato - (esclusi?.get(id) ?? 0) }]
     })
-  }, [modello.fornitori, iva])
+  }, [modello.fornitori, iva, esclusi])
   const anagrafiche = esito && esito.iva === iva && esito.client === client ? esito.dati : null
   const richieste = useMemo(() => righe.filter(r => !r.dati).map(r => r.documento), [righe])
   useEffect(() => {
@@ -67,14 +68,17 @@ function CostiSenzaIva({ modello, iva, client }: { modello: Modello; iva: Archiv
 
 type Props = {
   client?: ClientLettura
+  esclusioni: Esclusioni | null
+  erroreQuote?: boolean
+  riprovaQuote?: () => void
   modello: Modello; periodo: Periodo; extra: ExtraM1; cassa: ReturnType<typeof saldoCassa>
   iva: ArchivioIva | null; messaggio: string; autore?: string; apri: (quota: QuotaGestione) => void
   apriFornitori: () => void
 }
 
-export default function RisultatoImpresaPanel({ client, modello, periodo, extra, cassa, iva, autore, messaggio, apri, apriFornitori }: Props) {
+export default function RisultatoImpresaPanel({ client, modello, periodo, extra, cassa, iva, autore, messaggio, apri, apriFornitori, esclusioni, erroreQuote, riprovaQuote }: Props) {
   const g = modello.gestione
-  const base = useMemo(() => baseRisultato(modello, extra, cassa, iva), [modello, extra, cassa, iva])
+  const base = useMemo(() => baseRisultato(modello, extra, cassa, iva, esclusioni), [modello, extra, cassa, iva, esclusioni])
   const annuale = periodo.da === '2026-01-01' && periodo.a === '2026-12-31'
   const impresa = extra.spese?.archivio?.impresa
   const chiave = annuale && impresa && autore ? 'artecna.simulazione.v1.' + autore + '.' + impresa + '.2026' : null
@@ -159,8 +163,15 @@ export default function RisultatoImpresaPanel({ client, modello, periodo, extra,
       <span aria-hidden="true">+</span>
       <button type="button" onClick={() => apri('extra')}>Altri incassi <b>{euro(g.contante + g.bonifici)}</b></button>
     </div>}
-    {g && !base && <p role="status">Utile sospeso. Verifica le fonti di fornitori, personale e spese nel dettaglio dei pagamenti.</p>}
+    {g && !base && <p role="status">{extra.spese?.errore
+      ? 'Utile sospeso. Il registro spese non è disponibile. Premi «Aggiorna dati» per riprovare.'
+      : erroreQuote
+      ? <>Utile sospeso. Non è stato possibile verificare le quote private e gli interventi. <button type="button" onClick={riprovaQuote}>Riprova verifica</button></>
+      : esclusioni === null ? 'Verifica delle quote private sui pagamenti in corso…'
+      : 'Utile sospeso. Verifica le fonti di fornitori, personale e spese nel dettaglio dei pagamenti.'}</p>}
     {base && <p className="ds-note-risultato">Stima provvisoria sui pagamenti noti.
+      {base.riparto.escluso > 0 && <> Esclusi dai costi {euro(base.riparto.escluso - base.riparto.sospeso)} di spese personali.
+        {base.riparto.sospeso > 0 && <> Altri {euro(base.riparto.sospeso)} da verificare.</>}</>}
       {!!(f.daVerificare || f.orfani.length) && <> <button type="button" onClick={apriFornitori}>Fornitori da verificare · {f.daVerificare + f.orfani.length}</button></>}
       {cassa?.rimborsi !== modello.quadratura.rimborsiConsolidati && <> Rimborsi clienti da riconciliare.</>}
       {!!problemi && <> Altre posizioni da controllare · {problemi}.</>}
@@ -174,7 +185,7 @@ export default function RisultatoImpresaPanel({ client, modello, periodo, extra,
           {base && g ? <>
             <dl className="ds-righe-utile">
               <div><dt>Incassi sulle fatture</dt><dd>{euro(g.incassato)}</dd></div>
-              <div><dt>Fornitori pagati sulle fatture del periodo</dt><dd>− {euro(base.fornitori)}</dd></div>
+              <div><dt>Fornitori pagati · quota ditta</dt><dd>− {euro(base.fornitori)}</dd></div>
               <div><dt>Personale pagato</dt><dd>− {euro(base.personale)}</dd></div>
               <div><dt>Spese e contributi classificati</dt><dd>− {euro(base.speseNette)}</dd></div>
               {!!base.incerto && <div><dt>Quota di costo confermata</dt><dd>{misti === null ? '—' : euro(-misti)}</dd></div>}
@@ -182,14 +193,26 @@ export default function RisultatoImpresaPanel({ client, modello, periodo, extra,
               {!!v.altre && <div><dt>Altre rettifiche</dt><dd>{valore(altre)}</dd></div>}
               <div><dt>Utile lordo fatturato</dt><dd>{valore(lordo)}</dd></div>
             </dl>
-            {iva && <CostiSenzaIva client={client} modello={modello} iva={iva}/>}
+            {base.riparto.perFattura.size > 0 && <details>
+              <summary>Quote escluse dal pagato · {euro(base.riparto.escluso)}</summary>
+              <p>Pagamenti ai fornitori {euro(base.fornitori + base.riparto.escluso)}. La quota ditta esclude le spese personali e le somme da verificare.
+                {base.ivaEsclusa !== null && <> IVA esclusa dalla stima automatica {euro(base.ivaEsclusa)}.</>}
+                {base.riparto.parziali > 0 && <> Sulle fatture pagate in parte le quote sono proporzionali al pagamento.</>}</p>
+              <ul>{f.righe.map(r => {
+                const id = testo(r.fattura.id)
+                const importo = base.riparto.perFattura.get(id)
+                return importo === undefined ? null : <li key={id}>N. {testo(r.fattura.numero_fattura)} · {testo(r.fattura.data_fattura)} · esclusi {euro(importo)}</li>
+              })}</ul>
+              <p>I pagamenti e l’IVA esposta in fattura restano integrali nei registri documentali.</p>
+            </details>}
+            {iva && <CostiSenzaIva client={client} modello={modello} iva={iva} esclusi={base.riparto.perFattura}/>}
             <p>Altri incassi esclusi dalla simulazione · {euro(g.contante)} in contanti e {euro(g.bonifici)} con bonifico. I versamenti IVA e IRPEF identificati ({euro(base.imposte)}) restano fuori dai costi.</p>
             {!!base.incerto && campo('misti', 'Spese da classificare · quota da sottrarre, massimo ' + euro(base.incerto), 'Indica anche lo zero')}
             {campo('iva', 'IVA sugli incassi meno IVA sui costi (€)', base.ivaDocumento === null ? 'Indica anche lo zero' : decimale(base.ivaDocumento))}
             <p>{base.ivaDocumento === null ? 'IVA da completare. Inserisci il valore netto da sottrarre.' :
               <>Stima automatica · {euro(base.ivaDocumento)}. Considera l’IVA leggibile in proporzione alle fatture incassate e pagate.{base.ivaLimitata && ' Copertura parziale o da verificare.'} Per sostituirla, inserisci l’importo netto.</>}</p>
             {campo('altre', 'Altre rettifiche dell’utile (+/− €)')}
-            <p>La stima attribuisce alle fatture tutti i costi indicati. Aggiungi i costi da escludere o sottrai quelli mancanti.</p>
+            <p>Le quote personali sono già escluse dal calcolo automatico. Controlla eventuali rettifiche manuali già inserite per evitare di escluderle due volte.</p>
           </> : <p>In attesa di dati completi sulle entrate e sulle spese.</p>}
         </div>
         <div>

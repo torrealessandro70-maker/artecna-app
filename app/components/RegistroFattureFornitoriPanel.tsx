@@ -5,6 +5,7 @@ import {useChiamate} from '../hooks/useChiamate'
 import {aperto} from '../engines/interventi/chiamate'
 import PulsanteGuida from '../guida/PulsanteGuida'
 import RiepilogoSpesePersonali from './RiepilogoSpesePersonali'
+import ScontoFatturaAperta from './ScontoFatturaAperta'
 import { attiva, ripartizione } from '../engines/fatture/spesePersonali'
 import { CATEGORIE_FATTURA } from './categorieFattura'
 import { opzioniCantieriFattura } from './OpzioniCantieriFattura'
@@ -760,6 +761,7 @@ const input = e.currentTarget
     <h3 style={{ margin: 0 }}><IconaApp nome="Eye" /> Righe fattura aperta</h3>
     <PulsanteGuida area="fattureFornitori" contesto="ff-righe" />
   </div>
+{testataAperta && !notaAperta && <ScontoFatturaAperta fatturaId={fatturaApertaId} />}
 {testataAperta && !notaAperta && <DebitoFattura key={fatturaApertaId} fatturaId={fatturaApertaId} />}
 <InviaMaterialiFatturaEconomia key={fatturaApertaId} fatturaId={fatturaApertaId} cantieri={cantieri} onAggiornamentoFattura={async () => { await caricaFattureFornitori(); await aggiornaEconomia?.() }}
   documento={{ righe: righeFatturaAperta, mezzi: spese.mezzi, personali: statoPersonali === 'pronto' ? spese.personali : undefined,

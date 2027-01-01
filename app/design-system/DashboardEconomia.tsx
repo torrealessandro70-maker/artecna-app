@@ -8,6 +8,7 @@ import { periodoPreset, type Fonti, type Periodo } from '../engines/contabilita-
 import type { LetturaContiIncassi } from '../engines/contabilita-ditta/contiDaVerificare'
 import { incassiDashboard, serieIncassi } from './incassiDashboard'
 import { euro, idSerie, seleziona, chiaveMovimento, type Modello, type Metrica } from './contratti'
+import { useEsclusioni } from './useEsclusioni'
 import RisultatoImpresaPanel from './RisultatoImpresaPanel'
 import { StatoAggiornamento } from './AggiornamentoEconomia'
 import { useGestione } from './useGestione'
@@ -71,6 +72,7 @@ export default function DashboardEconomia({letturaGestione,client,modello:d,font
  // Mantiene la bozza durante una rilettura. Il pannello nasconde i campi
  // finché autore e impresa della nuova lettura non sono entrambi disponibili.
  const identita = incassi?.autore && archivio?.impresa ? incassi.autore + ':' + archivio.impresa : ''
+ const quotePrivate = useEsclusioni(client, d.fornitori, archivioIva, identita)
  const [identitaNota, setIdentitaNota] = useState(identita)
  if (identita && identita !== identitaNota) setIdentitaNota(identita)
  const categorie=[...new Set(archivio?.spese.map(s=>s.categoria)||[])].sort((a,b)=>a.localeCompare(b,'it'))
@@ -87,7 +89,7 @@ export default function DashboardEconomia({letturaGestione,client,modello:d,font
  <div className="ds-filtri" aria-label="Filtri della dashboard"><label>Anno<select aria-label="Anno dashboard" value={periodo.a.slice(0,4)} onChange={e=>onPeriodo(periodoPreset('anno',`${e.target.value}-01-01`))}>{Array.from(new Set([...d.anni,new Date().getFullYear()-1,new Date().getFullYear(),new Date().getFullYear()+1])).sort().map(a=><option key={a}>{a}</option>)}</select></label><label>Dal<input aria-label="Dal dashboard" type="date" value={periodo.da} max={periodo.a} onChange={e=>{if(e.target.value)onPeriodo({...periodo,da:e.target.value})}}/></label><label>Al<input aria-label="Al dashboard" type="date" value={periodo.a} min={periodo.da} onChange={e=>{if(e.target.value)onPeriodo({...periodo,a:e.target.value})}}/></label><label>Serie del grafico<select aria-label="Serie del grafico" value={serie} onChange={e=>{setFonte(null);setSerie(e.target.value)}}>{serieDashboard.filter(m => !m.quotaIncasso).map(m=><option key={idSerie(m)} value={idSerie(m)}>{m.titolo}</option>)}<optgroup label="Solo pagamenti con data verificata">{metricheIncassi.map(m=><option key={idSerie(m)} value={idSerie(m)}>{m.titolo}</option>)}</optgroup></select></label></div>
  {periodo.da > periodo.a && <p role="alert">La data iniziale deve precedere quella finale.</p>}
  {periodo.da.slice(0,4) !== periodo.a.slice(0,4) && <p className="ds-periodo-applicato">Periodo selezionato · <strong>{periodo.da.split('-').reverse().join('/')} — {periodo.a.split('-').reverse().join('/')}</strong><span> · Tutta l’impresa</span></p>}
- <RisultatoImpresaPanel client={client} key={[periodo.da, periodo.a, identita || identitaNota].join(':')}
+ <RisultatoImpresaPanel client={client} {...quotePrivate} key={[periodo.da, periodo.a, identita || identitaNota].join(':')}
    modello={modello} periodo={periodo} extra={extra} cassa={cassa} iva={archivioIva} autore={incassi?.autore} messaggio={messaggio}
    apri={quota => apri(gestionali.find(m => m.quotaGestione === quota)!)} apriFornitori={() => apriKpi(4)}/>
  <details open className="ds-panel ds-grafico-principale" data-testid="dashboard-mensile"><summary><TitoloSezione icona={ChartColumn} titolo={`Riepilogo mensile · ${metrica.titolo}`} sottotitolo="Scegli un mese per vedere i movimenti"/></summary><p>{metrica.nota} Totale periodo · <strong>{euro(selezione.centesimi)}</strong></p><GraficoMovimenti modello={modello} metrica={metrica} onApri={mese=>apri(metrica,mese)}/></details>

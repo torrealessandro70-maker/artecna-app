@@ -38,6 +38,35 @@ function netto(a: number | null, b: number | null) {
 }
 
 type Cassa = ReturnType<typeof saldoCassa>
+export type Esclusioni = ReadonlyMap<string, { lordo: number; iva: number | null; sospese: number; righe: number }>
+const nessuna: Esclusioni = new Map()
+
+// Gli importi del registro sono per documento. Per un pagamento parziale si
+// ripartisce il cumulativo una volta sola, senza riaprire o riscrivere il debito.
+function proporzione(importo: number, parte: number, totale: number) {
+  const base = BigInt(totale)
+  return Number((BigInt(importo) * BigInt(parte) + base / BigInt(2)) / base)
+}
+
+function ripartoPagato(d: Modello, esclusioni: Esclusioni) {
+  const perFattura = new Map<string, number>()
+  let escluso = 0, sospeso = 0, parziali = 0
+  for (const r of d.fornitori?.righe ?? []) {
+    const id = String(r.fattura.id)
+    const q = esclusioni.get(id)
+    if (!r.pagato || !q) continue
+    if (perFattura.has(id) || !r.totale || ![r.pagato,r.totale,q.lordo,q.sospese].every(Number.isSafeInteger) ||
+        r.pagato < 0 || r.pagato > r.totale || q.lordo < 0 || q.lordo > r.totale ||
+        q.sospese < 0 || q.sospese > q.lordo) return null
+    const somma = proporzione(q.lordo, r.pagato, r.totale)
+    perFattura.set(id, somma)
+    escluso += somma
+    sospeso += proporzione(q.sospese, r.pagato, r.totale)
+    if (r.pagato < r.totale) parziali++
+    if (!Number.isSafeInteger(escluso)) return null
+  }
+  return { escluso, sospeso, parziali, perFattura }
+}
 type Spesa = NonNullable<NonNullable<ExtraM1['spese']>['archivio']>['spese'][number]
 
 // Dei versamenti con imposte miste o crediti non si presume alcuna ripartizione.
@@ -64,9 +93,13 @@ export function suddividiSpesa(s: Spesa, versato: number) {
 
 // Margine gestionale su incassi e uscite note. I rimborsi sono già detratti nel
 // prospetto delle fatture. Gli acconti IRPEF non sono detrazioni d'imposta.
-export function baseRisultato(d: Modello, extra: ExtraM1, c: Cassa, iva: ArchivioIva | null) {
+export function baseRisultato(d: Modello, extra: ExtraM1, c: Cassa, iva: ArchivioIva | null,
+  esclusioni: Esclusioni | null = nessuna) {
   const spese = extra.spese?.archivio?.spese
   if (!d.gestione || !c || !spese || c.personale === null || c.fornitori === null || c.spesePagate === null) return null
+  const riparto = esclusioni && ripartoPagato(d, esclusioni)
+  if (!riparto || !esclusioni || riparto.escluso > c.fornitori) return null
+  const fornitori = c.fornitori - riparto.escluso
   const indice = new Map(spese.map(s => [s.id, s]))
   let imposte = 0, incerto = 0
   for (const r of seleziona(d, usciteAziendali).righe) {
@@ -77,17 +110,17 @@ export function baseRisultato(d: Modello, extra: ExtraM1, c: Cassa, iva: Archivi
     incerto += voce.incerto
   }
   const speseNette = c.spesePagate - imposte - incerto
-  const uscite = c.personale + c.fornitori + speseNette
+  const uscite = c.personale + fornitori + speseNette
   const margine = netto(d.gestione.incassato, uscite)
   if (speseNette < 0 || margine === null) return null
-  return { personale: c.personale, fornitori: c.fornitori, speseNette, imposte, incerto,
-    margine, uscite, ...ivaSulleQuote(d, iva) }
+  return { personale: c.personale, fornitori, riparto, speseNette, imposte, incerto,
+    margine, uscite, ...ivaSulleQuote(d, iva, esclusioni) }
 }
 
 // Si stima la quota IVA soltanto sulle singole fatture incluse nel margine.
 // In particolare l'IVA di un fornitore ancora da pagare non aumenta l'utile.
-export function ivaSulleQuote(d: Modello, iva: ArchivioIva | null) {
-  const assente = { ivaDocumento: null, ivaLimitata: true }
+export function ivaSulleQuote(d: Modello, iva: ArchivioIva | null, esclusioni: Esclusioni = nessuna) {
+  const assente = { ivaDocumento: null, ivaLimitata: true, ivaEsclusa: null }
   if (!d.gestione || !iva) return assente
   const indice = new Map(iva.documenti.map(r => [r.fonte + ':' + r.id, r]))
   const totali = new Map(d.gestione.documenti.map(r => [r.fonte + ':' + r.id, r.importo]))
@@ -102,7 +135,7 @@ export function ivaSulleQuote(d: Modello, iva: ArchivioIva | null) {
     const base = BigInt(Math.abs(totale))
     return Math.sign(doc.iva) * Number((BigInt(Math.abs(doc.iva)) * BigInt(Math.abs(importo)) + base / BigInt(2)) / base)
   }
-  let differenza = 0
+  let differenza = 0, ivaEsclusa = 0
   for (const r of d.gestione.righe) {
     if (r.fonte === 'acconti_cantiere') continue
     const chiave = r.fonte + ':' + r.id
@@ -113,12 +146,25 @@ export function ivaSulleQuote(d: Modello, iva: ArchivioIva | null) {
   }
   for (const r of d.fornitori.righe) {
     if (!r.pagato) continue
-    const n = quota('fatture_fornitori:' + r.fattura.id, r.pagato, r.totale)
+    const chiave = 'fatture_fornitori:' + r.fattura.id
+    let n = quota(chiave, r.pagato, r.totale)
+    const esclusa = esclusioni.get(String(r.fattura.id))
+    if (esclusa) {
+      const intera = indice.get(chiave)?.iva
+      if (n === null || intera == null || !r.totale || r.totale <= 0 || esclusa.iva === null ||
+          !Number.isSafeInteger(esclusa.iva) || esclusa.iva < 0 || esclusa.iva > intera) return assente
+      // L'IVA aziendale residua mantiene la propria aliquota anche con più
+      // aliquote nella stessa fattura. Il prospetto documentale resta integrale.
+      const aziendale = proporzione(intera - esclusa.iva, r.pagato, r.totale)
+      ivaEsclusa += n - aziendale
+      n = aziendale
+      if (!Number.isSafeInteger(ivaEsclusa)) return assente
+    }
     if (n === null) { ivaLimitata = true; continue }
     differenza -= n
     if (!Number.isSafeInteger(differenza)) return assente
   }
-  return { ivaDocumento: differenza, ivaLimitata }
+  return { ivaDocumento: differenza, ivaLimitata, ivaEsclusa }
 }
 
 export function utileRettificato(base: ReturnType<typeof baseRisultato>, costiMisti: number | null,

@@ -78,8 +78,13 @@ export async function salvaPersonale(client: Client, a: AttesaPersonale, s: Scel
 }
 
 // Ripartizione al centesimo. L’importo privato è il complemento, mai un secondo costo.
+// Gli importi XML possono avere otto decimali. Lavorare su interi evita
+// di perdere mezzo centesimo già al passaggio da euro a centesimi.
+const unitaXml = (n: number) => BigInt(n.toFixed(8).replace('.', ''))
+const arrotondaXml = (n: bigint) => Number((n + BigInt(500000)) / BigInt(1000000))
+
 export function ripartizione(s: Pick<SpesaPersonale, 'totale'|'tipo'|'quota'>) {
-  const cent = Math.round(s.totale * 100)
+  const cent = arrotondaXml(unitaXml(s.totale))
   const impresa = Math.round(cent * Math.round((s.quota ?? 100) * 100) / 10000)
   const sospeso = s.tipo === 'da_verificare' ? cent : 0
   return { impresa, personale: cent - impresa - sospeso, sospeso }
@@ -88,16 +93,17 @@ export function ripartizione(s: Pick<SpesaPersonale, 'totale'|'tipo'|'quota'>) {
 // I file XML possono contenere frazioni di centesimo. Per i totali per fattura
 // arrotondiamo la somma del documento, non i singoli prezzi già mostrati in euro.
 export function totaliPersonali(elenco: readonly SpesaPersonale[]) {
-  const fatture = new Map<string,{privata:number; impresa:number; sospesa:number}>()
+  const fatture = new Map<string,{totale:bigint; impresa:number; sospesa:bigint}>()
   let ignote=0, uscite=0, righe=0
   for(const s of elenco) {
     if(!attiva(s))continue
-    const f=fatture.get(s.fattura_id) ?? {privata:0,impresa:0,sospesa:0}
+    const f=fatture.get(s.fattura_id) ?? {totale:BigInt(0),impresa:0,sospesa:BigInt(0)}
     const q=ripartizione(s)
-    if(s.tipo==='da_verificare') f.sospesa+=s.totale
+    const valore=unitaXml(s.totale)
+    f.totale+=valore
+    if(s.tipo==='da_verificare') f.sospesa+=valore
     else {
       f.impresa+=q.impresa
-      f.privata+=s.totale-q.impresa/100
       righe+=q.personale
     }
     fatture.set(s.fattura_id,f)
@@ -106,9 +112,10 @@ export function totaliPersonali(elenco: readonly SpesaPersonale[]) {
   }
   let personale=0, azienda=0, sospeso=0
   for(const f of fatture.values()) {
-    personale+=Math.round(f.privata*100)
+    const attesa=arrotondaXml(f.sospesa)
+    personale+=arrotondaXml(f.totale)-attesa-f.impresa
     azienda+=f.impresa
-    sospeso+=Math.round(f.sospesa*100)
+    sospeso+=attesa
   }
   return {personale,azienda,sospeso,ignote,uscite,arrotondamento:personale-righe}
 }

@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react'
 import type { ClientNoteCredito } from '../engines/fatture/note-credito'
-import { EVENTO_QUOTE, indiceQuote, leggiQuotePersonali, type IndiceQuote } from '../engines/fatture/quotePersonali'
+import { EVENTO_QUOTE, indiceQuote, leggiQuotePersonali, leggiScontiMateriali, stessoIndice, type IndiceQuote } from '../engines/fatture/quotePersonali'
 
 type StatoQuote = { indice: IndiceQuote | null; errore: boolean }
 export const QuotePersonali = createContext<StatoQuote | null>(null)
@@ -18,20 +18,31 @@ export function useQuotePersonali(client: ClientNoteCredito) {
     let richiesta = 0
     let timer: number | undefined
     let ultimoRientro = 0
-    const leggi = () => {
+    // Il confronto degli XML è più costoso della lettura delle percentuali.
+    // Condividi anche la promessa in corso solo nei rientri ravvicinati.
+    let sconti: ReturnType<typeof leggiScontiMateriali> | undefined
+    let scadenzaSconti = 0
+    const leggi = (forzaSconti = false) => {
       const numero = ++richiesta
       const errore = () => {
-        if (numero === richiesta) setStato({ client, versione, indice: null, errore: true })
+        if (numero !== richiesta) return
+        sconti = undefined
+        setStato({ client, versione, indice: null, errore: true })
       }
       window.clearTimeout(timer)
       timer = window.setTimeout(errore, 20000)
-      void leggiQuotePersonali(client).then(righe => {
+      const quote = leggiQuotePersonali(client)
+      const adesso = Date.now()
+      if (!sconti || forzaSconti || adesso >= scadenzaSconti) {
+        sconti = leggiScontiMateriali(client)
+        scadenzaSconti = adesso + 60000
+      }
+      void Promise.all([quote, sconti]).then(([righe, scontate]) => {
         if (numero !== richiesta) return
-        const indice = indiceQuote(righe)
+        const indice = indiceQuote(righe, scontate)
         // Al ritorno non azzerare una bozza di addebito se nulla è cambiato.
         setStato(old => {
-          if (old?.client === client && old.versione === versione && old.indice?.size === indice.size &&
-              righe.every(r => old.indice?.get(r.riga_id) === r.quota)) return old
+          if (old?.client === client && old.versione === versione && old.indice && stessoIndice(old.indice, indice)) return old
           return { client, versione, indice, errore: false }
         })
       }).catch(errore).finally(() => { if (numero === richiesta) window.clearTimeout(timer) })
@@ -43,9 +54,10 @@ export function useQuotePersonali(client: ClientNoteCredito) {
       const adesso = Date.now()
       if (adesso - ultimoRientro < 1000) return
       ultimoRientro = adesso
-      leggi()
+      leggi(evento.type === 'online')
     }
     window.addEventListener(EVENTO_QUOTE, riprova)
+    window.addEventListener('artecna:rettifiche-fornitori', riprova)
     window.addEventListener('online', alRientro)
     window.addEventListener('focus', alRientro)
     window.addEventListener('pageshow', alRientro)
@@ -55,6 +67,7 @@ export function useQuotePersonali(client: ClientNoteCredito) {
       richiesta++
       window.clearTimeout(timer)
       window.removeEventListener(EVENTO_QUOTE, riprova)
+      window.removeEventListener('artecna:rettifiche-fornitori', riprova)
       window.removeEventListener('online', alRientro)
       window.removeEventListener('focus', alRientro)
       window.removeEventListener('pageshow', alRientro)
