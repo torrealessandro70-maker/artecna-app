@@ -1,5 +1,7 @@
 'use client'
 
+import PromemoriaRegistro from './PromemoriaRegistro'
+
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import type { Intervento } from '../engines/interventi/chiamate'
 import {
@@ -72,7 +74,7 @@ function Modifica({ piano, interventi, salva }: {
     <label>Prossima scadenza<input type="date" required value={p.prossima} onChange={e => setP({ ...p, prossima: e.target.value })} /></label>
     <label>Ripeti ogni (mesi)<input type="number" name="mesi" required min={1} max={120} defaultValue={p.mesi} /></label>
     <label>Anticipo avviso (giorni)<input type="number" name="anticipo" required min={0} max={365} defaultValue={p.anticipo} /></label>
-    <p className={css.largo + ' ' + css.nota}>L’anticipo evidenzia la scadenza nel registro. Decidi tu quando contattare il cliente.</p>
+    <p className={css.largo + ' ' + css.nota}>L’anticipo evidenzia la scadenza nel registro e regola l’avviso automatico. Dopo il salvataggio, scegli «Avviso da · Ripeti» per personalizzarlo. La frequenza del lavoro resta separata.</p>
     <div className={css.largo + ' ' + css.azioni}>
       <button type="submit" data-visual-action="primary" disabled={troppoLungo || !p.cliente.trim() || !p.lavoro.trim()}>Salva manutenzione</button>
     </div>
@@ -243,6 +245,7 @@ export default function ManutenzioniProgrammate({ archivio, interventi, onInterv
         {p.ultima && ' · Ultima esecuzione ' + data(p.ultima)}
         {avvisato(p) && <strong> · Cliente avvisato</strong>}
       </p>
+      {p.attiva && !avvisato(p) && <PromemoriaRegistro tipo="manutenzioni" id={p.id} />}
       <div className={css.azioni}>
         {p.attiva && <>
           <button type="button" onClick={() => apri('avviso', p)}>{avvisato(p) ? 'Gestisci avviso' : 'Prepara avviso'}</button>

@@ -1,5 +1,7 @@
 'use client'
 
+import PromemoriaRegistro from '../PromemoriaRegistro'
+
 import PulsanteGuida from '../../guida/PulsanteGuida'
 import { IconaApp } from '../../design/IconaApp'
 import { useState, type CSSProperties, type FormEvent } from 'react'
@@ -412,6 +414,9 @@ export default function PopupNuovaAttivita({
             </label>
           </div>
 
+          {collegamentoIniziale?.tipo==='intervento' && collegamentoIniziale.id &&
+            <PromemoriaRegistro tipo="interventi" id={collegamentoIniziale.id} appuntamento={data+'T'+ora} />}
+
           {erroreOrario && (
             <div role="alert" style={{ color: 'var(--ao-negative)', fontWeight: 700 }}>
               {erroreOrario}
@@ -461,7 +466,7 @@ export default function PopupNuovaAttivita({
 
           {collegamentoIniziale?.tipo==='intervento' ? <div style={{padding:12,background:'var(--ao-soft)'}}>
             <strong>Intervento collegato</strong> · {collegamentoIniziale.etichetta}
-            <small style={{display:'block'}}>Le modifiche in Agenda riguardano solo l’appuntamento.</small>
+            <small style={{display:'block'}}>Le modifiche in Agenda riguardano solo l’appuntamento. Per gli avvisi usa «Salva promemoria».</small>
           </div> : <fieldset
             style={{
               margin: 0,

@@ -15,7 +15,7 @@ const {outputFiles} = buildSync({
     export {default as Scheda} from './AgendaAttivitaCard'
   `},
   bundle:true,platform:'node',format:'cjs',packages:'external',jsx:'automatic',
-  loader:{'.css':'empty'},write:false,
+  loader:{'.css':'empty'},outfile:'agenda-test.js',write:false,
 })
 const mod = {exports:{}}
 new Function('module','require',outputFiles[0].text)(mod,createRequire(import.meta.url))

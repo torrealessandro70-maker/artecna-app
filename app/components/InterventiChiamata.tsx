@@ -1,5 +1,7 @@
 'use client'
 
+import PromemoriaRegistro from './PromemoriaRegistro'
+
 import { numeroWhatsApp } from '../engines/interventi/recapiti'
 
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
@@ -419,6 +421,7 @@ export function ModuloIntervento({ voce, materiali, clienti, addetti, altreSched
           <option value="da_eseguire">Da eseguire</option><option value="da_fatturare">Eseguito · da fatturare</option>
           <option value="fatturato">Fatturato · da incassare</option><option value="incassato">Incassato</option>
         </select></label>
+        {bozza.stato === 'da_eseguire' && <p className={css.largo+' '+css.nota}>Dopo il salvataggio, nella scheda puoi scegliere «Avviso da · Ripeti».</p>}
         <div className={css.largo}>
           <label>Descrizione del lavoro<textarea required maxLength={limiteDescrizione} rows={3} value={bozza.descrizione}
             aria-invalid={troppoLunga} aria-describedby={troppoLunga ? id + '-limite' : undefined}
@@ -576,6 +579,7 @@ function Scheda({ i, materiali, onAgenda, onFatture, onAnnulla, indietro, modifi
       </dl>
       {bloccati && <p className={css.nota}>Stato indicato manualmente. Eventuali fatture e incassi si registrano separatamente.</p>}
     </section>
+    {i.stato === 'da_eseguire' && <PromemoriaRegistro tipo="interventi" id={i.id} />}
     <Conti voce={i} materiali={materiali} />
     <section className={css.pannello} aria-label="Materiali dell’intervento">
       <div className={css.testata}>

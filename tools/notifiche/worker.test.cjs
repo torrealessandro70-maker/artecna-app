@@ -64,6 +64,7 @@ test('Push ad app chiusa · badge e avviso generico con tag stabile per tutti i 
     assert.deepEqual(w.avvisi.at(-1), {
       titolo: 'ARTECNA OS', body: 'Apri ARTECNA per leggere gli avvisi.', tag: 'artecna-avvisi',
       icon: '/branding/artecna-192.png', lang: 'it',
+      ...(['interventi','manutenzioni','riepilogo'].includes(categoria) ? { renotify: true } : {}),
     })
   }
   assert.equal(w.avvisi.length, numero)

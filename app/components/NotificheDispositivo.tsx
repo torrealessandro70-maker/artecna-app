@@ -266,7 +266,7 @@ export default function NotificheDispositivo({utente,vista,rilettura,onApri,onEx
               }}/>
             </label>)}
         </div>
-        {stato.registri && <p>Gli interventi da eseguire vengono segnalati il giorno previsto. Per le manutenzioni vale l’anticipo scelto in ogni scheda. Gli avvisi partono dalle 8 del mattino e includono gli arretrati. Nessun messaggio ai clienti.</p>}
+        {stato.registri && <p>Gli avvisi automatici partono dalle 08:00 del giorno previsto, con l’anticipo indicato per le manutenzioni. In «Avviso da · Ripeti» puoi scegliere altri orari per ciascuna scheda. Il servizio controlla le scadenze ogni 15 minuti. Nessun messaggio ai clienti.</p>}
         <p>Mantieni attive le notifiche generali. Per le altre categorie riceverai solo i nuovi avvisi, secondo le impostazioni qui sotto.</p>
         {Notification.permission==='denied' && <p>{messaggi.permesso}</p>}
         <div className={css.azioni}>

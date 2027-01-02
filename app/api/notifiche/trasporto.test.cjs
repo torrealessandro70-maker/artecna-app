@@ -118,3 +118,13 @@ test('Push · revoca soltanto iscrizioni scadute e gestisce gli errori senza ino
   assert.equal(await api.inviaPush(iscrizione, avviso), 'riprova')
   assert.equal(richieste.length, 13)
 })
+
+test('Promemoria accodati · un solo topic generico per iscrizione, prove separate', async () => {
+  const { api, iscrizione, richieste } = avvia()
+  for (const categoria of ['interventi', 'manutenzioni', 'riepilogo', 'prova', 'agenda']) {
+    assert.equal(await api.inviaPush(iscrizione, { ...avviso, categoria }), 'ok')
+    const { init, corpo } = richieste.at(-1)
+    assert.equal(init.headers.Topic, ['prova', 'agenda'].includes(categoria) ? undefined : 'artecna-avvisi')
+    assert.deepEqual(corpo, { ...avviso, categoria })
+  }
+})

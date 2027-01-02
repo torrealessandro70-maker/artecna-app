@@ -47,6 +47,8 @@ async function mostra(evento) {
   const avviso = self.registration.showNotification('ARTECNA OS', {
     body: prova ? 'Notifica di prova ricevuta su questo dispositivo.' : 'Apri ARTECNA per leggere gli avvisi.',
     tag: prova ? 'artecna-prova' : 'artecna-avvisi',
+    // Anche quando il primo avviso è ancora nella tendina, segnala il richiamo.
+    ...(['interventi','manutenzioni','riepilogo'].includes(dati?.categoria) ? { renotify: true } : {}),
     icon: '/branding/artecna-192.png',
     lang: 'it',
   })

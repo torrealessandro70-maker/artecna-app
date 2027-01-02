@@ -17,6 +17,9 @@ const base=`
   create role authenticated;
   create role service_role bypassrls;
   create schema auth;
+  create function auth.uid() returns uuid language sql stable as $q$
+    select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid
+  $q$;
   create table auth.users(id uuid primary key);
   insert into auth.users values ('${titolare}'),('${altro}');
   create schema artecna_licenze;
@@ -55,7 +58,7 @@ const base=`
   alter default privileges grant execute on functions to anon,authenticated,service_role;
 `
 
-test('Push privati per interventi e manutenzioni',async t=>{
+async function ambiente(t) {
   const db=new PGlite()
   t.after(()=>db.close())
   const esegui=sql=>db.exec(sql)
@@ -86,6 +89,11 @@ test('Push privati per interventi e manutenzioni',async t=>{
   await esegui(ddl('registri.sql'))
   await esegui(ddl('registri.sql'))
 
+  return {esegui,query,chiama,scegli,stato,leggi,ritira,esiti,intervento,piano,prima,selezione,dal}
+}
+
+test('Push privati per interventi e manutenzioni',async t=>{
+  const {esegui,query,chiama,scegli,stato,leggi,ritira,esiti,intervento,piano,prima,selezione,dal}=await ambiente(t)
   await t.test('Due esecuzioni lasciano iscrizione e canali invariati, senza attivazioni automatiche',async()=>{
     assert.deepEqual(await selezione(),dal)
     assert.deepEqual((await stato(pc)).categorie,prima.categorie)
@@ -219,5 +227,207 @@ test('Push privati per interventi e manutenzioni',async t=>{
     assert.equal(misto.numero,2)
     assert.equal((await leggi(pc,misto)).numero,1)
     assert.equal((await stato(pc)).extra.interventi,0)
+  })
+})
+
+test('Promemoria del registro · orari, ripetizioni e presa visione',async t=>{
+  const {esegui,query,scegli,stato,leggi,ritira,esiti,intervento,piano}=await ambiente(t)
+  const giorno='2024-02-29'
+  const i=randomUUID(),m=randomUUID()
+  const occorrenze=async (istante,dispositivo=pc)=>query(`select categoria,chiave from artecna_push.dispositivi d
+    cross join lateral artecna_push.occorrenze(d,$1) where d.impronta=$2 order by categoria`,[istante,dispositivo.impronta])
+  async function promemoria(tipo,id,{azione='leggi',revisione,data,modo,da,ogni,fino,utente=titolare}={}) {
+    await query("select set_config('request.jwt.claim.sub',$1,false)",[utente])
+    await esegui('set role authenticated')
+    try {
+      return (await query('select public.promemoria_registro_v1($1,$2,$3,$4,$5,$6,$7,$8,$9) v',
+        [tipo,id,azione,revisione??null,data??null,modo??null,da??null,ogni??null,fino??null]))[0].v
+    } finally {await esegui('reset role')}
+  }
+  const opzioni={azione:'salva',revisione:0,data:giorno,modo:'personalizzato',da:giorno+'T08:30',ogni:15,fino:giorno+'T09:00'}
+  const regolaI=opzioni=>promemoria('interventi',i,opzioni)
+  const regolaM=opzioni=>promemoria('manutenzioni',m,opzioni)
+  await scegli(pc,canali)
+  await scegli(tel,['interventi'])
+  await intervento(i,1,giorno)
+  await piano(m,{prossima:giorno})
+  const prima=await occorrenze(giorno+'T07:00Z')
+  const consegnati=await ritira()
+  await esiti(consegnati)
+  await esegui(ddl('promemoria.sql'))
+
+  await t.test('Aggiornamento senza nuovi invii né cambio di preferenze, anticipo o orario standard',async()=>{
+    assert.deepEqual(await ritira(),[])
+    assert.deepEqual((await stato(tel)).categorie,['interventi'])
+    assert.deepEqual(await occorrenze(giorno+'T07:00Z'),prima)
+    assert.deepEqual(await occorrenze(giorno+'T06:59:59Z'),prima.filter(o=>o.categoria==='manutenzioni'))
+    assert.deepEqual(await occorrenze('2024-02-14T06:59:59Z'),[])
+    assert.equal((await occorrenze('2024-02-14T07:00Z')).length,1)
+    assert.deepEqual(await regolaI(),{ok:true,attivo:true,fermato:false,giorno,anticipo:0,modo:'standard',revisione:0,da:null,fino:null,ogni:0})
+    assert.equal((await regolaM()).anticipo,15)
+  })
+
+  await t.test('Lettura e modifica riservate al titolare autenticato e solo per le proprie schede',async()=>{
+    for (const ruolo of ['anon','authenticated','service_role']) {
+      await esegui('set role '+ruolo)
+      try {
+        if(ruolo!=='authenticated')await assert.rejects(query("select public.promemoria_registro_v1('interventi',$1)",[i]),{code:'42501'})
+        await assert.rejects(query('select * from artecna_push.promemoria'),{code:'42501'})
+        assert.deepEqual(await query(`select proname from pg_proc where pronamespace='artecna_push'::regnamespace
+          and has_function_privilege(current_user,oid,'execute')`),[])
+      } finally {await esegui('reset role')}
+    }
+    const esterno=randomUUID()
+    await intervento(esterno,1,giorno,'da_eseguire',randomUUID())
+    await piano(esterno,{prossima:giorno},altro)
+    for (const tipo of canali) {
+      for (const valori of [{},opzioni]) {
+        assert.equal((await promemoria(tipo,esterno,valori)).errore,'negato')
+        for (const utente of ['',altro]) assert.equal((await promemoria(tipo,tipo==='interventi'?i:m,{...valori,utente})).errore,'negato')
+      }
+    }
+    assert.equal((await regolaI()).revisione,0)
+  })
+
+  await t.test('Rifiuta intervalli e date non ammessi senza salvare dati parziali',async()=>{
+    for(const patch of [
+      {modo:'altro'},{ogni:-15},{ogni:7},{ogni:16},{ogni:10095},{ogni:null},
+      {da:null},{da:giorno+'T08:31'},{da:giorno+'T08:30:01'},{da:'2023-02-28T08:30'},
+      {da:'2024-03-31T02:15',fino:'2024-03-31T04:00'},
+      {fino:null},{fino:giorno+'T08:30'},{fino:giorno+'T09:23'},{fino:'2025-03-02T09:00'},
+    ])assert.equal((await regolaI({...opzioni,...patch})).errore,'dati',JSON.stringify(patch))
+    assert.equal((await regolaI({...opzioni,data:'2024-02-28'})).errore,'conflitto')
+    assert.equal((await regolaI()).revisione,0)
+  })
+
+  await t.test('08:30, 08:45 e 09:00 italiane · un solo richiamo maturato per scheda, anche in ritardo',async()=>{
+    const salvato=await regolaI(opzioni)
+    assert.equal(salvato.ok,true)
+    assert.equal(salvato.revisione,1)
+    assert.equal(salvato.da,opzioni.da)
+    assert.equal(salvato.fino,opzioni.fino)
+    assert.equal(salvato.ogni,15)
+    assert.equal((await regolaI(opzioni)).errore,'conflitto')
+    assert.equal((await regolaM({...opzioni,da:'2024-02-10T07:00',ogni:0,fino:null})).ok,true)
+    await esegui(ddl('promemoria.sql'))
+    assert.deepEqual(await regolaI(),salvato)
+    assert.deepEqual(await occorrenze('2024-02-10T05:59:59Z'),[])
+    const unaVolta=await occorrenze('2024-02-10T06:00Z')
+    assert.deepEqual(unaVolta.map(o=>o.categoria),['manutenzioni'])
+    assert.deepEqual(await occorrenze(giorno+'T07:29:59Z'),unaVolta)
+    const chiavi=new Set()
+    for(const ora of ['07:30','07:45','08:00']){
+      const attivi=await occorrenze(giorno+'T'+ora+'Z')
+      assert.deepEqual(attivi.map(o=>o.categoria),canali)
+      assert.deepEqual(attivi[1],unaVolta[0])
+      assert.deepEqual(await occorrenze(giorno+'T'+ora+':59Z',tel),[attivi[0]])
+      chiavi.add(attivi[0].chiave)
+    }
+    assert.equal(chiavi.size,3)
+    assert.deepEqual(await occorrenze('2024-08-03T22:00Z'),await occorrenze(giorno+'T08:00Z'))
+    const invii=await ritira()
+    assert.deepEqual(invii.map(v=>[v.categoria,v.numero]).sort(),[['interventi',1],['riepilogo',2]])
+    assert.doesNotMatch(JSON.stringify(invii),new RegExp(i+'|'+m+'|Cliente|Collaudo|08:30'))
+    await esiti(invii)
+    assert.deepEqual(await ritira(),[])
+    assert.equal((await leggi(tel,await stato(tel))).numero,0)
+    assert.deepEqual((await stato(pc)).extra.interventi,1)
+    assert.equal((await regolaI()).fermato,false)
+  })
+
+  await t.test('Un altro titolare della stessa impresa mantiene le sue preferenze e non vede i piani privati',async()=>{
+    await query("update public.utenti_impresa set ruolo='titolare' where user_id=$1",[altro])
+    try {
+      assert.equal((await regolaI({utente:altro})).modo,'standard')
+      assert.equal((await regolaM({utente:altro})).errore,'negato')
+      const salvato=await regolaI({utente:altro,azione:'salva',modo:'spento',data:giorno,revisione:0})
+      assert.equal(salvato.modo,'spento')
+      assert.equal((await regolaI()).modo,'personalizzato')
+    } finally {await query("update public.utenti_impresa set ruolo='operaio' where user_id=$1",[altro])}
+  })
+
+  await t.test('Presa visione valida sul proprio account fino al cambio data, blocco delle modifiche obsolete',async()=>{
+    const ferma={azione:'ferma',revisione:1,data:giorno}
+    assert.equal((await regolaI(ferma)).fermato,true)
+    assert.equal((await regolaI(ferma)).errore,'conflitto')
+    assert.equal((await stato(pc)).extra.interventi,0)
+    assert.deepEqual(await occorrenze(giorno+'T08:00Z',tel),[])
+    assert.equal((await regolaI({...opzioni,revisione:2})).fermato,false)
+    assert.equal((await regolaI({...ferma,revisione:3})).fermato,true)
+    await intervento(i,2,'2024-07-01')
+    assert.equal((await regolaI({...opzioni,revisione:4})).errore,'conflitto')
+    const rinviato=await regolaI()
+    assert.equal(rinviato.fermato,false)
+    assert.equal(rinviato.da,'2024-07-01T08:30')
+    assert.equal(rinviato.fino,'2024-07-01T09:00')
+    assert.deepEqual(await occorrenze('2024-07-01T06:29:59Z',tel),[])
+    assert.equal((await occorrenze('2024-07-01T06:30Z',tel)).length,1)
+    await intervento(i,3,'2024-07-01','da_fatturare')
+    assert.deepEqual(await occorrenze('2024-07-01T07:00Z',tel),[])
+    assert.equal((await stato(tel)).numero,0)
+    assert.equal((await regolaI()).attivo,false)
+    assert.equal((await regolaI({...ferma,revisione:4,data:'2024-07-01'})).errore,'conflitto')
+  })
+
+  await t.test('La manutenzione segue la nuova scadenza, si ferma se sospesa o se il cliente è già avvisato',async()=>{
+    assert.equal((await regolaM({azione:'ferma',revisione:1,data:giorno})).fermato,true)
+    assert.equal((await stato(pc)).numero,0)
+    const nuova='2024-05-01'
+    await piano(m,{prossima:nuova,revisione:2})
+    assert.equal((await regolaM()).da,'2024-04-12T07:00')
+    assert.deepEqual(await occorrenze('2024-04-12T04:59:59Z'),[])
+    assert.equal((await occorrenze('2024-04-12T05:00Z')).length,1)
+    for(const patch of [{attiva:false},{avvisata:nuova}]){
+      await piano(m,{prossima:nuova,revisione:3,...patch})
+      assert.equal((await regolaM()).attivo,false)
+      assert.equal((await regolaM({azione:'salva',revisione:2,data:nuova,modo:'spento'})).errore,'conflitto')
+      assert.equal((await stato(pc)).numero,0)
+      assert.deepEqual(await ritira(),[])
+    }
+    await piano(m,{prossima:nuova,revisione:4})
+    assert.equal((await regolaM({azione:'salva',revisione:2,data:nuova,modo:'spento'})).modo,'spento')
+    assert.equal((await stato(pc)).numero,0)
+    assert.equal((await regolaM({azione:'salva',revisione:3,data:nuova,modo:'standard'})).modo,'standard')
+    assert.deepEqual(await occorrenze('2024-04-16T05:59:59Z'),[])
+    assert.equal((await occorrenze('2024-04-16T06:00Z')).length,1)
+  })
+
+  await t.test('Ripetizioni giornaliere alla stessa ora locale al passaggio tra ora solare e legale',async()=>{
+    const programma={...opzioni,data:'2024-05-01',revisione:4,da:'2024-03-30T08:30',ogni:1440,fino:'2024-10-28T08:30'}
+    const salvato=await regolaM(programma)
+    assert.equal(salvato.ok,true)
+    for (const [giorno,ora] of [['2024-03-31','06'],['2024-10-27','07']]) {
+      const prima=await occorrenze(giorno+'T'+ora+':29:59Z')
+      const dopo=await occorrenze(giorno+'T'+ora+':30:00Z')
+      assert.equal(prima.length,1)
+      assert.equal(dopo.length,1)
+      assert.notEqual(dopo[0].chiave,prima[0].chiave)
+    }
+    await query('insert into artecna_notifiche.preferenze_notifiche values($1,false)',[titolare])
+    assert.equal((await stato(pc)).numero,0)
+    assert.deepEqual(await ritira(),[])
+    await esegui('delete from artecna_notifiche.preferenze_notifiche')
+    assert.equal((await stato(pc)).numero,1)
+  })
+
+  await t.test('Quando le 02:00 ricorrono due volte, i quarti già trascorsi non ritornano come nuovi',async()=>{
+    const regola={...opzioni,data:'2024-05-01',revisione:5,da:'2024-10-27T01:45',fino:'2024-10-27T03:30'}
+    assert.equal((await regolaM(regola)).ok,true)
+    const ultima=await occorrenze('2024-10-27T00:45Z')
+    assert.equal(ultima.length,1)
+    assert.deepEqual(await occorrenze('2024-10-27T01:00Z'),ultima)
+    assert.deepEqual(await occorrenze('2024-10-27T01:45Z'),ultima)
+    assert.notDeepEqual(await occorrenze('2024-10-27T02:00Z'),ultima)
+  })
+
+  await t.test('Il ripristino riattiva gli orari precedenti e conserva le personalizzazioni private',async()=>{
+    const configurazione=await regolaM()
+    assert.deepEqual(await occorrenze('2024-06-01T08:00Z'),[])
+    await esegui(ddl('promemoria-rollback.sql'))
+    assert.deepEqual(await occorrenze('2024-04-12T08:00Z'),[])
+    assert.equal((await occorrenze('2024-04-16T06:00Z')).length,1)
+    assert.deepEqual((await stato(tel)).categorie,['interventi'])
+    await esegui(ddl('promemoria.sql'))
+    assert.deepEqual(await regolaM(),configurazione)
   })
 })

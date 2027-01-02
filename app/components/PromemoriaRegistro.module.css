@@ -1,0 +1,48 @@
+.scheda {
+  min-width: 0;
+  border: 1px solid var(--ao-divider);
+  border-radius: var(--ao-radius, 12px);
+  color: var(--ao-text);
+  container-type: inline-size;
+  background: var(--ao-surface);
+  overflow-wrap: anywhere;
+}
+.scheda .testa {
+  width: 100%; display: flex; justify-content: flex-start; align-items: center;
+  gap: .65rem; min-height: 48px; padding: .7rem .85rem;
+  font: inherit; font-weight: 700; text-align: left; color: var(--ao-action);
+  background: var(--ao-soft); border: none; border-radius: inherit; cursor: pointer;
+}
+.testa span { flex: 1; }
+.testa small { display: block; font-size: .85rem; font-weight: 500; color: var(--ao-muted); }
+.testa svg { flex: none; }
+.testa[aria-expanded=true] svg:last-child { transform: rotate(180deg); }
+.corpo { padding: .85rem; }
+.corpo .campi { margin: 0; padding: 0; display: grid; min-width: 0; border: 0; gap: .75rem; }
+.campi legend { padding: 0 0 .45rem; font-weight: 700; }
+.corpo p { margin: 0; font-size: .9rem; line-height: 1.45; color: var(--ao-muted); }
+.corpo .conferma { color: var(--ao-positive); font-weight: 650; }
+.corpo [role=alert] { color: var(--ao-negative); }
+.corpo .attenzione { color: var(--ao-warning); background: var(--ao-warning-bg); border-radius: 8px; padding: .5rem; }
+.corpo label { display: grid; min-width: 0; gap: .3rem; font-size: .92rem; font-weight: 650; }
+.corpo :is(button,input,select) {
+  min-width: 0; max-width: 100%; box-sizing: border-box; border: 1px solid var(--ao-border);
+  padding: .5rem .65rem; border-radius: var(--ao-radius-small,8px); font-size: 16px;
+  min-height: 44px; color: var(--ao-text); background: var(--ao-surface);
+}
+.corpo :is(input,select) { width: 100%; font-weight: 400; }
+.corpo button { font-weight: 650; white-space: normal; cursor: pointer; }
+.corpo button[data-visual-action=primary] { background:var(--ao-emphasis); color:var(--ao-on-emphasis); border-color:var(--ao-emphasis-border); }
+.corpo button:disabled { opacity: .6; cursor: not-allowed; }
+.modi { display: flex; flex-wrap: wrap; gap: .3rem; }
+.modi button { flex: 1 1 auto; font-size: .9rem; }
+.modi button[aria-pressed=true] { border-color: var(--ao-action); background: var(--ao-soft); color: var(--ao-action); box-shadow: inset 0 0 0 1px var(--ao-action); }
+.rapidi button { color: var(--ao-action); background: var(--ao-soft); font-size: .88rem; }
+.quando { display:grid; grid-template-columns: minmax(0,1.65fr) minmax(6.5rem,1fr); gap:.55rem; }
+.azioni, .rapidi { display:flex; flex-wrap:wrap; gap:.45rem; }
+.azioni button { flex:1 1 auto; }
+.scheda :is(button,input,select):focus-visible { outline: 2px solid var(--ao-focus); outline-offset: 2px; }
+@container (max-width: 20rem) {
+  .quando { grid-template-columns: minmax(0,1fr); }
+  .rapidi button { width: 100%; }
+}

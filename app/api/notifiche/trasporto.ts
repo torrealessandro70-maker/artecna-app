@@ -59,6 +59,8 @@ export async function inviaPush(iscrizione: Iscrizione, avviso: Avviso): Promise
     const { id, categoria, numero } = avviso
     const dati = generateRequestDetails(iscrizione, JSON.stringify({ id, categoria, numero }), {
       vapidDetails, TTL: 3600, contentEncoding: 'aes128gcm', urgency: 'normal',
+      // Se il dispositivo è offline basta l’ultimo riepilogo, senza identificativi.
+      ...(['interventi','manutenzioni','riepilogo'].includes(categoria) ? {topic:'artecna-avvisi'} : {}),
     })
     if (new URL(iscrizione.endpoint).hostname.endsWith('.notify.windows.com')) {
       dati.headers['X-WNS-Type'] = 'wns/raw'
