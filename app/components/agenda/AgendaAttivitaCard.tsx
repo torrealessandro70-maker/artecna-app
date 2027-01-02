@@ -1,5 +1,6 @@
 'use client'
 
+import {useFestivi} from '../../schedule/Festivi'
 import {statusOf} from './bridge'
 import {statuses,priorities} from '../attivitaModel'
 import {CollisionWarning} from '../CrewFields'
@@ -33,6 +34,8 @@ export default function AgendaAttivitaCard({
   onElimina,
   buttonSecondary,
 }: Props) {
+  const {festa} = useFestivi(attivita.collegamento?.tipo === 'cantiere' ? attivita.collegamento.id : undefined)
+  const festivo = festa(attivita.data)
   const [menuCalendarioAperto, setMenuCalendarioAperto] = useState(false)
   const [dispositivoApple, setDispositivoApple] = useState<boolean | null>(null)
   const menuCalendarioRef = useRef<HTMLDivElement>(null)
@@ -138,7 +141,7 @@ export default function AgendaAttivitaCard({
             {attivita.titolo}
           </h3>
           <div data-guida="ag-orario" style={{ marginTop: 5, color: 'var(--ao-muted)', fontWeight: 700 }}>
-            {italianDate(attivita.data)} · {intervalloOrario}
+            <time dateTime={attivita.data} className={festivo ? 'ao-festivo' : undefined} title={festivo || undefined}>{italianDate(attivita.data)}{festivo && ' · ' + festivo}</time> · {intervalloOrario}
             {attivita.responsabile&&' · '+(!assenza&&attivita.collaboratori?.length?'Responsabile ':'')+attivita.responsabile}
             {!!attivita.piano?.priorita&&' · '+priorities[attivita.piano.priorita]}
           </div>

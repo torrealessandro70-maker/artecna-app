@@ -176,7 +176,8 @@ export default function PopupNuovaAttivita({
         background: 'rgba(15,23,42,0.5)',
       }}
     >
-      <form data-guida-scope="ag-form"
+      <form data-guida-scope="ag-form" data-festivi-cantiere={tipoCollegamento === 'cantiere'
+        ? opzioniFiltrate.find(v => v.valore === valoreCollegamento)?.id : undefined}
         onSubmit={salva}
         onClick={(event) => event.stopPropagation()}
         style={{

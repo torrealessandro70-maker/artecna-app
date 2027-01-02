@@ -125,7 +125,7 @@ export default function RegistroCantieriPanel({
                       >
                         <IconaApp nome="Pencil" />
                       </button>)
-              const riga = <tr
+              const riga = <tr data-festivi-cantiere={c.id}
                 key={c.id || i}
                 style={{
                   backgroundColor:

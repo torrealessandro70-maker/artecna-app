@@ -70,7 +70,7 @@ function Scelta({ corrente, cantieri, altro, annulla, apri }: {
   const proposta = altro ? undefined : corrente.daAttivita
   const invariato = altro && cantiereId === corrente.cantiereId && data === corrente.data
   const valido = !invariato && !!cantiereId && cantieri.some(c => c.id === cantiereId) && /^\d{4}-\d{2}-\d{2}$/.test(data)
-  return <section data-guida-scope="ra-scelta" className="a42-scegli" role="dialog" aria-modal="true" aria-label="Nuovo Rapportino strutturato"
+  return <section data-guida-scope="ra-scelta" data-festivi-cantiere={cantiereId} className="a42-scegli" role="dialog" aria-modal="true" aria-label="Nuovo Rapportino strutturato"
     style={{ position: 'fixed', inset: 30, overflow: 'auto', zIndex: 2000, padding: 24, background: 'var(--ao-surface)', border: '2px solid var(--ao-action)', borderRadius: 'var(--ao-radius)' }}>
     <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8 }}>
       <h2>{proposta?'Crea rapportino':altro?'Nuovo rapportino':'Nuovo Rapportino strutturato'}</h2>

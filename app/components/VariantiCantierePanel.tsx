@@ -2451,7 +2451,7 @@ export default function VariantiCantierePanel({ cantiereId, economiaRapportini =
               style={{ display: 'block', width: '100%', boxSizing: 'border-box', padding: 8 }} /></label>
             <label>Descrizione<textarea data-guida="va-descrizione" value={descrizione} onChange={e => setDescrizione(e.target.value)}
               rows={3} style={{ display: 'block', width: '100%', boxSizing: 'border-box', padding: 8 }} /></label>
-            <label>Data variante<input data-guida="va-data" type="date" value={dataVariante} onChange={e => setDataVariante(e.target.value)}
+            <label>Data variante<input data-guida="va-data" data-festivi-cantiere={cantiereId} type="date" value={dataVariante} onChange={e => setDataVariante(e.target.value)}
               style={{ display: 'block', width: '100%', minWidth: 0, boxSizing: 'border-box', padding: 8 }} /></label>
             <p style={{ margin: 0 }}>Se lasci la data vuota verrà usata la data corrente del database.</p>
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>

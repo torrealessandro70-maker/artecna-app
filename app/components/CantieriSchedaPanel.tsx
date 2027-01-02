@@ -106,7 +106,7 @@ export default function CantieriSchedaPanel(props: any) {
 
   return (
     <SiteSheetChrome>
-    <div data-guida-scope="ca-scheda" className="sc-sheet-body" style={{ ...p.cardStyle, minWidth: 0 }}>
+    <div data-guida-scope="ca-scheda" data-festivi-cantiere={p.cantiereSelezionatoDaId?.id} className="sc-sheet-body" style={{ ...p.cardStyle, minWidth: 0 }}>
       <header
         style={{
           display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start',

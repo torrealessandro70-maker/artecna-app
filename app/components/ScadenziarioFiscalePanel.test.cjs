@@ -10,6 +10,7 @@ class FixedDate extends Date { constructor(...args) { super(...(args.length ? ar
 function model(persistenza) {
   const slots = []; let cursor = 0
   const react = {
+    createContext: value => ({ value }), useContext: context => context.value,
     useState(init) { const i = cursor++; if (!(i in slots)) slots[i] = typeof init === 'function' ? init() : init; return [slots[i], v => { slots[i] = typeof v === 'function' ? v(slots[i]) : v }] },
     useRef(value) { const i = cursor++; return slots[i] ?? (slots[i] = { current: value }) }, useMemo(fn) { cursor++; return fn() }, useId() { return `test-${cursor++}` },
     useEffect() { cursor++ }, useSyncExternalStore(_subscribe, _get, initial) { cursor++; return initial() },

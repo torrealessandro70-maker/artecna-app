@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { useFestivi } from '../schedule/Festivi'
 
 type Client = { rpc: (name: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { code?: string } | null }> }
 type Config = { revisione: number; sospeso: boolean; sospeso_fino_al: string | null; rilevanza_giorni: number | null }
@@ -15,6 +16,7 @@ const esiti: Record<string, string> = { soddisfatto: 'Soddisfatto', mancante: 'M
 const rilevanza = (value: string) => value === '' ? null : Number(value)
 
 export default function ControlloRapportini({ client, cantiere, chiuso }: { client: Client; cantiere: string; chiuso: boolean }) {
+  const { festa, luogo, id } = useFestivi(cantiere)
   const oggi = roma.format(new Date()).slice(0, 10)
   const [da, setDa] = useState(oggi)
   const [a, setA] = useState(oggi)
@@ -93,7 +95,7 @@ export default function ControlloRapportini({ client, cantiere, chiuso }: { clie
   const stato = chiuso ? 'Disattivati perché il cantiere è chiuso' : !dati ? 'Stato non disponibile'
     : dati.avvisi_attivi ? 'Attivi' : cfg?.sospeso_fino_al ? 'Sospesi fino al ' + cfg.sospeso_fino_al : 'Sospesi manualmente'
 
-  return <section aria-label="Controllo rapportini">
+  return <section aria-label="Controllo rapportini" data-festivi-cantiere={id}>
     <h3>Controllo rapportini</h3>
     <p role="status">Avvisi {stato.toLocaleLowerCase('it-IT')}</p>
     {errore && <p role="alert">{errore}</p>}
@@ -105,27 +107,33 @@ export default function ControlloRapportini({ client, cantiere, chiuso }: { clie
         <label>Ora limite <input type="time" value={ora} onChange={e => setOra(e.target.value)} /></label>
         <div>{giorni.map((giorno, index) => <label key={giorno}>
           <input type="checkbox" checked={settimana.includes(index)} onChange={e => setSettimana(e.target.checked
-            ? [...settimana, index] : settimana.filter(n => n !== index))} />{giorno}{' '}
+            ? [...settimana, index] : settimana.filter(n => n !== index))} />{index === 0 ? <span className="ao-festivo" title="Domenica">{giorno}</span> : giorno}{' '}
         </label>)}</div>
         <p>Orari di Roma. Le ore inesistenti al cambio d’ora vengono rifiutate. Per le ore ripetute vale il secondo istante.</p>
         <button type="button" onClick={prepara}>Genera anteprima</button>{' '}
         <button type="button" onClick={() => void esegui('leggi_rapportini_attesi', {})}>Rileggi</button>
         {anteprima.length > 0 && <>
+          <p>Festivi in rosso{luogo && ' · ' + luogo}. Usa «Escludi» per togliere una giornata dalla pianificazione.</p>
           <table><caption>Giornate da pianificare</caption><thead><tr><th>Data</th><th>Ora limite</th><th>Escludi</th></tr></thead>
-            <tbody>{anteprima.map((giorno, index) => <tr key={index}>
-              <td><input aria-label={'Data giornata ' + (index + 1)} type="date" value={giorno.giorno}
-                onChange={e => setAnteprima(anteprima.map((g, i) => i === index ? { ...g, giorno: e.target.value } : g))} /></td>
-              <td><input aria-label={'Ora giornata ' + (index + 1)} type="time" value={giorno.ora}
-                onChange={e => setAnteprima(anteprima.map((g, i) => i === index ? { ...g, ora: e.target.value } : g))} /></td>
-              <td><button type="button" onClick={() => setAnteprima(anteprima.filter((_, i) => i !== index))}>Escludi {giorno.giorno}</button></td>
-            </tr>)}</tbody>
+            <tbody>{anteprima.map((giorno, index) => {
+              const nome = festa(giorno.giorno)
+              return <tr key={index}>
+                <td><input aria-label={'Data giornata ' + (index + 1)} type="date" value={giorno.giorno}
+                  onChange={e => setAnteprima(anteprima.map((g, i) => i === index ? { ...g, giorno: e.target.value } : g))} />
+                  {nome && <small><span className="ao-festivo" title={nome}>{nome}</span></small>}
+                </td>
+                <td><input aria-label={'Ora giornata ' + (index + 1)} type="time" value={giorno.ora}
+                  onChange={e => setAnteprima(anteprima.map((g, i) => i === index ? { ...g, ora: e.target.value } : g))} /></td>
+                <td><button type="button" onClick={() => setAnteprima(anteprima.filter((_, i) => i !== index))}>Escludi {giorno.giorno}</button></td>
+              </tr>
+            })}</tbody>
           </table>
           <button type="button" disabled={!cfg || anteprima.some(g => !g.giorno || !g.ora)}
             onClick={() => void esegui('pianifica_rapportini_attesi', { p_revisione_config: cfg?.revisione, p_giornate: anteprima }, () => setAnteprima([]))}>
             Salva giornate confermate
           </button>
         </>}
-        {dati?.giornate.map(g => <ModificaObbligo key={g.id + ':' + g.revisione} obbligo={g}
+        {dati?.giornate.map(g => <ModificaObbligo key={g.id + ':' + g.revisione} obbligo={g} festivo={festa(g.giorno_lavoro)}
           salva={(ora, durata) => void esegui('modifica_rapportino_atteso', { p_id: g.id, p_revisione: g.revisione, p_ora: ora, p_rilevanza: durata })} />)}
       </fieldset>
     </details>
@@ -153,12 +161,12 @@ function Durata({ value, cambia }: { value: string; cambia: (value: string) => v
   </select>
 }
 
-function ModificaObbligo({ obbligo, salva }: { obbligo: Obbligo; salva: (ora: string, durata: number | null) => void }) {
+function ModificaObbligo({ obbligo, festivo, salva }: { obbligo: Obbligo; festivo: string; salva: (ora: string, durata: number | null) => void }) {
   const [ora, setOra] = useState(() => roma.format(new Date(obbligo.termine_at)).slice(-5))
   const [durata, setDurata] = useState(() => obbligo.rilevante_fino_at
     ? String(Math.round((Date.parse(obbligo.rilevante_fino_at) - Date.parse(obbligo.termine_at)) / 86400000)) : '')
   return <div>
-    <strong>{obbligo.giorno_lavoro} · {esiti[obbligo.esito]}</strong>{' '}
+    <strong>{festivo ? <span className="ao-festivo" title={festivo}>{obbligo.giorno_lavoro} · {festivo}</span> : obbligo.giorno_lavoro} · {esiti[obbligo.esito]}</strong>{' '}
     <label>Ora limite <input type="time" value={ora} onChange={e => setOra(e.target.value)} /></label>{' '}
     <label>Rilevanza <Durata value={durata} cambia={setDurata} /></label>{' '}
     <button type="button" disabled={!ora} onClick={() => salva(ora, rilevanza(durata))}>Salva modifica</button>

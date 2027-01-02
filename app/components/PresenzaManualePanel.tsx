@@ -38,7 +38,7 @@ export default function PresenzaManualePanel({
       <h3>Inserisci presenza manuale</h3>
 
       <label className="staff-form-field"><span>Data presenza</span><input
-        type="date"
+        type="date" data-festivi-cantiere={cantieri.find(c => c.nome === cantierePresenzaManuale)?.id}
         value={dataPresenzaManuale}
         onChange={(e) => setDataPresenzaManuale(e.target.value)}
       /></label>

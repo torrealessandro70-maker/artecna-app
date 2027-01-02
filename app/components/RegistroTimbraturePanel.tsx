@@ -222,7 +222,7 @@ export default function RegistroTimbraturePanel({
               >
                 <td style={excelTd}>
                   {timbraturaRegistroEdit === String(t.id) ? (
-                    <input aria-label="timbratura Registro Data"
+                    <input aria-label="timbratura Registro Data" data-festivi-cantiere={t.cantiere_id}
                       type="date"
                       value={timbraturaRegistroData}
                       onChange={(e) =>

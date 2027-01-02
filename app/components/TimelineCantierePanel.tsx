@@ -1,5 +1,6 @@
 'use client'
 
+import { useFestivi } from '../schedule/Festivi'
 import { useState } from 'react'
 import { buildTimelineEvents, type TimelineEvent } from '../engines/event'
 
@@ -61,6 +62,7 @@ export function costruisciTimelineCantiere(cantiere: Cantiere, p: TimelinePanelP
 }
 
 export default function TimelineCantierePanel({ cantiere, panelProps: p }: { cantiere: Cantiere; panelProps: TimelinePanelProps }) {
+  const { festa } = useFestivi(cantiere.id)
   const [filtro, setFiltro] = useState<Categoria | 'tutti'>('tutti')
   const eventi = costruisciTimelineCantiere(cantiere, p)
   const visibili = eventi.filter(e => filtro === 'tutti' || e.categoria === filtro)
@@ -82,7 +84,7 @@ export default function TimelineCantierePanel({ cantiere, panelProps: p }: { can
       </nav>
       {visibili.length === 0 && <p style={{ color: 'var(--ao-muted)' }}>{eventi.length === 0 ? 'Nessuna attività registrata per questo cantiere.' : 'Nessuna attività per il filtro selezionato.'}</p>}
       {[...gruppi].map(([giorno, eventiGiorno]) => <section key={giorno} style={{ marginBottom: 24 }}>
-        <h4 style={{ borderBottom: '1px solid var(--ao-divider)', paddingBottom: 10 }}>{giorno === oggi ? 'Oggi' : new Intl.DateTimeFormat('it-IT', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(giorno))}</h4>
+        <h4 className={festa(giorno) ? 'ao-festivo' : undefined} style={{ borderBottom: '1px solid var(--ao-divider)', paddingBottom: 10 }}>{giorno === oggi ? 'Oggi' : new Intl.DateTimeFormat('it-IT', { dateStyle: 'long', timeZone: 'UTC' }).format(new Date(giorno))}{festa(giorno) && ' · ' + festa(giorno)}</h4>
         <ol style={{ listStyle: 'none', padding: 0, display: 'grid', gap: 12 }}>
           {eventiGiorno.map(e => <li key={e.id} style={{ padding: 14, border: '1px solid var(--ao-divider)', borderRadius: 8, minWidth: 0, overflowWrap: 'anywhere' }}>
             <time dateTime={e.date} style={{ color: '#64748b', fontSize: 13 }}>{e.date.length === 10 ? 'Ora non disponibile' : new Intl.DateTimeFormat('it-IT', { hour: '2-digit', minute: '2-digit', timeZone: 'UTC' }).format(new Date(e.date))}</time>

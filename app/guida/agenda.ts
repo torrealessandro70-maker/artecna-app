@@ -13,7 +13,7 @@ export const aiutiAgenda: Record<string, readonly [string, string]> = {
   'ag-nuova': ['Nuova attività', 'Inserisci titolo, giorno e orari. Puoi scegliere la squadra e collegare il lavoro a un cantiere.'],
   'ag-conteggi': ['Riepilogo Agenda', 'I conteggi precedono i filtri. Le attività imminenti sono quelle ancora aperte di oggi e domani.'],
   'ag-elenco': ['Elenco', 'Consulta le attività in ordine di data e ora. Per rimuovere i filtri, anche quello sul singolo giorno, usa «Azzera filtri».'],
-  'ag-vista-calendario': ['Calendario', 'Scegli un giorno nel mese. Trovi le relative schede sotto il calendario.'],
+  'ag-vista-calendario': ['Calendario', 'Le domeniche e i festivi sono in rosso. Scegli un giorno per leggere le schede. In Impostazioni → Festività dei calendari puoi indicare il Comune della sede e dei cantieri.'],
   'ag-dal': ['Data iniziale', 'Mostra le attività a partire dal giorno indicato, compreso. Puoi lasciare vuota la data finale.'],
   'ag-al': ['Data finale', 'Mostra le attività fino al giorno indicato, compreso. Verifica che la data iniziale venga prima o coincida.'],
   'ag-filtro-categoria': ['Categoria', 'Puoi isolare, per esempio, i sopralluoghi o le indisponibilità. Scegli «Tutti» per togliere il filtro.'],

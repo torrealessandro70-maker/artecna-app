@@ -1,0 +1,83 @@
+/* Le date usano gli stessi colori ad alto contrasto dei temi chiari e scuri. */
+html body .ao-festivo, html body .ao-festivo time {
+  color: var(--ao-negative, #ad3541) !important;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+html body :is(.ao-schedule-days, .act2) button[data-festivo] {
+  background: var(--ao-negative-bg, #fff1f2) !important;
+  color: var(--ao-negative, #ad3541) !important;
+}
+html body :is(.ao-schedule-days, .act2) button[data-festivo][aria-pressed=true] {
+  border-color: var(--ao-action) !important;
+  box-shadow: inset 0 0 0 2px var(--ao-action) !important;
+}
+html body .ao-schedule-days button[aria-pressed=true]:not([data-festivo]) span { color: inherit !important }
+html body .ao-schedule-days button[data-festivo] small { color: var(--ao-text) !important }
+html body .ao-schedule-days button { min-width: 0; padding-inline: 1px }
+.ao-schedule-days small { overflow: hidden; text-overflow: ellipsis }
+html body dialog.ao-scelta-data, html body dialog.ao-zone {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(370px, calc(100vw - 20px));
+  max-width: none;
+  padding: 0;
+  height: fit-content;
+  max-height: calc(100dvh - 20px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  box-sizing: border-box;
+  background: var(--ao-surface);
+  color: var(--ao-text);
+  border: 1px solid var(--ao-border);
+  border-radius: var(--ao-radius, 12px);
+  box-shadow: 0 16px 70px #0004;
+}
+dialog.ao-scelta-data::backdrop, dialog.ao-zone::backdrop { background: rgb(5 25 46 / 48%) }
+html[data-calendario-artecna] input:is([type=date],[type=datetime-local]):not(:disabled, [readonly], [data-calendario-nativo])::-webkit-calendar-picker-indicator {
+  pointer-events: none;
+  width: 20px;
+  margin-inline: 0;
+}
+html body dialog.ao-zone { width: min(520px, calc(100vw - 20px)); font: 1rem/1.45 system-ui, sans-serif }
+.ao-zone fieldset, .ao-zone .ao-aggiunta { min-width: 0; margin: 0; padding: 18px; border: 0; display: grid; gap: 14px }
+.ao-zone .ao-aggiunta { padding: 12px; background: var(--ao-soft); border-radius: var(--ao-radius-small) }
+.ao-zone :is(header,.ao-azioni-zone,.ao-ricorrenza) { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: space-between }
+.ao-zone header h2 { font-size: 1.15rem; flex: 1; margin: 0 }
+.ao-zone p, .ao-zone .ao-ricorrenza { margin: 0; font-size: .88rem; color: var(--ao-muted) }
+.ao-zone .ao-ricorrenza span { overflow-wrap: anywhere }
+.ao-zone label { display: grid; gap: 4px; font-size: .88rem; font-weight: 600; min-width: 0 }
+.ao-zone label.ao-spunta { display: flex; gap: 10px; align-items: center }
+.ao-zone input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--ao-action) }
+.ao-zone .ao-coppia { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(185px,100%),1fr)); gap: 10px }
+.ao-zone :is(select,input:not([type=checkbox]),button), .ao-pulsante-festivi {
+  min-height: 42px; box-sizing: border-box; border: 1px solid var(--ao-border); border-radius: var(--ao-radius-small);
+  background: var(--ao-surface); color: var(--ao-text); font: inherit; padding: 7px 10px;
+}
+.ao-zone :is(select,input:not([type=checkbox])) { width: 100%; min-width: 0; font-size: 1rem }
+.ao-zone button, .ao-pulsante-festivi { cursor: pointer; font-size: .88rem; font-weight: 600 }
+.ao-zone button:disabled { opacity: .58; cursor: default }
+.ao-zone .ao-azioni-zone button:last-child { background: var(--ao-action); color: var(--ao-on-action) }
+.ao-zone :focus-visible { outline: 2px solid var(--ao-focus); outline-offset: 2px }
+html body .ao-schedule-calendar .ao-schedule-toolbar {
+  display: grid;
+  grid-template-columns: 40px auto minmax(0, 15rem) 40px;
+  justify-content: center;
+  align-items: center;
+}
+html body .ao-schedule-calendar .ao-schedule-toolbar input { margin: 0; width: 100%; padding-inline: 5px }
+html body .ao-schedule-week span { white-space: nowrap; padding-inline: 0; font-size: min(.8rem, 3.6vw) }
+html body .ao-schedule-days small { font-size: .75rem; line-height: 1.3 }
+html body .ao-schedule-days button { grid-template-columns: minmax(0, 1fr); align-content: center }
+html body .ao-schedule-days small span { font-size: inherit; color: inherit }
+html body .ao-scelta-data :is(input,select), html body .ao-zone :is(input,select) { margin: 0; padding-block: 6px }
+html body .ao-zone input[type=checkbox] { width: 18px; height: 18px; padding: 0 }
+@media (max-width: 600px) {
+  html body .ao-schedule-calendar .ao-schedule-toolbar { grid-template-columns: 40px minmax(0, 15rem) 40px }
+  .ao-schedule-calendar .ao-schedule-toolbar label { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
+  .ao-schedule-days .ao-unita-voci { display: none }
+  html body .ao-schedule-days small { font-size: .72rem }
+  .ao-zone fieldset { padding: 12px; gap: 10px }
+  .ao-zone .ao-azioni-zone button { flex: 1 }
+}

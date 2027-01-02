@@ -1,6 +1,7 @@
 'use client'
 
 import { IconaApp } from '../design/IconaApp'
+import { useFestivi } from '../schedule/Festivi'
 import ScheduleExplorer from '../schedule/ScheduleExplorer'
 import { fiscalItems, italianDate } from '../schedule/presentation'
 
@@ -31,6 +32,7 @@ function Totale({ valore }: { valore: TotaleScadenze }) {
 
 /** La bozza resta soltanto nello stato del componente: nessun archivio o writer. */
 export default function ScadenziarioFiscalePanel({ persistenza, apertoEsterno, onChiudiEsterno, scadenzaDaNotifica, badgeScadenziario = 0 }: { persistenza?: CollegamentoScadenziario; apertoEsterno?: boolean; onChiudiEsterno?: () => void; scadenzaDaNotifica?: string; badgeScadenziario?: number } = {}) {
+  const { festa } = useFestivi()
   const [righeLocali, setRighe] = useState<Scadenza[]>([])
   const righe = persistenza ? persistenza.righe : righeLocali
   const documenti = persistenza?.documenti
@@ -137,11 +139,11 @@ export default function ScadenziarioFiscalePanel({ persistenza, apertoEsterno, o
           void persistenza.onArchivia(archiviaId, motivoArchivio, archiviaRevisione).then(() => { setArchiviaId(null); setMotivoArchivio(''); setErrore(''); setMessaggio('Scadenza archiviata, senza cancellazione o pagamento.') }, error => setErrore(error instanceof Error ? error.message : 'Archiviazione non confermata.')).finally(() => { invioRef.current = false })
         }}><fieldset disabled={!persistenza.pronta || persistenza.occupata}><legend>Archiviazione logica</legend><label>Motivo archiviazione <input required maxLength={2000} value={motivoArchivio} onChange={e => setMotivoArchivio(e.target.value)} /></label><button type="submit">Conferma archiviazione</button><button type="button" onClick={() => setArchiviaId(null)}>Annulla archiviazione</button>{errore && <p role="alert">{errore}</p>}</fieldset></form>}
         {scadenzaDaNotifica && persistenza?.pronta && !destinazionePresente && <p role="status">Destinazione non disponibile.</p>}
-        {persistenza && !persistenza.pronta ? <p>Elenco non disponibile: nessun fallback alle bozze locali.</p> : !elenco.length ? <p>{!righe.length && !persistenza?.archiviate?.length ? 'Nessuna scadenza inserita. Questo non certifica l’assenza di obblighi fiscali o contributivi.' : 'Nessuna scadenza per il filtro selezionato.'}</p> : <ScheduleExplorer items={fiscalItems(elenco, oggi)} metrics={fiscalItems(righe, oggi)} today={oggi} kind="fiscal" focusId={scadenzaDaNotifica}>{visibleIds => <div className={styles.scorrimento} role="region" aria-label="Elenco scadenze locali" tabIndex={0}>
+        {persistenza && !persistenza.pronta ? <p>Elenco non disponibile: nessun fallback alle bozze locali.</p> : <>{!elenco.length && <p>{!righe.length && !persistenza?.archiviate?.length ? 'Nessuna scadenza inserita. Questo non certifica l’assenza di obblighi fiscali o contributivi.' : 'Nessuna scadenza per il filtro selezionato.'}</p>}<ScheduleExplorer items={fiscalItems(elenco, oggi)} metrics={fiscalItems(righe, oggi)} today={oggi} kind="fiscal" focusId={scadenzaDaNotifica}>{visibleIds => <div className={styles.scorrimento} role="region" aria-label="Elenco scadenze locali" tabIndex={0}>
           <table><caption>Scadenze inserite manualmente, in ordine cronologico</caption><thead><tr>{['Tipo', 'Scadenza', 'Previsto', 'Stato', 'Azioni'].map(t => <th scope="col" key={t}>{t}</th>)}</tr></thead>
             <tbody>{elenco.filter(r => visibleIds.has(r.id)).map(r => <tr key={r.id} ref={destinazionePresente && r.id === scadenzaDaNotifica ? rigaNotifica : undefined}
               tabIndex={r.id === scadenzaDaNotifica ? -1 : undefined} aria-current={destinazionePresente && r.id === scadenzaDaNotifica ? 'true' : undefined}>
-              <th scope="row">{r.tipo}{destinazionePresente && r.id === scadenzaDaNotifica && <small>Da notifica</small>}</th><td><time dateTime={r.dataScadenza}>{italianDate(r.dataScadenza)}</time><small>{evidenzaScadenza(r, oggi)}</small></td><td>{euro(r.importoCentesimi)}{!r.includiNeiTotali && <small>{r.tipo === 'F24' ? 'Escluso dai totali per evitare possibili duplicazioni' : 'Riepilogativa: esclusa dai totali'}</small>}</td><td>{r.stato}{r.documentoId && <small>{documenti?.righe.find(d => d.id === r.documentoId)?.tipo_documento === 'F24' ? 'F24 collegato' : 'Documento collegato'}</small>}{r.archiviataAt && <small>Archiviata — stato conservato</small>}</td><td>
+              <th scope="row">{r.tipo}{destinazionePresente && r.id === scadenzaDaNotifica && <small>Da notifica</small>}</th><td><time dateTime={r.dataScadenza} className={festa(r.dataScadenza) ? "ao-festivo" : undefined} title={festa(r.dataScadenza) || undefined}>{italianDate(r.dataScadenza)}</time><small>{evidenzaScadenza(r, oggi)}</small></td><td>{euro(r.importoCentesimi)}{!r.includiNeiTotali && <small>{r.tipo === 'F24' ? 'Escluso dai totali per evitare possibili duplicazioni' : 'Riepilogativa: esclusa dai totali'}</small>}</td><td>{r.stato}{r.documentoId && <small>{documenti?.righe.find(d => d.id === r.documentoId)?.tipo_documento === 'F24' ? 'F24 collegato' : 'Documento collegato'}</small>}{r.archiviataAt && <small>Archiviata — stato conservato</small>}</td><td>
               {!r.archiviataAt && <div className={styles.azioni}>
                 {r.stato !== 'Pagato' && <button type="button" disabled={!!bozza || !!archiviaId || !!persistenza?.occupata} aria-label={`Segna pagato ${r.tipo} · ${italianDate(r.dataScadenza)}`} onClick={() => setPagamento(r)}>Segna pagato</button>}
                 <button type="button" disabled={!!bozza || !!archiviaId || !!persistenza?.occupata} onClick={() => { setBozza(bozzaDaScadenza(r)); setModificaId(r.id); setRevisioneModifica(r.revisione); setChiusuraConfermata(false); setErrore(''); setMessaggio('') }}>{persistenza ? 'Modifica scadenza' : 'Modifica bozza'} {r.tipo} · {italianDate(r.dataScadenza)}</button>
@@ -150,7 +152,7 @@ export default function ScadenziarioFiscalePanel({ persistenza, apertoEsterno, o
               <details><summary>Dettagli {r.tipo} · {italianDate(r.dataScadenza)}</summary><p>Periodo: {r.periodo}</p><p>Previsto: {euro(r.importoCentesimi)} | Pagato: {euro(pagatoCentesimi(r))} | Residuo: {residuoScadenza(r) === null ? 'Non determinabile' : euro(residuoScadenza(r))}</p><p>Data pagamento: {r.dataPagamento ? italianDate(r.dataPagamento) : 'Non indicata'}</p><p>Nota: {r.nota || 'Nessuna'}</p><p>Riferimento: {r.riferimento || 'Non indicato'}</p>{r.revisione && <p>Revisione: {r.revisione} · Ultima modifica: {r.updatedAt}</p>}{r.archiviataAt && <p>Archiviata: {r.archiviataAt} · Motivo: {r.motivoArchiviazione}</p>}{documenti && <AzioniDocumentoScadenza riga={r} documenti={documenti} disabilitata={Boolean(bozza || archiviaId || persistenza?.occupata || !persistenza?.pronta)} />}</details>
             </td></tr>)}</tbody>
           </table>
-        </div>}</ScheduleExplorer>}
+        </div>}</ScheduleExplorer></>}
         {pagamento && <ScadenzaPagamentoDialog riga={pagamento} oggi={oggiLocale()} pronta={!persistenza || persistenza.pronta} occupata={!!persistenza?.occupata} onChiudi={() => setPagamento(null)} onSalva={async b => {
           if (persistenza) {
             if (!persistenza.onPagamento) throw Error('Annotazione non disponibile: nessun fallback locale.')

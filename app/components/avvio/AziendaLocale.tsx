@@ -1,5 +1,7 @@
 'use client'
 
+import { CalendariDispositivo, PulsanteFestiviLocale } from '../../schedule/ImpostazioniFestivi'
+import { daIndirizzo, italia } from '../../schedule/festivita'
 import { useRef, useState, type FormEvent } from 'react'
 import { ArrowLeft, Box, Building2, Check, ChevronRight, Download, FolderLock, LockKeyhole, PencilLine, PenTool, Plus, Search, X } from 'lucide-react'
 import Image from 'next/image'
@@ -135,7 +137,9 @@ export default function AziendaLocale({iniziale,voce,esci,verifica}:Props){
     finally{busy.current=false;attendi(false)}
   }
   const editing=vista==='profilo'||vista==='modifica'
-  return <><main className={css.sfondo}>
+  return <CalendariDispositivo key={voce.id} ambito={'locale.' + voce.id} sede={daIndirizzo(p.indirizzo) ?? italia}
+    cantieri={a.dati.cantieri.map(c => ({ id: String(c.id), nome: String(c.nome || ''), indirizzo: String(c.indirizzo || '') }))}>
+    <main className={css.sfondo}>
     <header className={css.testa}>
       <div className={css.identita}>
         {marchio?<Image className={css.marchio} width={110} height={42} src={marchio} alt="Logo della ditta" unoptimized/>:<Building2 size={26}/>}
@@ -148,6 +152,7 @@ export default function AziendaLocale({iniziale,voce,esci,verifica}:Props){
         <div className={css.riga}>
           <div><span className={css.etichetta}>Su questo dispositivo</span><h1>Registri aziendali</h1></div>
           <div className={css.pulsanti}>
+            <PulsanteFestiviLocale className={css.secondario} />
             <button type="button" className={css.secondario} disabled={lavoro} onClick={()=>vai('profilo')}><PencilLine size={17}/>Dati azienda</button>
             <button type="button" className={css.secondario} disabled={lavoro} onClick={apriModello}><PenTool size={17}/>Crea il tuo logo</button>
             <button type="button" className={css.secondario} disabled={lavoro} onClick={()=>apri3D(true)}><Box size={17}/>Quaderno 3D</button>
@@ -190,7 +195,8 @@ export default function AziendaLocale({iniziale,voce,esci,verifica}:Props){
         {vista==='dettaglio' && corrente && <dl className={css.dettaglio}>
           {informazioni(corrente).map(([k,v])=><div key={k}><dt>{campo(k)}</dt><dd>{testo(v)}</dd></div>)}
         </dl>}
-        {editing && <form onSubmit={salva} className={css.form}>
+        {editing && <form onSubmit={salva} className={css.form}
+          data-festivi-cantiere={String((registro === 'cantieri' ? corrente?.id : corrente?.cantiere_id) ?? '')}>
           <fieldset disabled={lavoro} className={css.form}>
             {vista==='profilo'?<CampiProfilo profilo={p}/>:<>
               <div className={css.campi}>{campi.map((k,i)=><label key={k}>
@@ -214,5 +220,5 @@ export default function AziendaLocale({iniziale,voce,esci,verifica}:Props){
   </main>
   {inizioModello && <Dialogo locale iniziale={inizioModello} originale={false} salvato={!!a.modello}
     onSalva={salvaModello} onChiudi={()=>personalizza(undefined)}/>}
-  </>
+  </CalendariDispositivo>
 }

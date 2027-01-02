@@ -2,6 +2,7 @@
 
 import PromemoriaRegistro from './PromemoriaRegistro'
 
+import { daIndirizzo } from '../schedule/festivita'
 import { numeroWhatsApp } from '../engines/interventi/recapiti'
 
 import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react'
@@ -416,7 +417,7 @@ export function ModuloIntervento({ voce, materiali, clienti, addetti, altreSched
         <label>Cliente<input required maxLength={160} value={bozza.cliente} list={clienti?.length ? id : undefined}
           onChange={e => setBozza({ ...bozza, cliente: e.target.value })} /></label>
         {!!clienti?.length && <datalist id={id}>{Array.from(new Set(clienti)).map(c => <option key={c} value={c} />)}</datalist>}
-        <label>Data<input type="date" min="1900-01-01" max="9999-12-31" required value={bozza.giorno} onChange={e => setBozza({ ...bozza, giorno: e.target.value })} /></label>
+        <label>Data<input type="date" min="1900-01-01" data-festivi-comune={daIndirizzo(bozza.indirizzo)?.comune} max="9999-12-31" required value={bozza.giorno} onChange={e => setBozza({ ...bozza, giorno: e.target.value })} /></label>
         <label>Stato<select value={bozza.stato} onChange={e => setBozza({ ...bozza, stato: e.target.value as StatoIntervento })}>
           <option value="da_eseguire">Da eseguire</option><option value="da_fatturare">Eseguito · da fatturare</option>
           <option value="fatturato">Fatturato · da incassare</option><option value="incassato">Incassato</option>
@@ -551,7 +552,7 @@ function Scheda({ i, materiali, onAgenda, onFatture, onAnnulla, indietro, modifi
       setInvio(false)
     }
   }
-  return <section className={css.area} aria-busy={invio} aria-label={'Scheda ' + i.numero}>
+  return <section className={css.area} aria-busy={invio} aria-label={'Scheda ' + i.numero} data-festivi-comune={daIndirizzo(i.indirizzo)?.comune}>
     <div className={css.testata}>
       <button type="button" disabled={invio} onClick={indietro}><IconaApp nome="ArrowLeft" /> Tutti gli interventi</button>
       <div className={css.azioni}>

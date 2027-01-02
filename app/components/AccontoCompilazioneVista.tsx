@@ -129,7 +129,7 @@ export default function AccontoCompilazioneVista({ id, cantiereId, cantiere, ute
         <p>Calcolo proposto: imponibile {calcolo?.imponibile.toFixed(2) ?? 'Da verificare'} · IVA {calcolo?.iva.toFixed(2) ?? 'Da verificare'}. Non conferma un incasso.</p>
       </>}
       {modo === 'netto' && <p>Lordo e IVA: Da verificare. Le proposte salvate sono disponibili nelle fasi successive.</p>}
-      <label>Data <input data-guida="sa-acconto-data" type="date" value={campi.data_incasso} disabled={!!record && documentato} onChange={e => cambia('data_incasso', e.target.value)} /></label>
+      <label>Data <input data-guida="sa-acconto-data" data-festivi-cantiere={record?.cantiere_id ?? cantiereId} type="date" value={campi.data_incasso} disabled={!!record && documentato} onChange={e => cambia('data_incasso', e.target.value)} /></label>
       <label>Metodo <input data-guida="sa-acconto-metodo" value={campi.metodo} maxLength={100} disabled={!!record && documentato} onChange={e => cambia('metodo', e.target.value)} /></label>
       {annotazioneGestionale && <p>Puoi annotare nelle note una scelta gestionale, ad esempio «Fattura non prevista», con la motivazione. La nota non conferma un incasso, non regolarizza la posizione fiscale e non disattiva avvisi o scadenze.</p>}
       <label>{annotazioneGestionale ? 'Note / scelta gestionale' : 'Note'} <textarea data-guida="sa-acconto-note" value={campi.nota} maxLength={4000} onChange={e => cambia('nota', e.target.value)} /></label>

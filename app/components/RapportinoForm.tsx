@@ -301,7 +301,7 @@ export default function RapportinoForm({
       <label>
         Data
         <input
-          type="date"
+          type="date" data-festivi-cantiere={cantieri.find(c => c.nome === cantiereRapporto)?.id}
           value={data}
           disabled={modalitaPortaleOperai && salvataggioPortaleDisabilitato}
           onChange={(event) => setData(event.target.value)}

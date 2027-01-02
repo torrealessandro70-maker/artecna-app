@@ -1,5 +1,6 @@
 'use client'
 
+import { daIndirizzo } from '../schedule/festivita'
 import { IconaApp } from '../design/IconaApp'
 import type { CSSProperties } from 'react'
 
@@ -201,7 +202,7 @@ export default function SopralluogoForm({
       </div>
 
       <input data-guida="so-data"
-        type="date"
+        type="date" data-festivi-comune={daIndirizzo(indirizzoSopralluogo)?.comune}
         aria-label="Data sopralluogo" value={dataSopralluogo}
         onChange={(e) => setDataSopralluogo(e.target.value)}
       />

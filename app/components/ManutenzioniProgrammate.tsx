@@ -2,6 +2,7 @@
 
 import PromemoriaRegistro from './PromemoriaRegistro'
 
+import { daIndirizzo } from '../schedule/festivita'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { IconaApp } from '../design/IconaApp'
 import type { DestinazioneManutenzione } from './agenda/useAgendaRegistro'
@@ -75,7 +76,7 @@ function Modifica({ piano, interventi, salva }: {
       <textarea required placeholder="Es. manutenzione caldaia" rows={2} maxLength={350} value={p.lavoro} onChange={e => setP({ ...p, lavoro: e.target.value })} />
     </label>
     {troppoLungo && <p role="alert" className={css.largo}>Accorcia i dati copiati. Sono ammessi 160 caratteri per cliente, 60 per telefono, 250 per indirizzo e 350 per lavoro.</p>}
-    <label>Prossima scadenza<input type="date" required value={p.prossima} onChange={e => setP({ ...p, prossima: e.target.value })} /></label>
+    <label>Prossima scadenza<input type="date" required value={p.prossima} data-festivi-comune={daIndirizzo(p.indirizzo)?.comune} onChange={e => setP({ ...p, prossima: e.target.value })} /></label>
     <label>Ripeti ogni (mesi)<input type="number" name="mesi" required min={1} max={120} defaultValue={p.mesi} /></label>
     <label>Anticipo avviso (giorni)<input type="number" name="anticipo" required min={0} max={365} defaultValue={p.anticipo} /></label>
     <p className={css.largo + ' ' + css.nota}>L’anticipo evidenzia la scadenza nel registro e regola l’avviso automatico. Dopo il salvataggio, scegli «Avviso da · Ripeti» per personalizzarlo. La frequenza del lavoro resta separata.</p>
@@ -120,7 +121,7 @@ function Eseguita({ piano, oggi, salva }: { piano: PianoManutenzione; oggi: stri
     }
   }
   return <>
-    <label>Data di esecuzione<input type="date" required value={giorno} max={oggi} onChange={e => setGiorno(e.target.value)} /></label>
+    <label>Data di esecuzione<input type="date" required value={giorno} data-festivi-comune={daIndirizzo(piano.indirizzo)?.comune} max={oggi} onChange={e => setGiorno(e.target.value)} /></label>
     <p aria-live="polite">{prossimo
       ? 'Nuova scadenza dal giorno di esecuzione · ' + data(prossimo.prossima)
       : 'Scegli una data valida fino a oggi' + (piano.ultima ? ', successiva al ' + data(piano.ultima) : '') + '.'}</p>
@@ -242,7 +243,7 @@ export default function ManutenzioniProgrammate({ archivio, interventi, onInterv
       ? 'La manutenzione collegata non è disponibile nel registro.' : piani.length
       ? 'Nessuna manutenzione corrisponde alla ricerca.'
       : 'Programma il primo richiamo, per esempio la manutenzione di una caldaia. Puoi copiare i dati da un intervento già registrato.'}</p>}
-    {elenco.map(({ p, stato }) => <article key={p.id} className={css.pannello}>
+    {elenco.map(({ p, stato }) => <article key={p.id} className={css.pannello} data-festivi-comune={daIndirizzo(p.indirizzo)?.comune}>
       {daAgenda?.scadenza && daAgenda.scadenza !== p.prossima &&
         <p role="status" className={css.avviso}>L’appuntamento si riferisce alla scadenza del {data(daAgenda.scadenza)}. Qui trovi la scheda aggiornata al {data(p.prossima)}.</p>}
       <div className={css.testata}>

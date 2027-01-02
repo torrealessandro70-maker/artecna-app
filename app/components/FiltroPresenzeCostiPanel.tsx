@@ -25,7 +25,7 @@ export default function FiltroPresenzeCostiPanel({
   inputStyle,
 }: Props) {
   return (
-    <div className="staff-owner"
+    <div className="staff-owner" data-festivi-cantiere={cantieri.find(c => c.nome === cantiereGrafico)?.id}
       style={{
         marginTop: 20,
         marginBottom: 15,

@@ -1,5 +1,7 @@
 'use client'
 
+import { CalendariDispositivo, PulsanteFestiviLocale } from '../schedule/ImpostazioniFestivi'
+import { sedeArtecna } from '../schedule/festivita'
 import BrandLogo from '../branding/BrandLogo'
 import { IconaApp } from '../design/IconaApp'
 import { useRef, useState } from 'react'
@@ -462,7 +464,8 @@ setCostoMateriali('')
             </button>
           </div>
         ) : (
-          <div style={{ display: 'grid', gap: 16, marginTop: 24 }}>
+          <CalendariDispositivo key={operaio.id} ambito={'portale.' + operaio.id} cantieri={cantieri} sede={sedeArtecna}>
+          <div data-festivi-cantiere={cantiereId} style={{ display: 'grid', gap: 16, marginTop: 24 }}>
             <div
               style={{
                 padding: 14,
@@ -925,7 +928,9 @@ setData={cambiaDataRapportino}
             >
               Cambia operaio
             </button>
+            <PulsanteFestiviLocale />
           </div>
+          </CalendariDispositivo>
         )}
       </div>
     </main>

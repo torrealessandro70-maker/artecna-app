@@ -11,6 +11,7 @@ import {localDay,move,members,priorities,read,shift,start,statuses,week,type Tas
 import './attivita.css'
 import CrewFields,{workerLabel,collisionNotes,CollisionWarning} from './CrewFields'
 import WeekComparison from './WeekComparison'
+import {useFestivi} from '../schedule/Festivi'
 import {hoursText,type ActualHours} from './planningHours'
 import {addToTeam,assignedTo,clashMap,interval,personMinutes,relocate} from './teamPlan'
 import './teamPlan.css'
@@ -81,7 +82,15 @@ function Workspace({storageKey,actuals,openReport,reportOpen,cantieri,operai,syn
  const workerName=(id:string)=>workerLabel(id,operai)
  const teamName=(t:Task)=>members(t).map(workerName).join(', ')||'Da assegnare'
  const days=week(day)
+ const {festa,id,luogo}=useFestivi(site==='*'?'':site)
+ const festaGiorno=festa(day)
  const current=day===today?'Oggi':fmt(day)
+ const titoloGiorno=festaGiorno?<span className="ao-festivo" title={festaGiorno}>{current}</span>:current
+ const settimana=days.map(d=>({d,nome:festa(d)}))
+ const dataScheda=(task:Task)=>{
+  const nome=festa(task.day,task.site)
+  return nome?<span className="ao-festivo" title={nome}>{fmt(task.day)} · {nome}</span>:fmt(task.day)
+ }
  const resetFilters=()=>{setQ('');setSite('*');setWho('*');setPriority(-1);filterClashes(false)}
  useEffect(()=>{
   const timer=setInterval(()=>setToday(localDay()),60000)
@@ -171,7 +180,7 @@ function Workspace({storageKey,actuals,openReport,reportOpen,cantieri,operai,syn
  const groups=[sorted.filter(t=>t.day===day),sorted.filter(t=>t.day<today&&t.status!==3),sorted.filter(t=>t.day>today&&t.status!==3),sorted.filter(t=>t.status===3)]
  const daily=groups[0]
  const done=daily.filter(t=>t.status===3).length
- const buckets=[current,'In ritardo','Prossimi giorni','Completate']
+ const buckets=[titoloGiorno,'In ritardo','Prossimi giorni','Completate']
  const inWeek=filtered.filter(t=>days.includes(t.day))
  const hasClash=(t:Task)=>who==='*'?clashes.has(t.id):clashes.get(t.id)?.has(who)
  const issues=inWeek.filter(hasClash)
@@ -220,6 +229,7 @@ function Workspace({storageKey,actuals,openReport,reportOpen,cantieri,operai,syn
  function card(t:Task,row=''){
   const n=t.steps.filter(s=>s.done).length
   const team=members(t)
+  const festivoScheda=view===2&&t.site&&t.site!==id?festa(t.day,t.site):''
   const alert=view===2?clashes.get(t.id)?.has(row):clashes.has(t.id)
   return <button type="button" data-guida="at-scheda" className="act-card" data-tone={code(t.site)} key={t.id} data-away={!!t.absence}
    draggable={view!==0&&!disabled} onDragStart={e=>beginDrag(e,{kind:'task',task:t,row})} onDragEnd={()=>{dragging.current=null}}
@@ -232,7 +242,8 @@ function Workspace({storageKey,actuals,openReport,reportOpen,cantieri,operai,syn
    <strong>{t.absence?'Indisponibilità':t.site?siteName(t.site):t.source?.collegamento?.etichetta||"Generale"}</strong>
    {t.priority>0&&t.status!==3&&<em>{priorities[t.priority]}</em>}
    {(!t.absence||t.title!=='Indisponibilità')&&<b>{t.title}</b>}
-   <small>{view!==2&&fmt(t.day)+' · '}{interval(t)}</small>
+   <small>{view!==2&&<>{dataScheda(t)} · </>}{interval(t)}</small>
+   {festivoScheda&&festivoScheda!==festa(t.day)&&<small><span className="ao-festivo" title={festivoScheda}>{festivoScheda}</span></small>}
    {view!==2&&<small>{teamName(t)}</small>}
    {!t.absence&&view!==1&&<small className="a4-cardstate">{statuses[t.status]}{team.length>1&&<span title={teamName(t)}><Users/>{team.length}</span>}</small>}
    {t.steps.length>0&&view!==2&&<span className="act-row"><progress max={t.steps.length} value={n}/><small>{n}/{t.steps.length}</small></span>}
@@ -241,13 +252,13 @@ function Workspace({storageKey,actuals,openReport,reportOpen,cantieri,operai,syn
  }
  const msg=error||sync.issue||notice
  const existing=draft?.source
- return <section className="act2" data-guida-scope="attivita" hidden={reportOpen}>
+ return <section className="act2" data-guida-scope="attivita" data-festivi-cantiere={id} hidden={reportOpen}>
   <header className="act-row a4-heading"><div><h2><IconaApp nome="ListTodo" /> Attività</h2><small>Programmazione condivisa con Agenda</small></div>
    <div className="act-row"><button disabled={disabled||!workers.length} data-guida="at-assenza" onClick={()=>create(0,who,day,true)}><CalendarOff/>Indisponibilità</button>
    <button className="act-primary" disabled={disabled} data-guida="at-nuova" onClick={()=>create(view===1?lane:0)}><Plus/>Nuova attività</button></div></header>
   <SyncBar sync={sync} workers={operai}/>
   {legacy.length>0&&<details><summary>Archivio A2 · {legacy.length} voci locali da verificare</summary>
-   {legacy.map(t=><div key={t.id} className="act-row">{fmt(t.day)} · {t.title} · {siteName(t.site)}
+   {legacy.map(t=><div key={t.id} className="act-row">{dataScheda(t)} · {t.title} · {siteName(t.site)}
    {data.some(a=>a.id===t.id)?<b>Stesso ID presente in Agenda · verifica</b>:<button disabled={sync.busy||!sync.ready} data-guida="at-trasferisci" onClick={()=>void transfer(t)}>Trasferisci</button>}</div>)}
   </details>}
   {site!=='*'&&site&&openSite&&cantieri.some(s=>s.id===site)&&<button data-guida="at-apri-cantiere" onClick={()=>openSite(site)}>Scheda · {siteName(site)}</button>}
@@ -259,7 +270,8 @@ function Workspace({storageKey,actuals,openReport,reportOpen,cantieri,operai,syn
    <button data-guida="at-oggi" onClick={()=>{setDay(today);setBucket(0)}}>Oggi</button>
   </div>}
   </div>
-  {view===0&&<div className="act-stats">{groups.map((g,i)=><button key={i} data-tone={[0,4,2,3][i]} data-guida="at-gruppo" aria-pressed={bucket===i} onClick={()=>setBucket(i)}>{buckets[i]}<b>{g.length}</b></button>)}</div>}
+  {view===0&&festaGiorno&&<small aria-live="polite"><span className="ao-festivo" title={festaGiorno}>{fmt(day)} · {festaGiorno}</span>{luogo&&' · '+luogo}</small>}
+  {view===0&&<div className="act-stats">{groups.map((g,i)=><button key={i} data-tone={[0,4,2,3][i]} data-guida="at-gruppo" data-festivo={i===0&&festaGiorno?festaGiorno:undefined} aria-pressed={bucket===i} onClick={()=>setBucket(i)}>{buckets[i]}<b>{g.length}</b></button>)}</div>}
   <div className="act-tools">
    <label><Search/><input type="search" data-guida="at-cerca" aria-label="Cerca attività" placeholder="Cerca attività…" value={q} onChange={e=>setQ(e.target.value)}/></label>
    <select data-guida="at-filtro-cantiere" aria-label="Cantiere" value={site} onChange={e=>setSite(e.target.value)}><option value="*">Tutti i cantieri</option><option value="">Generale</option>{entries(cantieri)}</select>
@@ -273,7 +285,7 @@ function Workspace({storageKey,actuals,openReport,reportOpen,cantieri,operai,syn
    {!groups[bucket].length&&<p>Nessuna attività per questa selezione.</p>}
    {bucket===0&&!!absences.length&&<><h3>Indisponibilità · {absences.length}</h3>{absences.map(a=>card(a))}</>}</div>
    <aside><div data-guida="at-totale" className="act-total"><b>{current} · {done} di {daily.length} completate</b><progress value={done} max={daily.length||1}/></div>
-    <h3>Ore previste · {current}</h3>{rows.map(id=><button data-guida="at-ore" className="act-hours" key={id} onClick={()=>setWho(who===id?'*':id)}>{workerName(id)} <b>{hoursText(personMinutes(daily,id))}</b></button>)}</aside>
+    <h3>Ore previste · {titoloGiorno}</h3>{rows.map(id=><button data-guida="at-ore" className="act-hours" key={id} onClick={()=>setWho(who===id?'*':id)}>{workerName(id)} <b>{hoursText(personMinutes(daily,id))}</b></button>)}</aside>
   </div>}
   {view===1&&<>
    <div className="act-tabs act-only">{['Da fare','In corso','Attesa','Fatte'].map((x,i)=><button key={x} data-guida="at-colonna" aria-pressed={lane===i} onClick={()=>setLane(i)}>{x} ({sorted.filter(t=>t.status===i).length})</button>)}</div>
@@ -292,10 +304,24 @@ function Workspace({storageKey,actuals,openReport,reportOpen,cantieri,operai,syn
     <button data-guida="at-sovrapposte" aria-pressed={onlyClashes} data-alert={!!issues.length} disabled={!onlyClashes&&!issues.length} onClick={()=>filterClashes(!onlyClashes)}><TriangleAlert/>{onlyClashes?'Mostra tutto':'Schede in conflitto'} <b>{issues.length}</b></button>
    </div>
    <small className="a4-tip">{onlyClashes?'Sono visibili solo le schede in conflitto. ':''}Le ore sommano i turni di ciascun operaio, anche se sovrapposti. Le assenze sono escluse.</small>
-   <div className="act-tabs act-only">{days.map(d=><button key={d} data-guida="at-giorno-squadre" aria-pressed={day===d} onClick={()=>setDay(d)}>{fmt(d).slice(0,2)}<br/>{+d.slice(-2)}</button>)}</div>
+   <small className="a4-tip">
+    <span className="ao-festivo">Domeniche e festivi</span>{luogo&&' · '+luogo}
+    {settimana.filter(({nome})=>nome&&nome!=='Domenica').map(({d,nome})=>
+     <span key={d} className="ao-festivo" title={nome}> · {fmt(d)} · {nome}</span>)}
+   </small>
+   <div className="act-tabs act-only">{settimana.map(({d,nome})=>
+    <button key={d} data-guida="at-giorno-squadre" data-festivo={nome||undefined} title={nome||undefined}
+      aria-label={fmt(d)+(nome?' · '+nome:'')} aria-pressed={day===d} onClick={()=>setDay(d)}>
+      <span className={nome?'ao-festivo':undefined} style={nome?undefined:{color:'inherit'}}>{fmt(d).slice(0,2)}<br/>{+d.slice(-2)}</span>
+    </button>)}</div>
    <div className="act-scroll"><div className="act-grid">
     <div className="a4-col">Squadra<small>Ore settimanali</small></div>
-    {days.map(d=><button key={d} data-guida="at-apri-giorno" aria-pressed={day===d} className={'a4-col '+(day===d?'':'act-hide')} onClick={()=>{setDay(d);setView(0);setBucket(0);filterClashes(false)}}>{fmt(d)}<small>{hoursText(personMinutes(shown.filter(t=>t.day===d),who))}</small></button>)}
+    {settimana.map(({d,nome})=><button key={d} data-guida="at-apri-giorno"
+      data-festivo={nome||undefined} title={nome||undefined} aria-pressed={day===d} className={'a4-col '+(day===d?'':'act-hide')}
+      onClick={()=>{setDay(d);setView(0);setBucket(0);filterClashes(false)}}>
+      {nome?<span className="ao-festivo">{fmt(d)} · {nome}</span>:fmt(d)}
+      <small>{hoursText(personMinutes(shown.filter(t=>t.day===d),who))}</small>
+    </button>)}
     {rows.map(id=>{
      const items=shown.filter(t=>assignedTo(t,id))
      const enabled=!id||workers.some(w=>w.id===id)
@@ -319,7 +345,7 @@ function Workspace({storageKey,actuals,openReport,reportOpen,cantieri,operai,syn
    <WeekComparison tasks={data} days={days} workers={operai} sites={cantieri} actuals={actuals} site={site} who={who}/>
   </>}
   {view===1&&<small>Trascina una scheda per cambiarne lo stato oppure aprila per modificarla.</small>}
-  <dialog data-guida-scope="at-form" ref={dialog} onCancel={close} aria-label={draft?.absence?'Indisponibilità':'Modifica attività'}>
+  <dialog data-guida-scope="at-form" data-festivi-cantiere={draft?.site||''} ref={dialog} onCancel={close} aria-label={draft?.absence?'Indisponibilità':'Modifica attività'}>
    {draft&&<form onSubmit={e=>{e.preventDefault();submit(draft)}}>
     <div className="act-row" style={{flexWrap:'wrap'}}>
      <h3>{draft.absence?'Indisponibilità':existing?'Modifica attività':'Nuova attività'}</h3>
@@ -367,7 +393,7 @@ function Workspace({storageKey,actuals,openReport,reportOpen,cantieri,operai,syn
     </>}
     {duplicate?<aside className="a41-duplicate" role="alert">
      <strong>{duplicateNotice}</strong>
-     <span>{workerName(duplicate.worker)} · {fmt(duplicate.day)} · {interval(duplicate)}</span>
+     <span>{workerName(duplicate.worker)} · {dataScheda(duplicate)} · {interval(duplicate)}</span>
      <span>Esiste già «{duplicate.title}». Per modificare il permesso apri la scheda salvata, oppure cambia giorno, operaio o orario.</span>
      <button type="button" disabled={sync.busy||dictating} data-guida="at-esistente" onClick={showExisting}>Apri esistente</button>
     </aside>:<CollisionWarning notes={notes}/>}

@@ -63,7 +63,11 @@ import ExcelJS from 'exceljs'
 import { compilaVociExcelPreventivo, totaleVociExcel } from './engines/preventivo/excel-layout'
 import { salvaVersione, leggiConfermato, verificaImporto, registraEsportazione, numeroRevisione, approvazioneInCorso, approvaConCantiere } from './engines/preventivo/salvataggio'
 import { saveAs } from 'file-saver'
-import { useIntestazione } from './modello/Contesto'
+import { useGestione, useIntestazione } from './modello/Contesto'
+import { Festivi } from './schedule/Festivi'
+import CampiData from './schedule/CampiData'
+import { ImpostazioniFestivi } from './schedule/ImpostazioniFestivi'
+import { daIndirizzo, iniziale, italia, leggiCalendari, sedeArtecna, type Calendari } from './schedule/festivita'
 import { testataPdf } from './modello/documenti'
 import CreaPreventivoPanel from './components/CreaPreventivoPanel'
 import VistaQuaderno3D from './components/quaderno/VistaQuaderno3D'
@@ -403,6 +407,13 @@ export default function Home() {
 
 function AppAutenticata({ utente }: { utente: User }) {
   const modelloDocumenti = useIntestazione()
+  const calendarioArtecna = useGestione()?.originale
+  const zonaSede = useMemo(() => daIndirizzo(modelloDocumenti.modello?.indirizzo) ?? (calendarioArtecna ? sedeArtecna : italia),
+    [modelloDocumenti.modello?.indirizzo, calendarioArtecna])
+  const [festiviSalvati, impostaFestivi] = useState<Calendari | null>(null)
+  const [festiviPronti, abilitaFestivi] = useState(false)
+  const [configuraFestivi, apriFestivi] = useState(false)
+  const festivi = useMemo(() => festiviSalvati ?? iniziale(zonaSede), [festiviSalvati, zonaSede])
   const { consentita, richiedi, sezioneAttiva, setSezioneAttiva, registroTab, setRegistroTab,
     pagineAperte, setPagineAperte } = useNavigazionePiano()
   const { scegliFogli, dialogoFogli } = useFogliComputo()
@@ -10127,7 +10138,7 @@ const caricaImpostazioniSupabase = async (attiva: () => boolean) => {
   const { data, error } = await supabase
     .from('impostazioni_app')
     .select('chiave,valore')
-    .in('chiave', ['fontFamily', 'fontSize', 'nomeApp', 'temaApp', 'modelloAiPredefinito'])
+    .in('chiave', ['fontFamily', 'fontSize', 'nomeApp', 'temaApp', 'modelloAiPredefinito', 'calendariFestiviV1'])
 
   if (!attiva()) return
   setModelloAiPredefinito(normalizzaModelloAi(data?.find(item => item.chiave === 'modelloAiPredefinito')?.valore))
@@ -10136,6 +10147,10 @@ const caricaImpostazioniSupabase = async (attiva: () => boolean) => {
     return
   }
 
+  const preferenza = data?.find(item => item.chiave === 'calendariFestiviV1')
+  const letta = preferenza ? leggiCalendari(preferenza.valore) : null
+  impostaFestivi(letta)
+  abilitaFestivi(!preferenza || !!letta)
   data?.forEach((item) => {
     if (item.chiave === 'fontFamily') setFontFamily(item.valore || 'Inter')
     if (item.chiave === 'fontSize') setFontSize(Number(item.valore || 15))
@@ -10841,6 +10856,14 @@ const eliminaFatturaEmessa = async () => {
 
 
 
+<Festivi dati={festivi} cantieri={cantieri}>
+<CampiData />
+{configuraFestivi && <ImpostazioniFestivi dati={festivi} cantieri={cantieri} locale={false}
+  chiudi={() => apriFestivi(false)} salva={async v => {
+    if (!festiviPronti || !await salvaImpostazioneSupabase('calendariFestiviV1', JSON.stringify(v))) return false
+    impostaFestivi(v)
+    return true
+  }}/>}
 <div className="ao-app-shell"
   style={{
     minHeight: '100vh',
@@ -10952,6 +10975,8 @@ textarea:not(.impostazioni-input) {
     </label>
 
     <AppearanceLauncher />
+    <button type="button" data-nav-leaf="true" aria-haspopup="dialog" style={buttonSecondary}
+      onClick={() => festiviPronti ? apriFestivi(true) : alert('Impostazioni non disponibili. Ricarica l’app e riprova.')}>Festività dei calendari</button>
     <button type="button" data-nav-leaf="true" style={buttonSecondary}
       onClick={() => window.dispatchEvent(new Event('artecna:preferenze-notifiche'))}>Notifiche</button>
     <PulsanteTraffico />
@@ -11373,6 +11398,8 @@ textarea:not(.impostazioni-input) {
     </label>
 
     <AppearanceLauncher />
+    <button type="button" data-nav-leaf="true" aria-haspopup="dialog" style={buttonSecondary}
+      onClick={() => festiviPronti ? apriFestivi(true) : alert('Impostazioni non disponibili. Ricarica l’app e riprova.')}>Festività dei calendari</button>
     <button type="button" data-nav-leaf="true" style={buttonSecondary}
       onClick={() => window.dispatchEvent(new Event('artecna:preferenze-notifiche'))}>Notifiche</button>
     <PulsanteTraffico />
@@ -13201,5 +13228,6 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
  </QuotePersonali.Provider>
  </ContestoChiamate.Provider>
     </div>
+ </Festivi>
   )
 }

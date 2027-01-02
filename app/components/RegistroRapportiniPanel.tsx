@@ -205,7 +205,7 @@ export default function RegistroRapportiniPanel({
               >
                 <td style={excelTd}>
                   {rapportinoRegistroEdit === String(r.id) ? (
-                    <input aria-label="rapportino Registro Data"
+                    <input aria-label="rapportino Registro Data" data-festivi-cantiere={r.cantiere_id}
                       type="date"
                       value={rapportinoRegistroData}
                       onChange={(e) =>
