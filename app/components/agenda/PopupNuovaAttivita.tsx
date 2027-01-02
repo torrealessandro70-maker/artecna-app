@@ -50,6 +50,13 @@ export default function PopupNuovaAttivita({
   const [attivitaInModifica] = useState(originale || bozzaIntervento)
   const [modifica] = useState(!!originale)
   const collegamentoIniziale = attivitaInModifica?.collegamento
+  const manutenzione = collegamentoIniziale?.tipo==='manutenzione'
+  const daRegistro = manutenzione || collegamentoIniziale?.tipo==='intervento'
+  // Dal registro può arrivare una scadenza corretta per lo stesso ciclo.
+  // Mantieni data, ora, note e revisione dell'appuntamento già concordato.
+  const collegamentoRegistro = manutenzione && bozzaIntervento?.collegamento?.tipo==='manutenzione' &&
+    bozzaIntervento.collegamento.id===collegamentoIniziale.id && bozzaIntervento.collegamento.ciclo===collegamentoIniziale.ciclo
+    ? bozzaIntervento.collegamento : collegamentoIniziale
   const valoreCollegamentoIniziale = collegamentoIniziale
     ? `${collegamentoIniziale.tipo}:${
         collegamentoIniziale.id || collegamentoIniziale.etichetta
@@ -137,7 +144,7 @@ export default function PopupNuovaAttivita({
         ...voce,completata:livello===3||voce.completata,
         testo: voce.testo.trim(),
       })),
-      collegamento: opzione
+      collegamento: daRegistro ? collegamentoRegistro : opzione
         ? { tipo: opzione.tipo, id: opzione.id, etichetta: opzione.etichetta }
         : undefined,
       createdAt: attivitaInModifica?.createdAt || new Date().toISOString(),
@@ -188,7 +195,7 @@ export default function PopupNuovaAttivita({
         </div>
 
         {bozzaIntervento && <p role="status" style={{marginBottom:14}}>
-          {modifica ? 'Questo intervento è già in Agenda. Qui puoi aggiornare l’appuntamento esistente.'
+          {modifica ? (manutenzione ? 'Questa manutenzione' : 'Questo intervento')+' è già in Agenda. Qui puoi aggiornare l’appuntamento esistente.'
             : 'Controlla data, orari e note. L’appuntamento sarà registrato solo con «Salva attività».'}
         </p>}
         <div style={{ display: 'grid', gap: 14 }}>
@@ -414,8 +421,9 @@ export default function PopupNuovaAttivita({
             </label>
           </div>
 
-          {collegamentoIniziale?.tipo==='intervento' && collegamentoIniziale.id &&
-            <PromemoriaRegistro tipo="interventi" id={collegamentoIniziale.id} appuntamento={data+'T'+ora} />}
+          {daRegistro && collegamentoRegistro?.id &&
+            <PromemoriaRegistro tipo={manutenzione?'manutenzioni':'interventi'} id={collegamentoRegistro.id}
+              scadenza={collegamentoRegistro.scadenza} appuntamento={data+'T'+ora} />}
 
           {erroreOrario && (
             <div role="alert" style={{ color: 'var(--ao-negative)', fontWeight: 700 }}>
@@ -464,8 +472,9 @@ export default function PopupNuovaAttivita({
             onChange={(id,others)=>{setOperaio(id);setSquadra(others)}}/>
           <CollisionWarning notes={avvisi}/>
 
-          {collegamentoIniziale?.tipo==='intervento' ? <div style={{padding:12,background:'var(--ao-soft)'}}>
-            <strong>Intervento collegato</strong> · {collegamentoIniziale.etichetta}
+          {daRegistro && collegamentoRegistro ? <div style={{padding:12,background:'var(--ao-soft)'}}>
+            <strong>{manutenzione ? 'Manutenzione collegata' : 'Intervento collegato'}</strong> · {collegamentoRegistro.etichetta}
+            {manutenzione && <small style={{display:'block'}}>Scadenza nel registro del {collegamentoRegistro.scadenza?.split('-').reverse().join('/')}. Per aggiornare la prossima scadenza usa «Segna eseguita» nel registro.</small>}
             <small style={{display:'block'}}>Le modifiche in Agenda riguardano solo l’appuntamento. Per gli avvisi usa «Salva promemoria».</small>
           </div> : <fieldset
             style={{

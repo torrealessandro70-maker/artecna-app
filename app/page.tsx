@@ -12,7 +12,7 @@ import { sincronizzaAvvio } from './hooks/sincronizzaAvvio'
 import { osservaRientro } from './hooks/rientro'
 import { preparaAnteprimeSopralluogo } from './components/preparaAnteprimeSopralluogo'
 import { ChiamateHome, FinestraChiamate } from './components/RegistroChiamate'
-import { useAgendaIntervento } from './components/agenda/useAgendaIntervento'
+import { useAgendaRegistro } from './components/agenda/useAgendaRegistro'
 import { useNavigazionePiano } from './hooks/useNavigazionePiano'
 import type { SpesaImpresa } from './components/CostiGeneraliImpresaSummary'
 import { QuotePersonali, useQuotePersonali } from './hooks/useQuotePersonali'
@@ -4257,7 +4257,7 @@ const leggiRitornoFascicolo = useCallback(() => {
 const chiamate = useRegistroChiamate(consentita('registro') && consentita('fatture-fornitori'),
   sezioneAttiva === 'registro' ? registroTab : sezioneAttiva, utente.id,
   operaiAnagrafica.flatMap(({ id, nome, stato, costo_orario }) => id ? [{ id: String(id), nome, stato, costo_orario }] : []))
-const avvioIntervento = useAgendaIntervento(idUtenteImpostazioni, sezioneAttiva === 'agenda', () => {
+const agendaRegistro = useAgendaRegistro(idUtenteImpostazioni, sezioneAttiva === 'registro' ? registroTab : sezioneAttiva, () => {
   if (!idUtenteImpostazioni || !richiedi('agenda')) return false
   chiamate.chiudi()
   setAgendaDaNotifica(null)
@@ -11460,7 +11460,8 @@ textarea:not(.impostazioni-input) {
 </ApplicationNavigation>
 {dialogoFogli}
 
- <ContestoChiamate.Provider value={chiamate}>
+ <ContestoChiamate.Provider value={{...chiamate,
+   onAgendaManutenzione: agendaRegistro.daManutenzione, manutenzioneDaAgenda: agendaRegistro.destinazione}}>
  {chiamate.abilitato && chiamate.finestra!==undefined &&
    <FinestraChiamate registro={chiamate}
     addetti={operaiAttivi.map(o => o.nome)}
@@ -11472,11 +11473,7 @@ textarea:not(.impostazioni-input) {
       setMenuAperto(null)
       return true
     }}
-    onAgenda={({id,numero,cliente,indirizzo,telefono,giorno,descrizione,ore})=>{
-      if(richiedi('agenda'))window.dispatchEvent(new CustomEvent('artecna:agenda-intervento',{
-        detail:{id,numero,cliente,indirizzo,telefono,giorno,descrizione,ore}
-      }))
-    }}
+    onAgenda={agendaRegistro.daIntervento}
    />}
  <QuotePersonali.Provider value={quote}>
  <main id="area-lavoro-principale" tabIndex={-1} style={{ minWidth:0, overflowY:'auto', fontFamily:`${fontFamily}, var(--ao-font-fallback)`, fontSize:'var(--ao-font-size)' }}>
@@ -13112,8 +13109,15 @@ salvaRevisionePreventivoAi={salvaRevisionePreventivoAi}
 
 {/* ================= AGENDA / TIME ENGINE ================= */}
 {idUtenteImpostazioni && sezioneAttiva === 'agenda' && (
-  <AgendaContainer avvioIntervento={avvioIntervento}
+  <AgendaContainer avvioRegistro={agendaRegistro.avvio}
     onApriIntervento={chiamate.disponibile ? chiamate.apri : undefined}
+    onApriManutenzione={chiamate.disponibile ? (id,scadenza)=>{
+      if (!richiedi('registro') || !richiedi('fatture-fornitori') || !richiedi('manutenzioni')) return
+      agendaRegistro.seleziona(id,scadenza)
+      setSezioneAttiva('registro')
+      setRegistroTab('manutenzioni')
+      setMenuAperto(null)
+    } : undefined}
     onApriAttivita={consentita('attivita') ? id=>{
     setFiltroAttivita({user:idUtenteImpostazioni,site:'',focus:id})
     if(modalitaMulti)setPagineAperte(prev=>prev.includes('attivita')?prev:[...prev,'attivita'])

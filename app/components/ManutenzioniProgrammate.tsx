@@ -3,6 +3,8 @@
 import PromemoriaRegistro from './PromemoriaRegistro'
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { IconaApp } from '../design/IconaApp'
+import type { DestinazioneManutenzione } from './agenda/useAgendaRegistro'
 import type { Intervento } from '../engines/interventi/chiamate'
 import {
   bozzaAvviso, canaliAvviso, completaPiano, nuovoPiano, oggiRoma, statoPiano,
@@ -14,6 +16,8 @@ type Props = {
   archivio: ArchivioManutenzioni
   interventi: readonly Intervento[]
   onIntervento: (p: PianoManutenzione) => void
+  onAgenda?: (p: PianoManutenzione) => void
+  daAgenda?: DestinazioneManutenzione
 }
 
 type Operazione = 'nuova' | 'modifica' | 'avviso' | 'eseguita' | 'sospendi' | 'riprendi'
@@ -127,7 +131,7 @@ function Eseguita({ piano, oggi, salva }: { piano: PianoManutenzione; oggi: stri
   </>
 }
 
-export default function ManutenzioniProgrammate({ archivio, interventi, onIntervento }: Props) {
+export default function ManutenzioniProgrammate({ archivio, interventi, onIntervento, onAgenda, daAgenda }: Props) {
   const { piani, errore, caricamento, ricarica } = archivio
   const [oggi, setOggi] = useState(oggiRoma)
   const [ricerca, setRicerca] = useState('')
@@ -148,8 +152,8 @@ export default function ManutenzioniProgrammate({ archivio, interventi, onInterv
     }
   }, [])
   useEffect(() => {
-    if (scelta || esito) titolo.current?.focus()
-  }, [scelta, esito])
+    if (scelta || esito || daAgenda?.id) titolo.current?.focus()
+  }, [scelta, esito, daAgenda?.id])
 
   function apri(tipo: Operazione, piano: PianoManutenzione) {
     setEsito('')
@@ -165,6 +169,7 @@ export default function ManutenzioniProgrammate({ archivio, interventi, onInterv
     try {
       await archivio.salva(p)
       if (scelta.tipo === 'nuova') {
+        daAgenda?.chiudi()
         setRicerca('')
         setFiltro('')
       }
@@ -206,10 +211,10 @@ export default function ManutenzioniProgrammate({ archivio, interventi, onInterv
   }
 
   const testo = ricerca.trim().toLocaleLowerCase('it')
-  const trovati = piani.filter(p => [p.cliente, p.indirizzo, p.lavoro, p.telefono, p.email]
+  const trovati = piani.filter(p => daAgenda ? p.id === daAgenda.id : [p.cliente, p.indirizzo, p.lavoro, p.telefono, p.email]
     .some(campo => campo.toLocaleLowerCase('it').includes(testo)))
     .map(p => ({ p, stato: statoPiano(p, oggi) }))
-  const elenco = trovati.filter(voce => !filtro || voce.stato === filtro)
+  const elenco = trovati.filter(voce => daAgenda || !filtro || voce.stato === filtro)
     .sort((a, b) => a.p.prossima.localeCompare(b.p.prossima) || a.p.cliente.localeCompare(b.p.cliente, 'it'))
 
   return <section className={css.area} aria-label="Registro manutenzioni">
@@ -223,17 +228,23 @@ export default function ManutenzioniProgrammate({ archivio, interventi, onInterv
     {errore && <p role="alert">{errore}</p>}
     {caricamento && <p role="status">Caricamento manutenzioni…</p>}
     {esito && <p role="status" className={css.conferma}>{esito}</p>}
-    <div className={css.campi}>
+    {daAgenda ? <div className={css.azioni}>
+      <strong>Manutenzione collegata all’Agenda</strong>
+      <button type="button" onClick={daAgenda.chiudi}>Mostra tutte le manutenzioni</button>
+    </div> : <div className={css.campi}>
       <label>Cerca manutenzioni<input type="search" placeholder="Cliente, lavoro, indirizzo o recapito" value={ricerca} onChange={e => setRicerca(e.target.value)} /></label>
       <label>Stato<select value={filtro} onChange={e => setFiltro(e.target.value as Stato | '')}>
         <option value="">Tutte ({trovati.length})</option>
         {Object.entries(stati).map(([k, nome]) => <option key={k} value={k}>{nome} ({trovati.filter(x => x.stato === k).length})</option>)}
       </select></label>
-    </div>
-    {!caricamento && !errore && elenco.length === 0 && <p role="status">{piani.length
+    </div>}
+    {!caricamento && !errore && elenco.length === 0 && <p role="status">{daAgenda
+      ? 'La manutenzione collegata non è disponibile nel registro.' : piani.length
       ? 'Nessuna manutenzione corrisponde alla ricerca.'
       : 'Programma il primo richiamo, per esempio la manutenzione di una caldaia. Puoi copiare i dati da un intervento già registrato.'}</p>}
     {elenco.map(({ p, stato }) => <article key={p.id} className={css.pannello}>
+      {daAgenda?.scadenza && daAgenda.scadenza !== p.prossima &&
+        <p role="status" className={css.avviso}>L’appuntamento si riferisce alla scadenza del {data(daAgenda.scadenza)}. Qui trovi la scheda aggiornata al {data(p.prossima)}.</p>}
       <div className={css.testata}>
         <h4>{p.cliente}</h4>
         <strong className={stato === 'scaduta' ? css.negativo : stato === 'in_scadenza' ? css.avviso : css.stato}>
@@ -248,6 +259,7 @@ export default function ManutenzioniProgrammate({ archivio, interventi, onInterv
       {p.attiva && !avvisato(p) && <PromemoriaRegistro tipo="manutenzioni" id={p.id} />}
       <div className={css.azioni}>
         {p.attiva && <>
+          {onAgenda && <button type="button" onClick={() => onAgenda(p)}><IconaApp nome="CalendarDays" /> Apri in Agenda</button>}
           <button type="button" onClick={() => apri('avviso', p)}>{avvisato(p) ? 'Gestisci avviso' : 'Prepara avviso'}</button>
           <button type="button" onClick={() => onIntervento(p)}>Prepara intervento</button>
           <button type="button" onClick={() => apri('eseguita', p)}>Segna eseguita</button>

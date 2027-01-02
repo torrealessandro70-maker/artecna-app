@@ -19,10 +19,79 @@ const {outputFiles} = buildSync({
 })
 const mod = {exports:{}}
 new Function('module','require',outputFiles[0].text)(mod,createRequire(import.meta.url))
-const {bozzaAgendaIntervento,cercaAppuntamento,toRow,fromRow,asTask,asItem,Popup,Scheda,Conflict,send} = mod.exports
+const {bozzaAgendaIntervento,bozzaAgendaManutenzione,cercaAppuntamento,toRow,fromRow,asTask,asItem,Popup,Scheda,Conflict,send} = mod.exports
 const dato = {id:crypto.randomUUID(),numero:'INT-2026-001',cliente:'Cliente prova',giorno:'2026-12-31',
   ore:1.75,descrizione:'Riparazione',telefono:'0000',indirizzo:'Via di prova 1',costo:99,prezzo:145}
 const bozza = await bozzaAgendaIntervento('utente',dato)
+// Anche con lo stesso UUID i due registri devono restare distinti.
+const piano=Object.freeze({id:dato.id,revisione:1,cliente:dato.cliente,indirizzo:dato.indirizzo,telefono:dato.telefono,
+  email:'cliente@example.test',lavoro:'Controllo caldaia',prossima:dato.giorno,mesi:12,anticipo:15,attiva:true,ultima:'',avvisata:''})
+
+test('Manutenzione in Agenda solo da un piano attivo e salvato, con i dati operativi',async()=>{
+  assert.equal(await bozzaAgendaManutenzione('',piano),null)
+  for(const patch of [{id:''},{revisione:0},{attiva:false},{prossima:'2026-02-29'},{lavoro:' '}]){
+    assert.equal(await bozzaAgendaManutenzione('utente',{...piano,...patch}),null)
+  }
+  const m=await bozzaAgendaManutenzione('utente',piano)
+  assert.deepEqual([m.tipo,m.stato,m.data,m.ora,m.oraFine],['Manutenzione','da_fare',piano.prossima,'09:00','10:00'])
+  assert.equal(m.descrizione,'Controllo caldaia\nVia di prova 1\n0000')
+  assert.ok(m.titolo.includes(piano.cliente))
+  assert.ok(!JSON.stringify(m).includes(piano.email))
+  assert.equal(m.revisione,undefined)
+  assert.equal(m.collegamento.tipo,'manutenzione')
+  assert.equal(m.collegamento.id,piano.id)
+  assert.equal(m.collegamento.scadenza,piano.prossima)
+  assert.equal(m.collegamento.ciclo,'iniziale')
+  assert.notEqual(m.id,(await bozzaAgendaManutenzione('altro',piano)).id)
+  assert.notEqual(m.id,(await bozzaAgendaManutenzione('utente',{...piano,id:crypto.randomUUID()})).id)
+  assert.notEqual(m.id,bozza.id)
+})
+
+test('Un appuntamento per ciclo anche dopo spostamento in Attività e correzione della scadenza',async()=>{
+  const prima=await bozzaAgendaManutenzione('utente',piano)
+  const task=asTask(fromRow(toRow(prima,'utente')))
+  const spostata=asItem({...task,day:'2027-01-03',worker:'A',priority:1},[])
+  const salvata=fromRow(toRow(spostata,'utente'))
+  assert.deepEqual(salvata.collegamento,prima.collegamento)
+  assert.equal(salvata.tipo,'Manutenzione')
+  const corretta=await bozzaAgendaManutenzione('utente',{...piano,revisione:2,prossima:'2027-01-04'})
+  assert.equal(corretta.id,prima.id)
+  const elenco=[bozza,salvata]
+  assert.deepEqual(cercaAppuntamento(corretta,elenco),{esistente:salvata,conflitto:false})
+  assert.deepEqual(cercaAppuntamento(bozza,elenco),{esistente:bozza,conflitto:false})
+  assert.ok(cercaAppuntamento(prima,[...elenco,{...salvata,id:crypto.randomUUID()}]).conflitto)
+  assert.ok(cercaAppuntamento(prima,[{...bozza,id:prima.id}]).conflitto)
+  const prossima=await bozzaAgendaManutenzione('utente',{...piano,revisione:3,ultima:'2027-01-03',prossima:'2028-01-03'})
+  assert.equal(prossima.collegamento.ciclo,'2027-01-03')
+  assert.notEqual(prossima.id,prima.id)
+  assert.deepEqual(cercaAppuntamento(prossima,elenco),{esistente:undefined,conflitto:false})
+  assert.deepEqual(cercaAppuntamento(prossima,[...elenco,prossima]),{esistente:prossima,conflitto:false})
+})
+
+function apriPopup(bozzaIntervento,attivitaInModifica,salva){
+  let invia, salvata
+  function Ispeziona(){
+    const popup=Popup({bozzaIntervento,attivitaInModifica,aperto:true,operai:[],tasks:[],
+      opzioniCollegamento:[],buttonPrimary:{},buttonSecondary:{},onSalva:item=>{salvata=salva(item)}})
+    invia=popup.props.children.props.onSubmit
+    return popup
+  }
+  const vista=renderToStaticMarkup(createElement(Ispeziona))
+  assert.equal(salvata,undefined)
+  return {vista,conferma:()=>{invia({preventDefault(){}});return salvata}}
+}
+
+test('La rettifica aggiorna il riferimento alla scadenza solo alla conferma, preservando l’appuntamento concordato',async()=>{
+  const prima=await bozzaAgendaManutenzione('utente',piano)
+  const esistente=fromRow(toRow({...prima,data:'2027-01-03',ora:'14:30',oraFine:'15:45',descrizione:'Note concordate'},'utente'))
+  const corretta=await bozzaAgendaManutenzione('utente',{...piano,revisione:2,prossima:'2027-01-04'})
+  const {vista,conferma}=apriPopup(corretta,esistente,item=>item)
+  assert.match(vista,/Avviso da · Ripeti/)
+  assert.match(vista,/Salva modifiche/)
+  const salvata=conferma()
+  assert.deepEqual(salvata.collegamento,corretta.collegamento)
+  for(const campo of ['id','data','ora','oraFine','descrizione','revisione'])assert.equal(salvata[campo],esistente[campo],campo)
+})
 
 test('Una bozza operativa per utente e intervento, senza importi o cantiere',async()=>{
   assert.equal(bozza.id,(await bozzaAgendaIntervento('utente',{...dato,descrizione:'Correzione',ore:2})).id)
@@ -72,7 +141,7 @@ test('Consenso prima del salvataggio, nessuna sovrascrittura dei dati di un appu
   assert.doesNotMatch(scheda({}),/Apri intervento/)
 })
 
-test('Due dispositivi sulla stessa chiamata generano un conflitto senza aggiornamento implicito',async()=>{
+test('Due dispositivi sulla stessa chiamata o manutenzione generano un conflitto senza aggiornamento implicito',async()=>{
   const ids=new Set()
   const db={from:tabella=>{
     assert.equal(tabella,'agenda_attivita')
@@ -86,9 +155,15 @@ test('Due dispositivi sulla stessa chiamata generano un conflitto senza aggiorna
   const seconda=await bozzaAgendaIntervento('utente',dato)
   await assert.rejects(send(db,'utente',{item:seconda,remove:false}),Conflict)
   assert.equal(ids.size,1)
+  const m=await bozzaAgendaManutenzione('utente',piano)
+  await send(db,'utente',{item:m,remove:false})
+  const altra=await bozzaAgendaManutenzione('utente',{...piano,revisione:2,prossima:'2027-01-04'})
+  await assert.rejects(send(db,'utente',{item:altra,remove:false}),Conflict)
+  assert.equal(ids.size,2)
 })
 
-test('Scheda salvata → popup → Agenda SQL → riapertura dello stesso intervento',async t=>{
+for(const manutenzione of [false,true]) test('Scheda salvata → popup → Agenda SQL → riapertura '+
+  (manutenzione?'della stessa manutenzione':'dello stesso intervento'),async t=>{
   const {PGlite}=await import('@electric-sql/pglite')
   const {readFileSync}=await import('node:fs')
   const db=new PGlite()
@@ -114,44 +189,42 @@ test('Scheda salvata → popup → Agenda SQL → riapertura dello stesso interv
       return {data:(await db.query('SELECT to_jsonb(a) AS r FROM public.agenda_attivita a')).rows.map(({r})=>r)}
     }})}
   }}
-  const scheda=await bozzaAgendaIntervento(utente,dato)
+  const scheda=manutenzione?await bozzaAgendaManutenzione(utente,piano):await bozzaAgendaIntervento(utente,dato)
   const apri=async()=>{
     const {esistente,conflitto}=cercaAppuntamento(scheda,await righe())
     assert.equal(conflitto,false)
-    let invia, salvata
-    function Ispeziona(){
-      const popup=Popup({bozzaIntervento:scheda,attivitaInModifica:esistente,aperto:true,operai:[],tasks:[],
-        opzioniCollegamento:[],buttonPrimary:{},buttonSecondary:{},onSalva:item=>{salvata=send(cliente,utente,{item,remove:false})}})
-      invia=popup.props.children.props.onSubmit
-      return popup
-    }
-    const vista=renderToStaticMarkup(createElement(Ispeziona))
-    return {vista,conferma:()=>{invia({preventDefault(){}});return salvata}}
+    return apriPopup(scheda,esistente,item=>send(cliente,utente,{item,remove:false}))
   }
   const iniziale=await apri()
   assert.match(iniziale.vista,/Nuova attività/)
+  assert.doesNotMatch(iniziale.vista,/Nessun collegamento/)
+  if(manutenzione) assert.match(iniziale.vista,/Manutenzione collegata/)
   assert.equal((await righe()).length,0)
   const salvata=await iniziale.conferma()
   assert.deepEqual(salvata.collegamento,scheda.collegamento)
   assert.equal(salvata.id,scheda.id)
-  assert.equal(salvata.oraFine,'10:45')
+  assert.equal(salvata.oraFine,manutenzione?'10:00':'10:45')
   assert.match((await apri()).vista,/già in Agenda/)
   const [unica,...extra]=await righe()
   assert.equal(extra.length,0)
-  let destinazione
+  const attivita={...unica,data:'2027-01-03'}
+  assert.doesNotMatch(renderToStaticMarkup(createElement(Scheda,{attivita,buttonSecondary:{}})),/Apri manutenzione|Apri intervento/)
+  const destinazioni=[]
   function SchedaSalvata(){
-    const contenuto=Scheda({attivita:unica,buttonSecondary:{},onApriIntervento:id=>{destinazione=id}})
+    const contenuto=Scheda({attivita,buttonSecondary:{},
+      onApriIntervento:id=>destinazioni.push(['intervento',id]),
+      onApriManutenzione:(id,scadenza)=>destinazioni.push(['manutenzione',id,scadenza])})
     function cerca(e){
       if(Array.isArray(e))return e.forEach(cerca)
       if(!e?.props)return
-      if(e.type==='button'&&e.props.children==='Apri intervento')e.props.onClick()
+      if(e.type==='button'&&['Apri intervento','Apri manutenzione'].includes(e.props.children))e.props.onClick()
       else cerca(e.props.children)
     }
     cerca(contenuto)
     return contenuto
   }
   renderToStaticMarkup(createElement(SchedaSalvata))
-  assert.equal(destinazione,dato.id)
+  assert.deepEqual(destinazioni,[manutenzione?['manutenzione',piano.id,piano.prossima]:['intervento',dato.id]])
   await db.exec(`SET app.utente='${crypto.randomUUID()}'`)
   assert.equal((await righe()).length,0)
 })

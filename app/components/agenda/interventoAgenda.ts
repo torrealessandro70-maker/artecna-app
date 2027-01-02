@@ -1,4 +1,5 @@
 import { dataLocale, type AttivitaAgenda } from './utils'
+import { pianoValido, type PianoManutenzione } from '../../engines/interventi/manutenzioni'
 
 export type DatiInterventoAgenda = {
   id: string; numero: string; cliente: string; indirizzo: string; telefono: string
@@ -16,10 +17,10 @@ function datiValidi(v: unknown): v is DatiInterventoAgenda {
 }
 
 // L'Agenda è per utente. Due dispositivi che salvano insieme la stessa
-// chiamata propongono la stessa chiave primaria e il secondo inserimento
+// scheda propongono la stessa chiave primaria e il secondo inserimento
 // passa dal normale conflitto dell'Agenda, senza sovrascrivere il primo.
-async function idAttivita(user: string, intervento: string) {
-  const chiave = new TextEncoder().encode('artecna:agenda-intervento:'+user+':'+intervento)
+async function idAttivita(user: string, tipo: 'intervento' | 'manutenzione', origine: string) {
+  const chiave = new TextEncoder().encode('artecna:agenda-'+tipo+':'+user+':'+origine)
   const bytes = new Uint8Array(await crypto.subtle.digest('SHA-256',chiave),0,16)
   bytes[6] = (bytes[6] & 15) | 128
   bytes[8] = (bytes[8] & 63) | 128
@@ -35,7 +36,7 @@ export async function bozzaAgendaIntervento(user: string, dati: unknown): Promis
   const fine = 9*60 + (minuti>0 && minuti<15*60 ? minuti : 60)
   const titolo = numero.trim()+' · '+cliente.trim()
   return {
-    id: await idAttivita(user,intervento),
+    id: await idAttivita(user,'intervento',intervento),
     titolo, descrizione: [descrizione,indirizzo,telefono].map(s=>s.trim()).filter(Boolean).join('\n'),
     data: giorno, ora: '09:00', oraFine: String(Math.floor(fine/60)).padStart(2,'0')+':'+String(fine%60).padStart(2,'0'),
     tipo: 'Intervento su chiamata', stato: 'da_fare', createdAt: new Date().toISOString(),
@@ -43,8 +44,25 @@ export async function bozzaAgendaIntervento(user: string, dati: unknown): Promis
   }
 }
 
+export async function bozzaAgendaManutenzione(user: string, p: PianoManutenzione): Promise<AttivitaAgenda | null> {
+  if (!user || !pianoValido(p) || !p.attiva || !p.revisione) return null
+  // Solo «Segna eseguita» cambia il ciclo. Spostare l'appuntamento o
+  // correggere la scadenza nel registro deve riaprire lo stesso impegno.
+  const ciclo = p.ultima || 'iniziale'
+  const titolo = 'Manutenzione · '+p.cliente.trim()
+  return {
+    id: await idAttivita(user,'manutenzione',p.id+':'+ciclo),
+    titolo, descrizione: [p.lavoro,p.indirizzo,p.telefono].map(s=>s.trim()).filter(Boolean).join('\n'),
+    data: p.prossima, ora: '09:00', oraFine: '10:00',
+    tipo: 'Manutenzione', stato: 'da_fare', createdAt: new Date().toISOString(),
+    collegamento: { tipo: 'manutenzione', id: p.id, etichetta: titolo, ciclo, scadenza: p.prossima },
+  }
+}
+
 export function cercaAppuntamento(bozza: AttivitaAgenda, elenco: AttivitaAgenda[]) {
-  const collegate = elenco.filter(a=>a.collegamento?.tipo==='intervento' && a.collegamento.id===bozza.collegamento?.id)
+  const origine = bozza.collegamento
+  const collegate = elenco.filter(({collegamento: c})=>c && c.tipo===origine?.tipo && c.id===origine.id &&
+    (c.tipo!=='manutenzione' || c.ciclo===origine.ciclo))
   const esistente = collegate[0]
   const conflitto = collegate.length>1 || !!esistente?.piano?.indisponibile ||
     elenco.some(a=>a.id===bozza.id && a!==esistente)

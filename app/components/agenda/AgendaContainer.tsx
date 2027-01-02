@@ -5,7 +5,7 @@ import { useMemo, useState, type CSSProperties } from 'react'
 import {useAgendaSync} from './useAgendaSync'
 import {asTask} from './bridge'
 import {cercaAppuntamento} from './interventoAgenda'
-import type {AvvioIntervento} from './useAgendaIntervento'
+import type {AvvioRegistro} from './useAgendaRegistro'
 import {collisionNotes,workerLabel} from '../CrewFields'
 import type {Task} from '../attivitaModel'
 import SyncBar from './SyncBar'
@@ -38,7 +38,8 @@ type PreventivoAgenda = {
 type Props = {
   onApriAttivita?: (id:string)=>void
   onApriIntervento?: (id:string)=>void
-  avvioIntervento?: AvvioIntervento
+  onApriManutenzione?: (id:string, scadenza?:string)=>void
+  avvioRegistro?: AvvioRegistro
   user: string
   operai: {id?:string;nome:string;stato?:string}[]
   attivitaDaNotifica?: string
@@ -51,7 +52,7 @@ type Props = {
 }
 
 export default function AgendaContainer({ user,operai,onApriAttivita,
-  attivitaDaNotifica, avvioIntervento, onApriIntervento,
+  attivitaDaNotifica, avvioRegistro, onApriIntervento, onApriManutenzione,
   sopralluoghi,
   cantieri,
   preventivi,
@@ -144,10 +145,10 @@ export default function AgendaContainer({ user,operai,onApriAttivita,
     if(a&&!a.piano?.indisponibile&&confirm('Eliminare questa attività anche da Attività e dagli altri dispositivi?'))void sync.commit(a,true)
   }
 
-  const bozza = avvioIntervento?.bozza
+  const bozza = avvioRegistro?.bozza
   const appuntamento = caricato && bozza ? cercaAppuntamento(bozza,sync.items) : null
   const chiudiPopup = () => {
-    avvioIntervento?.chiudi()
+    avvioRegistro?.chiudi()
     setPopupAperto(false)
     setAttivitaInModifica(null)
   }
@@ -191,13 +192,14 @@ export default function AgendaContainer({ user,operai,onApriAttivita,
 
       {caricato && attivitaDaNotifica && !idRemoti.has(attivitaDaNotifica) && <p role='status'>Attività non disponibile in Agenda.</p>}
       {appuntamento?.conflitto && <div role="alert">
-        Controlla le attività già collegate a questo intervento prima di procedere.
+        Controlla le attività già collegate a {bozza?.collegamento?.tipo==='manutenzione' ? 'questa manutenzione' : 'questo intervento'} prima di procedere.
         <button type="button" onClick={chiudiPopup} style={buttonSecondary}>Chiudi</button>
       </div>}
       {!caricato ? (
         <div style={{ padding: 20, color: 'var(--ao-muted)' }}>Caricamento agenda...</div>
       ) : (
         <AgendaTimeline onApriAttivita={onApriAttivita} onApriIntervento={onApriIntervento}
+          onApriManutenzione={onApriManutenzione}
           attivita={attivita}
           attivitaDaNotifica={attivitaDaNotifica && idRemoti.has(attivitaDaNotifica) ? attivitaDaNotifica : undefined}
           onModifica={(item) => {

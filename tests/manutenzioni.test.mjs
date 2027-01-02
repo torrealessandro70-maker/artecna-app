@@ -132,13 +132,31 @@ test('Il registro elenca le scadenze in ordine. Nessun contatto, salvataggio o i
     {...piano,cliente:'Cliente A'}
   ]
   const inatteso=()=>assert.fail('Operazione inattesa durante l’apertura del registro')
-  const markup=render(h(ManutenzioniProgrammate,{interventi:[],onIntervento:inatteso,
+  const markup=render(h(ManutenzioniProgrammate,{interventi:[],onIntervento:inatteso,onAgenda:inatteso,
     archivio:{piani:Object.freeze(elenco),caricamento:false,errore:'',ricarica:inatteso,salva:inatteso}}))
   const righe=markup.match(/<article\b[^>]*>[\s\S]*?<\/article>/g)
   assert.equal(righe.length,3)
   assert.match(righe[0],/Cliente A.*Scaduta.*Cliente avvisato.*Gestisci avviso/)
   assert.match(righe[1],/Cliente B.*In scadenza.*Prepara avviso.*Prepara intervento.*Segna eseguita/)
   assert.match(righe[2],/Cliente C.*Sospesa.*Riprendi/)
-  assert.doesNotMatch(righe[2],/Prepara avviso|Prepara intervento|Segna eseguita/)
+  assert.match(righe[0],/Apri in Agenda/)
+  assert.match(righe[1],/Apri in Agenda/)
+  assert.doesNotMatch(righe[2],/Apri in Agenda|Prepara avviso|Prepara intervento|Segna eseguita/)
   assert.doesNotMatch(markup,/href=|wa\.me|mailto:|sms:/)
+})
+
+test('Ritorno dall’Agenda per ID anche con omonimi, scadenze precedenti e piani sospesi',()=>{
+  const inatteso=()=>assert.fail('Nessuna operazione automatica')
+  const sospesa={...piano,id:crypto.randomUUID(),attiva:false,lavoro:'Manutenzione impianto'}
+  const mostra=id=>render(h(ManutenzioniProgrammate,{interventi:[],onAgenda:inatteso,onIntervento:inatteso,
+    daAgenda:{id,scadenza:'2023-01-31',chiudi:inatteso},
+    archivio:{piani:[piano,sospesa],caricamento:false,errore:'',ricarica:inatteso,salva:inatteso}}))
+  const vista=mostra(sospesa.id)
+  assert.match(vista,/Mostra tutte le manutenzioni/)
+  assert.match(vista,/31\/01\/2023.*31\/01\/2024/)
+  assert.match(vista,/Manutenzione impianto/)
+  assert.doesNotMatch(vista,/Apri in Agenda|Manutenzione caldaia/)
+  const assente=mostra(crypto.randomUUID())
+  assert.match(assente,/non è disponibile nel registro/)
+  assert.doesNotMatch(assente,/<article/)
 })

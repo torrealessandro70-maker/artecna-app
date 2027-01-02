@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {bozzaDaPiano, type PianoManutenzione} from '../engines/interventi/manutenzioni'
+import type {DestinazioneManutenzione} from '../components/agenda/useAgendaRegistro'
 import {supabase} from '../../lib/supabaseClient'
 import {
   leggiInterventi, perRiga, salvaIntervento, assegnaMateriale, annullaMateriale,
@@ -106,6 +107,9 @@ export function useRegistroChiamate(abilitato:boolean,area:string,utente:string,
   return { ...dati, utente, personale, iniziale, apriPiano, impieghi, diIntervento, finestra, apri, chiudi, trasferisci, aggiorna, errore,
     disponibile:!!registro&&abilitato, abilitato, preferito, setPreferito, salva, annulla, assegna }
 }
-export type Chiamate = ReturnType<typeof useRegistroChiamate>
+export type Chiamate = ReturnType<typeof useRegistroChiamate> & {
+  onAgendaManutenzione?: (p:PianoManutenzione)=>void
+  manutenzioneDaAgenda?: DestinazioneManutenzione
+}
 export const ContestoChiamate = createContext<Chiamate|null>(null)
 export const useChiamate = ()=>useContext(ContestoChiamate)

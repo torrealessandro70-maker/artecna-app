@@ -8,7 +8,7 @@ import {
 } from '../engines/interventi/promemoria'
 import css from './PromemoriaRegistro.module.css'
 
-type Props = {tipo: CategoriaPromemoria; id: string; appuntamento?: string}
+type Props = {tipo: CategoriaPromemoria; id: string; appuntamento?: string; scadenza?: string}
 type Azione = 'leggi' | 'salva' | 'ferma'
 const orari = Array.from({length:96}, (_,i) =>
   String(Math.floor(i/4)).padStart(2,'0') + ':' + String((i%4)*15).padStart(2,'0'))
@@ -34,9 +34,9 @@ const rete='Operazione non confermata. Controlla la connessione e rileggi il pro
 
 // Condiviso tra registro e Agenda. Nessun caricamento per ogni riga di una lista.
 export default function PromemoriaRegistro(props:Props) {
-  return <Pannello key={props.tipo+':'+props.id} {...props} />
+  return <Pannello key={props.tipo+':'+props.id+':'+(props.scadenza || '')} {...props} />
 }
-function Pannello({tipo,id,appuntamento}:Props) {
+function Pannello({tipo,id,appuntamento,scadenza}:Props) {
   const pannello=useId()
   const [aperto,apri]=useState(false)
   const [dati,imposta]=useState<Promemoria>()
@@ -78,6 +78,12 @@ function Pannello({tipo,id,appuntamento}:Props) {
         return
       }
       const risultato:Promemoria=data
+      if (manutenzione && appuntamento && risultato.giorno!==scadenza) {
+        imposta(undefined)
+        scegli(undefined)
+        avvisa('La scadenza nel registro è cambiata. Usa «Apri manutenzione» per gestire gli avvisi della scadenza attuale.')
+        return
+      }
       imposta(risultato)
       scegli(iniziale(risultato,appuntamento))
       if (azione!=='leggi') {
@@ -124,7 +130,7 @@ function Pannello({tipo,id,appuntamento}:Props) {
         {dati?.attivo && bozza && <fieldset className={css.campi} disabled={attesa}>
           <legend>Promemoria personale</legend>
           <p>Solo sui tuoi dispositivi con «{categoria}» attivo. Nessun messaggio al cliente.</p>
-          {appuntamento && <p>Questo promemoria si salva separatamente dall’appuntamento e segue la data dell’intervento nel registro ({dati.giorno.split('-').reverse().join('/')}).</p>}
+          {appuntamento && <p>Questo promemoria si salva separatamente dall’appuntamento e segue {manutenzione?'la scadenza della manutenzione':'la data dell’intervento'} nel registro ({dati.giorno.split('-').reverse().join('/')}).</p>}
           {dati.fermato && <p>Hai già preso visione di questa scadenza. Puoi riattivare il promemoria.</p>}
           <div className={css.modi} role="group" aria-label="Tipo di avviso">
             {([['standard','Automatico'],['personalizzato','Personalizza'],['spento','Nessuno']] as const).map(([modo,nome])=>

@@ -18,6 +18,7 @@ type Props = {
   attivita: AttivitaAgenda
   onApriAttivita?: (id:string)=>void
   onApriIntervento?: (id:string)=>void
+  onApriManutenzione?: (id:string, scadenza?:string)=>void
   onModifica: (attivita: AttivitaAgenda) => void
   onCambiaStato: (id: string) => void
   onElimina: (id: string) => void
@@ -26,7 +27,7 @@ type Props = {
 
 export default function AgendaAttivitaCard({
   attivita,
-  onApriAttivita, onApriIntervento,
+  onApriAttivita, onApriIntervento, onApriManutenzione,
   onModifica,
   onCambiaStato,
   onElimina,
@@ -36,6 +37,7 @@ export default function AgendaAttivitaCard({
   const [dispositivoApple, setDispositivoApple] = useState<boolean | null>(null)
   const menuCalendarioRef = useRef<HTMLDivElement>(null)
   const intervento = attivita.collegamento?.tipo==='intervento' ? attivita.collegamento.id : undefined
+  const manutenzione = attivita.collegamento?.tipo==='manutenzione' ? attivita.collegamento.id : undefined
   const assenza = !!attivita.piano?.indisponibile
   const completata = !assenza&&attivita.stato === 'completata'
   const totaleChecklist = attivita.checklist?.length || 0
@@ -185,7 +187,8 @@ export default function AgendaAttivitaCard({
               fontWeight: 700,
             }}
           >
-            Fascicolo: {attivita.collegamento.etichetta}
+            {manutenzione ? 'Scadenza ' + (attivita.collegamento.scadenza?.split('-').reverse().join('/') || 'nel registro')
+              : 'Fascicolo: '+attivita.collegamento.etichetta}
           </span>
         )}
       </div>}
@@ -286,6 +289,7 @@ export default function AgendaAttivitaCard({
           Modifica
         </button>
         {intervento && onApriIntervento && <button type="button" onClick={()=>onApriIntervento(intervento)} style={buttonSecondary}>Apri intervento</button>}
+        {manutenzione && onApriManutenzione && <button type="button" onClick={()=>onApriManutenzione(manutenzione,attivita.collegamento?.scadenza)} style={buttonSecondary}>Apri manutenzione</button>}
         {onApriAttivita&&<button type="button" data-guida="ag-apri" onClick={()=>onApriAttivita(attivita.id)} style={buttonSecondary}>Apri in Attività</button>}
         <div ref={menuCalendarioRef} style={{ position: 'relative' }}>
           <button

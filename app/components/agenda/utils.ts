@@ -4,6 +4,7 @@ export const TIPI_ATTIVITA = [
   'Preventivo',
   'Telefonata',
   'Intervento su chiamata',
+  'Manutenzione',
   'Materiali',
   'Pagamento',
   'Altro',
@@ -16,12 +17,15 @@ export type TipoCollegamento =
   | 'cantiere'
   | 'cliente'
   | 'intervento'
+  | 'manutenzione'
   | 'preventivo'
 
 export type CollegamentoAgenda = {
   tipo: TipoCollegamento
   id?: string
   etichetta: string
+  ciclo?: string
+  scadenza?: string
 }
 
 export type VoceChecklistAttivita = {

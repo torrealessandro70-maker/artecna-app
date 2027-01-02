@@ -176,7 +176,8 @@ function Quota({registro:c,opzione:o,destinazione:i,fine,invio,setInvio}:{invio:
 // Una sola lettura aprendo il registro o il modulo, nessuna richiesta aggiuntiva in Home.
 function RegistroManutenzioni({c}:{c:Chiamate}) {
   const archivio=useArchivioManutenzioni(c.utente)
-  return <ManutenzioniProgrammate archivio={archivio} interventi={c.interventi} onIntervento={c.apriPiano}/>
+  return <ManutenzioniProgrammate archivio={archivio} interventi={c.interventi} onIntervento={c.apriPiano}
+    onAgenda={c.onAgendaManutenzione} daAgenda={c.manutenzioneDaAgenda}/>
 }
 
 export function RegistriChiamate({manutenzioni}:{manutenzioni:boolean}) {
@@ -188,7 +189,7 @@ export function RegistriChiamate({manutenzioni}:{manutenzioni:boolean}) {
       <button type="button" onClick={()=>void c.aggiorna()}>Aggiorna elenco</button>
     </div>}
     {!c.disponibile&&!c.errore&&<p role="status">Apertura registro…</p>}
-    {c.disponibile && (manutenzioni ? <RegistroManutenzioni c={c}/> :
+    {c.disponibile && (manutenzioni ? <RegistroManutenzioni key={c.utente} c={c}/> :
       <InterventiChiamata interventi={c.interventi} materiali={c.materiali} onApriScheda={c.apri}/>)}
   </div>
 }

@@ -11,7 +11,7 @@ import {renderToStaticMarkup as render} from 'react-dom/server'
 const js=buildSync({stdin:{resolveDir:fileURLToPath(new URL('../app',import.meta.url)),contents:`
   export {nuovoIntervento} from './engines/interventi/chiamate'
   export {nuovoPiano} from './engines/interventi/manutenzioni'
-  export {bozzaAgendaIntervento} from './components/agenda/interventoAgenda'
+  export {bozzaAgendaIntervento,bozzaAgendaManutenzione} from './components/agenda/interventoAgenda'
   export {default as PromemoriaRegistro} from './components/PromemoriaRegistro'
   export {InterventiChiamata} from './components/InterventiChiamata'
   export {default as Popup} from './components/agenda/PopupNuovaAttivita'
@@ -118,6 +118,17 @@ for(const modifica of [false,true]) test('Agenda · il promemoria non salva né 
   for(const chiave of ['id','collegamento','data','ora','oraFine','titolo','descrizione']){
     assert.deepEqual(salvate[0][chiave],voce[chiave],chiave)
   }
+})
+
+test('Agenda · la manutenzione spostata mantiene ID e scadenza del registro per il promemoria',async()=>{
+  const {Popup,nuovoPiano,bozzaAgendaManutenzione,mostra,apri,promemoria}=ambiente()
+  const piano={...nuovoPiano(),revisione:1,cliente:'Prova',lavoro:'Caldaia',prossima:giorno}
+  const voce=await bozzaAgendaManutenzione('utente',piano)
+  await mostra(Popup,{aperto:true,operai:[],tasks:[],opzioniCollegamento:[],buttonPrimary:{},buttonSecondary:{},
+    attivitaInModifica:{...voce,data:'2027-01-05',ora:'15:30',oraFine:'16:30'},onChiudi:inatteso,onSalva:inatteso},1)
+  assert.equal(promemoria[0].appuntamento,'2027-01-05T15:30')
+  assert.equal(promemoria[0].scadenza,piano.prossima)
+  await apri('manutenzioni',piano.id)
 })
 
 test('Manutenzioni · un comando per ogni piano attivo e non avvisato, distinto dagli avvisi al cliente',async()=>{
