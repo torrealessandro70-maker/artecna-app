@@ -1,9 +1,20 @@
 'use client'
+import { useModulo } from './avvio/ModuliAbbonamento'
+import { moduloPagina } from '../hooks/useNavigazionePiano'
 import { useChiamate } from '../hooks/useChiamate'
+import PersonalizzaVoci from '../navigation/PersonalizzaVoci'
+import { useDisposizione, visibili } from '../navigation/disposizione'
+import { vociRegistro } from '../navigation/vociRegistro'
 import { IconaApp } from '../design/IconaApp'
-import { FileText, Building2, ClipboardList, Users, Clock3, CreditCard, ReceiptText, Phone, CalendarClock } from 'lucide-react'
+import { FileText, Building2, ClipboardList, Users, Clock3, CreditCard, ReceiptText, Phone, CalendarClock, type LucideIcon } from 'lucide-react'
 
 import type { CSSProperties } from 'react'
+
+const icone: Record<string, LucideIcon> = {
+  preventivi: FileText, cantieri: Building2, rapportini: ClipboardList, operai: Users,
+  timbrature: Clock3, 'pagamenti-operai': CreditCard, 'fatture-fornitori': FileText,
+  'fatture-emesse': ReceiptText, interventi: Phone, manutenzioni: CalendarClock,
+}
 
 type Props = {
   registroTab: string
@@ -39,9 +50,27 @@ export default function RegistroHeaderToolbar({
   buttonSecondary,
 }: Props) {
   const chiamate = useChiamate()
+  const incluso = useModulo()
+  const voci = vociRegistro(!!chiamate?.abilitato && !chiamate.errore.includes('titolare')).filter(v => incluso(moduloPagina(v.id)))
+  const { prefs, save } = useDisposizione('registro')
+  const elenco = visibili(voci, prefs)
+  const nascosta = voci.find(v => v.id === registroTab && prefs.nascoste.includes(v.id))
   return (
     <>
-      <h2><IconaApp nome="BookOpen" /> Registro dati</h2>
+      <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 12 }}>
+        <h2 style={{ margin: 0 }}><IconaApp nome="BookOpen" /> Registro dati</h2>
+        <PersonalizzaVoci area="registro" voci={voci} />
+      </div>
+      {nascosta ? (
+        <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+          <span role="status">La voce «{nascosta.nome}» è nascosta. La scheda è aperta per questa visita.</span>
+          <button type="button" style={buttonSecondary} onClick={() => save({
+            ...prefs, nascoste: prefs.nascoste.filter(id => id !== nascosta.id),
+          })}>Mostra nel Registro</button>
+        </div>
+      ) : elenco.length === 0 ? (
+        <p role="status">Tutte le voci sono nascoste. Usa «Personalizza Registro» per scegliere quali mostrare.</p>
+      ) : registroTab === 'registro' && <p role="status">Scegli una voce del Registro.</p>}
 
       <div className="e9-registry-tools"
         style={{
@@ -53,21 +82,9 @@ export default function RegistroHeaderToolbar({
           paddingBottom: 6,
         }}
       >
-        {([
-          ['preventivi', 'Preventivi', FileText],
-          ['cantieri', 'Cantieri', Building2],
-          ['rapportini', 'Rapportini', ClipboardList],
-          ['operai', 'Operai', Users],
-          ['timbrature', 'Timbrature', Clock3],
-          ['pagamenti-operai', 'Pagamenti operai', CreditCard],
-          ['fatture-fornitori', 'Fatture fornitori', FileText],
-          ['fatture-emesse', 'Fatture emesse', ReceiptText],
-          ...(chiamate?.abilitato && !chiamate.errore.includes('titolare') ? [
-            ['interventi', 'Registro interventi', Phone],
-            ['manutenzioni', 'Manutenzioni', CalendarClock],
-          ] as const : []),
-        ] as const).map(([key, label, Icon]) => (
-          <button
+        {elenco.map(({ id: key, nome: label }) => {
+          const Icon = icone[key]
+          return <button type="button"
             aria-pressed={registroTab === key}
             key={key}
             onClick={() => setRegistroTab(key)}
@@ -80,10 +97,10 @@ export default function RegistroHeaderToolbar({
           >
             <Icon size={16} aria-hidden="true" />{label}
           </button>
-        ))}
+        })}
       </div>
 
-      {!['fatture-emesse', 'interventi', 'manutenzioni'].includes(registroTab) && <div
+      {!['registro', 'operai', 'fatture-emesse', 'interventi', 'manutenzioni'].includes(registroTab) && <div
         style={{
           display: 'flex',
           gap: 10,

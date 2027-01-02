@@ -1,4 +1,5 @@
 export const aiutiMenu: Record<string, readonly [string, string]> = {
+  'menu-personalizza': ['Personalizza Menu', 'Scegli le voci e le sottovoci da mostrare. Usa le frecce per riordinarle. Puoi sempre ripristinare la disposizione originale.'],
   'menu-home': ['Home', 'Controlla i riepiloghi e usa le azioni rapide. Con «Personalizza Home» scegli i riquadri da tenere in vista.'],
   'menu-interventi': ['Interventi su chiamata', 'Cerca per addetto e periodo o apri «Nuovo intervento». Puoi dettare il lavoro, chiamare il cliente e importare scontrini o fatture. Conferma solo le righe utili e salva. Quando arriva la fattura usa «Aggiungi da fattura» e scegli se sostituire una riga già inserita.'],
   'menu-sopralluoghi': ['Sopralluoghi', 'Fissa una visita o riapri la scheda del cliente per aggiungere misure, note e foto.'],
@@ -16,7 +17,7 @@ export const aiutiMenu: Record<string, readonly [string, string]> = {
   'menu-pagamentiOperai': ['Pagamenti operai', 'Confronta il maturato di ciascun operaio con quanto hai già pagato. Da qui puoi registrare un acconto o un saldo.'],
   'menu-fornitori': ['Pagamenti fornitori', 'Controlla le scadenze dei debiti e verifica quanto resta da pagare a ogni fornitore.'],
   'menu-economia': ['Economia generale', 'Consulta il riepilogo dell’impresa e confronta gli incassi con le uscite del periodo.'],
-  'menu-registro': ['Registro', 'Scegli il tipo di registrazione da cercare. Per riaprire un preventivo già salvato seleziona «Preventivi».'],
+  'menu-registro': ['Registro', 'Scegli il tipo di registrazione da cercare. Con «Personalizza Registro» puoi mostrare, nascondere e riordinare le schede.'],
   'menu-strumenti': ['Strumenti', 'Apri il sottomenu per preparare preventivi e piani di sicurezza, usare il Quaderno o consultare i prezzari.'],
   'menu-creaPreventivo': ['Crea preventivo', 'Parti dagli appunti del Quaderno, compila le voci a mano o prepara una variante per un cantiere esistente.'],
   'menu-creaPos': ['Crea POS', 'Scegli il cantiere per preparare la bozza del Piano operativo di sicurezza. Puoi riaprire una copia salvata per lo stesso cantiere.'],

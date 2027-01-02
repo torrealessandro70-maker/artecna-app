@@ -103,6 +103,7 @@ export default function RegistroPanel(props: any) {
 
    {(p.registroTab === 'interventi' || p.registroTab === 'manutenzioni') &&
      <RegistriChiamate manutenzioni={p.registroTab === 'manutenzioni'} />}
+   {p.registroTab === 'operai' && incluso('operai') && <button type="button" onClick={p.apriAnagraficaOperai} style={p.buttonSecondary}>Apri anagrafica operai</button>}
    {p.registroTab === 'cantieri' && <button type="button" onClick={p.apriElencoCantieri} style={p.buttonSecondary}>Apri Registro cantieri</button>}
      {p.registroTab === 'preventivi' && <>
        {!ingresso && incluso('creaPreventivo') && <button type="button" data-guida="pr-nuovo" disabled={manuale !== undefined} onClick={() => setNuovo(v => !v)}><IconaApp nome="Plus" /> Nuovo preventivo</button>}

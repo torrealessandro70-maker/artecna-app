@@ -11,6 +11,7 @@ import { aiutiMenu } from './menu'
 
 const testi: Record<string, readonly [string,string]> = {
   ...aiuti, ...aiutiMenu,
+  'personalizza-registro': ['Personalizza Registro', 'Spunta le schede che vuoi vedere e spostale con le frecce. Le scelte si salvano in questo browser. Puoi riaprire le schede nascoste dai collegamenti diretti.'],
   'apri-menu': ['Menu principale', 'Apri il menu per scegliere una sezione. Su PC puoi ridurlo alle sole icone.'],
   'apri-guida': ['Guida della pagina', 'Riapri la guida per scegliere un percorso o una dimostrazione. Per uscire da Spiegami usa «Fine».'],
 }

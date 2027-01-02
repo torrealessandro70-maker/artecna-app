@@ -143,6 +143,8 @@ test('La guida non invia richieste, non simula clic reali e non legge dati del g
 test('Spiegami copre tutte le voci del menu e la Home senza ricavare il testo dai dati',()=>{
   const {aiutiMenu}=modulo('menu')
   const voci=[...leggi('page.tsx').matchAll(/data-nav-item="([^"]+)"/g)].map(m=>'menu-'+m[1])
+  assert.match(leggi('navigation/PersonalizzaVoci.tsx'),/data-nav-item=\{menu \? 'personalizza'/)
+  voci.push('menu-personalizza')
   voci.push('menu-creaPos','menu-creaPimus')
   assert.deepEqual([...new Set(voci)].sort(),Object.keys(aiutiMenu).sort())
   for(const [titolo,corpo] of Object.values(aiutiMenu))assert.ok(titolo && corpo.length>15)

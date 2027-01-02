@@ -1,0 +1,88 @@
+.dialogo {
+  position: fixed;
+  inset: 0;
+  width: min(620px, calc(100vw - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: auto;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  border: 1px solid var(--ao-border);
+  border-radius: var(--ao-radius);
+  background: var(--ao-surface);
+  color: var(--ao-text);
+  font: .9rem/1.45 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.dialogo[open] { display: flex; flex-direction: column; }
+.dialogo::backdrop { background: rgb(0 0 0 / 55%); }
+.dialogo header, .dialogo footer {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+  padding: .6rem clamp(10px, 3vw, 20px);
+}
+.dialogo header { border-bottom: 1px solid var(--ao-divider); }
+.dialogo h2 { margin: 0; font-size: 1.2rem; line-height: 1.25; }
+.dialogo footer { flex-wrap: wrap; border-top: 1px solid var(--ao-divider); }
+.dialogo p { margin: 0; font-size: .86rem; color: var(--ao-muted); }
+.corpo {
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: .8rem clamp(10px, 3vw, 20px);
+  scroll-padding-block: .5rem;
+}
+.elenco { list-style: none; padding: 0; margin: .6rem 0 0; }
+.elenco > li + li { border-top: 1px solid var(--ao-divider); }
+.elenco .elenco {
+  margin: 0 0 .45rem .55rem;
+  padding-left: .55rem;
+  border-left: 2px solid var(--ao-divider);
+}
+.riga { display: flex; gap: .35rem; padding: 5px 0; align-items: center; }
+.riga label {
+  display: flex;
+  gap: .5rem;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  flex: 1;
+  cursor: pointer;
+  color: var(--ao-text);
+  font-weight: 650;
+}
+.elenco .elenco label { font-weight: 400; }
+.riga input[type=checkbox] {
+  padding: 0;
+  flex: none;
+  margin: 0;
+  width: 19px;
+  height: 19px;
+  cursor: pointer;
+  accent-color: var(--ao-action);
+}
+.apri, .dialogo button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--ao-border);
+  border-radius: var(--ao-radius-small);
+  padding: 7px 10px;
+  min-height: 44px;
+  background: var(--ao-surface);
+  color: var(--ao-text);
+  font: inherit;
+  cursor: pointer;
+}
+.dialogo svg, .apri svg { flex: none; }
+.dialogo .riga button, .dialogo header button { flex: none; width: 44px; padding: 0; }
+.dialogo button:disabled, .apri:disabled { opacity: .5; cursor: not-allowed; }
+.dialogo button:hover:enabled, .apri:hover:enabled { border-color: var(--ao-action); background: var(--ao-soft); }
+.dialogo :is(button,input):focus-visible, .apri:focus-visible { outline: 2px solid var(--ao-focus); outline-offset: 2px; }
+@media (max-height: 440px) {
+  .dialogo[open] { display: block; }
+  .corpo { overflow: visible; }
+}

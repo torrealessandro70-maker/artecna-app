@@ -23,6 +23,8 @@ import { IconaApp } from './design/IconaApp'
 import ApplicationNavigation, { NavigationNotifications } from './navigation/ApplicationNavigation'
 import { NavIcon, NavChevron } from './navigation/NavIcon'
 import { navigationLabel } from './navigation/catalog'
+import VociMenu, { useVociPersonali } from './navigation/VociMenu'
+import PersonalizzaVoci from './navigation/PersonalizzaVoci'
 import { AppearanceLauncher } from './design/theme/AppearanceSettings'
 import AccontoCompilazioneVista from './components/AccontoCompilazioneVista'
 import RapportinoDesktopDialogV1 from './components/RapportinoDesktopDialogV1'
@@ -4257,6 +4259,7 @@ const leggiRitornoFascicolo = useCallback(() => {
 const chiamate = useRegistroChiamate(consentita('registro') && consentita('fatture-fornitori'),
   sezioneAttiva === 'registro' ? registroTab : sezioneAttiva, utente.id,
   operaiAnagrafica.flatMap(({ id, nome, stato, costo_orario }) => id ? [{ id: String(id), nome, stato, costo_orario }] : []))
+const vociPersonali = useVociPersonali(consentita, chiamate.abilitato && !chiamate.errore.includes('titolare'))
 const agendaRegistro = useAgendaRegistro(idUtenteImpostazioni, sezioneAttiva === 'registro' ? registroTab : sezioneAttiva, () => {
   if (!idUtenteImpostazioni || !richiedi('agenda')) return false
   chiamate.chiudi()
@@ -10976,7 +10979,8 @@ textarea:not(.impostazioni-input) {
 )}
 
   <div className="ao-nav-menu">
-    <span className="ao-nav-area">Panoramica</span>
+    <PersonalizzaVoci area="menu" voci={vociPersonali.voci} />
+    <VociMenu principale voci={vociPersonali.elenco}>
 <button
       onClick={() => {
         setSezioneAttiva('home')
@@ -10987,7 +10991,7 @@ textarea:not(.impostazioni-input) {
       
  <NavIcon name="home"/><span className="ao-nav-text">Home</span> </button>
 
-<span className="ao-nav-area">Operatività</span>
+
 {chiamate.abilitato && !chiamate.errore.includes('titolare') && <button type="button" data-nav-item="interventi" data-nav-leaf="true"
   title="Interventi su chiamata" onClick={()=>{setMenuAperto(null);chiamate.apri()}}
   style={menuButtonStyle(chiamate.finestra!==undefined)}>
@@ -11009,12 +11013,13 @@ textarea:not(.impostazioni-input) {
 </button>
 
 
-    <div>
+    <div data-menu-id="cantieri">
       <button
         onClick={() => {
           setMenuAperto(menuAperto === 'cantieri' ? null : 'cantieri')
           setSezioneAttiva('cantieri')
-          setSottoSezioneCantieri('elenco')
+          const prima = vociPersonali.gruppo('cantieri')[0]?.id
+          setSottoSezioneCantieri(prima === 'fascicolo' ? 'economia' : prima || 'elenco')
         }}
         style={menuButtonStyle(sezioneAttiva === 'cantieri')}
        type="button" data-nav-item="cantieri" title="Cantieri" data-nav-group="cantieri" aria-expanded={menuAperto === 'cantieri'} aria-controls="ao-group-cantieri" data-active={sezioneAttiva === 'cantieri'}>
@@ -11024,6 +11029,7 @@ textarea:not(.impostazioni-input) {
 
       {menuAperto === 'cantieri' && (
         <div className="ao-nav-submenu" id="ao-group-cantieri">
+          <VociMenu voci={vociPersonali.gruppo('cantieri')}>
           <button
             onClick={() => {
               setSezioneAttiva('cantieri')
@@ -11063,16 +11069,17 @@ textarea:not(.impostazioni-input) {
            type="button" data-nav-item="fascicolo" title="Fascicolo cantiere" data-nav-leaf="true" aria-current={sezioneAttiva === 'cantieri' && (sottoSezioneCantieri === 'economia') ? 'page' : undefined}>
             
  <NavIcon name="fascicolo"/><span className="ao-nav-text">Fascicolo cantiere</span> </button>
+          </VociMenu>
         </div>
       )}
     </div>
 
-    {consentita('operai') && <div>
+    {consentita('operai') && <div data-menu-id="operai">
       <button
         onClick={() => {
           setMenuAperto(menuAperto === 'operai' ? null : 'operai')
           setSezioneAttiva('operai')
-          setSottoSezioneOperai('anagrafica')
+          setSottoSezioneOperai(vociPersonali.gruppo('operai')[0]?.id || 'anagrafica')
         }}
         style={menuButtonStyle(sezioneAttiva === 'operai')}
        type="button" data-nav-item="operai" title="Operai" data-nav-group="operai" aria-expanded={menuAperto === 'operai'} aria-controls="ao-group-operai" data-active={sezioneAttiva === 'operai'}>
@@ -11082,6 +11089,7 @@ textarea:not(.impostazioni-input) {
 
       {menuAperto === 'operai' && (
         <div className="ao-nav-submenu" id="ao-group-operai">
+          <VociMenu voci={vociPersonali.gruppo('operai')}>
           <button
             onClick={() => {
               setSezioneAttiva('operai')
@@ -11111,6 +11119,7 @@ textarea:not(.impostazioni-input) {
            type="button" data-nav-item="presenze" title="Presenze / costi" data-nav-leaf="true" aria-current={sezioneAttiva === 'operai' && (sottoSezioneOperai === 'presenze') ? 'page' : undefined}>
             
  <NavIcon name="presenze"/><span className="ao-nav-text">Presenze / costi</span> </button>
+          </VociMenu>
         </div>
       )}
     </div>}
@@ -11126,8 +11135,8 @@ textarea:not(.impostazioni-input) {
  <NavIcon name="rapportini"/><span className="ao-nav-text">Rapportini</span> <BadgeNotifiche count={notificheMenu?.utente === idUtenteImpostazioni ? notificheMenu?.rapportini ?? 0 : 0} />
     </button>}
 
-    {['pagamenti', 'economia', 'registro'].some(consentita) && <span className="ao-nav-area">Amministrazione</span>}
-{consentita('pagamenti') && <div>
+
+{consentita('pagamenti') && <div data-menu-id="pagamenti">
       <button
         onClick={() =>
           setMenuAperto(menuAperto === 'pagamenti' ? null : 'pagamenti')
@@ -11143,6 +11152,7 @@ textarea:not(.impostazioni-input) {
 
       {menuAperto === 'pagamenti' && (
         <div className="ao-nav-submenu" id="ao-group-pagamenti">
+          <VociMenu voci={vociPersonali.gruppo('pagamenti')}>
           <button
             onClick={() => {
               setSezioneAttiva('pagamenti')
@@ -11163,6 +11173,7 @@ textarea:not(.impostazioni-input) {
             
  <NavIcon name="fornitori"/><span className="ao-nav-text">Pagamenti fornitori</span> <BadgeNotifiche count={badgeFornitori} />
           </button>
+          </VociMenu>
         </div>
       )}
     </div>}
@@ -11180,6 +11191,7 @@ textarea:not(.impostazioni-input) {
     </button>}
 {consentita('registro') && <button
   onClick={() => {
+    setRegistroTab(vociPersonali.ingressoRegistro(registroTab))
     setSezioneAttiva('registro')
     setMenuAperto(null)
   }}
@@ -11188,11 +11200,13 @@ textarea:not(.impostazioni-input) {
   
  <NavIcon name="registro"/><span className="ao-nav-text">Registro</span> </button>}
 
-<span className="ao-nav-area">Strumenti e pianificazione</span>
+
+<div data-menu-id="strumenti">
 <button onClick={() => setMenuAperto(menuAperto === 'strumenti' ? null : 'strumenti')}
   style={menuButtonStyle(sezioneAttiva === 'quaderno' || sezioneAttiva === 'prezzari' || sezioneAttiva === 'creaPreventivo' || sezioneAttiva === 'creaPos' || sezioneAttiva === 'creaPimus')} type="button" data-nav-item="strumenti" title="Strumenti" data-nav-group="strumenti" aria-expanded={menuAperto === 'strumenti'} aria-controls="ao-group-strumenti" data-active={sezioneAttiva === 'quaderno' || sezioneAttiva === 'prezzari' || sezioneAttiva === 'creaPreventivo'}>
  <NavIcon name="strumenti"/><span className="ao-nav-text">Strumenti</span> <NavChevron/></button>
 <div id="ao-group-strumenti" className="ao-nav-submenu">
+<VociMenu voci={vociPersonali.gruppo('strumenti')}>
 {menuAperto === 'strumenti' && consentita('creaPreventivo') && <button
   type="button" onClick={() => { setSezioneAttiva('creaPreventivo'); setMenuAperto(null) }}
   style={{ ...menuButtonStyle(sezioneAttiva === 'creaPreventivo'), paddingLeft: 28 }}
@@ -11226,7 +11240,10 @@ textarea:not(.impostazioni-input) {
   style={{ ...menuButtonStyle(sezioneAttiva === 'prezzari'), paddingLeft: 28 }}
  type="button" data-nav-item="prezzari" title="Prezzari" data-nav-leaf="true" aria-current={(sezioneAttiva === 'prezzari') ? 'page' : undefined}>
   
- <NavIcon name="prezzari"/><span className="ao-nav-text">Prezzari</span> </button>}</div>
+ <NavIcon name="prezzari"/><span className="ao-nav-text">Prezzari</span> </button>}
+</VociMenu>
+</div>
+</div>
 
     {consentita('agenda') && <button
       onClick={() => {
@@ -11250,8 +11267,8 @@ textarea:not(.impostazioni-input) {
 
       
  <NavIcon name="attivita"/><span className="ao-nav-text">Attività</span> </button>}
-<div style={{ marginTop: 10, padding: 8, borderTop: '1px solid #334155' }}>
-  <span className="ao-nav-area">Spazio di lavoro</span>
+<div data-menu-id="multiple" style={{ marginTop: 10, padding: 8, borderTop: '1px solid #334155' }}>
+
 <button
     onClick={() => setApriChecklist(!apriChecklist)}
     style={{
@@ -11314,6 +11331,7 @@ textarea:not(.impostazioni-input) {
   </div>
 )}
 </div> {/* CHIUSURA BOX CHECKLIST */}
+    </VociMenu>
 
 <button
   onClick={() => setMostraImpostazioni(!mostraImpostazioni)}
@@ -11680,6 +11698,7 @@ WebkitOverflowScrolling: 'touch',
     onNavigate={destination => {
       if (!richiedi(destination)) return
       if(destination === 'notifiche') { if(idUtenteImpostazioni) document.querySelector<HTMLButtonElement>('.ao-nav-notifications>button:first-of-type')?.click(); return }
+      if(destination === 'registro') setRegistroTab(vociPersonali.ingressoRegistro(registroTab))
       if(destination === 'preventivi') { setRegistroTab('preventivi'); setSezioneAttiva('registro'); return }
       if(destination === 'pagamenti-operai' || destination === 'pagamenti-fornitori') { setSottoSezionePagamenti(destination === 'pagamenti-operai' ? 'operai' : 'fornitori'); setSezioneAttiva('pagamenti'); return }
       if(destination === 'sopralluoghi') { setContestoQuadernoCantiere(null); setSopralluogoDaNotifica(null); setSopralluogoAperto(null) }
@@ -12860,6 +12879,7 @@ onDocumentAction: gestisciAzioneDocumento,
   {(documentoIngresso) => <RegistroPanel
     key={documentoIngresso?.id || 'registro'}
     documentoIngresso={documentoIngresso}
+    apriAnagraficaOperai={() => { setSezioneAttiva('operai'); setSottoSezioneOperai('anagrafica') }}
     apriElencoCantieri={() => { setSezioneAttiva('cantieri'); setSottoSezioneCantieri('elenco') }}
     setSezioneAttiva={setSezioneAttiva}
     ricaricaPreventivi={caricaEconomia}
